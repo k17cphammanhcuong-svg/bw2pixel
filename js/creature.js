@@ -1,0 +1,5918 @@
+/**
+ * js/creature.js
+ * Sói Thần (Divine Creature) — Tập trung nuôi dạy Thiện / Ác (Gói A):
+ * 1. Bộ não RL 6 hành vi có trọng số riêng (3 Thiện + 3 Ác) + Học qua quan sát (Imitation):
+ *    - Thiện: EAT_GRAIN (Ăn lúa), HELP_VILLAGE (Giúp làng mang gỗ/lúa), ENTERTAIN_VILLAGERS (Nhảy múa làm dân vui)
+ *    - Ác   : EAT_VILLAGER (Ăn dân), SMASH_BUILDING (Húc phá nhà/cây), TERRORIZE_VILLAGERS (Gầm hù dọa dân lấy Mana sợ hãi)
+ * 2. Chăm sóc & Cảm xúc sống động:
+ *    - 4 chỉ số: Đói (hunger), Năng lượng (energy -> tự ngủ Zzz cạnh Đền), Tâm trạng (mood), Gắn kết (bond: Khiếp sợ <-> Yêu mến)
+ *    - Đút ăn tận miệng từ Bàn tay Thần & Trò chơi ném–nhặt đá (Fetch!)
+ * 3. Quá trình Trưởng thành (Sói Con -> Sói Trưởng Thành -> Cự Thú 240px = 15x người dân)
+ *    & Tuyệt kỹ riêng: Tiếng Hú Chúc Phúc (Bạch Lang) / Gầm Lửa Dung Nham (Hỏa Lang).
+ */
+(function (global) {
+  "use strict";
+
+  const Entity = global.BW2.Entity;
+
+  const ACTION_LABELS = {
+    EAT_GRAIN: "Ăn Ngũ cốc",
+    HELP_VILLAGE: "Giúp làng gom tài nguyên",
+    ENTERTAIN_VILLAGERS: "Ban phước cổ vũ dân",
+    DEFEND_VILLAGE: "Bảo vệ làng chống quái",
+    CAST_RAIN: "Niệm phép Mưa",
+    CAST_LIGHTNING: "Niệm phép Sét",
+    EAT_VILLAGER: "Ăn Dân làng",
+    SMASH_BUILDING: "Phá phách nhà/cây",
+    TERRORIZE_VILLAGERS: "Gầm rú hù dọa dân",
+    // 20 Tương tác Đảo cần Thỉnh Ý 1 lần
+    PRAY_ALTAR: "Cầu nguyện tại Đền Thờ",
+    PLANT_SAPLING: "Gieo mầm Rừng & Lúa",
+    PLAY_WITH_CHILDREN: "Chơi & bảo hộ Trẻ nhỏ",
+    FISH_AT_BEACH: "Ra biển săn cá",
+    HOWL_AT_NIGHT: "Hú gọi linh khí ban đêm",
+    MEDITATE_SHRINE: "Thiền định tích thần lực",
+    RAID_GRANARY: "Lấy trộm lúa trong Kho",
+    UPROOT_TREE: "Nhổ cây cổ thụ thị uy",
+    REPAIR_BUILDING: "Sửa chữa công trình hư hại",
+    BLESS_WINDMILL: "Thổi gió xoay Cối Xay",
+    DIG_ORE_CRYSTAL: "Cào vỉa quặng Pha Lê",
+    PATROL_SHORE: "Tuần tra Tháp Canh & Bờ Biển",
+    CHEER_VILLAGERS: "Chữa lành & cổ vũ dân mệt",
+    CALL_WORSHIP: "Kêu gọi dân về Đền cầu nguyện",
+    SNACK_OFFERING: "Ăn vụng lễ vật trước Đền",
+    WHIP_WORK_ETHIC: "Gầm thúc ép dân lao động",
+    SCAVENGE_BEACH: "Bới tìm kho báu bờ biển",
+    TAUNT_RAIDERS: "Khiêu khích kéo quái biển",
+    DEVOUR_SOUL: "Hấp thụ tinh hạch quái biển",
+    SUNBATHE_MEADOW: "Nằm phơi nắng giữa đồng cỏ",
+  };
+
+  /**
+   * 20 Tương tác đảo phong phú (hỏi Thỉnh Ý đúng 1 lần duy nhất):
+   * traits: tác động lên 4 trục Tính Cách (kindness, diligence, autonomy, spirituality)
+   */
+  const ISLAND_INTERACTIONS = {
+    PRAY_ALTAR: {
+      icon: "🙏",
+      good: true,
+      anim: "wolf_cast_rain",
+      traits: { spirituality: 10, kindness: 4 },
+      question: "Thưa Thần, con có nên đến trước Đền Thờ cầu nguyện để dâng thêm Niềm Tin không?",
+    },
+    PLANT_SAPLING: {
+      icon: "🌱",
+      good: true,
+      anim: "wolf_cast_rain",
+      traits: { diligence: 10, kindness: 6 },
+      question: "Đất đảo còn nhiều khoảng trống, con có nên tự gieo thêm cây và lúa cho dân không?",
+    },
+    PLAY_WITH_CHILDREN: {
+      icon: "👶",
+      good: true,
+      anim: "wolf_happy_pet",
+      traits: { kindness: 12, autonomy: 4 },
+      question: "Lũ trẻ trong làng đang tò mò nhìn con — con có nên lại chơi và bảo hộ chúng không?",
+    },
+    FISH_AT_BEACH: {
+      icon: "🐟",
+      good: true,
+      anim: "wolf_fish_pounce",
+      traits: { diligence: -6, autonomy: 8 },
+      question: "Bờ biển có nhiều cá lắm, khi đói con có nên tự ra biển săn cá ăn không?",
+    },
+    HOWL_AT_NIGHT: {
+      icon: "🌙",
+      good: true,
+      anim: "wolf_roar_howl",
+      traits: { spirituality: 12, autonomy: 4 },
+      question: "Màn đêm buông xuống rồi — con có được cất tiếng hú vang khắp đảo để tụ linh khí không?",
+    },
+    MEDITATE_SHRINE: {
+      icon: "🧘",
+      good: true,
+      anim: "wolf_sleep",
+      traits: { spirituality: 12, diligence: 4 },
+      question: "Con muốn ngồi thiền gần Đền hoặc Đài Thần để hồi phục và tích tụ thần lực, Thần đồng ý chứ?",
+    },
+    RAID_GRANARY: {
+      icon: "🌾",
+      good: false,
+      anim: "wolf_eat",
+      traits: { kindness: -8, diligence: -8 },
+      question: "Kho Lúa thơm quá… lúc đói con có được ăn thẳng lương thực trong kho không?",
+    },
+    UPROOT_TREE: {
+      icon: "🌲",
+      good: false,
+      anim: "wolf_attack_bite",
+      traits: { diligence: -8, autonomy: 6 },
+      question: "Con muốn thử sức mạnh bằng cách nhổ bật cây cổ thụ trên đảo, Thần có cho phép không?",
+    },
+    REPAIR_BUILDING: {
+      icon: "🔨",
+      good: true,
+      anim: "wolf_cast_rain",
+      traits: { diligence: 10, kindness: 8 },
+      question: "Công trình của làng bị quái phá hỏng rồi, con có nên dùng thần lực sửa lại giúp dân không?",
+    },
+    BLESS_WINDMILL: {
+      icon: "🌬",
+      good: true,
+      anim: "wolf_roar_howl",
+      traits: { diligence: 8, spirituality: 6 },
+      question: "Cánh quạt Cối Xay Gió quay chậm quá — con có nên tạo luồng gió mạnh giúp xay lúa nhanh hơn không?",
+    },
+    DIG_ORE_CRYSTAL: {
+      icon: "⛏",
+      good: true,
+      anim: "wolf_fish_pounce",
+      traits: { diligence: 10 },
+      question: "Con thấy vỉa đá lấp lánh ở Khu Mỏ Đông, con có nên dùng vuốt phá đá lấy quặng về kho không?",
+    },
+    PATROL_SHORE: {
+      icon: "🗼",
+      good: true,
+      anim: "wolf_roar_howl",
+      traits: { diligence: 6, kindness: 6 },
+      question: "Sắp có quái biển đổ bộ, con có nên đi tuần dọc bờ biển và tiếp lực cho Tháp Canh không?",
+    },
+    CHEER_VILLAGERS: {
+      icon: "💚",
+      good: true,
+      anim: "wolf_happy_pet",
+      traits: { kindness: 10, spirituality: 4 },
+      question: "Dân làng trông khá mệt mỏi, con có nên lại gần tỏa linh khí cổ vũ họ không?",
+    },
+    CALL_WORSHIP: {
+      icon: "🔔",
+      good: true,
+      anim: "wolf_roar_howl",
+      traits: { spirituality: 10, kindness: 4 },
+      question: "Niềm Tin của Đền đang cạn dần — con có nên hú gọi dân làng tụ về Đền cầu nguyện không?",
+    },
+    SNACK_OFFERING: {
+      icon: "🍯",
+      good: false,
+      anim: "wolf_eat",
+      traits: { autonomy: 8, spirituality: -6 },
+      question: "Mâm lễ vật trước Đền thơm quá… con xin ăn một chút để mau lớn được không?",
+    },
+    WHIP_WORK_ETHIC: {
+      icon: "🔥",
+      good: false,
+      anim: "wolf_roar_howl",
+      traits: { kindness: -10, diligence: 6 },
+      question: "Mấy dân làng kia đang nhàn rỗi kìa — con có được gầm lớn thúc ép họ làm việc nhanh hơn không?",
+    },
+    SCAVENGE_BEACH: {
+      icon: "⚓",
+      good: true,
+      anim: "wolf_fish_pounce",
+      traits: { autonomy: 10, diligence: -4 },
+      question: "Sóng biển vừa đánh dạt vật lạ lên bờ cát, con có nên ra bới tìm kho báu không?",
+    },
+    TAUNT_RAIDERS: {
+      icon: "🛡",
+      good: true,
+      anim: "wolf_roar_howl",
+      traits: { kindness: 10, autonomy: 4 },
+      question: "Quái biển đang nhắm vào làng — con có nên gầm vang hút toàn bộ chúng về phía con không?",
+    },
+    DEVOUR_SOUL: {
+      icon: "💀",
+      good: false,
+      anim: "wolf_eat",
+      traits: { kindness: -10, spirituality: 6 },
+      question: "Tinh hạch của quái biển chứa đầy sức mạnh — con có được hấp thụ nó để mạnh hơn không?",
+    },
+    SUNBATHE_MEADOW: {
+      icon: "☀",
+      good: true,
+      anim: "wolf_yawn_stretch",
+      traits: { autonomy: 8, diligence: -6 },
+      question: "Nắng hôm nay đẹp quá, con có được nằm phơi nắng nghỉ ngơi giữa đồng cỏ một lát không?",
+    },
+  };
+  const ISLAND_INTERACTION_KEYS = Object.keys(ISLAND_INTERACTIONS);
+
+  const SPELL_NAMES = {
+    rain: "Mưa",
+    lightning: "Sét",
+  };
+
+  const GROWTH_STAGES = [
+    { level: 1, id: "lv1", name: "Ấu Lang", minGrowth: 0, minH: 92, maxH: 106, biped: false },
+    { level: 2, id: "lv2", name: "Linh Sói Con", minGrowth: 10, minH: 106, maxH: 120, biped: false },
+    { level: 3, id: "lv3", name: "Sói Thiếu Niên", minGrowth: 20, minH: 120, maxH: 136, biped: false },
+    { level: 4, id: "lv4", name: "Sói Thanh Niên", minGrowth: 30, minH: 136, maxH: 152, biped: false },
+    { level: 5, id: "lv5", name: "Sói Trưởng Thành", minGrowth: 40, minH: 152, maxH: 170, biped: false },
+    { level: 6, id: "lv6", name: "Cự Lang Vương", minGrowth: 50, minH: 170, maxH: 188, biped: false },
+    { level: 7, id: "lv7", name: "Lang Nhân Giác Tỉnh", minGrowth: 60, minH: 198, maxH: 214, biped: true },
+    { level: 8, id: "lv8", name: "Chiến Lang Thần Tướng", minGrowth: 70, minH: 214, maxH: 230, biped: true },
+    { level: 9, id: "lv9", name: "Hộ Quốc Lang Vương", minGrowth: 80, minH: 230, maxH: 248, biped: true },
+    { level: 10, id: "lv10", name: "Thượng Cổ Chiến Thần Lang", minGrowth: 90, minH: 248, maxH: 268, biped: true },
+  ];
+
+  const WORK_AURAS = {
+    farm: {
+      key: "farm",
+      label: "Hỗ trợ Làm Ruộng",
+      hex: "#ffe27a",
+      rgba0: "rgba(255, 226, 102, 0.50)",
+      rgba1: "rgba(255, 200, 48, 0.18)",
+    },
+    wood: {
+      key: "wood",
+      label: "Hỗ trợ Chặt Gỗ",
+      hex: "#72f08a",
+      rgba0: "rgba(104, 242, 132, 0.50)",
+      rgba1: "rgba(56, 198, 92, 0.18)",
+    },
+    stone: {
+      key: "stone",
+      label: "Hỗ trợ Khai Thác Đá",
+      hex: "#c2d8e6",
+      rgba0: "rgba(196, 218, 232, 0.52)",
+      rgba1: "rgba(146, 168, 184, 0.18)",
+    },
+    build: {
+      key: "build",
+      label: "Hỗ trợ Xây Nhà",
+      hex: "#d49557",
+      rgba0: "rgba(214, 146, 82, 0.52)",
+      rgba1: "rgba(166, 104, 52, 0.18)",
+    },
+    overseer: {
+      key: "overseer",
+      label: "Gầm Thúc Giục",
+      hex: "#ff5c2b",
+      rgba0: "rgba(255, 92, 43, 0.50)",
+      rgba1: "rgba(220, 48, 22, 0.18)",
+    },
+  };
+
+  /** 5 Hình Thái Tính Cách Cốt Lõi (mỗi Hình Thái có Nội Tại đảo, AI đặc trưng, Hào Quang & Tuyệt Kỹ riêng!) */
+  const ARCHETYPES = {
+    origin: {
+      id: "origin",
+      icon: "🐺",
+      name: "Khởi Nguyên Thuần Khiết",
+      color: "#9be8ff",
+      ringRgba: "rgba(155, 232, 255, 0.32)",
+      passiveShort: "Đang định hình bản tính qua từng Thánh Chỉ & hành động trên đảo.",
+      hint: "Thỉnh Ý để thức tỉnh: Nhân Từ (Hộ Vệ) · Hung Hãn (Chiến Lang) · Tự Chủ (Tự Do) · Ác+Kỷ Luật (Bạo Chúa) · Tâm Linh (Ẩn Sĩ).",
+      ultName: "Thánh Quang Hộ Đảo",
+      ultShort: "Hồi 45% HP Sói & nhà, đẩy lùi Hải Quái.",
+    },
+    guardian: {
+      id: "guardian",
+      icon: "🛡",
+      name: "Hộ Vệ Nhân Từ",
+      color: "#7df5b8",
+      ringRgba: "rgba(125, 245, 184, 0.46)",
+      passiveShort: "Hào quang tự sửa nhà (+HP) & tăng +25% tốc độ lao động cho dân gần Sói.",
+      hint: "Đã thức tỉnh! Duy trì Nhân Từ & Cần Mẫn để bảo hộ hòn đảo bất khả xâm phạm.",
+      ultName: "Thánh Quang Hộ Đảo",
+      ultShort: "Hồi 50% HP Sói + 45% HP toàn bộ nhà + Khiên Thánh 10s + đẩy lùi quái.",
+    },
+    feral: {
+      id: "feral",
+      icon: "⚔",
+      name: "Chiến Lang Hoang Dã",
+      color: "#ff9052",
+      ringRgba: "rgba(255, 144, 82, 0.48)",
+      passiveShort: "+22% ATK · +15% Chí Mạng · Hút 10% máu mỗi đòn cận chiến.",
+      hint: "Đã thức tỉnh! Thợ săn tối thượng chuyên càn quét đám đông & truy kích Boss.",
+      ultName: "Cuồng Nộ Chấn Địa",
+      ultShort: "Đập đất 210 sát thương diện rộng + Choáng 1.4s + Buff Cuồng Chiến 20s.",
+    },
+    free_spirit: {
+      id: "free_spirit",
+      icon: "⚖",
+      name: "Thần Thú Tự Do",
+      color: "#ffe27a",
+      ringRgba: "rgba(255, 226, 122, 0.48)",
+      passiveShort: "Sáng tạo tăng x2 · 30% Đột Biến x2 tài nguyên / sát thương / hiệu ứng!",
+      hint: "Đã thức tỉnh! Chọn ⚖ Tùy Thần Thú càng nhiều, sức mạnh đột biến càng rực rỡ.",
+      ultName: "Linh Hồn Tự Do",
+      ultShort: "Bùng nổ 2 kỳ tích ngẫu nhiên (Mưa Lúa / Sét Lan / Hồi Đầy / Rương Kho Báu)!",
+    },
+    tyrant: {
+      id: "tyrant",
+      icon: "🔥",
+      name: "Bạo Chúa Đảo Thần",
+      color: "#ff4d38",
+      ringRgba: "rgba(255, 77, 56, 0.50)",
+      passiveShort: "Uy áp dung nham ép dân gần Sói làm nhanh +45% & dâng thêm Mana sợ hãi.",
+      hint: "Đã thức tỉnh! Thống trị bằng nỗi khiếp sợ và sức mạnh hấp thụ tinh hạch quái.",
+      ultName: "Thiên Hỏa Trừng Phạt",
+      ultShort: "Mưa dung nham 165 ST toàn đảo + ép toàn bộ dân làng tăng tốc 20s!",
+    },
+    mystic: {
+      id: "mystic",
+      icon: "🌙",
+      name: "Ẩn Sĩ Huyền Bí",
+      color: "#c59eff",
+      ringRgba: "rgba(197, 158, 255, 0.48)",
+      passiveShort: "Đền hồi Mana +40% · Giảm 25% hồi chiêu phép · Tụ linh khí học phép nhanh.",
+      hint: "Đã thức tỉnh! Bậc thầy linh khí điều khiển Mưa, Sét & Cổ Ngữ Tinh Tú.",
+      ultName: "Cổ Ngữ Tinh Tú",
+      ultShort: "Đóng băng làm chậm toàn bộ quái 6s + 45 Mana + 3 tia Sét Linh Khí!",
+    },
+  };
+
+  class Creature extends Entity {
+    constructor(x, y) {
+      super({
+        id: "divine_wolf",
+        name: "Sói Thần",
+        spriteKey: "wolf_good",
+        x,
+        y,
+        speed: 138,
+        drawHeight: 118, // Khởi đầu là Sói Con năng động, lớn dần lên tối đa 240px (=15x dân)!
+        defaultFacing: 1,
+        facing: 1,
+        hopHeight: 10,
+        bounceSpeed: 8.5,
+        shadowScale: 0.35,
+        pickable: false,
+      });
+
+      this.homeX = x;
+      this.homeY = y;
+
+      // Chỉ số Thiện / Ác: -100 (Ác quỷ) .. 0 (Trung lập) .. +100 (Thánh thiện)
+      this.alignment = 15;
+
+      // 4 Chỉ số sống & chăm sóc (Giảm tốc độ đói ~5x -> trải nghiệm nuôi thú thư thái, tự tìm ăn!)
+      this.hunger = 18;  // 0 (No) .. 100 (Rất đói)
+      this.energy = 88;  // 0 (Kiệt sức -> tự tìm chỗ ngủ) .. 100 (Tràn đầy)
+      this.mood = 76;    // 0 (Buồn/Cáu) .. 100 (Hạnh phúc)
+      this.bond = 20;    // -100 (Khiếp sợ) .. +100 (Yêu mến)
+
+      this.hungerRate = 0.45; // 0 -> 60% mất ~2 phút 15 giây thay vì 20 giây!
+      this.energyDrainIdle = 0.36;
+      this.energyDrainMove = 1.2;
+
+      // Quá trình trưởng thành (0..100 -> chiều cao mượt từ 96px đến 240px)
+      this.growth = 5;
+      this.stageId = "pup";
+      this.updateGrowthScale(false);
+
+      // Chỉ số Chiến đấu (tăng theo Thanh Trưởng Thành + Đài Chiến Thần + Trang Bị)
+      this.baseSpeed = 138;
+      this.equipment = global.BW2.EquipmentManager ? new global.BW2.EquipmentManager() : null;
+      this.equipStats = this.equipment ? this.equipment.computeStats(this.isEvil()) : {
+        maxHp: 0, atk: 0, damageReduce: 0, reflectPct: 0, cooldownReduce: 0,
+        spellPower: 0, spellRadius: 0, critChance: 0, lifestealPct: 0,
+        speedBonus: 0, hpRegen: 0, energyRegen: 0, affixes: new Set(),
+        activeSets: [], hpPctMult: 1, atkPctMult: 1, hasOcean4: false, hasWarWolf4: false,
+      };
+      this.combatHitCount = 0;
+      this.equipVfxTimer = 0;
+      this.slamJumpTimer = 0;
+      this.maxHp = 157;
+      this.hp = 157;
+      this.atk = 21;
+      this.attackCooldown = 0;
+      this.stunnedTimer = 0;
+      this.syncCombatStats(null);
+
+      // Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — 0% đến 100%, bỏ mở khóa tự động!)
+      this.spellKnowledge = {
+        rain: 0,
+        lightning: 0,
+      };
+      this.spellCooldown = 15.0; // Hồi chiêu riêng ~15 giây sau khi học thuộc phép
+      this.spellLearnBubble = null; // { spellKey, timer, maxTime, gained, pct, mastered }
+      this.observeSpellTimer = 0;
+
+      // Cơ chế Bong bóng suy nghĩ (THINKING — Black & White 1) trước khi hành động
+      this.thinking = null; // { nextState, action, targetEntity, targetPoint, jobKey, spellKey, iconKind, timer, maxTime }
+      this.thoughtFeedback = null; // { kind: "approve" | "reject", iconKind, timer }
+      this.retreatPoint = null;
+
+      // Bộ não Reinforcement Learning
+      this.weights = {
+        EAT_GRAIN: 1.0,
+        HELP_VILLAGE: 0.9,
+        ENTERTAIN_VILLAGERS: 0.8,
+        DEFEND_VILLAGE: 1.1,
+        CAST_RAIN: 1.0,
+        CAST_LIGHTNING: 1.0,
+        EAT_VILLAGER: 0.75,
+        SMASH_BUILDING: 0.65,
+        TERRORIZE_VILLAGERS: 0.7,
+      };
+      // Chỉ số Sáng tạo Đột biến (0..100), 4 trục Tính Cách & Phán quyết Thỉnh Ý Thần Linh (1 lần định hình thói quen)
+      this.creativity = 10;
+      this.forbiddenTimers = {};
+      this.habitDecrees = {}; // { [action]: "allow" | "forbid" | "free" }
+      this.pendingQuestion = null; // { plan, action, questionText }
+      this.oracleCooldown = 18.0; // Để AI Sói Thần tự sinh hoạt, khám phá đảo trước khi hỏi Thỉnh Ý lần đầu
+      this.personality = {
+        kindness: 50, // Nhân Từ (100) <-> Hung Hãn (0)
+        diligence: 50, // Cần Mẫn (100) <-> Hoang Dã (0)
+        autonomy: 50, // Tự Chủ (100) <-> Tuân Lệnh (0)
+        spirituality: 50, // Tâm Linh (0..100)
+      };
+      this.activeArchetypeId = "origin";
+      this.archetypeAuraTimer = 0;
+      this.lastStepHalf = 0;
+      this.activeIslandAction = null; // { action, targetPoint, targetEntity }
+      this.islandActionCooldowns = {};
+      this.nightAtkBuffTimer = 0;
+      this.tauntShieldTimer = 0;
+      this.ultCharge = 35; // Nộ / Linh Khí Tuyệt Kỹ Chủ Động (0..100%)
+
+      // Cơ chế chờ Khen/Phạt đã loại bỏ hoàn toàn (thay bằng Thỉnh Ý Thần Linh 1 lần)
+      this.learningWindow = null;
+      this.currentThought = "Tò mò khám phá hòn đảo...";
+      this.memoryLog = ["Khởi đầu: Sói Con háo hức khám phá hòn đảo cùng 2 cặp nông dân."];
+
+      // Trạng thái AI sống động (gồm THINKING & RETREAT_SHAME phong cách Black & White 1)
+      this.aiState = "IDLE";
+      this.targetPoint = null;
+      this.targetEntity = null;
+      this.carryingType = null; // "wood" | "grain" | "stone" | "rock"
+      this.decisionCooldown = 2.4;
+      this.helpCooldown = 4.0;
+      this.miracleCooldown = 18;
+      this.sleepZTimer = 0;
+
+      // Bộ điều khiển hoạt ảnh cử động 8 hướng & đòn đánh (19 sprite sheet 4–8 khung x2 Thiện/Ác = 38 sheet)
+      this.moveDir = "right"; // "right" | "down" | "up" | "up_diag" | "down_diag"
+      this.walkCycle = 0; // Chuẩn hóa: 1.0 = 1 chu kỳ bước chân trọn vẹn (tự khớp 4 hoặc 8 khung!)
+      this.walkVariant = 0;
+      this.actionAnim = null; // { key, timer, duration }
+      this.prevAnimBlend = null; // Chuyển tiếp mượt giữa 2 trạng thái (Cross-State Blend ~0.12s)
+      this.lastAnimSnap = null;
+      this.hitStopTimer = 0; // Khựng đòn uy lực 55–80ms ngay khoảnh khắc va chạm
+      this.lungeX = 0; // Vọt thân vật lý khi tung đòn cận chiến
+      this.lungeY = 0;
+      this.afterimages = []; // Dư ảnh chuyển động mờ dần khi lao cắn / chạy nước rút
+      this.afterimageTimer = 0;
+      this.clawVfx = []; // 3 vệt móng vuốt phát sáng mỗi đòn cận chiến
+      this.castWaves = []; // Sóng gợn nước (Mưa) & Vết nứt cháy xém mặt đất (Sét)
+      this.roarWaves = []; // 3 vòng sóng âm đồng tâm lan tỏa khi Gầm Uy Nghiêm
+      this.footprints = []; // Dấu chân theo địa hình & bản chất (Bạch Lang sáng / Hỏa Lang tro cháy)
+      this.footprintTimer = 0;
+      this.handCue = null; // "food" | "reward" | "punish" | null (Phản ứng dự đoán theo Bàn Tay Thần)
+      this.evolveVfx = null; // { timer, maxTime, isEvil } — Vòng cổ ngữ & dải sáng tiến hóa uy nghiêm
+      this.finisherVfx = null; // { timer, maxTime, x, y, facing, isEvil } — Đòn chém X chí mạng / kết liễu Boss
+      this.idleYawnTimer = 18.0;
+
+      // Hào quang màu công việc (Vàng/Xanh/Xám/Nâu/Đỏ), Quan sát học hỏi (💡), Khoe công (★)
+      this.workAura = null;
+      this.workAuraTimer = 0;
+      this.observeTimer = 0;
+      this.fishTimer = 0;
+      this.showOffTimer = 0;
+      this.sleepSpot = null;
+      this.favoriteRestSpot = null;
+      this.roaredBossIds = new Set();
+      this.warnedWaveNumber = 0;
+      this.tacticalRetreatTimer = 0;
+
+      // Phản ứng hình ảnh
+      this.auraTimer = 0;
+      this.morphFlash = 0;
+      this.slapFlash = 0;
+      this.happyTimer = 0;
+      this.danceTimer = 0;
+      this.shameTimer = 0;
+      this.shockTimer = 0;
+      this.recoilVx = 0;
+      this.recoilVy = 0;
+      this.handFeedTimer = 0;
+      this.handFeedReady = false;
+    }
+
+    pushLog(msg) {
+      this.memoryLog.unshift(msg);
+      if (this.memoryLog.length > 5) this.memoryLog.pop();
+    }
+
+    isEvil() {
+      return this.alignment < 0;
+    }
+
+    getEvilTerrainRatio() {
+      if (this.alignment >= 0) return 0;
+      return Math.min(1, Math.abs(this.alignment) / 100);
+    }
+
+    getAlignmentZone() {
+      if (this.alignment > 20) return "good";
+      if (this.alignment < -20) return "evil";
+      return "neutral";
+    }
+
+    getStageInfo() {
+      const g = Number.isFinite(this.growth) ? Math.max(0, Math.min(100, this.growth)) : 0;
+      const idx = Math.min(9, Math.floor(g / 10));
+      return GROWTH_STAGES[idx];
+    }
+
+    getStageLevel() {
+      return this.getStageInfo().level;
+    }
+
+    /** Từ Mức 7 (60%+) trở lên: Hóa hình đứng 2 chân — thân người cơ bắp đầu sói uy nghiêm! */
+    isBiped() {
+      return this.getStageLevel() >= 7;
+    }
+
+    /** Nhịp điệu chuyển động phân tầng theo 10 mức phát triển (2 chân Mức 7-10 sải bước nặng nề, uy nghiêm!) */
+    getStageTempo() {
+      const lv = this.getStageLevel();
+      if (lv >= 10) return 0.56;
+      if (lv >= 9) return 0.60;
+      if (lv >= 8) return 0.64;
+      if (lv >= 7) return 0.68;
+      if (lv >= 5) return 0.90;
+      if (lv >= 3) return 1.02;
+      return 1.12;
+    }
+
+    /** Tốc độ đi bộ uy nghiêm thường ngày (chỉ COMBAT mới chạy nước rút!) */
+    getRegalWalkSpeed(mult = 1.0) {
+      const base = this.speed || 138;
+      const bipedDrag = this.isBiped() ? 0.56 : 0.68;
+      return base * bipedDrag * mult;
+    }
+
+    getMoodLabel() {
+      if (this.aiState === "SLEEPING") return "Đang ngủ ngon";
+      if (this.mood >= 75) return "Hạnh phúc";
+      if (this.mood >= 45) return "Bình thường";
+      if (this.mood >= 20) return "Cáu kỉnh";
+      return "Bất ổn";
+    }
+
+    getBondLabel() {
+      if (this.bond >= 45) return "Yêu mến sâu sắc";
+      if (this.bond >= 10) return "Tin tưởng";
+      if (this.bond > -20) return "Dè chừng";
+      if (this.bond > -55) return "Sợ hãi";
+      return "Khiếp sợ";
+    }
+
+    getTitle() {
+      if (this.alignment >= 45) return "Bạch Lang Thánh Thiện";
+      if (this.alignment > 20) return "Bạch Lang Hộ Vệ";
+      if (this.alignment >= -20) return "Sói Trung Lập";
+      if (this.alignment > -50) return "Sói Bóng Tối";
+      return "Hỏa Lang Ác Quỷ";
+    }
+
+    /** Đã học thuộc ít nhất 1 phép bằng cách quan sát Thần (100%) mới được thi triển! */
+    canUseMiracle() {
+      const learnedAny = this.spellKnowledge.rain >= 100 || this.spellKnowledge.lightning >= 100;
+      return learnedAny && this.energy >= 20 && !this.isStunned();
+    }
+
+    /** Cập nhật chiều cao mượt theo 10 mốc trưởng thành (92px -> 268px, Mức 7+ đứng 2 chân cơ bắp) */
+    updateGrowthScale(announce = true, particles = null, sfx = null) {
+      if (!Number.isFinite(this.growth)) this.growth = 5;
+      this.growth = Math.max(0, Math.min(100, this.growth));
+      const prevStage = this.stageId;
+      const prevLv = this.stageLevel || 1;
+      const stage = this.getStageInfo();
+      this.stageId = stage.id;
+      this.stageLevel = stage.level;
+
+      const localT = stage.level === 10
+        ? Math.min(1, (this.growth - 90) / 10)
+        : Math.min(1, (this.growth - stage.minGrowth) / 10);
+      this.drawHeight = Math.max(92, Math.min(268, Math.round(stage.minH + localT * (stage.maxH - stage.minH))));
+      this.hopHeight = stage.biped ? 5 : 6 + (this.growth / 100) * 6;
+
+      const nowMs = performance.now();
+      if (announce && prevStage !== stage.id && (!this._lastEvolveMs || nowMs - this._lastEvolveMs > 280)) {
+        this._lastEvolveMs = nowMs;
+        const justAwakenedBiped = prevLv < 7 && stage.level >= 7;
+        this.evolveVfx = { timer: justAwakenedBiped ? 1.8 : 1.3, maxTime: justAwakenedBiped ? 1.8 : 1.3, isEvil: this.isEvil() };
+        this.playActionAnim(justAwakenedBiped || this.isEvil() ? "wolf_roar_howl" : "wolf_cast_rain", 1.1);
+        if (sfx) sfx.growUp();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 30, Math.min(240, Math.round(this.drawHeight * 0.9)), justAwakenedBiped ? "#7cf5ff" : "#ffe58a");
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 18,
+            justAwakenedBiped
+              ? `⚡ HÓA HÌNH MỨC 7: ${stage.name.toUpperCase()} (ĐỨNG 2 CHÂN)!`
+              : `✨ MỨC ${stage.level}/10: ${stage.name.toUpperCase()}!`,
+            justAwakenedBiped ? "#7cf5ff" : "#ffe58a",
+            justAwakenedBiped ? 28 : 25
+          );
+        }
+        this.pushLog(
+          justAwakenedBiped
+            ? `⚡ Giác ngộ Hóa Hình Mức 7 — ${stage.name} đứng thẳng 2 chân uy nghiêm!`
+            : `Tiến hóa Mức ${stage.level}/10: ${stage.name} (${this.drawHeight}px)!`
+        );
+      }
+    }
+
+    /** Hệ số pha chuyển sắc mượt Bạch Lang (0.0) <-> Hỏa Lang Bóng Tối (1.0) theo alignment (+15 -> -20) */
+    getEvilVisualBlend() {
+      return Math.max(0, Math.min(1, (15 - this.alignment) / 35));
+    }
+
+    addGrowth(amount, particles, sfx, opts = {}) {
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      if (!Number.isFinite(this.growth)) this.growth = 5;
+      if (this.growth >= 100) {
+        this.growth = 100;
+        this.updateGrowthScale(false);
+        return;
+      }
+      // Cân bằng nhịp trưởng thành cho trải nghiệm chơi trọn vẹn ~15 phút (Mức 7 hóa 2 chân ở ~8-9p, Mức 10 ở ~15p)
+      const paceMult = opts && opts.raw ? 1.0 : this.growth >= 60 ? 0.3 : 0.38;
+      const gained = Math.max(0.1, Number((amount * paceMult).toFixed(2)));
+      this.growth = Math.min(100, Math.max(0, Number((this.growth + gained).toFixed(2))));
+      this.updateGrowthScale(true, particles, sfx);
+    }
+
+    isStunned() {
+      return this.stunnedTimer > 0;
+    }
+
+    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị */
+    syncCombatStats(village) {
+      const buffs = village && typeof village.getShrineBuffs === "function"
+        ? village.getShrineBuffs()
+        : { hpBonus: 0, atkBonus: 0 };
+      const eq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
+      this.equipStats = eq;
+      const arch = typeof this.getArchetype === "function" ? this.getArchetype() : ARCHETYPES.origin;
+
+      const prevMax = this.maxHp || 157;
+      const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
+      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0)) * guardianHpMult;
+      this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1));
+      if (this.maxHp > prevMax) {
+        this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
+      }
+      this.hp = Math.min(this.maxHp, Math.max(0, this.hp));
+      const evilAtkMult = this.isEvil() ? 1.25 : 1.0;
+      const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
+      const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
+      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) * evilAtkMult * feralAtkMult * nightBuffMult;
+      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1));
+      this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100));
+    }
+
+    /** Mặc trang bị rơi trên đảo hoặc từ kho & phát hiệu ứng cổ ngữ */
+    equipLootItem(item, particles = null, sfx = null, village = null) {
+      if (!this.equipment || !item) return null;
+      const prev = this.equipment.equipItem(item);
+      this.syncCombatStats(village);
+      this.equipVfxTimer = 0.9;
+      this.evolveVfx = { timer: 0.75, maxTime: 0.75, isEvil: this.isEvil() };
+      this.playActionAnim("wolf_happy_pet", 0.85);
+      const name = this.equipment.getItemDisplayName(item, this.isEvil());
+      const rar = global.BW2.RARITIES ? global.BW2.RARITIES[item.rarity] : null;
+      if (sfx) sfx.creatureBless();
+      if (particles) {
+        const col = rar ? rar.color : "#ffe27a";
+        particles.spawnRing(this.x, this.y - 16, 110, col);
+        particles.spawnText(this.x, this.y - this.drawHeight - 18, `✦ TRANG BỊ: ${name}`, col, 24);
+      }
+      this.currentThought = `Tiếp nhận ${name} — uy lực gia tăng!`;
+      this.pushLog(`Mặc trang bị mới: ${name}.`);
+      return prev;
+    }
+
+    heal(amount, particles = null) {
+      if (amount <= 0) return;
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + amount);
+      const gained = Math.round(this.hp - before);
+      if (gained > 0 && particles) {
+        particles.spawnText(this.x, this.y - this.drawHeight - 10, `+${gained} HP`, "#8ef7c8", 22);
+      }
+    }
+
+    takeDamage(amount, opts = {}) {
+      if (this.isStunned()) return false;
+      const { particles, sfx, triggerShake, attacker = null } = opts;
+
+      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 25% sát thương + Giáp trang bị
+      const hasLightArmor = !this.isEvil() && this.bond >= 15;
+      let dmgMult = hasLightArmor ? 0.75 : 1.0;
+      const eq = this.equipStats || {};
+      if (eq.damageReduce > 0) {
+        dmgMult *= Math.max(0.45, 1 - eq.damageReduce / 100);
+      }
+      if (eq.affixes && eq.affixes.has("low_hp_shield") && this.hp < this.maxHp * 0.4) {
+        dmgMult *= 0.8;
+      }
+      const finalDmg = Math.max(2, Math.round(amount * dmgMult));
+
+      this.hp = Math.max(0, this.hp - finalDmg);
+      this.slapFlash = 0.16;
+      if (sfx) sfx.hit(finalDmg >= 20);
+      if (particles) {
+        particles.spawnText(
+          this.x + (Math.random() - 0.5) * 24,
+          this.y - this.drawHeight * 0.8,
+          `-${finalDmg}`,
+          hasLightArmor || (eq.damageReduce > 0) ? "#8edfff" : "#ff5938",
+          23
+        );
+      }
+
+      // Phản đòn từ Chiến Giáp
+      if (attacker && attacker.alive && eq.reflectPct > 0) {
+        const refDmg = Math.max(2, Math.round(amount * (eq.reflectPct / 100)));
+        attacker.takeDamage(refDmg, { particles, sfx: null, source: "wolf" });
+      }
+
+      if (attacker && attacker.alive && this.aiState !== "COMBAT" && !this.isActionForbidden("DEFEND_VILLAGE")) {
+        this.aiState = "COMBAT";
+        this.targetEntity = attacker;
+      }
+
+      if (this.hp <= 0) {
+        // Không bao giờ chết vĩnh viễn -> Kiệt sức 12s hồi phục cạnh Đền thờ rồi hồi sinh 55% HP!
+        this.stunnedTimer = 12.0;
+        this.aiState = "IDLE";
+        this.targetEntity = null;
+        this.carryingType = null;
+        this.isMoving = false;
+        this.currentThought = "Kiệt sức rồi... cần nghỉ ngơi hồi phục sức mạnh!";
+        if (triggerShake) triggerShake(10, 0.28);
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 16, 110, "#ff8c52");
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, "SÓI KIỆT SỨC! HỒI PHỤC 12s", "#ff8c52", 26);
+        }
+        this.pushLog("Kiệt sức trong trận chiến — đang hồi phục 12s.");
+        return true;
+      }
+      return false;
+    }
+
+    /** Hitbox tự động co giãn theo kích thước trưởng thành hiện tại của Sói */
+    hitTest(mx, my) {
+      const cx = this.x;
+      const cy = this.y - this.drawHeight * 0.48;
+      const rx = Math.max(52, this.drawHeight * 0.48);
+      const ry = Math.max(48, this.drawHeight * 0.46);
+      const nx = (mx - cx) / rx;
+      const ny = (my - cy) / ry;
+      return nx * nx + ny * ny <= 1;
+    }
+
+    /** Vùng miệng/đầu Sói để đút ăn trực tiếp bằng Bàn tay Thần */
+    getMouthPosition() {
+      if (this.isBiped()) {
+        return {
+          x: this.x + this.facing * this.drawHeight * 0.16,
+          y: this.y - this.drawHeight * 0.84,
+        };
+      }
+      return {
+        x: this.x + this.facing * this.drawHeight * 0.3,
+        y: this.y - this.drawHeight * 0.62,
+      };
+    }
+
+    shiftAlignment(delta, particles, sfx) {
+      const wasEvil = this.isEvil();
+      this.alignment = Math.max(-100, Math.min(100, this.alignment + delta));
+      const nowEvil = this.isEvil();
+      this.spriteKey = nowEvil ? "wolf_evil" : "wolf_good";
+
+      if (wasEvil !== nowEvil) {
+        this.morphFlash = 0.5;
+        this.evolveVfx = { timer: 1.15, maxTime: 1.15, isEvil: nowEvil };
+        this.playActionAnim(nowEvil ? "wolf_roar_howl" : "wolf_cast_rain", 0.95);
+        if (sfx) sfx.morph(nowEvil);
+        if (particles) {
+          const color = nowEvil ? "#ff5c2b" : "#72e8f7";
+          particles.spawnRing(this.x, this.y - 36, Math.round(this.drawHeight * 0.72), color);
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 18,
+            nowEvil ? "🔥 HÓA HỎA LANG BÓNG TỐI!" : "✨ HÓA BẠCH LANG THÁNH THIỆN!",
+            color,
+            26
+          );
+          for (let i = 0; i < 24; i++) {
+            const ang = (Math.PI * 2 * i) / 24;
+            particles.spawn(this.x, this.y - this.drawHeight * 0.4, {
+              vx: Math.cos(ang) * (55 + Math.random() * 85),
+              vy: Math.sin(ang) * (45 + Math.random() * 65) - 20,
+              size: 5,
+              color: i % 2 === 0 ? color : "#ffe27a",
+              life: 0.7,
+            });
+          }
+        }
+        this.pushLog(nowEvil ? "Chuyển hóa thành Hỏa Lang Bóng Tối!" : "Chuyển hóa thành Bạch Lang Thánh Thiện!");
+      }
+      return wasEvil !== nowEvil;
+    }
+
+    /** Đã loại bỏ hoàn toàn cơ chế chờ Khen/Phạt sau hành động (thay bằng Thỉnh Ý 1 lần) */
+    openLearningWindow() {
+      this.learningWindow = null;
+      this.decisionCooldown = Math.min(this.decisionCooldown || 2.5, 3.5);
+    }
+
+    shiftPersonality(deltas = {}, particles = null, sfx = null) {
+      if (!this.personality) {
+        this.personality = { kindness: 50, diligence: 50, autonomy: 50, spirituality: 50 };
+      }
+      for (const key of ["kindness", "diligence", "autonomy", "spirituality"]) {
+        if (typeof deltas[key] === "number") {
+          this.personality[key] = Math.max(0, Math.min(100, this.personality[key] + deltas[key]));
+        }
+      }
+      this.checkArchetypeAwakening(particles, sfx);
+    }
+
+    /** Tính Hình Thái Tính Cách đang kích hoạt (5 Hình Thái cốt lõi + Khởi Nguyên) */
+    getArchetype() {
+      const p = this.personality || { kindness: 50, diligence: 50, autonomy: 50, spirituality: 50 };
+      const scores = {
+        guardian:
+          Math.max(0, p.kindness - 50) * 1.15 +
+          Math.max(0, p.diligence - 48) * 0.85 +
+          (this.alignment >= 22 ? 4 : 0),
+        feral:
+          Math.max(0, 50 - p.kindness) * 1.1 +
+          Math.max(0, 52 - p.diligence) * 0.9,
+        free_spirit:
+          Math.max(0, p.autonomy - 50) * 1.35 +
+          (this.creativity >= 32 ? 6 : 0),
+        tyrant:
+          (this.alignment <= -10 || p.kindness <= 36
+            ? (this.alignment <= -15 ? 9 : 0) +
+              Math.max(0, 50 - p.kindness) * 1.1 +
+              Math.max(0, p.diligence - 44) * 0.75 +
+              (this.alignment < 0 ? Math.abs(this.alignment) * 0.22 : 0)
+            : 0),
+        mystic: Math.max(0, p.spirituality - 50) * 1.35,
+      };
+      // Giữ độ ổn định nhỏ (+4) cho Hình Thái hiện tại tránh nhảy liên tục khi 2 chỉ số sát nhau
+      if (this.activeArchetypeId && scores[this.activeArchetypeId] !== undefined) {
+        scores[this.activeArchetypeId] += 4;
+      }
+      let bestId = "origin";
+      let bestScore = 12; // Ngưỡng thức tỉnh (~2-3 Thánh Chỉ cùng hướng là bắt đầu lộ rõ Hình Thái!)
+      for (const [id, sc] of Object.entries(scores)) {
+        if (sc >= bestScore) {
+          bestScore = sc;
+          bestId = id;
+        }
+      }
+      return ARCHETYPES[bestId] || ARCHETYPES.origin;
+    }
+
+    checkArchetypeAwakening(particles = null, sfx = null) {
+      const arch = this.getArchetype();
+      if (arch.id !== this.activeArchetypeId) {
+        const prev = this.activeArchetypeId;
+        this.activeArchetypeId = arch.id;
+        if (arch.id !== "origin" && prev !== arch.id) {
+          this.evolveVfx = { timer: 1.25, maxTime: 1.25, isEvil: arch.id === "tyrant" || this.isEvil() };
+          this.playActionAnim("wolf_roar_howl", 0.9);
+          if (sfx) sfx.growUp();
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 20, 155, arch.color);
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 26,
+              `✨ THỨC TỈNH HÌNH THÁI: ${arch.icon} ${arch.name.toUpperCase()}!`,
+              arch.color,
+              25
+            );
+          }
+          this.pushLog(`✨ Thức tỉnh Hình Thái ${arch.icon} ${arch.name}: ${arch.passiveShort}`);
+        }
+      }
+      return arch;
+    }
+
+    getPersonalityTitle() {
+      const arch = this.getArchetype();
+      return `${arch.icon} ${arch.name}`;
+    }
+
+    /** Kiểm tra cơ hội Đột Biến x2 (Thần Thú Tự Do có tỷ lệ tối thiểu 30%!) */
+    isMutationSpark() {
+      const arch = this.getArchetype();
+      const baseChance = this.creativity >= 30 ? this.creativity / 135 : 0;
+      const chance = arch.id === "free_spirit" ? Math.max(0.30, baseChance + 0.14) : baseChance;
+      return Math.random() < chance;
+    }
+
+    /** Xung Nội Tại Đảo của 5 Hình Thái Tính Cách (kích hoạt mỗi ~1.6s khi Sói còn tỉnh táo) */
+    applyArchetypeAura(dt, ctxObj = {}) {
+      this.archetypeAuraTimer = (this.archetypeAuraTimer || 0) - dt;
+      if (this.archetypeAuraTimer > 0) return;
+      this.archetypeAuraTimer = 1.6;
+
+      const arch = this.checkArchetypeAwakening(ctxObj.particles, ctxObj.sfx);
+      if (arch.id === "origin") return;
+
+      const { village, villagers = [], particles } = ctxObj;
+
+      if (arch.id === "guardian") {
+        // 🛡 Hộ Vệ Nhân Từ: Tự sửa nhẹ công trình & cổ vũ dân gần Sói (+25% tốc độ)
+        let blessed = false;
+        for (const v of villagers) {
+          if (v.alive && !v.isChild && Math.hypot(v.x - this.x, v.y - this.y) <= 220) {
+            v.applyWorkBoost("cheer", 3.2);
+            blessed = true;
+          }
+        }
+        if (village && village.buildings) {
+          for (const b of village.buildings) {
+            if (b.alive && b.built && b.hp < b.maxHp && Math.hypot(b.x - this.x, b.y - this.y) <= 240) {
+              b.hp = Math.min(b.maxHp, b.hp + 6);
+              blessed = true;
+            }
+          }
+        }
+        if (blessed && particles && Math.random() < 0.45) {
+          particles.spawnHeart(this.x + (Math.random() - 0.5) * 44, this.y - this.drawHeight * 0.65);
+        }
+      } else if (arch.id === "tyrant") {
+        // 🔥 Bạo Chúa Đảo Thần: Uy áp dung nham ép dân gần Sói làm nhanh +45% & dâng thêm Mana sợ hãi
+        let fearedCount = 0;
+        for (const v of villagers) {
+          if (v.alive && !v.isChild && Math.hypot(v.x - this.x, v.y - this.y) <= 230) {
+            v.applyWorkBoost("fear", 3.2);
+            fearedCount++;
+          }
+        }
+        if (fearedCount > 0 && village) {
+          village.addMana(Math.min(3.0, fearedCount * 0.65));
+        }
+      } else if (arch.id === "mystic") {
+        // 🌙 Ẩn Sĩ Huyền Bí: Đền hồi thêm +40% Mana & tự tụ linh khí học phép khi ở gần Đền/Đài
+        if (village) {
+          village.addMana(1.6);
+          const altar = village.altar;
+          const nearSacred =
+            (altar && Math.hypot(this.x - altar.x, this.y - altar.y) <= 230) ||
+            (village.buildings &&
+              village.buildings.some((b) => b.alive && b.built && b.type === "shrine" && Math.hypot(this.x - b.x, this.y - b.y) <= 220));
+          if (nearSacred) {
+            this.addUltCharge(1.2);
+            if (this.spellKnowledge.rain > 0 && this.spellKnowledge.rain < 100) {
+              this.spellKnowledge.rain = Math.min(100, this.spellKnowledge.rain + 1.5);
+            }
+            if (this.spellKnowledge.lightning > 0 && this.spellKnowledge.lightning < 100) {
+              this.spellKnowledge.lightning = Math.min(100, this.spellKnowledge.lightning + 1.5);
+            }
+          }
+        }
+      } else if (arch.id === "free_spirit") {
+        // ⚖ Thần Thú Tự Do: Tự tích Cảm hứng Sáng Tạo liên tục để kích hoạt Đột Biến x2
+        this.creativity = Math.min(100, this.creativity + 1.1);
+      } else if (arch.id === "feral") {
+        // ⚔ Chiến Lang Hoang Dã: Tự hồi nhẹ Nộ chiến đấu khi có kẻ địch trên đảo
+        if (ctxObj.enemies && ctxObj.enemies.length > 0) {
+          this.addUltCharge(2.2);
+        }
+      }
+    }
+
+    addUltCharge(amount) {
+      this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + amount));
+    }
+
+    /** 5 Tuyệt Kỹ Chủ Động RIÊNG BIỆT theo từng Hình Thái Tính Cách (khi Nộ / Linh Khí đạt 100%) */
+    triggerUltimate(ctxObj = {}) {
+      if ((this.ultCharge || 0) < 100) return false;
+      const { particles, sfx, village, villagers = [], enemies = [], triggerShake, onWolfCastRain, onWolfCastLightning, onSpawnResource } = ctxObj;
+      this.ultCharge = 0;
+
+      const arch = this.getArchetype();
+
+      // 1. ⚔ CHIẾN LANG HOANG DÃ: CUỒNG NỘ CHẤN ĐỊA (210 ST diện rộng + Choáng 1.4s + Buff ATK 20s)
+      if (arch.id === "feral") {
+        this.playActionAnim("wolf_attack_bite", 1.1, { heavySlam: true });
+        this.spawnCastWave("lightning", this.x, this.y);
+        this.spawnRoarWaves(true);
+        this.nightAtkBuffTimer = 20;
+        enemies.forEach((en) => {
+          if (en.alive && Math.hypot(en.x - this.x, en.y - this.y) <= 320) {
+            const ang = Math.atan2(en.y - this.y, en.x - this.x);
+            en.takeDamage(210, {
+              particles,
+              sfx,
+              knockVx: Math.cos(ang) * 260,
+              knockVy: Math.sin(ang) * 260,
+              stunDuration: 1.4,
+              source: "wolf",
+              village,
+              onKilled: ctxObj.onEnemyKilled,
+            });
+          }
+        });
+        if (sfx) sfx.thunder();
+        if (triggerShake) triggerShake(14, 0.45);
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 14, 290, "#ff9052");
+          particles.spawnRing(this.x, this.y - 14, 185, "#ffe27a");
+          particles.spawnText(this.x, this.y - this.drawHeight - 24, "⚔ TUYỆT KỸ: CUỒNG NỘ CHẤN ĐỊA!", "#ff9052", 27);
+        }
+        this.pushLog("⚔ Kích hoạt Tuyệt Kỹ: CUỒNG NỘ CHẤN ĐỊA (210 ST + Choáng + Buff ATK 20s)!");
+        return true;
+      }
+
+      // 2. 🔥 BẠO CHÚA ĐẢO THẦN: THIÊN HỎA TRỪNG PHẠT (165 ST lửa toàn đảo + ép toàn dân chạy nhanh 20s)
+      if (arch.id === "tyrant") {
+        this.playActionAnim("wolf_roar_howl", 1.15);
+        this.spawnCastWave("lightning", this.x, this.y);
+        this.spawnRoarWaves(true);
+        enemies.forEach((en) => {
+          if (en.alive) {
+            const ang = Math.atan2(en.y - this.y, en.x - this.x);
+            en.takeDamage(165, {
+              particles,
+              sfx,
+              knockVx: Math.cos(ang) * 180,
+              knockVy: Math.sin(ang) * 180,
+              stunDuration: 0.8,
+              source: "wolf",
+              village,
+              onKilled: ctxObj.onEnemyKilled,
+            });
+            if (particles) particles.spawnRing(en.x, en.y - 12, 82, "#ff4d38");
+          }
+        });
+        villagers.forEach((v) => {
+          if (v.alive && !v.isChild) v.applyWorkBoost("fear", 20.0);
+        });
+        if (village) village.addMana(20);
+        if (sfx) sfx.creatureInferno();
+        if (triggerShake) triggerShake(13, 0.45);
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 14, 300, "#ff4d38");
+          particles.spawnText(this.x, this.y - this.drawHeight - 24, "🔥 TUYỆT KỸ: THIÊN HỎA TRỪNG PHẠT!", "#ff664d", 27);
+        }
+        this.pushLog("🔥 Kích hoạt Tuyệt Kỹ: THIÊN HỎA TRỪNG PHẠT (165 ST toàn đảo + ép dân tăng tốc 20s)!");
+        return true;
+      }
+
+      // 3. 🌙 ẨN SĨ HUYỀN BÍ: CỔ NGỮ TINH TÚ (Làm chậm toàn quái + 45 Mana + 3 tia Sét Linh Khí!)
+      if (arch.id === "mystic") {
+        this.playActionAnim("wolf_attack_lightning", 1.15);
+        this.spawnCastWave("rain", this.x, this.y);
+        if (village) village.addMana(45);
+        const aliveEnemies = enemies.filter((e) => e.alive);
+        aliveEnemies.forEach((en) => {
+          en.speed = Math.max(20, (en.speed || 48) * 0.55);
+          en.stunTimer = Math.max(en.stunTimer || 0, 1.5);
+          if (particles) particles.spawnRing(en.x, en.y - 10, 74, "#c59eff");
+        });
+        // 3 tia Sét Linh Khí tự tìm mục tiêu (hoặc hồi 30% HP + 15 Tinh Hoa nếu đảo đang yên bình)
+        if (aliveEnemies.length > 0) {
+          for (let i = 0; i < 3; i++) {
+            const target = aliveEnemies[i % aliveEnemies.length];
+            if (target && target.alive) {
+              target.takeDamage(130, {
+                particles,
+                sfx: i === 0 ? sfx : null,
+                knockVx: 0,
+                knockVy: -80,
+                stunDuration: 1.0,
+                source: "wolf",
+                village,
+                onKilled: ctxObj.onEnemyKilled,
+              });
+              if (onWolfCastLightning) onWolfCastLightning(target.x, target.y);
+            }
+          }
+        } else {
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.35));
+          if (this.equipment) this.equipment.essence += 12;
+        }
+        if (sfx) sfx.creatureBless();
+        if (triggerShake) triggerShake(8, 0.32);
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 16, 250, "#c59eff");
+          particles.spawnText(this.x, this.y - this.drawHeight - 24, "🌙 TUYỆT KỸ: CỔ NGỮ TINH TÚ (+45M)!", "#d5b8ff", 27);
+        }
+        this.pushLog("🌙 Kích hoạt Tuyệt Kỹ: CỔ NGỮ TINH TÚ (Làm chậm quái + 45 Mana + 3 Sét Linh Khí)!");
+        return true;
+      }
+
+      // 4. ⚖ THẦN THÚ TỰ DO: LINH HỒN TỰ DO (Bùng nổ 2 kỳ tích ngẫu nhiên cực mạnh!)
+      if (arch.id === "free_spirit") {
+        this.playActionAnim("wolf_cast_rain", 1.15);
+        this.spawnRoarWaves(false);
+        this.creativity = Math.min(100, this.creativity + 20);
+        const effects = ["rain_bloom", "thunder_volley", "full_restore", "treasure_burst"];
+        const chosen = [];
+        while (chosen.length < 2) {
+          const pick = effects[Math.floor(Math.random() * effects.length)];
+          if (!chosen.includes(pick)) chosen.push(pick);
+        }
+        const desc = [];
+        for (const eff of chosen) {
+          if (eff === "rain_bloom") {
+            if (onWolfCastRain) onWolfCastRain(this.x, this.y);
+            if (onSpawnResource) {
+              onSpawnResource("grain", this.x + 48, this.y + 12, true);
+              onSpawnResource("tree", this.x - 52, this.y + 10, true);
+            }
+            if (village) village.addGrain(35);
+            desc.push("Mưa Sinh Sôi (+35 Lúa)");
+          } else if (eff === "thunder_volley") {
+            const alive = enemies.filter((e) => e.alive);
+            if (alive.length > 0) {
+              alive.slice(0, 3).forEach((en) => {
+                en.takeDamage(145, { particles, sfx, source: "wolf", village, onKilled: ctxObj.onEnemyKilled });
+                if (onWolfCastLightning) onWolfCastLightning(en.x, en.y);
+              });
+            } else if (onWolfCastLightning) {
+              onWolfCastLightning(this.x + this.facing * 120, this.y);
+            }
+            desc.push("Loạt Sét Tự Do");
+          } else if (eff === "full_restore") {
+            this.hp = this.maxHp;
+            this.energy = 100;
+            this.mood = 100;
+            if (village) village.addMana(30);
+            desc.push("Hồi Toàn Lực + 30M");
+          } else {
+            if (this.equipment) this.equipment.essence += 22;
+            if (village) {
+              village.addWood(30);
+              village.addStone(20);
+            }
+            desc.push("Kho Báu (+22💎·30G·20Đ)");
+          }
+        }
+        if (sfx) sfx.growUp();
+        if (triggerShake) triggerShake(9, 0.35);
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 16, 240, "#ffe27a");
+          particles.spawnText(this.x, this.y - this.drawHeight - 24, `⚖ LINH HỒN TỰ DO: ${desc.join(" + ")}!`, "#ffe27a", 24);
+        }
+        this.pushLog(`⚖ Kích hoạt Tuyệt Kỹ: LINH HỒN TỰ DO (${desc.join(" + ")})!`);
+        return true;
+      }
+
+      // 5. 🛡 HỘ VỆ NHÂN TỪ (hoặc Khởi Nguyên): THÁNH QUANG HỘ ĐẢO
+      this.playActionAnim("wolf_cast_rain", 1.2);
+      this.spawnCastWave("rain", this.x, this.y);
+      this.spawnRoarWaves(this.isEvil());
+      this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.5));
+      this.energy = Math.min(100, this.energy + 30);
+      this.tauntShieldTimer = 10;
+      if (village) {
+        village.addMana(25);
+        village.buildings.forEach((b) => {
+          if (b.alive && b.built) b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.45));
+        });
+      }
+      enemies.forEach((en) => {
+        if (en.alive) {
+          const ang = Math.atan2(en.y - this.y, en.x - this.x);
+          en.takeDamage(95, {
+            particles,
+            sfx,
+            knockVx: Math.cos(ang) * 210,
+            knockVy: Math.sin(ang) * 210,
+            stunDuration: 1.0,
+            source: "wolf",
+            village,
+            onKilled: ctxObj.onEnemyKilled,
+          });
+        }
+      });
+      if (sfx) sfx.growUp();
+      if (triggerShake) triggerShake(8, 0.35);
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 16, 240, "#7df5b8");
+        particles.spawnRing(this.x, this.y - 16, 160, "#ffe27a");
+        particles.spawnText(this.x, this.y - this.drawHeight - 24, "🛡 TUYỆT KỸ: THÁNH QUANG HỘ ĐẢO!", "#7df5b8", 27);
+      }
+      this.pushLog("🛡 Kích hoạt Tuyệt Kỹ: THÁNH QUANG HỘ ĐẢO (Hồi HP Sói & Làng, Khiên Thánh 10s)!");
+      return true;
+    }
+
+    /** Học qua quan sát (Imitation Learning): thấy hành động của người chơi */
+    observePlayerAction(kind, particles) {
+      if (this.aiState === "SLEEPING") return;
+
+      if (kind === "rain") {
+        this.weights.EAT_GRAIN = Math.min(3.0, Number((this.weights.EAT_GRAIN + 0.12).toFixed(2)));
+        this.weights.HELP_VILLAGE = Math.min(3.0, Number((this.weights.HELP_VILLAGE + 0.12).toFixed(2)));
+        this.currentThought = "Quan sát Phép Mưa... học cách giúp làng!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 14, "Quan sát: Thiện!", "#8ef7c8", 22);
+        }
+        this.pushLog("Quan sát Phép Mưa -> tăng xu hướng giúp làng.");
+      } else if (kind === "lightning" || kind === "sea_drop") {
+        this.weights.SMASH_BUILDING = Math.min(3.0, Number((this.weights.SMASH_BUILDING + 0.16).toFixed(2)));
+        this.weights.TERRORIZE_VILLAGERS = Math.min(3.0, Number((this.weights.TERRORIZE_VILLAGERS + 0.16).toFixed(2)));
+        this.currentThought = "Quan sát sự hủy diệt... bản năng hung dữ trỗi dậy!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 14, "Quan sát: Hung dữ!", "#ff8e6e", 22);
+        }
+        this.pushLog("Quan sát phép Sét/ném dân -> tăng xu hướng phá phách.");
+      }
+    }
+
+    /**
+     * Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — Black & White 1):
+     * Khi người chơi thi triển Mưa/Sét trong tầm nhìn 280px quanh Sói (hoặc đang dắt dây):
+     * - Sói tạm dừng việc, quay đầu nhìn về vị trí phép, hiện bong bóng 💡 + thanh tiến độ +34%
+     * - Xem 3 lần đạt 100% -> chúc mừng 8-bit & ghi log "Sói Thần đã học được phép [Tên phép]!"
+     */
+    observePlayerSpell(spellKey, sx, sy, ctxObj = {}) {
+      if (this.isStunned()) return false;
+      if (spellKey !== "rain" && spellKey !== "lightning") return false;
+      const { particles, sfx, isLeashed = false } = ctxObj;
+
+      const dist = Math.hypot(sx - this.x, sy - this.y);
+      if (dist > 280 && !isLeashed) return false;
+
+      // Đánh thức nhẹ nếu đang ngủ & tạm dừng việc không khẩn cấp để quay đầu nhìn phép!
+      if (this.aiState === "SLEEPING") this.aiState = "IDLE";
+      if (this.aiState !== "COMBAT") {
+        this.isMoving = false;
+        this.observeSpellTimer = 2.1;
+      }
+      this.updateDirection(sx - this.x, sy - this.y);
+
+      const prev = this.spellKnowledge[spellKey] || 0;
+      const next = Math.min(100, prev + 34);
+      const gained = next - prev;
+      this.spellKnowledge[spellKey] = next;
+      const justMastered = prev < 100 && next >= 100;
+      const spellName = SPELL_NAMES[spellKey] || spellKey;
+
+      this.spellLearnBubble = {
+        spellKey,
+        timer: justMastered ? 3.4 : 2.6,
+        maxTime: justMastered ? 3.4 : 2.6,
+        gained: gained > 0 ? gained : 0,
+        pct: next,
+        mastered: justMastered,
+      };
+
+      if (justMastered) {
+        this.happyTimer = 0.9;
+        this.playActionAnim(spellKey === "rain" ? "wolf_cast_rain" : "wolf_attack_lightning", 0.95);
+        this.spellCooldown = 5.0; // Sẵn sàng thử nghiệm phép mới học sớm!
+        this.currentThought = `💡 Tuyệt vời! Mình đã học thuộc phép ${spellName}!`;
+        if (sfx) sfx.victory();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 22, Math.round(this.drawHeight * 0.78), spellKey === "rain" ? "#7cf5ff" : "#ffe27a");
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 20,
+            `💡 ĐÃ HỌC THUỘC PHÉP ${spellName.toUpperCase()}! (100%)`,
+            spellKey === "rain" ? "#7cf5ff" : "#ffe27a",
+            26
+          );
+        }
+        this.pushLog(`Sói Thần đã học được phép ${spellName}!`);
+      } else if (gained > 0) {
+        this.currentThought = `💡 Đang nhìn Thần làm mẫu phép ${spellName} (${next}%)...`;
+        if (sfx) sfx.learn(true);
+        if (particles) {
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 16,
+            `💡 Học phép ${spellName}: +${gained}% (${next}%)`,
+            spellKey === "rain" ? "#8ef7ff" : "#ffd257",
+            22
+          );
+        }
+        this.pushLog(`Quan sát phép ${spellName}: +${gained}% (${next}%).`);
+      } else {
+        this.currentThought = `Mình đã thành thạo phép ${spellName} rồi!`;
+      }
+
+      if (spellKey === "rain") {
+        this.weights.EAT_GRAIN = Math.min(3.0, Number((this.weights.EAT_GRAIN + 0.08).toFixed(2)));
+        this.weights.HELP_VILLAGE = Math.min(3.0, Number((this.weights.HELP_VILLAGE + 0.08).toFixed(2)));
+      } else {
+        this.weights.SMASH_BUILDING = Math.min(3.0, Number((this.weights.SMASH_BUILDING + 0.1).toFixed(2)));
+        this.weights.TERRORIZE_VILLAGERS = Math.min(3.0, Number((this.weights.TERRORIZE_VILLAGERS + 0.1).toFixed(2)));
+      }
+      return true;
+    }
+
+    /** Cập nhật hướng cử động đầy đủ 8 hướng (trước / sau / chéo lên / chéo xuống / ngang trái-phải) */
+    updateDirection(dx, dy = 0) {
+      if (dx > 2) this.facing = 1;
+      else if (dx < -2) this.facing = -1;
+
+      const adx = Math.abs(dx);
+      const ady = Math.abs(dy);
+      if (ady < 4 && adx < 4) return;
+
+      if (dy > 6 && ady > adx * 1.15) {
+        this.moveDir = "down";
+      } else if (dy < -6 && ady > adx * 1.15) {
+        this.moveDir = "up";
+      } else if (dy < -4 && ady > adx * 0.36) {
+        this.moveDir = "up_diag";
+      } else if (dy > 4 && ady > adx * 0.36) {
+        this.moveDir = "down_diag";
+      } else {
+        this.moveDir = "right";
+      }
+    }
+
+    /** Kích hoạt chuỗi hoạt ảnh hành động (tự động khớp 4 hoặc 8 khung hình + đường cong tốc độ uy lực) */
+    playActionAnim(key, duration = 0.62, opts = {}) {
+      let heavySlam = Boolean(opts && opts.heavySlam);
+      let dur = duration;
+      if (key === "wolf_attack_bite" && this.isBiped()) {
+        this._bipedAttackCount = (this._bipedAttackCount || 0) + 1;
+        if (!heavySlam && this._bipedAttackCount % 3 === 0) {
+          heavySlam = true;
+          dur = Math.max(duration, 0.88);
+        }
+      }
+      this.actionAnim = { key, timer: 0, duration: dur, heavySlam };
+    }
+
+    /** Hiệu ứng khen thưởng tiết chế, uy nghiêm (vòng cổ ngữ vàng-lam dịu + vài tia sáng, bỏ mưa tim hoạt hình) */
+    spawnNoblePraiseVfx(particles) {
+      if (!particles) return;
+      const col = this.isEvil() ? "#ff9e52" : "#ffe694";
+      const subCol = this.isEvil() ? "#ff5c2b" : "#7cf5ff";
+      particles.spawnRing(this.x, this.y - 6, Math.round(this.drawHeight * 0.48), col);
+      for (let i = 0; i < 3; i++) {
+        particles.spawn(
+          this.x + (Math.random() - 0.5) * this.drawHeight * 0.5,
+          this.y - this.drawHeight * 0.55 - Math.random() * 18,
+          {
+            vx: (Math.random() - 0.5) * 14,
+            vy: -28 - Math.random() * 16,
+            size: 4,
+            color: i === 0 ? col : subCol,
+            life: 0.75,
+          }
+        );
+      }
+    }
+
+    /** Tạo 3 vệt móng vuốt phát sáng + vọt thân vật lý + khựng đòn uy lực (Hit-Stop 55–80ms) · Ăn theo màu 5 Hình Thái! */
+    spawnClawSlash(tx, ty, ang, isEvil, isCrit = false, particles = null) {
+      const dist = Math.min(26, Math.max(14, this.drawHeight * 0.14));
+      this.lungeX = Math.cos(ang) * dist;
+      this.lungeY = Math.sin(ang) * (dist * 0.55);
+      this.hitStopTimer = Math.max(this.hitStopTimer, isCrit ? 0.08 : 0.055);
+      const clawItem = this.equipment && this.equipment.equipped.claw;
+      const eqColor = clawItem && global.BW2.RARITIES && clawItem.rarity !== "common"
+        ? global.BW2.RARITIES[clawItem.rarity].color
+        : null;
+      const arch = typeof this.getArchetype === "function" ? this.getArchetype() : null;
+      const archColor = arch && arch.id !== "origin" ? arch.color : null;
+      const clawColor = archColor || eqColor;
+      const comboParity = (this.combatHitCount || 0) % 2;
+      if (isCrit && this.isBiped()) {
+        this.slamJumpTimer = 0.42;
+      }
+      this.clawVfx.push({
+        x: tx,
+        y: ty - (this.isBiped() ? 42 : 20),
+        ang,
+        facing: this.facing,
+        isEvil,
+        isCrit,
+        comboParity,
+        clawColor,
+        timer: isCrit ? 0.34 : 0.28,
+        maxTime: isCrit ? 0.34 : 0.28,
+        radius: Math.round(this.drawHeight * (isCrit ? 0.58 : 0.44)),
+      });
+      if (this.clawVfx.length > 6) this.clawVfx.shift();
+      // Bụi đất va chạm theo hướng đánh & màu Hình Thái
+      if (particles) {
+        const sparkCol = clawColor || (isEvil ? "#ff7a38" : "#8ef7ff");
+        for (let i = 0; i < (isCrit ? 10 : 6); i++) {
+          const spread = ang + (Math.random() - 0.5) * 1.1;
+          const spd = 70 + Math.random() * 95;
+          particles.spawn(tx, ty - 14, {
+            vx: Math.cos(spread) * spd,
+            vy: Math.sin(spread) * spd * 0.65 - 24,
+            size: i % 2 === 0 ? 5 : 4,
+            color: i % 3 === 0 ? "#fff5c4" : sparkCol,
+            life: 0.38,
+          });
+        }
+      }
+    }
+
+    /** Tạo 3 vòng sóng âm đồng tâm lan tỏa về phía trước khi Gầm Uy Nghiêm (màu riêng theo 5 Hình Thái!) */
+    spawnRoarWaves(isEvil) {
+      const arch = typeof this.getArchetype === "function" ? this.getArchetype() : null;
+      const waveColor = arch && arch.id !== "origin" ? arch.color : null;
+      for (let i = 0; i < 3; i++) {
+        this.roarWaves.push({
+          x: this.x + this.facing * this.drawHeight * 0.28,
+          y: this.y - this.drawHeight * 0.52,
+          facing: this.facing,
+          isEvil,
+          waveColor,
+          delay: i * 0.11,
+          timer: 0.52,
+          maxTime: 0.52,
+          maxR: Math.round(this.drawHeight * (0.95 + i * 0.28)),
+        });
+      }
+      if (this.roarWaves.length > 9) this.roarWaves.splice(0, this.roarWaves.length - 9);
+    }
+
+    /** Tạo dư chấn mặt đất khi tung phép: Sóng gợn nước (Mưa) hoặc Vết nứt cháy xém (Sét) */
+    spawnCastWave(kind, x, y) {
+      const cracks = [];
+      if (kind === "lightning") {
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+          cracks.push({ ang: a, len: 34 + Math.random() * 28, bend: (Math.random() - 0.5) * 0.55 });
+        }
+      }
+      const dur = kind === "lightning" ? 2.4 : 1.05;
+      this.castWaves.push({
+        kind,
+        x,
+        y,
+        timer: dur,
+        maxTime: dur,
+        maxR: kind === "rain" ? Math.round(this.drawHeight * 1.35) : 72,
+        cracks,
+      });
+      if (this.castWaves.length > 8) this.castWaves.shift();
+    }
+
+    getQuestionText(action) {
+      if (ISLAND_INTERACTIONS[action]) {
+        return ISLAND_INTERACTIONS[action].question;
+      }
+      const map = {
+        EAT_GRAIN: "Thưa Thần, con đang đói — con có được ra đồng ăn Ngũ cốc không?",
+        HELP_VILLAGE: "Thưa Thần, con có nên phụ dân làng thu hoạch, chặt gỗ và xây nhà không?",
+        ENTERTAIN_VILLAGERS: "Thưa Thần, con có nên đến ban phước & khích lệ tinh thần dân làng không?",
+        DEFEND_VILLAGE: "Thưa Thần, con có nên chủ động lao ra tiêu diệt quái biển bảo vệ đảo không?",
+        CAST_RAIN: "Thưa Thần, con có được tự niệm Phép Mưa tưới cây & hồi phục sinh lực không?",
+        CAST_LIGHTNING: "Thưa Thần, con có được tự giáng Phép Sét trừng phạt kẻ địch không?",
+        EAT_VILLAGER: "Thưa Thần, cơn đói trỗi dậy — con có được săn ăn Dân làng không?",
+        SMASH_BUILDING: "Thưa Thần, con đang giận dữ — con có được đập phá công trình trong làng không?",
+        TERRORIZE_VILLAGERS: "Thưa Thần, con có nên gầm rống hù dọa thúc ép dân làng làm việc không?",
+      };
+      return map[action] || `Thưa Thần, con có nên ${ACTION_LABELS[action] || "thực hiện hành động này"} không?`;
+    }
+
+    /** Bước vào trạng thái Thỉnh Ý Thần Linh (hỏi đúng 1 lần định hình thói quen) hoặc THINKING nếu đã có phán quyết */
+    enterThinking(plan) {
+      if (!plan) return;
+      const act = plan.action;
+
+      if (act && this.habitDecrees[act] === "forbid") {
+        this.aiState = "IDLE";
+        this.decisionCooldown = 2.0;
+        return;
+      }
+
+      // Lần đầu tiên thực hiện hành vi này -> chỉ dừng Thỉnh Ý khi hết thời gian nghỉ (tránh hỏi liên tục!)
+      if (act && !this.habitDecrees[act]) {
+        if ((this.oracleCooldown || 0) > 0) {
+          this.aiState = "IDLE";
+          this.decisionCooldown = 1.6;
+          return;
+        }
+        this.aiState = "WAITING_DECREE";
+        this.isMoving = false;
+        this.workAura = null;
+        this.workAuraTimer = 0;
+        this.thinking = null;
+        this.pendingQuestion = {
+          plan,
+          action: act,
+          questionText: this.getQuestionText(act),
+        };
+        const tx = plan.targetEntity ? plan.targetEntity.x : plan.targetPoint ? plan.targetPoint.x : this.x + this.facing * 40;
+        const ty = plan.targetEntity ? plan.targetEntity.y : plan.targetPoint ? plan.targetPoint.y : this.y;
+        this.updateDirection(tx - this.x, ty - this.y);
+        this.currentThought = this.pendingQuestion.questionText;
+        return;
+      }
+
+      const dur = Math.min(plan.duration ?? 1.2, 1.2);
+      this.aiState = "THINKING";
+      this.isMoving = false;
+      this.workAura = null;
+      this.workAuraTimer = 0;
+      this.thinking = {
+        nextState: plan.nextState,
+        action: plan.action,
+        targetEntity: plan.targetEntity || null,
+        targetPoint: plan.targetPoint || null,
+        jobKey: plan.jobKey || null,
+        spellKey: plan.spellKey || null,
+        iconKind: plan.iconKind || "grain",
+        timer: dur,
+        maxTime: dur,
+      };
+      const tx = plan.targetEntity ? plan.targetEntity.x : plan.targetPoint ? plan.targetPoint.x : this.x + this.facing * 40;
+      const ty = plan.targetEntity ? plan.targetEntity.y : plan.targetPoint ? plan.targetPoint.y : this.y;
+      this.updateDirection(tx - this.x, ty - this.y);
+      this.currentThought = plan.thought || `Chuẩn bị ${ACTION_LABELS[plan.action] || "hành động"}...`;
+    }
+
+    /** Thần linh phán quyết 1 lần duy nhất: "allow" (Đồng ý) | "forbid" (Không đồng ý) | "free" (Tùy Thần Thú) */
+    answerDecree(choice, ctxObj = {}) {
+      const q = this.pendingQuestion;
+      if (!q) return false;
+      const { particles, sfx } = ctxObj;
+      const act = q.action;
+      const plan = q.plan || {};
+      this.pendingQuestion = null;
+      // Sau mỗi lần Thỉnh Ý, để AI Sói Thần tự hoạt động 38–52 giây rồi mới hỏi ý kiến mới!
+      this.oracleCooldown = 38 + Math.random() * 14;
+
+      const meta = ISLAND_INTERACTIONS[act];
+      const isGoodAct = meta
+        ? Boolean(meta.good)
+        : ["EAT_GRAIN", "HELP_VILLAGE", "ENTERTAIN_VILLAGERS", "DEFEND_VILLAGE", "CAST_RAIN"].includes(act);
+      this.habitDecrees[act] = choice;
+
+      if (choice === "allow") {
+        if (typeof this.weights[act] === "number") this.weights[act] = 2.6;
+        delete this.forbiddenTimers[act];
+        this.mood = Math.min(100, this.mood + 10);
+        this.bond = Math.min(100, this.bond + 10);
+        this.addGrowth(1.2, particles, sfx, { raw: true });
+        this.shiftAlignment(isGoodAct ? +6 : -6, particles, sfx);
+        this.shiftPersonality(
+          Object.assign({ autonomy: -5, kindness: isGoodAct ? 4 : -5 }, meta && meta.traits ? meta.traits : {}),
+          particles,
+          sfx
+        );
+        this.playActionAnim("wolf_happy_pet", 0.75);
+        this.spawnNoblePraiseVfx(particles);
+        if (sfx) sfx.learn(true);
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 18, `✅ ĐỒNG Ý: ${ACTION_LABELS[act] || act}`, "#8ef7c8", 22);
+        }
+        this.pushLog(`✅ Thần đồng ý "${ACTION_LABELS[act] || act}" — khắc thành thói quen lâu dài!`);
+        this.thinking = {
+          nextState: plan.nextState,
+          action: plan.action,
+          targetEntity: plan.targetEntity || null,
+          targetPoint: plan.targetPoint || null,
+          jobKey: plan.jobKey || null,
+          spellKey: plan.spellKey || null,
+          iconKind: plan.iconKind || "grain",
+          timer: 0,
+          maxTime: 0.1,
+        };
+        this.commitThinking(ctxObj);
+        return true;
+      }
+
+      if (choice === "forbid") {
+        if (typeof this.weights[act] === "number") this.weights[act] = 0.05;
+        this.aiState = "IDLE";
+        this.decisionCooldown = 2.8;
+        this.playActionAnim("wolf_hurt_shame", 0.75);
+        this.shiftAlignment(isGoodAct ? -3 : +5, particles, sfx);
+        this.shiftPersonality({ autonomy: -5, kindness: isGoodAct ? -3 : +5 }, particles, sfx);
+        if (sfx) sfx.learn(false);
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 18, `❌ CẤM VĨNH VIỄN: ${ACTION_LABELS[act] || act}`, "#ff7c61", 22);
+        }
+        this.currentThought = "Tuân thánh chỉ — con sẽ không bao giờ làm việc này nữa!";
+        this.pushLog(`❌ Thần cấm "${ACTION_LABELS[act] || act}" — vĩnh viễn không tái phạm.`);
+        return true;
+      }
+
+      // choice === "free" (Tùy Thần Thú — Tự do ý chí!)
+      const freeGain = this.getArchetype().id === "free_spirit" ? 26 : 16;
+      this.creativity = Math.min(100, this.creativity + freeGain);
+      this.addGrowth(0.7, particles, sfx, { raw: true });
+      this.shiftPersonality({ autonomy: +12 }, particles, sfx);
+      const wantsToDo = isGoodAct ? (!this.isEvil() || Math.random() < 0.5) : (this.isEvil() || Math.random() < 0.4);
+      if (sfx) sfx.pet();
+      if (particles) {
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 18,
+          wantsToDo ? `⚖ TÙY THẦN THÚ: Sói chọn LÀM!` : `⚖ TÙY THẦN THÚ: Sói chọn BỎ QUA!`,
+          "#ffe27a",
+          22
+        );
+      }
+      this.pushLog(`⚖ Giao quyền tự do cho "${ACTION_LABELS[act] || act}" (+12 Tự Chủ, +${freeGain}% Sáng tạo).`);
+      if (wantsToDo) {
+        if (meta && meta.traits) this.shiftPersonality(meta.traits, particles, sfx);
+        this.thinking = {
+          nextState: plan.nextState,
+          action: plan.action,
+          targetEntity: plan.targetEntity || null,
+          targetPoint: plan.targetPoint || null,
+          jobKey: plan.jobKey || null,
+          spellKey: plan.spellKey || null,
+          iconKind: plan.iconKind || "grain",
+          timer: 0,
+          maxTime: 0.1,
+        };
+        this.commitThinking(ctxObj);
+      } else {
+        this.aiState = "IDLE";
+        this.decisionCooldown = 2.8;
+        this.currentThought = "Thần giao quyền tự quyết — con chọn đi làm việc khác!";
+      }
+      return true;
+    }
+
+    /** Cho phép Thần đổi lại phán quyết trong Bảng Tâm Trí Sói nếu muốn */
+    cycleHabitDecree(act) {
+      const order = ["allow", "forbid", "free"];
+      const cur = this.habitDecrees[act] || "free";
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      this.habitDecrees[act] = next;
+      if (next === "allow") {
+        if (typeof this.weights[act] === "number") this.weights[act] = 2.6;
+        delete this.forbiddenTimers[act];
+      } else if (next === "forbid") {
+        if (typeof this.weights[act] === "number") this.weights[act] = 0.05;
+      } else {
+        if (typeof this.weights[act] === "number") this.weights[act] = 1.0;
+        delete this.forbiddenTimers[act];
+      }
+      return next;
+    }
+
+    /** Thực thi kế hoạch sau khi THINKING được người chơi đồng ý (✓) hoặc hết thời gian chờ */
+    commitThinking(ctxObj = {}) {
+      const plan = this.thinking;
+      if (!plan) return;
+      this.thinking = null;
+      const { particles, sfx, onWolfCastRain, onWolfCastLightning } = ctxObj;
+      const mysticMult = this.getArchetype().id === "mystic" ? 0.75 : 1.0;
+
+      if (plan.nextState === "CAST_RAIN") {
+        const pt = plan.targetPoint || { x: this.x + this.facing * 90, y: this.y };
+        this.updateDirection(pt.x - this.x, pt.y - this.y);
+        this.playActionAnim("wolf_cast_rain", 1.15);
+        this.spawnCastWave("rain", this.x, this.y);
+        this.aiState = "IDLE";
+        const cdMult = Math.max(0.45, (1 - ((this.equipStats && this.equipStats.cooldownReduce) || 0) / 100) * mysticMult);
+        this.spellCooldown = 15.0 * cdMult;
+        this.energy = Math.max(0, this.energy - 16);
+        this.happyTimer = 0.7;
+        this.showOffTimer = 2.4;
+        this.decisionCooldown = 4.5;
+        this.addGrowth(1.2, particles, sfx);
+        this.shiftAlignment(+6, particles, sfx);
+        this.currentThought = "Khai triển Thủy Pháp tưới mát hòn đảo!";
+        if (sfx) sfx.creatureBless();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 12, 145, "#7cf5ff");
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, "☁ SÓI THI TRIỂN PHÉP MƯA!", "#7cf5ff", 25);
+        }
+        if (onWolfCastRain) onWolfCastRain(pt.x, pt.y);
+        this.openLearningWindow("CAST_RAIN");
+        this.pushLog("Tự thi triển phép Mưa tưới cây & đồng ruộng (+6 Thiện).");
+        return;
+      }
+
+      if (plan.nextState === "CAST_LIGHTNING") {
+        const pt =
+          plan.targetEntity && plan.targetEntity.alive
+            ? { x: plan.targetEntity.x, y: plan.targetEntity.y }
+            : plan.targetPoint || { x: this.x + this.facing * 120, y: this.y };
+        this.updateDirection(pt.x - this.x, pt.y - this.y);
+        this.playActionAnim("wolf_attack_lightning", 1.12);
+        this.spawnCastWave("lightning", pt.x, pt.y);
+        this.aiState = "IDLE";
+        const cdMult = Math.max(0.45, (1 - ((this.equipStats && this.equipStats.cooldownReduce) || 0) / 100) * mysticMult);
+        this.spellCooldown = 15.0 * cdMult;
+        this.energy = Math.max(0, this.energy - 18);
+        this.morphFlash = 0.25;
+        this.showOffTimer = 2.0;
+        this.decisionCooldown = 4.5;
+        this.addGrowth(1.2, particles, sfx);
+        const hittingEnemy = Boolean(plan.targetEntity && plan.targetEntity.entityType === "enemy");
+        this.shiftAlignment(hittingEnemy ? +2 : -6, particles, sfx);
+        this.currentThought = hittingEnemy
+          ? "Giáng Thiên Lôi tiêu diệt quái vật biển bảo vệ hòn đảo!"
+          : "Giáng Thiên Lôi trừng phạt mục tiêu!";
+        if (sfx) sfx.thunder();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 12, 145, hittingEnemy ? "#7cf5ff" : "#ff7047");
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, "⚡ SÓI GIÁNG PHÉP SÉT!", "#ff9452", 25);
+        }
+        if (onWolfCastLightning) onWolfCastLightning(pt.x, pt.y);
+        this.openLearningWindow("CAST_LIGHTNING");
+        this.pushLog(hittingEnemy ? "Giáng Sét tiêu diệt quái biển bảo vệ làng (+2 Thiện)!" : "Tự thi triển phép Sét đánh công trình (-6 Thiện)!");
+        return;
+      }
+
+      if (plan.nextState === "MOVE_TO_ISLAND_ACT") {
+        this.activeIslandAction = {
+          action: plan.action,
+          targetPoint: plan.targetPoint || { x: this.x, y: this.y },
+          targetEntity: plan.targetEntity || null,
+        };
+        this.targetPoint = this.activeIslandAction.targetPoint;
+        this.targetEntity = this.activeIslandAction.targetEntity;
+        this.aiState = "MOVE_TO_ISLAND_ACT";
+        const ic = (ISLAND_INTERACTIONS[plan.action] && ISLAND_INTERACTIONS[plan.action].icon) || "✦";
+        this.currentThought = `${ic} Đang đi ${ACTION_LABELS[plan.action] || "tương tác với đảo"}...`;
+        return;
+      }
+
+      if (plan.jobKey) {
+        if (plan.targetEntity && plan.targetEntity.alive) {
+          this.startSupportJob(plan.jobKey, plan.targetEntity);
+        } else {
+          this.aiState = "IDLE";
+          this.decisionCooldown = 1.8;
+        }
+        return;
+      }
+
+      if (
+        (plan.nextState === "HUNT_GRAIN" || plan.nextState === "HUNT_VILLAGER" || plan.nextState === "SMASH_BUILDING") &&
+        (!plan.targetEntity || !plan.targetEntity.alive)
+      ) {
+        this.targetEntity = null;
+        this.targetPoint = null;
+        this.aiState = "IDLE";
+        this.decisionCooldown = 1.8;
+        return;
+      }
+
+      this.targetEntity = plan.targetEntity;
+      this.targetPoint = plan.targetPoint;
+      this.aiState = plan.nextState || "IDLE";
+    }
+
+    /** Chọn 1 trong 20 Tương Tác Đảo phù hợp ngữ cảnh hiện tại (ưu tiên hành vi đặc trưng theo Hình Thái!) */
+    pickIslandInteraction(resources, villagers, village, island, enemies = [], sunState = null) {
+      if (!island || !village) return null;
+      const cx = island.centerX;
+      const cy = island.centerY;
+      const altar = village.altar || { x: cx, y: cy - 96 };
+      const buildings = village.buildings ? village.buildings.filter((b) => b.alive) : [];
+      const adults = villagers.filter((v) => v.alive && !v.isHeld && !v.isChild);
+      const children = villagers.filter((v) => v.alive && !v.isHeld && v.isChild);
+      const trees = resources.filter((r) => r.alive && !r.isHeld && r.kind === "tree");
+      const ores = resources.filter((r) => r.alive && !r.isHeld && r.kind === "ore");
+      const activeEnemies = enemies.filter((e) => e.alive && !e.isHeld);
+      const isNight = Boolean(sunState && (sunState.nightRatio > 0.35 || sunState.duskRatio > 0.35));
+      const p = this.personality || { kindness: 50, diligence: 50, autonomy: 50, spirituality: 50 };
+      const archId = this.getArchetype().id;
+      const ARCH_FAV = {
+        guardian: ["REPAIR_BUILDING", "PLAY_WITH_CHILDREN", "CHEER_VILLAGERS", "TAUNT_RAIDERS", "PLANT_SAPLING"],
+        feral: ["FISH_AT_BEACH", "UPROOT_TREE", "TAUNT_RAIDERS", "DEVOUR_SOUL"],
+        free_spirit: ["SCAVENGE_BEACH", "SUNBATHE_MEADOW", "BLESS_WINDMILL", "PLAY_WITH_CHILDREN"],
+        tyrant: ["WHIP_WORK_ETHIC", "DEVOUR_SOUL", "SNACK_OFFERING", "UPROOT_TREE"],
+        mystic: ["MEDITATE_SHRINE", "PRAY_ALTAR", "HOWL_AT_NIGHT", "CALL_WORSHIP"],
+      };
+      const favSet = ARCH_FAV[archId] || [];
+
+      const canAskNew = (this.oracleCooldown || 0) <= 0;
+      const candidates = [];
+      const addCand = (action, score, targetPoint, targetEntity = null) => {
+        if (this.isActionForbidden(action)) return;
+        if ((this.islandActionCooldowns[action] || 0) > 0) return;
+        const dec = this.habitDecrees[action];
+        // Khi đang trong thời gian nghỉ Thỉnh Ý, chỉ chạy các tương tác đã được cho phép/tự do!
+        if (!dec && !canAskNew) return;
+        let s = score;
+        if (!dec) s *= 1.35;
+        else if (dec === "allow") s *= 1.45;
+        else if (dec === "free") s *= 1.05;
+        if (favSet.includes(action)) s *= 2.15; // Nổi bật tính cách đặc trưng của từng Hình Thái!
+        if (s > 0.05) candidates.push({ action, score: s, targetPoint, targetEntity });
+      };
+
+      // 1. PRAY_ALTAR
+      addCand("PRAY_ALTAR", 0.9 + (p.spirituality / 100) * 0.9 + (village.mana < 80 ? 0.6 : 0), { x: altar.x, y: altar.y + 72 });
+
+      // 2. PLANT_SAPLING
+      if (trees.length < 22) {
+        const pt = island.getRandomWalkablePoint(buildings, altar);
+        if (pt) addCand("PLANT_SAPLING", 0.85 + (p.diligence / 100) * 0.9, pt);
+      }
+
+      // 3. PLAY_WITH_CHILDREN
+      if (children.length > 0) {
+        const ch = this.findNearest(children);
+        addCand("PLAY_WITH_CHILDREN", 1.3 + (p.kindness / 100) * 0.9, { x: ch.x, y: ch.y }, ch);
+      }
+
+      // 4. FISH_AT_BEACH
+      if (this.hunger >= 32) {
+        addCand("FISH_AT_BEACH", 1.0 + (this.hunger / 100) * 1.1 + ((100 - p.diligence) / 100) * 0.6, { x: cx + (Math.random() < 0.5 ? -360 : 360), y: cy + 250 });
+      }
+
+      // 5. HOWL_AT_NIGHT
+      if (isNight || this.nightAtkBuffTimer <= 0) {
+        addCand("HOWL_AT_NIGHT", (isNight ? 1.8 : 0.45) + (p.spirituality / 100) * 0.8, { x: cx, y: cy - 210 });
+      }
+
+      // 6. MEDITATE_SHRINE
+      if (this.energy < 80 || this.hp < this.maxHp * 0.85) {
+        const shrine = buildings.find((b) => b.type === "shrine" && b.built);
+        const pt = shrine ? { x: shrine.x, y: shrine.y + 52 } : { x: altar.x + 68, y: altar.y + 58 };
+        addCand("MEDITATE_SHRINE", 1.1 + (p.spirituality / 100) * 0.8, pt);
+      }
+
+      // 7. RAID_GRANARY
+      const granary = buildings.find((b) => b.type === "granary" && b.built);
+      if (this.hunger >= 35 && village.grain >= 18) {
+        const gpt = granary ? { x: granary.x, y: granary.y + 42 } : { x: cx - 120, y: cy + 225 };
+        addCand("RAID_GRANARY", 0.6 + (this.hunger / 100) * 0.9 + ((100 - p.kindness) / 100) * 0.8, gpt, granary || null);
+      }
+
+      // 8. UPROOT_TREE
+      if (trees.length > 5) {
+        const tr = this.findNearest(trees);
+        addCand("UPROOT_TREE", 0.7 + ((100 - p.diligence) / 100) * 0.8, { x: tr.x, y: tr.y }, tr);
+      }
+
+      // 9. REPAIR_BUILDING
+      const damaged = buildings.find((b) => b.built && b.hp < b.maxHp * 0.95);
+      if (damaged) {
+        addCand("REPAIR_BUILDING", 2.2 + (p.diligence / 100) * 0.8, { x: damaged.x, y: damaged.y + 40 }, damaged);
+      }
+
+      // 10. BLESS_WINDMILL
+      addCand("BLESS_WINDMILL", 0.85 + (p.diligence / 100) * 0.7, { x: cx + 165, y: cy + 205 });
+
+      // 11. DIG_ORE_CRYSTAL
+      if (ores.length > 0) {
+        const ore = this.findNearest(ores);
+        addCand("DIG_ORE_CRYSTAL", 0.9 + (p.diligence / 100) * 0.8, { x: ore.x, y: ore.y }, ore);
+      }
+
+      // 12. PATROL_SHORE
+      const tower = buildings.find((b) => b.type === "tower" && b.built);
+      addCand("PATROL_SHORE", 0.8 + (tower ? 0.5 : 0), tower ? { x: tower.x, y: tower.y + 46 } : { x: cx + 220, y: cy + 260 });
+
+      // 13. CHEER_VILLAGERS
+      if (adults.length > 0) {
+        const v = adults[Math.floor(Math.random() * adults.length)];
+        addCand("CHEER_VILLAGERS", 0.85 + (p.kindness / 100) * 0.8, { x: v.x, y: v.y }, v);
+      }
+
+      // 14. CALL_WORSHIP
+      if (village.mana < 120) {
+        addCand("CALL_WORSHIP", 0.75 + (village.mana < 55 ? 1.0 : 0) + (p.spirituality / 100) * 0.7, { x: altar.x - 62, y: altar.y + 56 });
+      }
+
+      // 15. SNACK_OFFERING
+      if (this.hunger >= 28 && village.mana >= 15) {
+        addCand("SNACK_OFFERING", 0.65 + (p.autonomy / 100) * 0.7, { x: altar.x + 42, y: altar.y + 58 });
+      }
+
+      // 16. WHIP_WORK_ETHIC
+      if (adults.length > 0) {
+        const v = adults[Math.floor(Math.random() * adults.length)];
+        addCand("WHIP_WORK_ETHIC", 0.65 + ((100 - p.kindness) / 100) * 0.9, { x: v.x, y: v.y }, v);
+      }
+
+      // 17. SCAVENGE_BEACH
+      addCand("SCAVENGE_BEACH", 0.85 + (p.autonomy / 100) * 0.9, { x: cx + 75, y: cy + 285 });
+
+      // 18. TAUNT_RAIDERS
+      if (activeEnemies.length > 0) {
+        const en = this.findNearest(activeEnemies);
+        addCand("TAUNT_RAIDERS", 2.4 + (p.kindness / 100) * 0.8, { x: en.x, y: en.y }, en);
+      }
+
+      // 19. DEVOUR_SOUL
+      if (activeEnemies.length > 0 && (this.hp < this.maxHp * 0.85 || this.hunger >= 40)) {
+        const en = this.findNearest(activeEnemies);
+        addCand("DEVOUR_SOUL", 1.7 + ((100 - p.kindness) / 100) * 0.9, { x: en.x, y: en.y }, en);
+      }
+
+      // 20. SUNBATHE_MEADOW
+      if (!isNight && activeEnemies.length === 0 && this.energy < 85) {
+        const pt = island.getRandomWalkablePoint(buildings, altar);
+        if (pt) addCand("SUNBATHE_MEADOW", 0.9 + (p.autonomy / 100) * 0.7, pt);
+      }
+
+      if (candidates.length === 0) return null;
+      const total = candidates.reduce((s, c) => s + c.score, 0);
+      let roll = Math.random() * total;
+      let picked = candidates[candidates.length - 1];
+      for (const c of candidates) {
+        roll -= c.score;
+        if (roll <= 0) {
+          picked = c;
+          break;
+        }
+      }
+
+      // Đảm bảo điểm đến nằm trên đất liền
+      const safePt =
+        picked.targetPoint && island.isOnLand(picked.targetPoint.x, picked.targetPoint.y)
+          ? picked.targetPoint
+          : island.getRandomWalkablePoint(buildings, altar);
+
+      return {
+        nextState: "MOVE_TO_ISLAND_ACT",
+        action: picked.action,
+        targetPoint: safePt,
+        targetEntity: picked.targetEntity,
+        iconKind: "grain",
+        duration: 0.9,
+        thought: `${ISLAND_INTERACTIONS[picked.action].icon} ${ACTION_LABELS[picked.action]}`,
+      };
+    }
+
+    /** Thực thi hiệu ứng gameplay & hình ảnh cho toàn bộ 20 Tương Tác Đảo */
+    executeIslandInteraction(actObj, ctxObj = {}) {
+      const { particles, sfx, village, villagers = [], enemies = [], onSpawnResource } = ctxObj;
+      const act = actObj.action;
+      const meta = ISLAND_INTERACTIONS[act] || { icon: "✦", anim: "wolf_happy_pet", good: true };
+      const tx = actObj.targetPoint ? actObj.targetPoint.x : this.x;
+      const ty = actObj.targetPoint ? actObj.targetPoint.y : this.y;
+
+      this.activeIslandAction = null;
+      this.targetPoint = null;
+      this.targetEntity = null;
+      this.aiState = "IDLE";
+      this.decisionCooldown = 3.2 + Math.random() * 2.0;
+      this.islandActionCooldowns[act] = 28 + Math.random() * 14;
+      this.playActionAnim(meta.anim || "wolf_happy_pet", 0.95);
+      if (meta.traits) {
+        const mini = {};
+        for (const [k, v] of Object.entries(meta.traits)) mini[k] = v * 0.35;
+        this.shiftPersonality(mini);
+      }
+
+      const say = (text, color = "#9be8ff") => {
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 12, 92, color);
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, text, color, 21);
+        }
+        this.currentThought = text;
+        this.pushLog(`${meta.icon} ${text}`);
+      };
+
+      switch (act) {
+        case "PRAY_ALTAR":
+          if (village) village.addMana(18);
+          this.addGrowth(1.0, particles, sfx);
+          if (sfx) sfx.creatureBless();
+          say("🙏 Cầu nguyện Đền Thờ (+18 Mana)", "#9be8ff");
+          break;
+        case "PLANT_SAPLING":
+          if (onSpawnResource) onSpawnResource(Math.random() < 0.5 ? "tree" : "grain", this.x + this.facing * 26, this.y, true);
+          this.shiftAlignment(+4, particles, sfx);
+          this.addGrowth(0.9, particles, sfx);
+          if (sfx) sfx.creatureBless();
+          say("🌱 Sói tự gieo mầm xanh mới cho đảo!", "#8ef7c8");
+          break;
+        case "PLAY_WITH_CHILDREN": {
+          const ch = actObj.targetEntity;
+          if (ch && ch.alive && ch.isChild) ch.childGrowTimer = Math.max(0, (ch.childGrowTimer || 10) - 10);
+          this.mood = Math.min(100, this.mood + 18);
+          this.shiftAlignment(+5, particles, sfx);
+          if (sfx) sfx.pet();
+          say("👶 Chơi cùng trẻ nhỏ (trẻ lớn nhanh hơn!)", "#ffe27a");
+          break;
+        }
+        case "FISH_AT_BEACH":
+          this.hunger = Math.max(0, this.hunger - 35);
+          if (village) village.grain += 10;
+          this.addGrowth(1.0, particles, sfx);
+          if (sfx) sfx.splash();
+          say("🐟 Săn cá bờ biển (-35 Đói · +10 Lúa)", "#7cf5ff");
+          break;
+        case "HOWL_AT_NIGHT":
+          this.nightAtkBuffTimer = 25;
+          this.spawnRoarWaves(this.isEvil());
+          enemies.forEach((e) => {
+            if (e.alive) e.speed = Math.max(24, (e.speed || 48) * 0.82);
+          });
+          if (sfx) sfx.creatureBless();
+          say("🌙 Hú gọi linh khí ban đêm (+15% ATK · làm chậm địch)", "#b9a8ff");
+          break;
+        case "MEDITATE_SHRINE":
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.25));
+          this.energy = Math.min(100, this.energy + 28);
+          this.addGrowth(1.5, particles, sfx);
+          if (sfx) sfx.pet();
+          say("🧘 Thiền định tích thần lực (+25% HP · +1.5% Lớn)", "#9be8ff");
+          break;
+        case "RAID_GRANARY":
+          this.hunger = Math.max(0, this.hunger - 50);
+          if (village) village.grain = Math.max(0, village.grain - 15);
+          this.addGrowth(1.0, particles, sfx);
+          this.shiftAlignment(-6, particles, sfx);
+          if (sfx) sfx.eat(false);
+          say("🌾 Ăn vụng Kho Lúa (-50 Đói · -15 Lúa kho)", "#ffb26b");
+          break;
+        case "UPROOT_TREE": {
+          const tr = actObj.targetEntity;
+          if (tr && tr.alive) tr.alive = false;
+          if (!this.isEvil()) {
+            if (village) village.wood += 22;
+            say("🌲 Nhổ cây cổ thụ vác về kho (+22 Gỗ)", "#8ef7c8");
+          } else {
+            villagers.forEach((v) => {
+              if (v.alive && Math.hypot(v.x - this.x, v.y - this.y) < 220) {
+                v.workBoostTimer = 18;
+                v.workBoostKind = "fear";
+              }
+            });
+            this.shiftAlignment(-5, particles, sfx);
+            say("🌲 Nhổ cây thị uy! Dân khiếp sợ làm nhanh hơn!", "#ff8866");
+          }
+          if (sfx) sfx.slap();
+          break;
+        }
+        case "REPAIR_BUILDING": {
+          const b = actObj.targetEntity;
+          if (b && b.alive) b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.6));
+          this.shiftAlignment(+5, particles, sfx);
+          if (sfx) sfx.creatureBless();
+          say("🔨 Thần lực sửa chữa công trình (+60% HP)", "#8ef7c8");
+          break;
+        }
+        case "BLESS_WINDMILL":
+          if (village) village.grain += 20;
+          villagers.forEach((v) => {
+            if (v.alive && v.profession === "farmer") {
+              v.workBoostTimer = 18;
+              v.workBoostKind = "bless";
+            }
+          });
+          if (sfx) sfx.creatureBless();
+          say("🌬 Thổi gió xoay Cối Xay (+20 Lúa · tăng tốc Nông Dân)", "#ffe27a");
+          break;
+        case "DIG_ORE_CRYSTAL":
+          if (village) village.stone += 18;
+          if (this.equipment && Math.random() < 0.6) this.equipment.essence += 5;
+          if (sfx) sfx.pickup();
+          say("⛏ Cào vỉa đá Khu Mỏ Đông (+18 Đá · +5💎)", "#b8d9ff");
+          break;
+        case "PATROL_SHORE":
+          if (village) village.addMana(12);
+          this.spawnRoarWaves(this.isEvil());
+          if (sfx) sfx.creatureBless();
+          say("🗼 Tuần tra bờ biển & nạp sáng Tháp Canh (+12 Mana)", "#9be8ff");
+          break;
+        case "CHEER_VILLAGERS":
+          villagers.forEach((v) => {
+            if (v.alive && Math.hypot(v.x - this.x, v.y - this.y) < 240) {
+              v.workBoostTimer = 18;
+              v.workBoostKind = "bless";
+            }
+          });
+          this.shiftAlignment(+4, particles, sfx);
+          if (sfx) sfx.pet();
+          say("💚 Cổ vũ dân làng (tốc độ làm việc x1.5)", "#8ef7c8");
+          break;
+        case "CALL_WORSHIP":
+          if (village) village.addMana(16);
+          this.spawnRoarWaves(this.isEvil());
+          if (sfx) sfx.creatureBless();
+          say("🔔 Hú gọi dân tụ về Đền cầu nguyện (+16 Mana)", "#ffe27a");
+          break;
+        case "SNACK_OFFERING":
+          if (village) village.mana = Math.max(0, village.mana - 10);
+          this.hunger = Math.max(0, this.hunger - 35);
+          this.mood = 100;
+          this.addGrowth(2.0, particles, sfx);
+          if (sfx) sfx.eat(false);
+          say("🍯 Ăn vụng lễ vật trước Đền (-10M · +2% Lớn)", "#ffd27a");
+          break;
+        case "WHIP_WORK_ETHIC":
+          villagers.forEach((v) => {
+            if (v.alive && Math.hypot(v.x - this.x, v.y - this.y) < 250) {
+              v.workBoostTimer = 20;
+              v.workBoostKind = "fear";
+            }
+          });
+          this.shiftAlignment(-5, particles, sfx);
+          this.spawnRoarWaves(this.isEvil());
+          if (sfx) sfx.slap();
+          say("🔥 Gầm thúc ép dân lao động (+60% tốc độ)", "#ff7c61");
+          break;
+        case "SCAVENGE_BEACH":
+          if (this.equipment) this.equipment.essence += 8;
+          if (village) {
+            village.wood += 12;
+            village.stone += 8;
+          }
+          if (sfx) sfx.pickup();
+          say("⚓ Bới kho báu bờ cát (+8💎 · +12 Gỗ · +8 Đá)", "#ffe27a");
+          break;
+        case "TAUNT_RAIDERS":
+          this.tauntShieldTimer = 12;
+          this.hp = Math.min(this.maxHp, this.hp + 25);
+          this.spawnRoarWaves(this.isEvil());
+          enemies.forEach((e) => {
+            if (e.alive) e.targetEntity = this;
+          });
+          if (sfx) sfx.creatureBless();
+          say("🛡 Gầm khiêu khích hút toàn bộ quái biển!", "#7cf5ff");
+          break;
+        case "DEVOUR_SOUL":
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.3));
+          this.hunger = Math.max(0, this.hunger - 25);
+          this.addGrowth(1.2, particles, sfx);
+          if (this.equipment) this.equipment.essence += 4;
+          this.shiftAlignment(-6, particles, sfx);
+          if (sfx) sfx.eat(true);
+          say("💀 Hấp thụ tinh hạch quái biển (+30% HP · +4💎)", "#ff7c9c");
+          break;
+        case "SUNBATHE_MEADOW":
+          this.energy = Math.min(100, this.energy + 32);
+          this.mood = Math.min(100, this.mood + 25);
+          if (sfx) sfx.pet();
+          say("☀ Phơi nắng bình yên giữa đồng cỏ (+32 Năng lượng)", "#ffe880");
+          break;
+        default:
+          say(`${meta.icon} Hoàn thành ${ACTION_LABELS[act] || act}`, "#9be8ff");
+      }
+    }
+
+    /** Can thiệp tức thì trong lúc Bong bóng suy nghĩ (THINKING) đang hiện: Vuốt ve (✓ +15) / Tát (✗ -20 & Hủy) */
+    resolveThinking(approved, ctxObj = {}) {
+      if (this.aiState !== "THINKING" || !this.thinking) return false;
+      const { particles, sfx, island } = ctxObj;
+      const plan = this.thinking;
+      const act = plan.action;
+
+      if (approved) {
+        this.thoughtFeedback = { kind: "approve", iconKind: plan.iconKind, timer: 1.25 };
+        if (act && this.weights[act] !== undefined) {
+          // +15% trên thang trọng số RL (0..3.0 -> +0.45)
+          this.weights[act] = Math.min(3.0, Number((this.weights[act] + 0.45).toFixed(2)));
+          delete this.forbiddenTimers[act];
+        }
+        this.happyTimer = 0.65;
+        this.mood = Math.min(100, this.mood + 10);
+        if (!plan.spellKey) {
+          this.playActionAnim("wolf_happy_pet", 0.72);
+        }
+        if (sfx) sfx.learn(true);
+        if (particles) {
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 20,
+            `✓ ĐỒNG Ý! ${ACTION_LABELS[act] || ""} (+15)`,
+            "#72f09c",
+            24
+          );
+        }
+        this.pushLog(`✓ Đồng ý "${ACTION_LABELS[act]}" (+15) -> Sói hào hứng làm ngay!`);
+        this.commitThinking(ctxObj);
+      } else {
+        this.thinking = null;
+        this.thoughtFeedback = { kind: "reject", iconKind: plan.iconKind, timer: 1.4 };
+        if (act && this.weights[act] !== undefined) {
+          // -20% trên thang trọng số RL (0..3.0 -> -0.60)
+          this.weights[act] = Math.max(0.05, Number((this.weights[act] - 0.6).toFixed(2)));
+        }
+        const tx = plan.targetEntity ? plan.targetEntity.x : plan.targetPoint ? plan.targetPoint.x : this.x + this.facing * 60;
+        const ty = plan.targetEntity ? plan.targetEntity.y : plan.targetPoint ? plan.targetPoint.y : this.y;
+        const awayAng = Math.atan2(this.y - ty, this.x - tx);
+        const rx = this.x + Math.cos(awayAng) * 115;
+        const ry = this.y + Math.sin(awayAng) * 85;
+        this.retreatPoint =
+          island && island.isOnLand(rx, ry) ? { x: rx, y: ry } : { x: this.homeX, y: this.homeY };
+
+        this.targetEntity = null;
+        this.carryingType = null;
+        this.workAura = null;
+        this.workAuraTimer = 0;
+        this.shameTimer = 1.5;
+        this.playActionAnim("wolf_hurt_shame", 0.75);
+        this.updateDirection(Math.cos(awayAng) * 80, Math.sin(awayAng) * 80);
+        this.aiState = "RETREAT_SHAME";
+        this.decisionCooldown = 4.5;
+        this.currentThought = `✗ Bị ngăn cản! Con sẽ không ${ACTION_LABELS[act] || "làm thế"} nữa...`;
+        if (sfx) sfx.learn(false);
+        if (particles) {
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 20,
+            `✗ HỦY BỎ! ${ACTION_LABELS[act] || ""} (-20)`,
+            "#ff5938",
+            24
+          );
+        }
+        this.pushLog(`✗ Ngăn cản "${ACTION_LABELS[act]}" (-20) -> Sói hủy bỏ & quay đầu bỏ đi.`);
+      }
+      return true;
+    }
+
+    /** Đút ăn trực tiếp từ Bàn tay Thần */
+    feedFromHand(entity, particles, sfx, onVillagerEaten) {
+      if (!entity || !entity.alive) return false;
+      const isGrain = entity.entityType === "resource" && entity.kind === "grain";
+      const isVillager = entity.entityType === "villager";
+      if (!isGrain && !isVillager) return false;
+
+      if (this.aiState === "SLEEPING") {
+        this.aiState = "IDLE";
+      }
+
+      entity.alive = false;
+      this.playActionAnim("wolf_eat", 0.78);
+      this.hunger = Math.max(0, this.hunger - (isVillager ? 58 : 48));
+      this.mood = Math.min(100, this.mood + 14);
+      this.bond = Math.min(100, this.bond + 9);
+      this.happyTimer = 0.55;
+      this.addGrowth(isVillager ? 2.0 : 1.6, particles, sfx);
+
+      const action = isVillager ? "EAT_VILLAGER" : "EAT_GRAIN";
+      this.weights[action] = Math.min(3.0, Number((this.weights[action] + 0.25).toFixed(2)));
+
+      if (sfx) sfx.eat(isVillager);
+      if (isVillager) {
+        this.shiftAlignment(-16, particles, sfx);
+        this.currentThought = "Vừa được đút ăn Dân làng!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 12, "ĐÚT ĂN DÂN LÀNG!", "#ff6647", 25);
+        }
+        this.pushLog("Được đút ăn Dân làng -> +Ác & +Thích ăn dân.");
+        if (onVillagerEaten) onVillagerEaten(entity);
+      } else {
+        this.shiftAlignment(+6, particles, sfx);
+        this.currentThought = "Ngon miệng! Cảm ơn Thần đã ban Ngũ cốc.";
+        if (particles) {
+          this.spawnNoblePraiseVfx(particles);
+          particles.spawnText(this.x, this.y - this.drawHeight - 12, "Đút ăn Ngũ cốc (+1.6% Lớn)", "#ffe27a", 23);
+        }
+        this.pushLog("Được đút ăn Ngũ cốc -> +Thiện & +1.6% trưởng thành.");
+      }
+
+      this.openLearningWindow(action);
+      return true;
+    }
+
+    /** Nhận thấy người chơi ném tảng đá -> chạy đi nhặt chơi (Fetch!) */
+    noticeThrownRock(rock, particles) {
+      if (!rock || !rock.alive || rock.kind !== "rock") return;
+      if (this.aiState === "SLEEPING" || this.energy < 22 || this.hunger > 80) return;
+
+      this.aiState = "FETCH_ROCK";
+      this.targetEntity = rock;
+      this.currentThought = "Đuổi theo tảng đá Thần vừa ném!";
+      if (particles) {
+        particles.spawnText(this.x, this.y - this.drawHeight - 12, "Đuổi nhặt đá!", "#aef7ff", 22);
+      }
+    }
+
+    /** Tương tác VUỐT VE — Khí chất Thần Thú điềm tĩnh, gật đầu tôn kính thay vì nhảy nhót bắn tim */
+    onPet(particles, sfx, extraCtx = {}) {
+      this.happyTimer = 0.85;
+      this.playActionAnim("wolf_happy_pet", 1.05);
+      this.mood = Math.min(100, this.mood + 10);
+      this.bond = Math.min(100, this.bond + 8);
+      this.shiftAlignment(+6, particles, sfx);
+      if (sfx) sfx.pet();
+
+      this.spawnNoblePraiseVfx(particles);
+
+      // Can thiệp tức thì nếu đang hiện Bong bóng suy nghĩ (THINKING) -> ✓ Đồng ý (+15) & Làm ngay!
+      if (this.aiState === "THINKING" && this.thinking) {
+        this.resolveThinking(true, { ...extraCtx, particles, sfx });
+        return;
+      }
+
+      if (this.learningWindow && this.learningWindow.timer > 0) {
+        const act = this.learningWindow.action;
+        this.weights[act] = Math.min(3.0, Number((this.weights[act] + 0.45).toFixed(2)));
+        this.learningWindow.feedbackCount += 1;
+        this.learningWindow.timer = Math.min(this.learningWindow.timer, 3.5);
+        this.addGrowth(0.6, particles, sfx);
+        if (sfx) sfx.learn(true);
+        if (particles) {
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 16,
+            `+KHEN: ${ACTION_LABELS[act]} (${this.weights[act].toFixed(2)})`,
+            "#8ef7c8",
+            22
+          );
+        }
+        this.pushLog(`Khen "${ACTION_LABELS[act]}" -> ${this.weights[act].toFixed(2)}`);
+      }
+    }
+
+    /** Tương tác TÁT */
+    onSlap(swipeVx, swipeVy, particles, sfx, triggerShake, extraCtx = {}) {
+      this.slapFlash = 0.34;
+      this.happyTimer = 0;
+      this.shameTimer = Math.max(this.shameTimer, 0.9);
+      this.playActionAnim("wolf_hurt_shame", 0.78);
+      this.mood = Math.max(0, this.mood - 15);
+      this.bond = Math.max(-100, this.bond - 12);
+
+      if (this.aiState === "SLEEPING") {
+        this.aiState = "IDLE";
+        this.currentThought = "Bị đánh thức đột ngột!";
+      }
+
+      const spd = Math.hypot(swipeVx, swipeVy) || 1;
+      this.recoilVx = (swipeVx / spd) * 190;
+      this.recoilVy = (swipeVy / spd) * 95;
+
+      this.shiftAlignment(-10, particles, sfx);
+      if (sfx) sfx.slap();
+      if (triggerShake) triggerShake(11, 0.28);
+
+      if (particles) {
+        particles.spawnText(this.x, this.y - this.drawHeight * 0.72, "BỐP!", "#ff5938", 38);
+        particles.spawnRing(this.x, this.y - this.drawHeight * 0.38, 86, "#ff7b47");
+        for (let i = 0; i < 12; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          particles.spawn(this.x, this.y - this.drawHeight * 0.42, {
+            vx: Math.cos(ang) * (75 + Math.random() * 95),
+            vy: Math.sin(ang) * (65 + Math.random() * 85),
+            size: 5,
+            color: i % 2 === 0 ? "#ffe27a" : "#ff5238",
+            life: 0.42,
+          });
+        }
+      }
+
+      // Can thiệp tức thì nếu đang hiện Bong bóng suy nghĩ (THINKING) -> ✗ Hủy hành động (-20) & Bỏ đi!
+      if (this.aiState === "THINKING" && this.thinking) {
+        this.resolveThinking(false, { ...extraCtx, particles, sfx });
+        return;
+      }
+
+      // Ngắt hành vi đang làm khi bị tát
+      if (this.aiState !== "IDLE" && this.aiState !== "COMMAND_MOVE") {
+        this.aiState = "IDLE";
+        this.targetEntity = null;
+        this.carryingType = null;
+        this.decisionCooldown = 5.0;
+      }
+
+      if (this.learningWindow && this.learningWindow.timer > 0) {
+        const act = this.learningWindow.action;
+        this.weights[act] = Math.max(0.1, Number((this.weights[act] - 0.6).toFixed(2)));
+        this.learningWindow.feedbackCount += 1;
+        this.learningWindow.timer = Math.min(this.learningWindow.timer, 3.5);
+        if (sfx) sfx.learn(false);
+        if (particles) {
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 16,
+            `-PHẠT: ${ACTION_LABELS[act]} (${this.weights[act].toFixed(2)})`,
+            "#ff8e6e",
+            22
+          );
+        }
+        this.pushLog(`Tát phạt "${ACTION_LABELS[act]}" -> ${this.weights[act].toFixed(2)}`);
+      }
+    }
+
+    isActionForbidden(action) {
+      return (this.habitDecrees && this.habitDecrees[action] === "forbid") || (this.forbiddenTimers[action] || 0) > 0;
+    }
+
+    /**
+     * Áp dụng 1 trong 4 Công cụ Huấn luyện tối ưu (2 Mức Thưởng + 2 Mức Phạt):
+     * (Tự động hỗ trợ can thiệp tức thì ✓ / ✗ nếu Sói đang trong trạng thái THINKING!)
+     */
+    applyTrainingTool(toolId, ctxObj) {
+      const { particles, sfx, triggerShake, village, swipeVx = 400, swipeVy = -80 } = ctxObj;
+      const IMPROVE_COUNTERPART = {
+        EAT_VILLAGER: "EAT_GRAIN",
+        SMASH_BUILDING: "HELP_VILLAGE",
+        TERRORIZE_VILLAGERS: "ENTERTAIN_VILLAGERS",
+        CAST_LIGHTNING: "CAST_RAIN",
+      };
+
+      const normTool =
+        toolId === "reward" || toolId === "reward_help" || toolId === "reward_spark"
+          ? "reward"
+          : toolId === "punish" || toolId === "punish_improve" || toolId === "punish_scar"
+          ? "punish"
+          : null;
+
+      // 1. ✨ THƯỞNG (Khen uy nghiêm — 1–2 lần thành thói quen; chỉ cộng % Lớn khi khen đúng hành vi vừa làm!)
+      if (normTool === "reward") {
+        if (this.aiState === "SLEEPING") this.aiState = "IDLE";
+        this.happyTimer = 0.85;
+        this.danceTimer = 0;
+        this.shameTimer = 0;
+        this.playActionAnim("wolf_happy_pet", 1.0);
+        this.mood = Math.min(100, this.mood + 10);
+        this.bond = Math.min(100, this.bond + 8);
+        this.energy = Math.min(100, this.energy + 8);
+        this.shiftAlignment(+5, particles, sfx);
+        if (sfx) sfx.pet();
+        this.spawnNoblePraiseVfx(particles);
+
+        if (this.aiState === "THINKING" && this.thinking) {
+          const act = this.thinking.action;
+          if (act && typeof this.weights[act] === "number") {
+            this.weights[act] = Math.min(3.0, Number((this.weights[act] + 1.15).toFixed(2)));
+            delete this.forbiddenTimers[act];
+          }
+          this.creativity = Math.min(100, this.creativity + 12);
+          this.spellCooldown = Math.max(0, this.spellCooldown - 3);
+          this.heal(25);
+          this.addGrowth(2.5, particles, sfx);
+          this.resolveThinking(true, ctxObj);
+          return true;
+        }
+
+        if (this.learningWindow && this.learningWindow.timer > 0) {
+          const act = this.learningWindow.action;
+          const canGainGrowth = this.learningWindow.feedbackCount < 2;
+          if (act && typeof this.weights[act] === "number") {
+            this.weights[act] = Math.min(3.0, Number((this.weights[act] + 1.15).toFixed(2)));
+            delete this.forbiddenTimers[act];
+            this.learningWindow.feedbackCount += 1;
+            this.learningWindow.timer = Math.min(this.learningWindow.timer, 2.5);
+            if (canGainGrowth) {
+              this.creativity = Math.min(100, this.creativity + 12);
+              this.spellCooldown = Math.max(0, this.spellCooldown - 3);
+              this.heal(25);
+              this.addGrowth(2.5, particles, sfx);
+            }
+            if (sfx) sfx.learn(true);
+            if (particles) {
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 18,
+                `✨ THƯỞNG THÓI QUEN: ${ACTION_LABELS[act] || act} (${this.weights[act].toFixed(2)})`,
+                "#ffe27a",
+                22
+              );
+            }
+            this.currentThought = "Nhận ân thưởng từ Thần — ghi nhớ thói quen này!";
+            this.pushLog(`✨ Thưởng "${ACTION_LABELS[act] || act}" -> ${this.weights[act].toFixed(2)}${canGainGrowth ? " (+2.5% Lớn)" : ""}.`);
+          }
+        } else {
+          this.currentThought = "Thần khen ngợi — tinh thần phấn chấn hơn!";
+          if (particles) {
+            particles.spawnText(this.x, this.y - this.drawHeight - 16, "✨ KHEN NGỢI (+Tâm trạng · +Gắn kết)", "#a8f7ff", 20);
+          }
+          this.pushLog("✨ Khen ngợi Thần Thú (+Tâm trạng, +Gắn kết).");
+        }
+        return true;
+      }
+
+      // 2. ⚡ PHẠT (Răn đe dứt khoát — 1–2 lần bỏ hẳn thói xấu & khóa hành vi 90s!)
+      if (normTool === "punish") {
+        this.shockTimer = 0.5;
+        this.slapFlash = 0.38;
+        this.shameTimer = 1.0;
+        this.happyTimer = 0;
+        this.playActionAnim("wolf_hurt_shame", 0.82);
+        this.mood = Math.max(0, this.mood - 12);
+        this.bond = Math.max(-100, this.bond - 10);
+
+        const spd = Math.hypot(swipeVx, swipeVy) || 1;
+        this.recoilVx = (swipeVx / spd) * 190;
+        this.recoilVy = (swipeVy / spd) * 85;
+
+        this.shiftAlignment(-8, particles, sfx);
+        if (sfx) sfx.whip();
+        if (triggerShake) triggerShake(11, 0.28);
+
+        if (particles) {
+          particles.spawnRing(this.x, this.y - this.drawHeight * 0.38, 108, "#ff4d38");
+          for (let i = 0; i < 12; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            particles.spawn(this.x, this.y - this.drawHeight * 0.45, {
+              vx: Math.cos(ang) * (80 + Math.random() * 100),
+              vy: Math.sin(ang) * (60 + Math.random() * 80),
+              size: 4,
+              color: i % 2 === 0 ? "#aef7ff" : "#ff472b",
+              life: 0.44,
+            });
+          }
+        }
+
+        if (this.aiState === "THINKING" && this.thinking) {
+          const act = this.thinking.action;
+          if (act && typeof this.weights[act] === "number") {
+            this.weights[act] = Math.max(0.05, Number((this.weights[act] - 1.25).toFixed(2)));
+            this.forbiddenTimers[act] = 90.0;
+            const goodCounterpart = IMPROVE_COUNTERPART[act];
+            if (goodCounterpart && typeof this.weights[goodCounterpart] === "number") {
+              this.weights[goodCounterpart] = Math.min(3.0, Number((this.weights[goodCounterpart] + 0.5).toFixed(2)));
+            }
+          }
+          this.resolveThinking(false, ctxObj);
+          return true;
+        }
+
+        this.currentThought = "Đã ghi nhớ lời răn dạy — sẽ không tái phạm!";
+        if (this.aiState === "SLEEPING") this.aiState = "IDLE";
+        if (this.aiState !== "IDLE" && this.aiState !== "COMMAND_MOVE") {
+          this.aiState = "IDLE";
+          this.targetEntity = null;
+          this.carryingType = null;
+          this.decisionCooldown = 5.5;
+        }
+
+        if (this.learningWindow && this.learningWindow.timer > 0) {
+          const act = this.learningWindow.action;
+          if (act && typeof this.weights[act] === "number") {
+            this.weights[act] = Math.max(0.05, Number((this.weights[act] - 1.25).toFixed(2)));
+            this.forbiddenTimers[act] = 90.0;
+            const goodCounterpart = IMPROVE_COUNTERPART[act];
+            if (goodCounterpart && typeof this.weights[goodCounterpart] === "number") {
+              this.weights[goodCounterpart] = Math.min(3.0, Number((this.weights[goodCounterpart] + 0.5).toFixed(2)));
+            }
+            this.learningWindow.feedbackCount += 1;
+            this.learningWindow.timer = Math.min(this.learningWindow.timer, 2.5);
+            if (sfx) sfx.learn(false);
+            if (particles) {
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 18,
+                `⚡ PHẠT KHÓA 90s: ${ACTION_LABELS[act] || act} (${this.weights[act].toFixed(2)})`,
+                "#ff5c47",
+                22
+              );
+            }
+            this.pushLog(`⚡ Phạt: bỏ "${ACTION_LABELS[act] || act}" & khóa 90s -> ${this.weights[act].toFixed(2)}`);
+          }
+        } else {
+          if (particles) {
+            particles.spawnText(this.x, this.y - this.drawHeight - 16, "⚡ PHẠT RĂN ĐE!", "#ff5c47", 22);
+          }
+          this.pushLog("⚡ Phạt Răn Đe (-8 Thiện, -10 Gắn kết).");
+        }
+        return true;
+      }
+
+      return false;
+    }
+
+    /** Thi triển phép mà Sói ĐÃ HỌC THUỘC (100%) bằng cách quan sát Thần làm mẫu */
+    castCreatureMiracle(ctxObj) {
+      const { particles, sfx, onWolfCastRain, onWolfCastLightning } = ctxObj;
+      if (!this.canUseMiracle()) {
+        if (sfx) sfx.error();
+        if (particles) {
+          const reason =
+            this.spellKnowledge.rain < 100 && this.spellKnowledge.lightning < 100
+              ? `Chưa học thuộc phép! Niệm Mưa/Sét gần Sói 3 lần (Mưa ${this.spellKnowledge.rain}% · Sét ${this.spellKnowledge.lightning}%)`
+              : "Sói đang mệt, cần nghỉ ngơi!";
+          particles.spawnText(this.x, this.y - this.drawHeight - 14, reason, "#ffb347", 21);
+        }
+        return false;
+      }
+
+      const preferLightning = this.isEvil() && this.spellKnowledge.lightning >= 100;
+      const spellKey = preferLightning
+        ? "lightning"
+        : this.spellKnowledge.rain >= 100
+        ? "rain"
+        : "lightning";
+
+      this.enterThinking({
+        nextState: spellKey === "rain" ? "CAST_RAIN" : "CAST_LIGHTNING",
+        action: spellKey === "rain" ? "CAST_RAIN" : "CAST_LIGHTNING",
+        spellKey,
+        iconKind: spellKey,
+        targetPoint: { x: this.x + this.facing * 95, y: this.y },
+        duration: 2.0,
+        thought: spellKey === "rain" ? "Đang tụ khí... chuẩn bị niệm phép Mưa!" : "Đang tụ điện... chuẩn bị giáng Sét!",
+      });
+      return true;
+    }
+
+    commandMoveTo(x, y, particles) {
+      if (this.aiState === "SLEEPING") this.currentThought = "Tỉnh dậy đi theo lệnh...";
+      this.aiState = "COMMAND_MOVE";
+      this.targetEntity = null;
+      this.carryingType = null;
+      this.targetPoint = { x, y };
+      if (particles) {
+        particles.spawnRing(x, y, 42, this.isEvil() ? "#ff7744" : "#72e8f7");
+      }
+    }
+
+    setWorkAura(kind, duration = 6.0) {
+      this.workAura = WORK_AURAS[kind] || null;
+      this.workAuraTimer = this.workAura ? duration : 0;
+    }
+
+    /** Chỉ Tay Dạy Việc (Point & Teach): click trực tiếp Cây/Quặng/Lúa/Công trình để Sói phụ nghề ngay! */
+    commandTeachAt(target, jobKind, particles, sfx) {
+      if (!target || !target.alive || this.isStunned()) return false;
+      this.targetEntity = target;
+      this.carryingType = null;
+      this.targetPoint = null;
+      this.learningWindow = null;
+
+      if (jobKind === "build") {
+        this.aiState = "HELP_BUILD";
+        this.setWorkAura("build", 12.0);
+        this.currentThought = `Nghe lệnh! Đi phụ xây/sửa ${target.name}!`;
+      } else if (jobKind === "wood") {
+        this.aiState = "HELP_WOOD";
+        this.setWorkAura("wood", 12.0);
+        this.currentThought = "Nghe lệnh! Sang Khu Rừng phụ chặt gỗ!";
+      } else if (jobKind === "stone") {
+        this.aiState = "HELP_STONE";
+        this.setWorkAura("stone", 12.0);
+        this.currentThought = "Nghe lệnh! Sang Khu Mỏ phụ khai thác đá!";
+      } else if (jobKind === "farm") {
+        this.aiState = "HELP_FARM";
+        this.setWorkAura("farm", 12.0);
+        this.currentThought = "Nghe lệnh! Ra Đồng Ruộng phụ thu hoạch lúa!";
+      } else {
+        return false;
+      }
+
+      if (sfx) sfx.fetch();
+      if (particles && this.workAura) {
+        particles.spawnRing(target.x, target.y, 54, this.workAura.hex);
+        particles.spawnText(this.x, this.y - this.drawHeight - 14, `👆 DẠY VIỆC: ${this.workAura.label.toUpperCase()}!`, this.workAura.hex, 23);
+      }
+      this.pushLog(`Được chỉ tay dạy "${this.workAura.label}"!`);
+      return true;
+    }
+
+    returnToAltar(particles) {
+      this.commandMoveTo(this.homeX, this.homeY, particles);
+    }
+
+    pickWeighted(options) {
+      const total = options.reduce((sum, o) => sum + o.weight, 0);
+      if (total <= 0) return options[0]?.key || null;
+      let r = Math.random() * total;
+      for (const o of options) {
+        r -= o.weight;
+        if (r <= 0) return o.key;
+      }
+      return options[options.length - 1].key;
+    }
+
+    findNearest(list) {
+      let best = null;
+      let bestDist = Infinity;
+      for (const item of list) {
+        const d = Math.hypot(item.x - this.x, item.y - this.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = item;
+        }
+      }
+      return best;
+    }
+
+    /** Khởi động 1 trong 4 nghề hỗ trợ dân làng kèm hào quang màu đặc trưng */
+    startSupportJob(jobKey, target) {
+      this.carryingType = null;
+      this.targetEntity = target;
+      if (jobKey === "farm") {
+        this.aiState = "HELP_FARM";
+        this.setWorkAura("farm", 14.0);
+        this.currentThought = "Tỏa sáng vàng giúp dân làm ruộng & thu hoạch lúa!";
+      } else if (jobKey === "wood") {
+        this.aiState = "HELP_WOOD";
+        this.setWorkAura("wood", 14.0);
+        this.currentThought = "Tỏa sáng xanh lá giúp dân chặt gỗ Khu Rừng!";
+      } else if (jobKey === "stone") {
+        this.aiState = "HELP_STONE";
+        this.setWorkAura("stone", 14.0);
+        this.currentThought = "Tỏa sáng xám bạc giúp dân khai thác đá Khu Mỏ!";
+      } else if (jobKey === "build") {
+        this.aiState = "HELP_BUILD";
+        this.setWorkAura("build", 14.0);
+        this.currentThought = "Tỏa sáng nâu đất phụ dân xây & sửa công trình!";
+      }
+    }
+
+    /** Bộ não AI sinh hoạt sống động (gồm cơ chế THINKING, Tự niệm phép & Thói quen Ngày/Đêm) */
+    decideNextBehavior(resources, villagers, village, island, enemies = [], sunState = null) {
+      const grains = resources.filter(
+        (r) => r.alive && r.kind === "grain" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+      );
+      const trees = resources.filter(
+        (r) => r.alive && r.kind === "tree" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+      );
+      const ores = resources.filter(
+        (r) => r.alive && r.kind === "ore" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+      );
+      const rocks = resources.filter(
+        (r) => r.alive && r.kind === "rock" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+      );
+      const adults = villagers.filter(
+        (v) => v.alive && !v.isChild && !v.isHeld && !v.isAirborne && island.isOnLand(v.x, v.y)
+      );
+      const children = villagers.filter(
+        (v) => v.alive && v.isChild && !v.isHeld && !v.isAirborne && island.isOnLand(v.x, v.y)
+      );
+      const workers = adults.filter((v) => v.profession && ["lumberjack", "miner", "farmer", "builder"].includes(v.profession));
+      const buildings = village ? village.buildings.filter((b) => b.alive) : [];
+      const needBuild = buildings.filter((b) => !b.built || b.hp < b.maxHp);
+      const activeEnemies = enemies.filter((e) => e.alive && !e.isHeld && !e.isAirborne && island.isOnLand(e.x, e.y));
+      const isNight = Boolean(sunState && sunState.nightFactor > 0.45);
+      const hasCrest = Boolean(this.equipment && this.equipment.equipped.crest);
+      const canAskOracle = (this.oracleCooldown || 0) <= 0;
+      const canRunAct = (act) => !this.isActionForbidden(act) && (canAskOracle || Boolean(this.habitDecrees[act]));
+
+      // 0a. Tương tác sống động với hòn đảo (khi đang cooldown chỉ chạy các thói quen đã cho phép; khi hết cooldown mới hỏi tương tác mới!)
+      if (this.hunger < 82 && Math.random() < (canAskOracle ? 0.52 : 0.34)) {
+        const islandPlan = this.pickIslandInteraction(resources, villagers, village, island, activeEnemies, sunState);
+        if (islandPlan) {
+          this.enterThinking(islandPlan);
+          return;
+        }
+      }
+
+      // 0. Tự sử dụng phép đã học thuộc (100%, cooldown ~15s) phù hợp tính cách Thiện / Ác (luôn qua THINKING 2s)
+      if (this.spellCooldown <= 0 && this.energy >= 24) {
+        const crestBoost = hasCrest ? 1.45 : 1.0;
+        if (!this.isEvil() && this.spellKnowledge.rain >= 100 && canRunAct("CAST_RAIN")) {
+          const flora = [...grains, ...trees];
+          if (flora.length > 0 && Math.random() < 0.42 * crestBoost * Math.min(1.6, this.weights.CAST_RAIN)) {
+            const pick = this.findNearest(flora);
+            this.enterThinking({
+              nextState: "CAST_RAIN",
+              action: "CAST_RAIN",
+              spellKey: "rain",
+              iconKind: "rain",
+              targetPoint: { x: pick.x, y: pick.y },
+              duration: 2.0,
+              thought: "Chuẩn bị tự niệm phép Mưa tưới cây & đồng ruộng...",
+            });
+            return;
+          }
+        }
+        if (this.isEvil() && this.spellKnowledge.lightning >= 100 && canRunAct("CAST_LIGHTNING")) {
+          const angry = this.mood < 70 || this.alignment <= -20;
+          const strikeTarget =
+            activeEnemies.length > 0
+              ? this.findNearest(activeEnemies)
+              : angry && buildings.length > 0
+              ? this.findNearest(buildings)
+              : null;
+          if (strikeTarget && Math.random() < (activeEnemies.length > 0 ? 0.65 : 0.36) * crestBoost * Math.min(1.6, this.weights.CAST_LIGHTNING)) {
+            this.enterThinking({
+              nextState: "CAST_LIGHTNING",
+              action: "CAST_LIGHTNING",
+              spellKey: "lightning",
+              iconKind: "lightning",
+              targetEntity: strikeTarget,
+              targetPoint: { x: strikeTarget.x, y: strikeTarget.y },
+              duration: 2.0,
+              thought:
+                activeEnemies.length > 0
+                  ? "Chuẩn bị tự giáng phép Sét xuống kẻ địch!"
+                  : "Đang giận dữ! Chuẩn bị tự giáng Sét xuống công trình...",
+            });
+            return;
+          }
+        }
+      }
+
+      // 1. Khi mệt (hoặc ban đêm dễ buồn ngủ hơn) -> tự về chỗ quen thuộc (Đài Chiến Thần / Đền Thờ / Nhà Dân) nghỉ ngơi!
+      const sleepThreshold = isNight ? 54 : 36;
+      if (this.energy <= sleepThreshold) {
+        const shrines = buildings.filter((b) => b.built && b.type === "shrine");
+        const houses = buildings.filter((b) => b.built && b.type === "house");
+        const cozyRef =
+          this.favoriteRestSpot ||
+          (shrines.length > 0
+            ? shrines[0]
+            : !this.isEvil() && houses.length > 0
+            ? houses[0]
+            : { x: this.homeX, y: this.homeY });
+        const spot = { x: cozyRef.x + (Math.random() - 0.5) * 44, y: cozyRef.y + 38 };
+        if (island.isOnLand(spot.x, spot.y)) {
+          this.sleepSpot = spot;
+          if (!this.favoriteRestSpot) this.favoriteRestSpot = { x: cozyRef.x, y: cozyRef.y };
+        } else {
+          this.sleepSpot = { x: this.homeX, y: this.homeY + 24 };
+        }
+        this.aiState = "SEEK_SLEEP";
+        this.currentThought = isNight
+          ? "Đêm đã khuya... về chỗ quen thuộc cuộn tròn nghỉ dưới ánh trăng..."
+          : "Hơi buồn ngủ rồi... tìm chỗ êm ái nằm nghỉ ngơi...";
+        return;
+      }
+
+      // 1b. Ban đêm khi còn khỏe: ưu tiên tuần tra canh gác quanh Đền Thờ (55%)
+      if (isNight && this.hunger < 60 && activeEnemies.length === 0 && Math.random() < 0.55) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = 110 + Math.random() * 140;
+        const px = this.homeX + Math.cos(ang) * r;
+        const py = this.homeY + Math.sin(ang) * r * 0.68;
+        if (island.isOnLand(px, py)) {
+          this.targetPoint = { x: px, y: py };
+          this.aiState = "ROAM_ISLAND";
+          this.decisionCooldown = 5.2;
+          this.currentThought = "Tuần tra canh giữ Đền Thờ dưới ánh trăng...";
+          return;
+        }
+      }
+
+      // 2. Khi đói (>= 60%) -> tự chủ đi tìm thức ăn (khi đang cooldown Thỉnh Ý, tự bắt cá ven biển nếu chưa hỏi ăn lúa!)
+      if (this.hunger >= 60) {
+        const foodOpts = [];
+        if (grains.length > 0 && canRunAct("EAT_GRAIN")) {
+          foodOpts.push({ key: "EAT_GRAIN", weight: this.weights.EAT_GRAIN * (this.isEvil() ? 0.7 : 1.35) });
+        }
+        if (adults.length > 0 && canRunAct("EAT_VILLAGER") && (this.isEvil() || this.hunger >= 78)) {
+          foodOpts.push({ key: "EAT_VILLAGER", weight: this.weights.EAT_VILLAGER * (this.isEvil() ? 1.4 : 0.45) });
+        }
+        if (grains.length === 0 || !canRunAct("EAT_GRAIN") || (!this.isEvil() && Math.random() < 0.28)) {
+          foodOpts.push({ key: "FORAGE_FISH", weight: 0.9 });
+        }
+        if (foodOpts.length > 0) {
+          const chosen = this.pickWeighted(foodOpts);
+          if (chosen === "EAT_GRAIN") {
+            const target = this.findNearest(grains);
+            this.enterThinking({
+              nextState: "HUNT_GRAIN",
+              action: "EAT_GRAIN",
+              targetEntity: target,
+              iconKind: "grain",
+              duration: 2.8,
+              thought: "Đói bụng quá... có nên ra đồng ăn Ngũ cốc không?",
+            });
+            return;
+          } else if (chosen === "FORAGE_FISH") {
+            this.targetPoint = {
+              x: island.centerX + 18 + (Math.random() - 0.5) * 70,
+              y: island.centerY + island.radiusY * 0.8,
+            };
+            this.fishTimer = 2.6;
+            this.aiState = "FORAGE_FISH";
+            this.currentThought = "Đói bụng! Tự ra bờ biển bắt cá ăn...";
+            return;
+          } else {
+            const target = this.findNearest(adults);
+            this.enterThinking({
+              nextState: "HUNT_VILLAGER",
+              action: "EAT_VILLAGER",
+              targetEntity: target,
+              iconKind: "villager",
+              duration: 2.8,
+              thought: "Đói quá... đang nhắm tới Dân làng!",
+            });
+            return;
+          }
+        }
+      }
+
+      // 3. Vòng đời sinh hoạt năng động: Hỗ trợ 4 nghề, Quan sát học việc, Giải trí, Tuần tra đảo!
+      const lifeOpts = [];
+
+      // 3a. Hỗ trợ Xây nhà (Nâu) / Làm ruộng (Vàng) / Chặt gỗ (Xanh) / Khai thác đá (Xám)
+      if (this.helpCooldown <= 0 && canRunAct("HELP_VILLAGE")) {
+        const baseHelp = this.weights.HELP_VILLAGE;
+        if (needBuild.length > 0) {
+          lifeOpts.push({ key: "HELP_BUILD", weight: baseHelp * 1.45 });
+        }
+        if (grains.length > 0) {
+          const lack = village && village.grain < 45 ? 1.5 : 0.85;
+          lifeOpts.push({ key: "HELP_FARM", weight: baseHelp * lack });
+        }
+        if (trees.length > 0) {
+          const lack = village && village.wood < 60 ? 1.5 : 0.85;
+          lifeOpts.push({ key: "HELP_WOOD", weight: baseHelp * lack });
+        }
+        if (ores.length > 0) {
+          const lack = village && village.stone < 40 ? 1.5 : 0.85;
+          lifeOpts.push({ key: "HELP_STONE", weight: baseHelp * lack });
+        }
+      }
+
+      // 3b. Học quan sát Tín đồ (💡) rồi bắt chước nghề của họ!
+      if (workers.length > 0 && !this.isActionForbidden("HELP_VILLAGE")) {
+        lifeOpts.push({ key: "OBSERVE_VILLAGER", weight: 0.85 });
+      }
+
+      // 3c. Giải trí: Nhảy múa cổ vũ dân / chơi với em bé mới sinh / tự chơi đá
+      if ((adults.length > 0 || children.length > 0) && !this.isActionForbidden("ENTERTAIN_VILLAGERS")) {
+        lifeOpts.push({ key: "ENTERTAIN_VILLAGERS", weight: this.weights.ENTERTAIN_VILLAGERS * 0.9 });
+      }
+      if (rocks.length > 0) {
+        lifeOpts.push({ key: "PLAY_ROCK", weight: 0.55 });
+      }
+
+      // 3d. Hành vi nhánh Ác (Thúc giục dân chạy nhanh 1.5x / Hù dọa / Phá công trình)
+      if (adults.length > 0 && !this.isActionForbidden("TERRORIZE_VILLAGERS")) {
+        if (this.isEvil()) {
+          lifeOpts.push({ key: "OVERSEER_ROAR", weight: this.weights.TERRORIZE_VILLAGERS * 0.95 });
+        }
+        lifeOpts.push({ key: "TERRORIZE_VILLAGERS", weight: this.weights.TERRORIZE_VILLAGERS * (this.isEvil() ? 0.9 : 0.35) });
+      }
+      if ((buildings.length > 0 || trees.length > 0) && canRunAct("SMASH_BUILDING") && (this.isEvil() || Math.random() < 0.25)) {
+        lifeOpts.push({ key: "SMASH_BUILDING", weight: this.weights.SMASH_BUILDING * (this.isEvil() ? 0.9 : 0.3) });
+      }
+
+      // 3e. Tuần tra & đi dạo khám phá hòn đảo
+      lifeOpts.push({ key: "ROAM_ISLAND", weight: 1.55 });
+
+      const chosen = this.pickWeighted(lifeOpts);
+      if (chosen === "HELP_BUILD" && needBuild.length > 0) {
+        const target = this.findNearest(needBuild);
+        this.enterThinking({
+          nextState: "HELP_BUILD",
+          action: "HELP_VILLAGE",
+          jobKey: "build",
+          targetEntity: target,
+          iconKind: "build",
+          duration: 2.6,
+          thought: `Đang suy nghĩ... có nên qua phụ xây ${target.name} không?`,
+        });
+      } else if (chosen === "HELP_FARM" && grains.length > 0) {
+        const target = this.findNearest(grains);
+        this.enterThinking({
+          nextState: "HELP_FARM",
+          action: "HELP_VILLAGE",
+          jobKey: "farm",
+          targetEntity: target,
+          iconKind: "grain",
+          duration: 2.6,
+          thought: "Đang suy nghĩ... có nên ra đồng phụ dân gặt lúa không?",
+        });
+      } else if (chosen === "HELP_WOOD" && trees.length > 0) {
+        const target = this.findNearest(trees);
+        this.enterThinking({
+          nextState: "HELP_WOOD",
+          action: "HELP_VILLAGE",
+          jobKey: "wood",
+          targetEntity: target,
+          iconKind: "tree",
+          duration: 2.6,
+          thought: "Đang suy nghĩ... có nên sang rừng phụ dân chặt gỗ không?",
+        });
+      } else if (chosen === "HELP_STONE" && ores.length > 0) {
+        const target = this.findNearest(ores);
+        this.enterThinking({
+          nextState: "HELP_STONE",
+          action: "HELP_VILLAGE",
+          jobKey: "stone",
+          targetEntity: target,
+          iconKind: "ore",
+          duration: 2.6,
+          thought: "Đang suy nghĩ... có nên sang mỏ phụ dân khai thác đá không?",
+        });
+      } else if (chosen === "OBSERVE_VILLAGER" && workers.length > 0) {
+        this.targetEntity = workers[Math.floor(Math.random() * workers.length)];
+        this.observeTimer = 3.2;
+        this.aiState = "OBSERVE_VILLAGER";
+        this.currentThought = `💡 Tò mò xem ${this.targetEntity.name} làm việc...`;
+      } else if (chosen === "ENTERTAIN_VILLAGERS") {
+        const pickChild = !this.isEvil() && children.length > 0 && Math.random() < 0.65;
+        this.targetEntity = pickChild ? this.findNearest(children) : this.findNearest([...adults, ...children]);
+        this.aiState = "ENTERTAIN_VILLAGERS";
+        this.currentThought = pickChild
+          ? "Chạy tới nô đùa cùng em bé mới sinh!"
+          : "Đi nhảy múa cổ vũ dân làng làm việc hăng say!";
+      } else if (chosen === "PLAY_ROCK" && rocks.length > 0) {
+        this.targetEntity = this.findNearest(rocks);
+        this.aiState = "FETCH_ROCK";
+        this.currentThought = "Tự giải trí! Chạy đi vờn tảng đá cuội!";
+      } else if (chosen === "OVERSEER_ROAR" && adults.length > 0) {
+        this.targetEntity = this.findNearest(adults);
+        this.aiState = "OVERSEER_ROAR";
+        this.setWorkAura("overseer", 8.0);
+        this.currentThought = "Gầm thúc giục lũ dân làng làm việc nhanh gấp rưỡi!";
+      } else if (chosen === "TERRORIZE_VILLAGERS" && adults.length > 0) {
+        this.targetEntity = this.findNearest(adults);
+        this.aiState = "TERRORIZE_VILLAGERS";
+        this.currentThought = "Muốn gầm vang hù dọa lũ dân làng!";
+      } else if (chosen === "SMASH_BUILDING") {
+        const target = buildings.length > 0 ? this.findNearest(buildings) : this.findNearest(trees);
+        this.enterThinking({
+          nextState: "SMASH_BUILDING",
+          action: "SMASH_BUILDING",
+          targetEntity: target,
+          iconKind: "build",
+          duration: 2.8,
+          thought: `Đang ngứa móng vuốt... muốn húc phá ${target ? target.name || "công trình" : "làng"}!`,
+        });
+      } else {
+        const scenic = [
+          { x: island.centerX - 420, y: island.centerY + (Math.random() - 0.5) * 180, thought: "Đi dạo ngắm Khu Rừng Tây xanh mát..." },
+          { x: island.centerX + 420, y: island.centerY + (Math.random() - 0.5) * 160, thought: "Ghé qua Khu Mỏ Đông tuần tra..." },
+          { x: island.centerX + (Math.random() - 0.5) * 200, y: island.centerY + 255, thought: "Ra Đồng Ruộng & Bến Cảng Nam hóng gió biển..." },
+          { x: island.centerX + (Math.random() - 0.5) * 260, y: island.centerY + (Math.random() - 0.5) * 160, thought: "Đi dạo quanh làng thăm mọi người..." },
+        ];
+        const pick = scenic[Math.floor(Math.random() * scenic.length)];
+        const pt = island.isOnLand(pick.x, pick.y)
+          ? { x: pick.x, y: pick.y }
+          : island.getRandomWalkablePoint(buildings, village ? village.altar : null);
+        this.targetPoint = pt;
+        this.aiState = "ROAM_ISLAND";
+        this.currentThought = pick.thought;
+      }
+    }
+
+    consumeTarget(target, action, particles, sfx, onVillagerEaten) {
+      target.alive = false;
+      this.playActionAnim("wolf_eat", 0.8);
+      this.targetEntity = null;
+      this.aiState = "IDLE";
+      this.decisionCooldown = 7.5 + Math.random() * 3.5;
+      this.hunger = Math.max(0, this.hunger - 55);
+      this.mood = Math.min(100, this.mood + 10);
+
+      const isVillager = action === "EAT_VILLAGER";
+      this.addGrowth(isVillager ? 1.5 : 1.2, particles, sfx);
+      if (sfx) sfx.eat(isVillager);
+
+      if (isVillager) {
+        this.shiftAlignment(-16, particles, sfx);
+        this.currentThought = "Vừa ăn thịt một Dân làng!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 10, "ĂN DÂN LÀNG!", "#ff6647", 26);
+          for (let i = 0; i < 14; i++) {
+            particles.spawn(target.x, target.y - 16, {
+              vx: (Math.random() - 0.5) * 110,
+              vy: -30 - Math.random() * 75,
+              size: 4,
+              color: i % 2 === 0 ? "#ff4c38" : "#ffe082",
+              life: 0.55,
+            });
+          }
+        }
+        this.pushLog("Tự ý ăn Dân làng (-16 Thiện).");
+        if (onVillagerEaten) onVillagerEaten(target);
+      } else {
+        this.shiftAlignment(+5, particles, sfx);
+        this.currentThought = "No bụng với Ngũ cốc vàng!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 10, "Ăn Ngũ cốc!", "#ffe27a", 24);
+          for (let i = 0; i < 12; i++) {
+            particles.spawn(target.x, target.y - 12, {
+              vx: (Math.random() - 0.5) * 90,
+              vy: -25 - Math.random() * 55,
+              size: 4,
+              color: i % 2 === 0 ? "#ffe27a" : "#d9a238",
+              life: 0.5,
+            });
+          }
+        }
+        this.pushLog("Tự tìm Ngũ cốc ăn (+5 Thiện).");
+      }
+
+      this.openLearningWindow(action);
+    }
+
+    update(dt, ctxObj) {
+      const {
+        island,
+        resources,
+        villagers,
+        village,
+        enemies = [],
+        particles,
+        sfx,
+        triggerShake,
+        onVillagerEaten,
+        onEnemyKilled,
+        onSpawnResource,
+        onBuildingComplete,
+        pauseLearningTimer = false,
+        handCue = null,
+        handWorldX = null,
+        handWorldY = null,
+        sunState = null,
+        waveState = null,
+        waveNumber = 0,
+      } = ctxObj;
+
+      if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
+
+      // Gầm cảnh báo dân làng khi phát hiện đợt quái biển sắp đổ bộ (WARNING)
+      if (
+        waveState === "WARNING" &&
+        waveNumber > this.warnedWaveNumber &&
+        !this.isStunned() &&
+        this.aiState !== "SLEEPING"
+      ) {
+        this.warnedWaveNumber = waveNumber;
+        this.playActionAnim("wolf_roar_howl", 0.95);
+        this.spawnRoarWaves(this.isEvil());
+        if (sfx) sfx.wolfHowl(this.isEvil());
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, "⚠ SÓI GẦM CẢNH BÁO!", "#ffe082", 24);
+        }
+        for (const v of villagers) {
+          if (v.alive) v.showEmote("!", "#ffe082", 2.0);
+        }
+        this.currentThought = `Cảm nhận Đợt ${waveNumber} sắp đổ bộ! Sẵn sàng nghênh chiến!`;
+        this.pushLog(`Gầm cảnh báo Đợt ${waveNumber} sắp đổ bộ.`);
+      }
+
+      this.animTime += dt;
+      this.handCue = handCue;
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      }
+      if (this.actionAnim) {
+        if (this.hitStopTimer <= 0) {
+          this.actionAnim.timer += dt;
+          if (this.actionAnim.timer >= this.actionAnim.duration) {
+            this.actionAnim = null;
+          }
+        }
+      }
+      if (this.prevAnimBlend) {
+        this.prevAnimBlend.timer -= dt;
+        if (this.prevAnimBlend.timer <= 0) this.prevAnimBlend = null;
+      }
+      if (Math.hypot(this.lungeX, this.lungeY) > 0.4) {
+        if (this.hitStopTimer <= 0) {
+          const damp = Math.pow(0.0018, dt);
+          this.lungeX *= damp;
+          this.lungeY *= damp;
+          if (Math.hypot(this.lungeX, this.lungeY) < 0.4) {
+            this.lungeX = 0;
+            this.lungeY = 0;
+          }
+        }
+      }
+      if (this.afterimageTimer > 0) this.afterimageTimer = Math.max(0, this.afterimageTimer - dt);
+      for (let i = this.afterimages.length - 1; i >= 0; i--) {
+        this.afterimages[i].life -= dt;
+        if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+      }
+      for (let i = this.clawVfx.length - 1; i >= 0; i--) {
+        this.clawVfx[i].timer -= dt;
+        if (this.clawVfx[i].timer <= 0) this.clawVfx.splice(i, 1);
+      }
+      for (let i = this.castWaves.length - 1; i >= 0; i--) {
+        this.castWaves[i].timer -= dt;
+        if (this.castWaves[i].timer <= 0) this.castWaves.splice(i, 1);
+      }
+      for (let i = this.roarWaves.length - 1; i >= 0; i--) {
+        if (this.roarWaves[i].delay > 0) {
+          this.roarWaves[i].delay -= dt;
+        } else {
+          this.roarWaves[i].timer -= dt;
+          if (this.roarWaves[i].timer <= 0) this.roarWaves.splice(i, 1);
+        }
+      }
+      if (this.evolveVfx) {
+        this.evolveVfx.timer -= dt;
+        if (this.evolveVfx.timer <= 0) this.evolveVfx = null;
+      }
+      if (this.finisherVfx) {
+        this.finisherVfx.timer -= dt;
+        if (this.finisherVfx.timer <= 0) this.finisherVfx = null;
+      }
+      if (this.footprintTimer > 0) this.footprintTimer = Math.max(0, this.footprintTimer - dt);
+      for (let i = this.footprints.length - 1; i >= 0; i--) {
+        this.footprints[i].life -= dt;
+        if (this.footprints[i].life <= 0) this.footprints.splice(i, 1);
+      }
+
+      this.syncCombatStats(village);
+      if (this.morphFlash > 0) this.morphFlash = Math.max(0, this.morphFlash - dt);
+      if (this.slapFlash > 0) this.slapFlash = Math.max(0, this.slapFlash - dt);
+      if (this.happyTimer > 0) this.happyTimer = Math.max(0, this.happyTimer - dt);
+      if (this.danceTimer > 0) this.danceTimer = Math.max(0, this.danceTimer - dt);
+      if (this.shameTimer > 0) this.shameTimer = Math.max(0, this.shameTimer - dt);
+      if (this.shockTimer > 0) this.shockTimer = Math.max(0, this.shockTimer - dt);
+      if (this.helpCooldown > 0) this.helpCooldown = Math.max(0, this.helpCooldown - dt);
+      if (this.miracleCooldown > 0) this.miracleCooldown = Math.max(0, this.miracleCooldown - dt);
+      if (this.spellCooldown > 0) this.spellCooldown = Math.max(0, this.spellCooldown - dt);
+      if (this.observeSpellTimer > 0) this.observeSpellTimer = Math.max(0, this.observeSpellTimer - dt);
+      if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+      if (this.showOffTimer > 0) this.showOffTimer = Math.max(0, this.showOffTimer - dt);
+      if (this.equipVfxTimer > 0) this.equipVfxTimer = Math.max(0, this.equipVfxTimer - dt);
+      if (this.slamJumpTimer > 0) this.slamJumpTimer = Math.max(0, this.slamJumpTimer - dt);
+      const eq = this.equipStats || {};
+      if (!this.isStunned()) {
+        if (eq.hpRegen > 0 && this.hp < this.maxHp) {
+          this.hp = Math.min(this.maxHp, this.hp + eq.hpRegen * dt);
+        }
+        if (eq.energyRegen > 0 && this.energy < 100) {
+          this.energy = Math.min(100, this.energy + eq.energyRegen * dt);
+        }
+      }
+      if (this.thoughtFeedback) {
+        this.thoughtFeedback.timer -= dt;
+        if (this.thoughtFeedback.timer <= 0) this.thoughtFeedback = null;
+      }
+      if (this.spellLearnBubble) {
+        this.spellLearnBubble.timer -= dt;
+        if (this.spellLearnBubble.timer <= 0) this.spellLearnBubble = null;
+      }
+      if (this.workAuraTimer > 0) {
+        this.workAuraTimer = Math.max(0, this.workAuraTimer - dt);
+        if (this.workAuraTimer <= 0) this.workAura = null;
+      }
+      for (const key of Object.keys(this.forbiddenTimers)) {
+        this.forbiddenTimers[key] -= dt;
+        if (this.forbiddenTimers[key] <= 0) delete this.forbiddenTimers[key];
+      }
+
+      // Trạng thái KIỆT SỨC / HỒI PHỤC (12s cạnh Đền thờ rồi hồi sinh 55% HP — không bao giờ chết vĩnh viễn)
+      if (this.stunnedTimer > 0) {
+        this.stunnedTimer = Math.max(0, this.stunnedTimer - dt);
+        this.isMoving = false;
+        this.thinking = null;
+        this.x += (this.homeX - this.x) * Math.min(1, dt * 0.9);
+        this.y += (this.homeY - this.y) * Math.min(1, dt * 0.9);
+        if (this.stunnedTimer <= 0) {
+          this.hp = Math.round(this.maxHp * 0.55);
+          this.energy = Math.max(this.energy, 45);
+          this.aiState = "IDLE";
+          this.decisionCooldown = 2.0;
+          this.playActionAnim("wolf_yawn_stretch", 1.15);
+          this.evolveVfx = { timer: 0.9, maxTime: 0.9, isEvil: this.isEvil() };
+          this.currentThought = "Đã hồi sức! Rũ lông sẵn sàng chiến đấu trở lại!";
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 20, 120, "#8ef7c8");
+            particles.spawnText(this.x, this.y - this.drawHeight - 16, "SÓI THẦN HỒI SỨC!", "#8ef7c8", 26);
+          }
+        }
+        return;
+      }
+
+      // Cập nhật các nhu cầu sống & hồi máu tự nhiên
+      this.hunger = Math.min(100, this.hunger + this.hungerRate * dt);
+      if (this.hunger > 85) {
+        this.mood = Math.max(0, this.mood - 1.5 * dt);
+      }
+      if (this.hp < this.maxHp && this.aiState !== "COMBAT") {
+        this.hp = Math.min(this.maxHp, this.hp + (this.aiState === "SLEEPING" ? 8.5 : 2.2) * dt);
+      }
+
+      if (this.oracleCooldown > 0 && this.aiState !== "WAITING_DECREE") {
+        this.oracleCooldown = Math.max(0, this.oracleCooldown - dt);
+      }
+
+      if (this.learningWindow) {
+        this.learningWindow.paused = Boolean(pauseLearningTimer);
+        if (!pauseLearningTimer) {
+          this.learningWindow.timer -= dt;
+          if (this.learningWindow.timer <= 0) this.learningWindow = null;
+        }
+      } else if (this.decisionCooldown > 0 && this.aiState !== "THINKING") {
+        this.decisionCooldown = Math.max(0, this.decisionCooldown - dt);
+      }
+
+      // Kiểm tra quái vật xâm lăng trên đảo -> Tự động kích hoạt chế độ CHIẾN ĐẤU BẢO VỆ LÀNG!
+      const activeEnemies = enemies.filter((e) => e.alive && !e.isHeld && !e.isAirborne && island.isOnLand(e.x, e.y));
+      const isThinkingSpell = this.aiState === "THINKING" && this.thinking && this.thinking.spellKey;
+      if (
+        activeEnemies.length > 0 &&
+        this.aiState !== "COMBAT" &&
+        this.aiState !== "COMMAND_MOVE" &&
+        !isThinkingSpell &&
+        !this.isActionForbidden("DEFEND_VILLAGE") &&
+        this.weights.DEFEND_VILLAGE >= 0.35
+      ) {
+        this.thinking = null;
+        this.pendingQuestion = null;
+        this.activeIslandAction = null;
+        this.aiState = "COMBAT";
+        this.workAura = null;
+        this.workAuraTimer = 0;
+        this.targetEntity = this.findNearest(activeEnemies);
+        this.carryingType = null;
+        this.currentThought = this.isEvil()
+          ? "Kẻ xâm lăng dám bước lên đảo?! Hỏa Lang sẽ thiêu rụi chúng!"
+          : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
+      }
+
+      // TRẠNG THÁI NGỦ (SLEEPING -> hồi nhanh Năng lượng + HP + hiệu ứng Zzz)
+      if (this.aiState === "SLEEPING") {
+        this.isMoving = false;
+        this.energy = Math.min(100, this.energy + 16 * dt);
+        this.mood = Math.min(100, this.mood + 3 * dt);
+        this.sleepZTimer -= dt;
+        if (this.sleepZTimer <= 0 && particles) {
+          this.sleepZTimer = 0.85;
+          particles.spawnText(
+            this.x + this.facing * 24,
+            this.y - this.drawHeight * 0.7,
+            "Zzz",
+            "#a8d8ff",
+            22
+          );
+        }
+        if (this.energy >= 94 || this.hunger >= 88) {
+          this.aiState = "IDLE";
+          this.decisionCooldown = 2.8;
+          this.playActionAnim("wolf_yawn_stretch", 1.25);
+          this.currentThought = "Ngủ đã giấc! Vươn vai ngáp dài sẵn sàng khám phá!";
+        }
+        return;
+      }
+
+      // Phản ứng dự đoán theo Bàn Tay Thần: quay mặt nhìn theo tay khi người chơi đưa thức ăn / công cụ lại gần!
+      if (
+        handCue &&
+        handWorldX !== null &&
+        !this.isMoving &&
+        !this.actionAnim &&
+        this.aiState !== "COMBAT" &&
+        this.aiState !== "THINKING"
+      ) {
+        this.updateFacing(handWorldX - this.x);
+      }
+
+      // Thỉnh thoảng vươn vai ngáp dài khi rảnh rỗi ở IDLE -> tạo cảm giác thú cưng sống động!
+      if (this.aiState === "IDLE" && !this.isMoving && !this.actionAnim && !handCue) {
+        this.idleYawnTimer -= dt;
+        if (this.idleYawnTimer <= 0) {
+          this.idleYawnTimer = 24 + Math.random() * 14;
+          this.playActionAnim("wolf_yawn_stretch", 1.25);
+        }
+      }
+
+      // Tiêu hao năng lượng khi thức
+      const drain = this.isMoving ? this.energyDrainMove : this.energyDrainIdle;
+      this.energy = Math.max(0, this.energy - drain * dt);
+
+      // Khi đang tạm dừng để nhìn Thần làm mẫu phép (Observational Learning)
+      if (this.observeSpellTimer > 0 && this.aiState !== "COMBAT" && this.aiState !== "THINKING") {
+        this.isMoving = false;
+        return;
+      }
+
+      // Giật lùi khi vừa bị Tát
+      if (Math.hypot(this.recoilVx, this.recoilVy) > 10) {
+        const nx = this.x + this.recoilVx * dt;
+        const ny = this.y + this.recoilVy * dt;
+        if (island.isOnLand(nx, ny)) {
+          this.x = nx;
+          this.y = ny;
+        }
+        this.recoilVx *= Math.pow(0.02, dt);
+        this.recoilVy *= Math.pow(0.02, dt);
+        this.isMoving = false;
+      } else {
+        this._frameSfx = sfx;
+        this._frameShake = triggerShake;
+        // Xung Nội Tại Đảo của 5 Hình Thái Tính Cách (mỗi 1.6s)
+        this.applyArchetypeAura(dt, ctxObj);
+
+        // Giảm dần hồi chiêu các tương tác đảo, buff tạm thời & hồi Nộ Tuyệt Kỹ
+        if (this.nightAtkBuffTimer > 0) this.nightAtkBuffTimer = Math.max(0, this.nightAtkBuffTimer - dt);
+        if (this.tauntShieldTimer > 0) this.tauntShieldTimer = Math.max(0, this.tauntShieldTimer - dt);
+        this.addUltCharge(1.8 * dt);
+        for (const k of Object.keys(this.islandActionCooldowns)) {
+          this.islandActionCooldowns[k] -= dt;
+          if (this.islandActionCooldowns[k] <= 0) delete this.islandActionCooldowns[k];
+        }
+
+        // AI ra quyết định ngay khi đang rảnh (không còn chờ Khen/Phạt!)
+        if (this.aiState === "IDLE" && this.decisionCooldown <= 0) {
+          this.decideNextBehavior(resources, villagers, village, island, activeEnemies, sunState);
+        }
+
+        // Xử lý từng trạng thái AI
+        if (this.aiState === "WAITING_DECREE" && this.pendingQuestion) {
+          // Sói Thần dừng lại, hướng mắt về mục tiêu và chờ Thần Linh ban Thánh Chỉ 1 lần duy nhất
+          this.isMoving = false;
+          const plan = this.pendingQuestion.plan;
+          const tEnt = plan && plan.targetEntity;
+          const tPt = plan && plan.targetPoint;
+          const lookX = tEnt ? tEnt.x : tPt ? tPt.x : this.x + this.facing * 40;
+          const lookY = tEnt ? tEnt.y : tPt ? tPt.y : this.y;
+          this.updateDirection(lookX - this.x, lookY - this.y);
+          if (particles && Math.random() < dt * 4) {
+            particles.spawn(this.x + (Math.random() - 0.5) * 32, this.y - this.drawHeight * 0.72, {
+              vx: (Math.random() - 0.5) * 10,
+              vy: -18 - Math.random() * 14,
+              size: 3,
+              color: "#ffe680",
+              life: 0.7,
+            });
+          }
+        } else if (this.aiState === "MOVE_TO_ISLAND_ACT" && this.activeIslandAction) {
+          const actObj = this.activeIslandAction;
+          actObj.elapsed = (actObj.elapsed || 0) + dt;
+          const ent = actObj.targetEntity && actObj.targetEntity.alive ? actObj.targetEntity : null;
+          const tx = ent ? ent.x : actObj.targetPoint ? actObj.targetPoint.x : this.x;
+          const ty = ent ? ent.y : actObj.targetPoint ? actObj.targetPoint.y : this.y;
+          const dist = Math.hypot(tx - this.x, ty - this.y);
+          const arrived =
+            dist <= 44 ||
+            actObj.elapsed >= 16.0 ||
+            this.moveToward(tx, ty, this.getRegalWalkSpeed(1.0), dt, island, particles);
+          if (arrived) {
+            this.executeIslandInteraction(actObj, {
+              particles,
+              sfx,
+              village,
+              villagers,
+              enemies: activeEnemies,
+              onSpawnResource,
+            });
+          }
+        } else if (this.aiState === "THINKING" && this.thinking) {
+          // Đứng yên quay mặt về mục tiêu trong 2–3s hiện Bong bóng suy nghĩ; tạm dừng đếm khi người chơi đang mở menu nổi
+          this.isMoving = false;
+          const tEnt = this.thinking.targetEntity;
+          const tPt = this.thinking.targetPoint;
+          if (tEnt && !tEnt.alive) {
+            this.thinking = null;
+            this.aiState = "IDLE";
+            this.decisionCooldown = 1.5;
+          } else {
+            const lookX = tEnt ? tEnt.x : tPt ? tPt.x : this.x + this.facing * 40;
+            const lookY = tEnt ? tEnt.y : tPt ? tPt.y : this.y;
+            this.updateDirection(lookX - this.x, lookY - this.y);
+            // Hiệu ứng tụ khí (Tụ năng lượng Mưa / Tụ điện Sét) trong lúc THINKING chuẩn bị tung phép!
+            if (particles && this.thinking.spellKey && Math.random() < dt * 14) {
+              const isRain = this.thinking.spellKey === "rain";
+              const ang = Math.random() * Math.PI * 2;
+              const rad = this.drawHeight * (0.28 + Math.random() * 0.25);
+              particles.spawn(this.x + Math.cos(ang) * rad, this.y - 8 - Math.random() * 14, {
+                vx: -Math.cos(ang) * 14,
+                vy: isRain ? -48 - Math.random() * 28 : -58 - Math.random() * 34,
+                size: isRain ? 4 : 5,
+                color: isRain
+                  ? Math.random() > 0.3 ? "#7cf5ff" : "#e2fcff"
+                  : Math.random() > 0.35 ? "#ffd85e" : "#ff6b38",
+                life: 0.55,
+              });
+            }
+            if (!pauseLearningTimer) {
+              this.thinking.timer -= dt;
+              if (this.thinking.timer <= 0) {
+                this.commitThinking(ctxObj);
+              }
+            }
+          }
+        } else if (this.aiState === "RETREAT_SHAME") {
+          if (
+            !this.retreatPoint ||
+            this.moveToward(this.retreatPoint.x, this.retreatPoint.y, this.getRegalWalkSpeed(1.05), dt, island, particles)
+          ) {
+            this.retreatPoint = null;
+            this.aiState = "IDLE";
+            this.isMoving = false;
+          }
+        } else if (this.aiState === "COMBAT") {
+          const arch = this.getArchetype();
+          // 1. Rút lui chiến thuật về Đài Chiến Thần / Đền Thờ hồi máu khi HP < 25%
+          if (this.hp < this.maxHp * 0.25 && this.tacticalRetreatTimer <= 0) {
+            const shrine = village && village.buildings.find((b) => b.alive && b.built && b.type === "shrine");
+            const safePt = shrine ? { x: shrine.x, y: shrine.y + 38 } : { x: this.homeX, y: this.homeY + 26 };
+            if (Math.hypot(safePt.x - this.x, safePt.y - this.y) > 95 && island.isOnLand(safePt.x, safePt.y)) {
+              this.tacticalRetreatTimer = 14.0;
+              this.retreatPoint = safePt;
+              this.aiState = "RETREAT_SHAME";
+              this.currentThought = shrine
+                ? "HP nguy kịch! Rút về Đài Chiến Thần hồi phục trước khi phản công!"
+                : "HP nguy kịch! Lùi về Đền Thờ chấn chỉnh lại đội hình!";
+              if (particles) {
+                particles.spawnText(this.x, this.y - this.drawHeight - 12, "🛡 RÚT LUI CHIẾN THUẬT!", "#8edfff", 22);
+              }
+              return;
+            }
+          }
+
+          // 2. Niệm Phép chủ động ngay trong chiến đấu (Mưa hồi máu khi HP < 65% · Sét đánh lan Boss/đám đông, tụ nhanh 1.1s!)
+          const hasCrest = Boolean(this.equipment && this.equipment.equipped.crest);
+          if (this.spellCooldown <= 0 && this.energy >= 20 && activeEnemies.length > 0) {
+            // Ưu tiên Mưa Thánh hồi máu khi HP < 65%
+            if (
+              this.spellKnowledge.rain >= 100 &&
+              !this.isActionForbidden("CAST_RAIN") &&
+              (this.hp < this.maxHp * 0.65 || (!this.isEvil() && (hasCrest || arch.id === "mystic")))
+            ) {
+              this.enterThinking({
+                nextState: "CAST_RAIN",
+                action: "CAST_RAIN",
+                spellKey: "rain",
+                iconKind: "rain",
+                targetPoint: { x: this.x, y: this.y },
+                duration: 1.1,
+                thought: this.hp < this.maxHp * 0.65
+                  ? "Niệm Mưa Thánh ngay trong trận để hồi phục sinh lực!"
+                  : "Gọi Mưa Thánh áp chế quân xâm lăng!",
+              });
+              return;
+            }
+            // Giáng Thiên Lôi khi gặp Boss, đám đông (>= 2 quái), Sói Ác, Ẩn Sĩ hoặc đang mặc Thần Ấn
+            const hasBoss = activeEnemies.some((e) => e.kind === "boss");
+            if (
+              this.spellKnowledge.lightning >= 100 &&
+              !this.isActionForbidden("CAST_LIGHTNING") &&
+              (hasBoss || activeEnemies.length >= 2 || this.isEvil() || hasCrest || arch.id === "mystic")
+            ) {
+              const strikeTarget = this.findNearest(activeEnemies);
+              this.enterThinking({
+                nextState: "CAST_LIGHTNING",
+                action: "CAST_LIGHTNING",
+                spellKey: "lightning",
+                iconKind: "lightning",
+                targetEntity: strikeTarget,
+                targetPoint: { x: strikeTarget.x, y: strikeTarget.y },
+                duration: 1.1,
+                thought: "Tụ lôi trong giao chiến! Giáng Thiên Lôi tiêu diệt kẻ địch!",
+              });
+              return;
+            }
+          }
+          let target = this.targetEntity;
+          if (!target || !target.alive || target.isHeld || target.isAirborne || !island.isOnLand(target.x, target.y)) {
+            const bossTarget = arch.id === "feral" ? activeEnemies.find((e) => e.kind === "boss") : null;
+            target = bossTarget || (activeEnemies.length > 0 ? this.findNearest(activeEnemies) : null);
+            this.targetEntity = target;
+          }
+          if (!target) {
+            this.aiState = "IDLE";
+            this.decisionCooldown = 3.5;
+            this.showOffTimer = 2.6;
+            this.isMoving = false;
+            this.currentThought = "Đã quét sạch kẻ xâm lăng — hiên ngang bảo vệ đảo.";
+          } else {
+            // 3. Gầm Khai Chiến uy nghiêm khi lần đầu khóa mục tiêu Hải Quái Cự Thú (Boss)!
+            if (target.kind === "boss" && !this.roaredBossIds.has(target.id)) {
+              this.roaredBossIds.add(target.id);
+              this.updateDirection(target.x - this.x, target.y - this.y);
+              this.playActionAnim("wolf_roar_howl", 0.95);
+              this.spawnRoarWaves(this.isEvil());
+              if (sfx) sfx.wolfHowl(this.isEvil());
+              if (triggerShake) triggerShake(8, 0.25);
+              if (particles) {
+                particles.spawnText(this.x, this.y - this.drawHeight - 16, "⚔ GẦM KHAI CHIẾN VỚI BOSS!", "#ffe27a", 25);
+              }
+              this.pushLog("Gầm uy nghiêm khai chiến với Hải Quái Cự Thú!");
+            }
+            const reach = 64 + (target.kind === "boss" ? 40 : target.kind === "brute" ? 14 : 0);
+            const dist = Math.hypot(target.x - this.x, target.y - this.y);
+            if (dist > reach) {
+              // CHỈ KHI ĐÁNH QUÁI SÓI MỚI CHẠY NƯỚC RÚT TỐC LỰC!
+              this.moveToward(target.x, target.y, this.speed * 1.22, dt, island, particles);
+            } else {
+              this.isMoving = false;
+              this.updateDirection(target.x - this.x, target.y - this.y);
+              if (this.attackCooldown <= 0) {
+                const eq = this.equipStats || {};
+                const hasSwift = eq.affixes && eq.affixes.has("swift_hunt");
+                this.attackCooldown = hasSwift ? 0.74 : 0.85;
+                this.playActionAnim("wolf_attack_bite", 0.62);
+                const evil = this.isEvil();
+                this.combatHitCount = (this.combatHitCount || 0) + 1;
+                const isWarWave = Boolean(eq.hasWarWolf4 && this.combatHitCount % 3 === 0);
+                const feralCrit = arch.id === "feral" ? 15 : 0;
+                const freeSpark = arch.id === "free_spirit" && this.isMutationSpark();
+                const totalCritPct = (this.creativity >= 30 ? (this.creativity / 150) * 100 : 0) + (eq.critChance || 0) + feralCrit;
+                const isCrit = freeSpark || Math.random() * 100 < totalCritPct;
+                const dmg = isCrit ? Math.round(this.atk * (freeSpark ? 1.85 : 1.55)) : this.atk;
+                const ang = Math.atan2(target.y - this.y, target.x - this.x);
+                const hasHeavyKnock = eq.affixes && eq.affixes.has("heavy_knock");
+                const knockForce = (evil ? 120 : 240) * (hasHeavyKnock ? 1.4 : 1.0);
+                const killed = target.takeDamage(dmg, {
+                  particles,
+                  sfx,
+                  knockVx: Math.cos(ang) * knockForce,
+                  knockVy: Math.sin(ang) * knockForce,
+                  stunDuration: hasHeavyKnock && Math.random() < 0.25 ? 0.9 : 0,
+                  source: "wolf",
+                  village,
+                  onKilled: onEnemyKilled,
+                });
+
+                const totalLifesteal = (eq.lifestealPct || 0) + (arch.id === "feral" ? 10 : 0);
+                if (totalLifesteal > 0) {
+                  this.heal(Math.max(2, Math.round(dmg * (totalLifesteal / 100))), particles);
+                }
+                if (isWarWave) {
+                  this.heal(Math.max(4, Math.round(this.maxHp * 0.04)), particles);
+                }
+
+                const isHeavyHit = isCrit || isWarWave || (killed && target.kind === "boss");
+                this.spawnClawSlash(target.x, target.y, ang, evil, isHeavyHit, particles);
+
+                if (isHeavyHit) {
+                  this.finisherVfx = {
+                    timer: 0.44,
+                    maxTime: 0.44,
+                    x: target.x,
+                    y: target.y - 24,
+                    facing: this.facing,
+                    isEvil: evil,
+                  };
+                  if (triggerShake) triggerShake(killed && target.kind === "boss" ? 14 : 8, 0.25);
+                  if (particles) {
+                    particles.spawnText(
+                      target.x,
+                      target.y - 54,
+                      killed && target.kind === "boss"
+                        ? "⚔ KẾT LIỄU BOSS!"
+                        : isWarWave
+                        ? `🌊 TRẢM SÓNG! (${dmg})`
+                        : freeSpark
+                        ? `⚖ ĐỘT BIẾN x2! (${dmg})`
+                        : `✨ CHÍ MẠNG! (${dmg})`,
+                      freeSpark ? "#ffe27a" : isWarWave ? "#ffb454" : evil ? "#ff7c47" : "#7cf5ff",
+                      25
+                    );
+                  }
+                }
+
+                if (particles) {
+                  particles.spawnRing(
+                    target.x,
+                    target.y - 14,
+                    isWarWave ? 132 : evil ? 96 : 82,
+                    isWarWave ? "#ffb454" : evil ? "#ff5c2b" : "#7cf5ff"
+                  );
+                }
+
+                const splashR = isWarWave ? 135 : evil ? 98 : 80;
+                const splashMult = isWarWave ? 0.72 : evil ? 0.55 : 0.45;
+                for (const other of activeEnemies) {
+                  if (!other.alive || other === target) continue;
+                  const od = Math.hypot(other.x - target.x, other.y - target.y);
+                  if (od <= splashR) {
+                    const oAng = Math.atan2(other.y - this.y, other.x - this.x);
+                    other.takeDamage(Math.round(this.atk * splashMult), {
+                      particles,
+                      sfx: null,
+                      knockVx: Math.cos(oAng) * (evil ? 85 : 190),
+                      knockVy: Math.sin(oAng) * (evil ? 85 : 190),
+                      source: "wolf",
+                      village,
+                      onKilled: onEnemyKilled,
+                    });
+                  }
+                }
+
+                if (killed) {
+                  this.targetEntity = null;
+                  if (target.kind === "boss") {
+                    this.addGrowth(2.0, particles, sfx, { raw: true });
+                  } else {
+                    const growthGain = target.kind === "brute" ? 1.2 : 0.8;
+                    this.addGrowth(growthGain, particles, sfx);
+                  }
+                  this.showOffTimer = 3.2;
+                  if (evil) {
+                    this.heal(22, particles);
+                    this.hunger = Math.max(0, this.hunger - 12);
+                    if (particles) {
+                      particles.spawnText(this.x, this.y - this.drawHeight - 16, "NUỐT TINH HOA! +22 HP", "#ff7c47", 23);
+                    }
+                    this.pushLog(`Hỏa Lang hạ & nuốt ${target.name} (+22 HP).`);
+                  } else {
+                    this.shiftAlignment(+4, particles, sfx);
+                    this.pushLog(`Bạch Lang hạ ${target.name} bảo vệ làng (+4 Thiện).`);
+                  }
+                  this.openLearningWindow("DEFEND_VILLAGE");
+                }
+              }
+            }
+          }
+        } else if (this.aiState === "COMMAND_MOVE" && this.targetPoint) {
+          if (this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(1.05), dt, island, particles)) {
+            this.targetPoint = null;
+            this.aiState = "IDLE";
+            this.decisionCooldown = 3.0;
+          }
+        } else if (this.aiState === "ROAM_ISLAND" && this.targetPoint) {
+          if (this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(0.88), dt, island, particles)) {
+            this.targetPoint = null;
+            this.aiState = "IDLE";
+            this.decisionCooldown = 2.0 + Math.random() * 2.2;
+          }
+        } else if (this.aiState === "SEEK_SLEEP" && this.sleepSpot) {
+          if (this.moveToward(this.sleepSpot.x, this.sleepSpot.y, this.getRegalWalkSpeed(0.85), dt, island, particles)) {
+            this.sleepSpot = null;
+            this.aiState = "SLEEPING";
+            this.isMoving = false;
+            this.currentThought = "Cuộn tròn ngủ ngon giấc... khò khò...";
+          }
+        } else if (this.aiState === "FORAGE_FISH" && this.targetPoint) {
+          if (Math.hypot(this.targetPoint.x - this.x, this.targetPoint.y - this.y) > 28) {
+            this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(1.0), dt, island, particles);
+          } else {
+            this.isMoving = false;
+            if (!this.actionAnim || this.actionAnim.key !== "wolf_fish_pounce") {
+              this.playActionAnim("wolf_fish_pounce", Math.max(0.8, this.fishTimer));
+            }
+            this.fishTimer -= dt;
+            if (this.fishTimer <= 0) {
+              this.targetPoint = null;
+              this.aiState = "IDLE";
+              this.playActionAnim("wolf_eat", 0.85);
+              this.decisionCooldown = 3.5;
+              this.hunger = Math.max(0, this.hunger - 52);
+              this.mood = Math.min(100, this.mood + 12);
+              this.happyTimer = 0.65;
+              this.addGrowth(1.0, particles, sfx);
+              if (sfx) sfx.splash();
+              if (particles) {
+                particles.spawnRing(this.x, this.y + 12, 52, "#7cf5ff");
+                particles.spawnText(this.x, this.y - this.drawHeight - 14, "🐟 TỰ BẮT CÁ ĂN NO! (-52 Đói)", "#7cf5ff", 23);
+              }
+              this.currentThought = "Cá biển tươi ngon quá! No căng bụng rồi!";
+              this.pushLog("Tự ra bờ biển bắt cá ăn no bụng.");
+            }
+          }
+        } else if (this.aiState === "OBSERVE_VILLAGER") {
+          const v = this.targetEntity;
+          if (!v || !v.alive || !v.profession) {
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.decisionCooldown = 2.2;
+          } else {
+            const dist = Math.hypot(v.x - this.x, v.y - this.y);
+            if (dist > 78) {
+              this.moveToward(v.x, v.y, this.speed * 0.85, dt, island, particles);
+            } else {
+              this.isMoving = false;
+              this.updateFacing(v.x - this.x);
+              this.observeTimer -= dt;
+              if (this.observeTimer <= 0) {
+                // Bắt chước ngay nghề mà người dân đang làm!
+                const jobMap = { farmer: "farm", lumberjack: "wood", miner: "stone", builder: "build" };
+                const learned = jobMap[v.profession];
+                if (learned === "farm") {
+                  const g = resources.filter((r) => r.alive && r.kind === "grain");
+                  if (g.length > 0) this.startSupportJob("farm", this.findNearest(g));
+                  else this.aiState = "IDLE";
+                } else if (learned === "wood") {
+                  const tr = resources.filter((r) => r.alive && r.kind === "tree");
+                  if (tr.length > 0) this.startSupportJob("wood", this.findNearest(tr));
+                  else this.aiState = "IDLE";
+                } else if (learned === "stone") {
+                  const or = resources.filter((r) => r.alive && r.kind === "ore");
+                  if (or.length > 0) this.startSupportJob("stone", this.findNearest(or));
+                  else this.aiState = "IDLE";
+                } else if (learned === "build") {
+                  const needB = village ? village.buildings.filter((b) => b.alive && (!b.built || b.hp < b.maxHp)) : [];
+                  if (needB.length > 0) this.startSupportJob("build", this.findNearest(needB));
+                  else this.aiState = "IDLE";
+                } else {
+                  this.aiState = "IDLE";
+                }
+                if (this.aiState !== "IDLE" && particles && this.workAura) {
+                  if (sfx) sfx.learn(true);
+                  particles.spawnText(this.x, this.y - this.drawHeight - 16, `💡 HỌC THEO: ${this.workAura.label.toUpperCase()}!`, this.workAura.hex, 23);
+                  this.pushLog(`💡 Quan sát ${v.name} & tự học "${this.workAura.label}"!`);
+                }
+              }
+            }
+          }
+        } else if ((this.aiState === "HUNT_GRAIN" || this.aiState === "HUNT_VILLAGER") && this.targetEntity) {
+          const t = this.targetEntity;
+          if (!t.alive || t.isHeld || t.isAirborne || !island.isOnLand(t.x, t.y)) {
+            this.targetEntity = null;
+            this.aiState = "IDLE";
+            this.decisionCooldown = 2.0;
+            this.isMoving = false;
+          } else {
+            const spd = this.aiState === "HUNT_VILLAGER" ? this.speed * 1.08 : this.speed;
+            if (Math.hypot(t.x - this.x, t.y - this.y) < 58) {
+              const act = this.aiState === "HUNT_GRAIN" ? "EAT_GRAIN" : "EAT_VILLAGER";
+              this.consumeTarget(t, act, particles, sfx, onVillagerEaten);
+              this.isMoving = false;
+            } else {
+              this.moveToward(t.x, t.y, spd, dt, island, particles);
+            }
+          }
+        } else if (this.aiState === "HELP_BUILD") {
+          // HỖ TRỢ XÂY NHÀ / SỬA CÔNG TRÌNH — TỎA ÁNH SÁNG NÂU ĐẤT (#d49557)
+          const b = this.targetEntity;
+          if (!b || !b.alive || (b.built && b.hp >= b.maxHp)) {
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.workAura = null;
+            this.decisionCooldown = 3.0;
+            this.isMoving = false;
+          } else if (Math.hypot(b.x - this.x, b.y - this.y) < 82) {
+            this.isMoving = false;
+            this.setWorkAura("build", 4.5);
+            const isSpark = this.isMutationSpark();
+            if (!b.built) {
+              const steps = isSpark ? 4 : 2;
+              for (let s = 0; s < steps; s++) {
+                if (!b.built) b.addBuildWork(particles, s === 0 ? sfx : null, onBuildingComplete);
+              }
+              if (particles) {
+                particles.spawnRing(b.x, b.y - 12, 95, WORK_AURAS.build.hex);
+                particles.spawnText(
+                  b.x,
+                  b.y - b.h - 14,
+                  isSpark ? `✨ SÓI XÂY THẦN TỐC! (+${steps} BƯỚC)` : `🔨 SÓI PHỤ XÂY ${b.name.toUpperCase()}!`,
+                  WORK_AURAS.build.hex,
+                  24
+                );
+              }
+              this.pushLog(`Hào quang Nâu: phụ xây ${b.name} (+8 Thiện).`);
+            } else {
+              b.repair(isSpark ? 90 : 45, particles, sfx);
+              if (particles) {
+                particles.spawnRing(b.x, b.y - 12, 85, WORK_AURAS.build.hex);
+                particles.spawnText(b.x, b.y - b.h - 14, `🔨 SÓI SỬA ${b.name.toUpperCase()}!`, WORK_AURAS.build.hex, 23);
+              }
+              this.pushLog(`Hào quang Nâu: sửa chữa ${b.name} (+8 Thiện).`);
+            }
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.helpCooldown = 14.0;
+            this.decisionCooldown = 4.5;
+            this.showOffTimer = 3.5;
+            this.happyTimer = 0.7;
+            this.mood = Math.min(100, this.mood + 10);
+            this.addGrowth(isSpark ? 1.8 : 1.0, particles, sfx);
+            this.shiftAlignment(+8, particles, sfx);
+            this.openLearningWindow("HELP_VILLAGE");
+          } else {
+            this.setWorkAura("build", 4.0);
+            this.moveToward(b.x, b.y, this.speed * 1.05, dt, island, particles);
+          }
+        } else if (
+          this.aiState === "HELP_FARM" ||
+          this.aiState === "HELP_WOOD" ||
+          this.aiState === "HELP_STONE" ||
+          this.aiState === "HELP_VILLAGE"
+        ) {
+          // HỖ TRỢ LÀM RUỘNG (VÀNG) / CHẶT GỖ (XANH LÁ) / KHAI THÁC ĐÁ (XÁM BẠC)
+          const auraKey =
+            this.aiState === "HELP_FARM"
+              ? "farm"
+              : this.aiState === "HELP_WOOD"
+              ? "wood"
+              : this.aiState === "HELP_STONE"
+              ? "stone"
+              : this.carryingType === "wood"
+              ? "wood"
+              : this.carryingType === "stone"
+              ? "stone"
+              : "farm";
+          this.setWorkAura(auraKey, 3.5);
+
+          if (!this.carryingType) {
+            const t = this.targetEntity;
+            if (!t || !t.alive || t.isHeld || t.isAirborne) {
+              this.aiState = "IDLE";
+              this.workAura = null;
+              this.decisionCooldown = 3.0;
+              this.isMoving = false;
+            } else if (Math.hypot(t.x - this.x, t.y - this.y) < 58) {
+              this.carryingType = t.kind === "tree" ? "wood" : t.kind === "ore" ? "stone" : "grain";
+              if (t.kind === "tree") {
+                t.alive = false;
+                if (onSpawnResource) onSpawnResource("tree", t.x + (Math.random() - 0.5) * 34, t.y + (Math.random() - 0.5) * 20, true);
+              } else if (t.kind === "grain") {
+                t.shakeTimer = 0.25;
+                if (onSpawnResource) onSpawnResource("grain", t.x + (Math.random() - 0.5) * 34, t.y + (Math.random() - 0.5) * 18, true);
+              } else {
+                t.shakeTimer = 0.25;
+              }
+              this.targetEntity = null;
+              if (sfx) sfx.pickup();
+              if (particles && this.workAura) {
+                particles.spawnRing(t.x, t.y - 10, 62, this.workAura.hex);
+              }
+              this.currentThought = `Mang ${this.carryingType === "wood" ? "Gỗ" : this.carryingType === "stone" ? "Đá" : "Lúa"} về Đền giúp dân!`;
+            } else {
+              this.moveToward(t.x, t.y, this.speed, dt, island, particles);
+            }
+          } else if (village) {
+            const depot =
+              this.carryingType === "grain"
+                ? village.buildings.find((b) => b.alive && b.built && b.type === "granary") || village.altar
+                : village.altar;
+            if (Math.hypot(depot.x - this.x, depot.y + 36 - this.y) < 82) {
+              const isSpark = this.isMutationSpark();
+              const mult = isSpark ? 2 : 1;
+              if (this.carryingType === "wood") {
+                village.addWood(30 * mult);
+                if (particles) {
+                  particles.spawnRing(depot.x, depot.y - 16, 86, WORK_AURAS.wood.hex);
+                  particles.spawnText(
+                    depot.x,
+                    depot.y - 90,
+                    isSpark ? `✨ ĐỘT BIẾN! +${30 * mult} GỖ!` : `🌲 SÓI PHỤ GỖ +30!`,
+                    WORK_AURAS.wood.hex,
+                    isSpark ? 26 : 24
+                  );
+                }
+                this.pushLog(`Hào quang Xanh lá: phụ chặt +${30 * mult} Gỗ (+8 Thiện).`);
+              } else if (this.carryingType === "stone") {
+                village.addStone(22 * mult);
+                if (particles) {
+                  particles.spawnRing(depot.x, depot.y - 16, 86, WORK_AURAS.stone.hex);
+                  particles.spawnText(
+                    depot.x,
+                    depot.y - 90,
+                    isSpark ? `✨ ĐỘT BIẾN! +${22 * mult} ĐÁ!` : `⛏ SÓI PHỤ ĐÁ +22!`,
+                    WORK_AURAS.stone.hex,
+                    isSpark ? 26 : 24
+                  );
+                }
+                this.pushLog(`Hào quang Xám bạc: phụ khai thác +${22 * mult} Đá (+8 Thiện).`);
+              } else {
+                village.addGrain(25 * mult);
+                if (particles) {
+                  particles.spawnRing(depot.x, depot.y - 16, 86, WORK_AURAS.farm.hex);
+                  particles.spawnText(
+                    depot.x,
+                    depot.y - 90,
+                    isSpark ? `✨ ĐỘT BIẾN! +${25 * mult} LÚA!` : `🌾 SÓI PHỤ RUỘNG +25 LÚA!`,
+                    WORK_AURAS.farm.hex,
+                    isSpark ? 26 : 24
+                  );
+                }
+                this.pushLog(`Hào quang Vàng: phụ làm ruộng +${25 * mult} Lúa (+8 Thiện).`);
+              }
+              this.carryingType = null;
+              this.aiState = "IDLE";
+              this.helpCooldown = 14.0;
+              this.decisionCooldown = 4.5;
+              this.showOffTimer = 3.5; // Khoe công vẫy đuôi chờ thưởng!
+              this.happyTimer = 0.7;
+              this.mood = Math.min(100, this.mood + 10);
+              this.addGrowth(isSpark ? 1.8 : 1.0, particles, sfx);
+              this.shiftAlignment(+8, particles, sfx);
+              if (sfx) sfx.buildDone();
+              this.openLearningWindow("HELP_VILLAGE");
+            } else {
+              this.moveToward(depot.x, depot.y + 36, this.speed, dt, island, particles);
+            }
+          }
+        } else if (this.aiState === "ENTERTAIN_VILLAGERS") {
+          const v = this.targetEntity;
+          if (!v || !v.alive) {
+            this.aiState = "IDLE";
+            this.decisionCooldown = 3.0;
+          } else if (Math.hypot(v.x - this.x, v.y - this.y) < 88) {
+            const isSpark = this.isMutationSpark();
+            const manaGain = isSpark ? 32 : 16;
+            this.playActionAnim(this.isEvil() ? "wolf_happy_pet" : "wolf_cast_rain", 1.05);
+            this.danceTimer = 0;
+            this.happyTimer = 0.85;
+            this.showOffTimer = 2.0;
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.decisionCooldown = 5.0 + Math.random() * 3.0;
+            this.mood = Math.min(100, this.mood + 14);
+            this.addGrowth(isSpark ? 1.5 : 0.8, particles, sfx);
+            if (village) village.addMana(manaGain);
+            this.shiftAlignment(+7, particles, sfx);
+            if (sfx) sfx.dance();
+
+            let playedWithChild = false;
+            villagers.forEach((vil) => {
+              if (!vil.alive || Math.hypot(vil.x - this.x, vil.y - this.y) >= 220) return;
+              if (vil.isChild && !this.isEvil()) {
+                vil.accelerateChildGrowth(8.0, particles);
+                playedWithChild = true;
+              } else {
+                vil.applyWorkBoost("cheer", 15.0);
+              }
+            });
+
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 10, isSpark ? 148 : 118, isSpark ? "#c79eff" : "#ffe58a");
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 14,
+                playedWithChild
+                  ? `✨ BAN PHƯỚC EM BÉ (+8s Lớn · +${manaGain}M)`
+                  : `✨ BAN PHƯỚC CỔ VŨ (+35% Tốc · +${manaGain}M)`,
+                isSpark ? "#d9b8ff" : "#9ef5c8",
+                22
+              );
+              this.spawnNoblePraiseVfx(particles);
+            }
+            this.openLearningWindow("ENTERTAIN_VILLAGERS");
+            this.pushLog(
+              playedWithChild
+                ? `Ban phước cho em bé mới sinh (giúp lớn nhanh +${manaGain} Mana).`
+                : `Ban phước cổ vũ dân làng (+35% tốc độ lao động, +${manaGain} Mana).`
+            );
+          } else {
+            this.moveToward(v.x, v.y, this.speed, dt, island, particles);
+          }
+        } else if (this.aiState === "OVERSEER_ROAR") {
+          const v = this.targetEntity;
+          if (!v || !v.alive) {
+            this.aiState = "IDLE";
+            this.decisionCooldown = 3.0;
+          } else if (Math.hypot(v.x - this.x, v.y - this.y) < 105) {
+            this.updateDirection(v.x - this.x, v.y - this.y);
+            this.playActionAnim("wolf_roar_howl", 1.05);
+            this.spawnRoarWaves(true);
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.setWorkAura("overseer", 3.5);
+            this.decisionCooldown = 5.5 + Math.random() * 3.0;
+            if (village) village.addMana(12);
+            this.shiftAlignment(-5, particles, sfx);
+            if (sfx) sfx.roar();
+            if (triggerShake) triggerShake(7, 0.2);
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 12, 165, "#ff5c2b");
+              particles.spawnText(this.x, this.y - this.drawHeight - 14, "🔥 GẦM THÚC GIỤC! DÂN CHẠY x1.5!", "#ff7c47", 24);
+            }
+            villagers.forEach((vil) => {
+              if (vil.alive && !vil.isChild && Math.hypot(vil.x - this.x, vil.y - this.y) < 250) {
+                vil.applyWorkBoost("fear", 14.0);
+              }
+            });
+            this.openLearningWindow("TERRORIZE_VILLAGERS");
+            this.pushLog("Hỏa Lang gầm thúc giục: dân làm nhanh x1.5 vì sợ (+12 Mana).");
+          } else {
+            this.moveToward(v.x, v.y, this.speed * 1.05, dt, island, particles);
+          }
+        } else if (this.aiState === "TERRORIZE_VILLAGERS") {
+          const v = this.targetEntity;
+          if (!v || !v.alive) {
+            this.aiState = "IDLE";
+            this.decisionCooldown = 4.0;
+          } else if (Math.hypot(v.x - this.x, v.y - this.y) < 95) {
+            this.updateDirection(v.x - this.x, v.y - this.y);
+            this.playActionAnim("wolf_roar_howl", 1.05);
+            this.spawnRoarWaves(this.isEvil());
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.decisionCooldown = 6.5 + Math.random() * 3.5;
+            this.addGrowth(0.8, particles, sfx);
+            if (village) village.addMana(20);
+            this.shiftAlignment(-9, particles, sfx);
+            if (sfx) sfx.roar();
+            if (triggerShake) triggerShake(9, 0.25);
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 12, 155, "#ff5526");
+              particles.spawnText(this.x, this.y - this.drawHeight - 14, "GẦM HÙ DỌA! +20 MANA", "#ff7c52", 25);
+            }
+            villagers.forEach((vil) => {
+              if (vil.alive && Math.hypot(vil.x - this.x, vil.y - this.y) < 230) {
+                vil.showEmote("!", "#ff5238", 2.2);
+              }
+            });
+            this.openLearningWindow("TERRORIZE_VILLAGERS");
+            this.pushLog("Gầm hù dọa dân cống nạp Mana (+20 Mana, -9 Thiện).");
+          } else {
+            this.moveToward(v.x, v.y, this.speed * 1.05, dt, island, particles);
+          }
+        } else if (this.aiState === "SMASH_BUILDING") {
+          const b = this.targetEntity;
+          if (!b || !b.alive) {
+            this.aiState = "IDLE";
+            this.decisionCooldown = 4.0;
+          } else if (Math.hypot(b.x - this.x, b.y - this.y) < 82) {
+            const ang = Math.atan2(b.y - this.y, b.x - this.x);
+            this.updateDirection(b.x - this.x, b.y - this.y);
+            this.playActionAnim("wolf_attack_bite", 0.62);
+            this.spawnClawSlash(b.x, b.y, ang, this.isEvil(), false, particles);
+            if (typeof b.takeDamage === "function") {
+              b.takeDamage(55, particles, sfx);
+            } else {
+              b.alive = false;
+            }
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.decisionCooldown = 7.0 + Math.random() * 3.5;
+            this.addGrowth(1.0, particles, sfx);
+            this.shiftAlignment(-14, particles, sfx);
+            if (sfx) sfx.slap();
+            if (triggerShake) triggerShake(11, 0.3);
+            if (particles) {
+              particles.spawnText(b.x, b.y - 68, "SÓI HÚC PHÁ!", "#ff5c42", 26);
+            }
+            this.openLearningWindow("SMASH_BUILDING");
+            this.pushLog(`Húc phá ${b.name || "mục tiêu"} (-14 Thiện).`);
+          } else {
+            this.moveToward(b.x, b.y, this.speed * 1.08, dt, island, particles);
+          }
+        } else if (this.aiState === "FETCH_ROCK") {
+          const rk = this.targetEntity;
+          if (!rk || !rk.alive || !island.isOnLand(rk.x, rk.y)) {
+            this.aiState = "IDLE";
+            this.targetEntity = null;
+            this.decisionCooldown = 2.5;
+          } else if (!rk.isAirborne && Math.hypot(rk.x - this.x, rk.y - this.y) < 52) {
+            rk.grab();
+            rk.wasDroppedByHand = false;
+            this.carryingType = "rock";
+            this.aiState = "RETURN_ROCK";
+            if (sfx) sfx.fetch();
+            this.currentThought = "Đã ngoạm được tảng đá — mang về đền thờ.";
+          } else {
+            this.moveToward(rk.x, rk.y, this.speed * 1.22, dt, island, particles);
+          }
+        } else if (this.aiState === "RETURN_ROCK") {
+          const rk = this.targetEntity;
+          if (!rk || !rk.alive) {
+            this.aiState = "IDLE";
+            this.carryingType = null;
+          } else {
+            const mouth = this.getMouthPosition();
+            rk.x = mouth.x;
+            rk.y = this.y + 6;
+            rk.z = Math.max(12, this.drawHeight * 0.42);
+            if (this.moveToward(this.homeX, this.homeY, this.speed * 1.12, dt, island, particles)) {
+              rk.throwWithVelocity(this.facing * 45, 20, 75);
+              this.carryingType = null;
+              this.targetEntity = null;
+              this.aiState = "IDLE";
+              this.decisionCooldown = 4.0;
+              this.happyTimer = 0.85;
+              this.playActionAnim("wolf_happy_pet", 1.05);
+              this.showOffTimer = 2.0;
+              this.mood = Math.min(100, this.mood + 18);
+              this.bond = Math.min(100, this.bond + 10);
+              this.addGrowth(1.2, particles, sfx);
+              if (sfx) sfx.pet();
+              if (particles) {
+                this.spawnNoblePraiseVfx(particles);
+                particles.spawnText(this.x, this.y - this.drawHeight - 14, "NHẶT ĐÁ THÀNH CÔNG (+1.2% Lớn)", "#aef7ff", 22);
+              }
+              this.pushLog("Chơi ném-nhặt đá vui vẻ (+Tâm trạng, +1.2% Lớn).");
+            }
+          }
+        } else {
+          this.isMoving = false;
+          if (this.aiState !== "IDLE") {
+            this.aiState = "IDLE";
+            this.targetPoint = null;
+            this.targetEntity = null;
+            this.activeIslandAction = null;
+            this.thinking = null;
+            this.pendingQuestion = null;
+            this.decisionCooldown = 1.6;
+          }
+        }
+      }
+
+      // Hạt hào quang xung quanh Sói Thần (ưu tiên màu nghề -> màu 5 Hình Thái -> Thiện/Ác!)
+      this.auraTimer -= dt;
+      if (this.auraTimer <= 0 && particles) {
+        const wa = this.workAura;
+        const arch = this.getArchetype();
+        const archCol = arch && arch.id !== "origin" ? arch.color : null;
+        this.auraTimer = wa ? 0.1 : this.isEvil() ? 0.14 : 0.2;
+        const evil = this.isEvil();
+        const spread = this.drawHeight * 0.58;
+        particles.spawn(
+          this.x + (Math.random() - 0.5) * spread,
+          this.y - 24 - Math.random() * this.drawHeight * 0.62,
+          {
+            vx: (Math.random() - 0.5) * 20,
+            vy: wa ? -32 - Math.random() * 24 : evil ? -36 - Math.random() * 26 : -22 - Math.random() * 18,
+            size: wa ? 5 : evil ? 5 : 4,
+            color: wa
+              ? Math.random() > 0.25 ? wa.hex : "#ffffff"
+              : archCol
+              ? Math.random() > 0.35 ? archCol : "#fff2bd"
+              : evil
+              ? Math.random() > 0.4 ? "#ff6829" : "#ffd257"
+              : Math.random() > 0.45 ? "#72e8f7" : "#f6d782",
+            life: 0.72,
+          }
+        );
+      }
+    }
+
+    moveToward(tx, ty, spd, dt, island, particles) {
+      const dx = tx - this.x;
+      const dy = ty - this.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 12) {
+        this.isMoving = false;
+        return true;
+      }
+
+      // Chỉ khi COMBAT mới chạy nhanh; mọi trạng thái sinh hoạt khác đều bước đi từ tốn, uy nghiêm!
+      const isCombat = this.aiState === "COMBAT";
+      const effSpd = isCombat ? spd : Math.min(spd, this.getRegalWalkSpeed(1.05));
+
+      const vx = (dx / dist) * effSpd;
+      const vy = (dy / dist) * effSpd;
+      const nx = this.x + vx * dt;
+      const ny = this.y + vy * dt;
+
+      if (island.isOnLand(nx, ny)) {
+        this.x = nx;
+        this.y = ny;
+        this.isMoving = true;
+        this.updateDirection(vx, vy);
+
+        // Chu kỳ bước chân chuẩn hóa: dạng 2 chân (Mức 7-10) sải bước rộng, chậm rãi & nặng nề!
+        const prevCycle = Math.floor(this.walkCycle);
+        const prevHalf = Math.floor(this.walkCycle * 2);
+        const strideMult = this.isBiped() ? (isCombat ? 1.38 : 1.15) : 1.5;
+        this.walkCycle += (effSpd / 138) * strideMult * this.getStageTempo() * dt;
+        const nextCycle = Math.floor(this.walkCycle);
+        const nextHalf = Math.floor(this.walkCycle * 2);
+        if (nextCycle !== prevCycle) {
+          this.walkVariant = (this.walkVariant + 1) % 2;
+        }
+        // Đồng bộ tiếng bước chân trầm + vòng chấn động đúng 2 pha dậm chân (trái & phải) của Cự Thú 2 Chân
+        if (nextHalf !== prevHalf) {
+          const lv = this.getStageLevel();
+          if (lv >= 7) {
+            const arch = this.getArchetype();
+            const stepCol = arch.id !== "origin" ? arch.color : this.isEvil() ? "#ff773d" : "#b8e9ef";
+            if (particles) {
+              particles.spawnRing(this.x, this.y + 3, lv >= 9 ? 54 : 42, stepCol);
+              for (let k = 0; k < 4; k++) {
+                particles.spawn(this.x + (Math.random() - 0.5) * 26, this.y + 2, {
+                  vx: (Math.random() - 0.5) * 44,
+                  vy: -14 - Math.random() * 18,
+                  size: 4,
+                  color: k % 2 === 0 ? "#d9cca8" : stepCol,
+                  life: 0.42,
+                });
+              }
+            }
+            if (this._frameSfx && typeof this._frameSfx.heavyStep === "function") {
+              this._frameSfx.heavyStep(lv >= 9);
+            }
+            if (lv >= 9 && this._frameShake) {
+              this._frameShake(lv >= 10 ? 2.4 : 1.5, 0.08);
+            }
+          } else if (lv >= 6 && nextCycle !== prevCycle && particles) {
+            particles.spawnRing(this.x, this.y + 2, 30, this.isEvil() ? "#ff773d" : "#b8e9ef");
+          }
+        }
+
+        // Sinh dấu chân theo địa hình & bản chất (Bạch Lang phát sáng dịu / Hỏa Lang tro cháy đỏ rực)
+        if (this.footprintTimer <= 0) {
+          this.footprintTimer = this.isBiped() ? 0.34 : 0.22;
+          const evilBlend = this.getEvilVisualBlend();
+          const zone = island && typeof island.getZoneAt === "function" ? island.getZoneAt(this.x, this.y) : "town";
+          const field = island && typeof island.getIslandField === "function" ? island.getIslandField(this.x, this.y) : 0.4;
+          const kind = evilBlend >= 0.5 ? "evil" : field > 0.84 ? "sand" : "good";
+          const sideOff = (this.footprints.length % 2 === 0 ? 1 : -1) * (this.isBiped() ? 13 : 9);
+          this.footprints.push({
+            x: this.x - this.facing * 10,
+            y: this.y + sideOff * 0.45,
+            life: 4.6,
+            maxLife: 4.6,
+            kind,
+            scale: Math.max(0.65, this.drawHeight / 145),
+          });
+          if (this.footprints.length > 36) this.footprints.shift();
+
+          // Hạt địa hình khi bước qua Khu Rừng (lá xanh) / Khu Mỏ (tia đá sáng)
+          if (particles && (zone === "forest" || zone === "mine")) {
+            particles.spawn(this.x - this.facing * 18, this.y - 2, {
+              vx: -vx * 0.22 + (Math.random() - 0.5) * 28,
+              vy: -18 - Math.random() * 20,
+              size: 4,
+              color: zone === "forest" ? "#7df08d" : "#c8e8f5",
+              life: 0.48,
+            });
+          }
+        }
+
+        if (particles && Math.random() < dt * (isCombat ? 10 : 5)) {
+          particles.spawn(this.x - this.facing * 24, this.y - 4, {
+            vx: -vx * 0.2 + (Math.random() - 0.5) * 20,
+            vy: -14 - Math.random() * 14,
+            size: 5,
+            color: this.isEvil() ? "#ff773d" : "#b8e9ef",
+            life: 0.42,
+          });
+        }
+        return false;
+      }
+
+      this.isMoving = false;
+      return true;
+    }
+
+    /** Vẽ vệt dấu chân Sói + Hào Quang Hình Thái + Vòng Cổ Ngữ Tụ Phép + Sóng Nước / Vết Nứt Sét trên lớp mặt đất */
+    renderFootprints(ctx) {
+      if (this.footprints && this.footprints.length > 0) {
+        ctx.save();
+        for (const fp of this.footprints) {
+          const a = Math.max(0, Math.min(1, fp.life / fp.maxLife));
+          const px = Math.round(fp.x);
+          const py = Math.round(fp.y);
+          const r = Math.max(3, Math.round(4.5 * fp.scale));
+          if (fp.kind === "evil") {
+            ctx.fillStyle = `rgba(18, 12, 14, ${(a * 0.65).toFixed(2)})`;
+            ctx.fillRect(px - r, py - Math.round(r * 0.6), r * 2, Math.max(3, Math.round(r * 1.2)));
+            ctx.fillStyle = `rgba(255, 96, 36, ${(a * 0.85).toFixed(2)})`;
+            ctx.fillRect(px - Math.round(r * 0.5), py - 1, Math.max(2, r), 2);
+          } else if (fp.kind === "sand") {
+            ctx.fillStyle = `rgba(148, 118, 68, ${(a * 0.55).toFixed(2)})`;
+            ctx.fillRect(px - r, py - Math.round(r * 0.5), r * 2, Math.max(3, r));
+          } else {
+            ctx.fillStyle = `rgba(130, 238, 255, ${(a * 0.45).toFixed(2)})`;
+            ctx.fillRect(px - r, py - Math.round(r * 0.5), r * 2, Math.max(3, r));
+            ctx.fillStyle = `rgba(255, 234, 138, ${(a * 0.55).toFixed(2)})`;
+            ctx.fillRect(px - 1, py - 1, 2, 2);
+          }
+        }
+        ctx.restore();
+      }
+      this.renderGroundVfx(ctx);
+    }
+
+    /** Vẽ hiệu ứng mặt đất: Vòng Hào Quang 5 Hình Thái + Vòng Cổ Ngữ Tụ Khí (Mưa/Sét) + Sóng Nước / Vết Nứt Sét */
+    renderGroundVfx(ctx) {
+      // 0. Vòng Hào Quang Cổ Ngữ tinh tế dưới chân khi Sói đã thức tỉnh 1 trong 5 Hình Thái Tính Cách!
+      const arch = this.getArchetype();
+      if (arch && arch.id !== "origin" && !this.isStunned()) {
+        const pulse = 1 + Math.sin(this.animTime * 3.2) * 0.045;
+        const rx = Math.round(this.drawHeight * 0.40 * pulse);
+        const ry = Math.round(rx * 0.36);
+        const cx = Math.round(this.x);
+        const cy = Math.round(this.y - 1);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = arch.ringRgba || "rgba(155, 232, 255, 0.36)";
+        ctx.lineWidth = this.isBiped() ? 2.4 : 1.8;
+        ctx.setLineDash(arch.id === "mystic" ? [6, 5] : arch.id === "free_spirit" ? [10, 6] : [14, 6]);
+        ctx.lineDashOffset = -this.animTime * (arch.id === "feral" || arch.id === "tyrant" ? 26 : 16);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 1. Giai đoạn 1 (Tụ khí trong 2s THINKING trước khi tung phép)
+      if (this.aiState === "THINKING" && this.thinking && this.thinking.spellKey) {
+        const isRain = this.thinking.spellKey === "rain";
+        const chargeP = 1 - Math.max(0, this.thinking.timer / Math.max(0.1, this.thinking.maxTime));
+        const pulse = 1 + Math.sin(this.animTime * 9) * 0.06;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        if (isRain) {
+          // Vòng Cổ Ngữ Thủy Pháp xoay tròn dưới chân Sói
+          const rx = Math.round(this.drawHeight * (0.48 + chargeP * 0.14) * pulse);
+          const ry = Math.round(rx * 0.42);
+          const cx = Math.round(this.x);
+          const cy = Math.round(this.y - 2);
+          ctx.strokeStyle = `rgba(124, 245, 255, ${(0.55 + chargeP * 0.4).toFixed(2)})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 238, 156, ${(0.4 + chargeP * 0.4).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = -this.animTime * 42;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.round(rx * 0.74), Math.round(ry * 0.74), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 6 viên cổ ngữ lam-vàng xoay quanh vòng tụ nước
+          for (let i = 0; i < 6; i++) {
+            const ang = this.animTime * 2.4 + (Math.PI * 2 * i) / 6;
+            const gx = Math.round(cx + Math.cos(ang) * rx * 0.88);
+            const gy = Math.round(cy + Math.sin(ang) * ry * 0.88);
+            ctx.fillStyle = i % 2 === 0 ? "#8ef7ff" : "#ffe694";
+            ctx.fillRect(gx - 2, gy - 2, 4, 4);
+          }
+        } else {
+          // Vòng tụ điện dưới chân Sói + Ấn Khóa Mục Tiêu (Target Lock Sigil) xoay dưới chân mục tiêu!
+          const tEnt = this.thinking.targetEntity;
+          const tPt = this.thinking.targetPoint;
+          const tx = Math.round(tEnt && tEnt.alive ? tEnt.x : tPt ? tPt.x : this.x + this.facing * 120);
+          const ty = Math.round(tEnt && tEnt.alive ? tEnt.y : tPt ? tPt.y : this.y);
+
+          // Vòng tụ tĩnh điện dưới chân Sói
+          const wrx = Math.round(this.drawHeight * 0.46 * pulse);
+          const wry = Math.round(wrx * 0.4);
+          ctx.strokeStyle = `rgba(255, 130, 56, ${(0.5 + chargeP * 0.4).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 6]);
+          ctx.lineDashOffset = this.animTime * 58;
+          ctx.beginPath();
+          ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), wrx, wry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Ấn Khóa Mục Tiêu đỏ-vàng xoay nhanh dần dưới mục tiêu Sét
+          const lrx = Math.round((44 - chargeP * 10) * pulse);
+          const lry = Math.round(lrx * 0.46);
+          ctx.strokeStyle = `rgba(255, 76, 46, ${(0.62 + chargeP * 0.35).toFixed(2)})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(tx, ty, lrx, lry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 224, 92, ${(0.55 + chargeP * 0.4).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 5]);
+          ctx.lineDashOffset = -this.animTime * (45 + chargeP * 60);
+          ctx.beginPath();
+          ctx.ellipse(tx, ty, Math.round(lrx * 0.65), Math.round(lry * 0.65), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 4 dấu chữ thập khóa mục tiêu sắc nét
+          ctx.fillStyle = "#ffe582";
+          ctx.fillRect(tx - lrx - 6, ty - 1, 10, 2);
+          ctx.fillRect(tx + lrx - 4, ty - 1, 10, 2);
+          ctx.fillRect(tx - 1, ty - lry - 4, 2, 7);
+          ctx.fillRect(tx - 1, ty + lry - 3, 2, 7);
+        }
+        ctx.restore();
+      }
+
+      // 2. Giai đoạn 3 (Dư chấn mặt đất: Sóng gợn nước Mưa & Vết nứt cháy xém Sét)
+      if (this.castWaves && this.castWaves.length > 0) {
+        ctx.save();
+        for (const cw of this.castWaves) {
+          const p = Math.max(0, cw.timer / cw.maxTime);
+          const inv = 1 - p;
+          const cx = Math.round(cw.x);
+          const cy = Math.round(cw.y);
+          if (cw.kind === "rain") {
+            ctx.globalCompositeOperation = "lighter";
+            const rx = Math.round(32 + inv * cw.maxR);
+            const ry = Math.round(rx * 0.42);
+            ctx.strokeStyle = `rgba(124, 245, 255, ${(p * 0.8).toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.5, 4 * p);
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(232, 252, 255, ${(p * 0.55).toFixed(2)})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, Math.round(rx * 0.68), Math.round(ry * 0.68), 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (cw.kind === "lightning") {
+            // Vết cháy xém đen + 6 đường nứt dung nham phát sáng tại điểm sét giáng
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = `rgba(18, 12, 14, ${(p * 0.62).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 34, 15, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalCompositeOperation = "lighter";
+            ctx.strokeStyle = `rgba(255, 134, 48, ${(p * 0.92).toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.5, 3 * p);
+            for (const cr of cw.cracks) {
+              const mx = cx + Math.cos(cr.ang + cr.bend) * cr.len * 0.52;
+              const my = cy + Math.sin(cr.ang + cr.bend) * cr.len * 0.24;
+              const ex = cx + Math.cos(cr.ang) * cr.len;
+              const ey = cy + Math.sin(cr.ang) * cr.len * 0.46;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(Math.round(mx), Math.round(my));
+              ctx.lineTo(Math.round(ex), Math.round(ey));
+              ctx.stroke();
+            }
+            ctx.fillStyle = `rgba(255, 232, 138, ${(p * 0.7).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 10, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    /** Vòng lặp Ping-Pong mượt (0 -> N-1 -> 0) cho trạng thái tĩnh/ngủ/cảm xúc để không bao giờ khựng giật khi quay đầu */
+    getPingPongFrame(phase, fc) {
+      if (fc <= 1) return { idxA: 0, idxB: 0, frac: 0 };
+      const span = (fc - 1) * 2;
+      const p = ((phase % span) + span) % span;
+      const pos = p <= fc - 1 ? p : span - p;
+      const idxA = Math.min(fc - 1, Math.floor(pos));
+      const idxB = Math.min(fc - 1, Math.ceil(pos));
+      return { idxA, idxB, frac: pos - idxA };
+    }
+
+    /** Đường cong tốc độ đòn đánh & niệm phép (Lấy đà 22% -> Ra đòn cực nhanh -> Dừng chạm uy lực -> Thu thế uy nghiêm) */
+    evalActionProgress(key, rawT) {
+      const t = Math.max(0, Math.min(0.999, rawT));
+      if (key === "wolf_attack_bite") {
+        if (t < 0.22) return (t / 0.22) * 0.22;
+        if (t < 0.48) return 0.22 + ((t - 0.22) / 0.26) * 0.42;
+        if (t < 0.68) return 0.64 + ((t - 0.48) / 0.20) * 0.14;
+        return 0.78 + ((t - 0.68) / 0.32) * 0.22;
+      }
+      if (key === "wolf_attack_lightning" || key === "wolf_cast_rain" || key === "wolf_roar_howl") {
+        if (t < 0.40) return (t / 0.40) * 0.45;
+        if (t < 0.72) return 0.45 + ((t - 0.40) / 0.32) * 0.32;
+        return 0.77 + ((t - 0.72) / 0.28) * 0.23;
+      }
+      return t;
+    }
+
+    /** Chọn sprite sheet (tự động hỗ trợ cả 4 khung & 8 khung mượt mà) + Ping-Pong + Sub-Frame Blend */
+    getActiveWolfAnimFrame(assets) {
+      let baseKey = "wolf_idle_sit";
+      let allowFlipX = true;
+      let mode = "pingpong"; // "action" | "loop" | "pingpong" | "range"
+      let speed = 2.0;
+      let rangeMin = 0;
+      let rangeMax = 1;
+      let isFastAction = false;
+
+      if (this.actionAnim) {
+        baseKey = this.actionAnim.key;
+        mode = "action";
+        allowFlipX = true;
+        isFastAction = baseKey === "wolf_attack_bite" || baseKey === "wolf_attack_lightning";
+      } else if (this.aiState === "SLEEPING") {
+        baseKey = "wolf_sleep";
+        mode = "pingpong";
+        speed = 1.45;
+        allowFlipX = true;
+      } else if (this.isStunned()) {
+        // Nằm cuộn hồi phục uy nghiêm kèm vòng cổ ngữ xoay chậm khi kiệt sức
+        baseKey = "wolf_sleep";
+        mode = "pingpong";
+        speed = 1.15;
+        allowFlipX = true;
+      } else if (this.isMoving) {
+        mode = "loop";
+        if (this.carryingType) {
+          baseKey = "wolf_carry_work";
+          allowFlipX = true;
+        } else if (
+          this.aiState === "COMBAT" &&
+          this.moveDir !== "up" &&
+          this.moveDir !== "down"
+        ) {
+          // Chỉ chạy nước rút khi đang lao vào đánh Hải Quái! Còn lại bước đi uy nghiêm.
+          baseKey = "wolf_run_sprint";
+          speed = 1.38 * this.getStageTempo();
+          allowFlipX = true;
+          isFastAction = true;
+        } else if (this.moveDir === "down") {
+          baseKey = "wolf_walk_down";
+          allowFlipX = false;
+        } else if (this.moveDir === "up") {
+          baseKey = "wolf_walk_up";
+          allowFlipX = false;
+        } else if (this.moveDir === "up_diag") {
+          baseKey = "wolf_walk_up_diag";
+          allowFlipX = true;
+        } else if (this.moveDir === "down_diag") {
+          baseKey = "wolf_walk_down_diag";
+          allowFlipX = true;
+        } else {
+          baseKey = this.walkVariant === 1 ? "wolf_walk_right" : "wolf_walk_right_alt";
+          allowFlipX = true;
+        }
+      } else if (this.handCue === "punish") {
+        baseKey = "wolf_hurt_shame";
+        mode = "range";
+        rangeMin = 0.0;
+        rangeMax = 0.5;
+        speed = 2.2;
+        allowFlipX = true;
+      } else if (this.handCue === "reward") {
+        // Khi người chơi cầm công cụ Thưởng lại gần: giữ tư thế ngẩng đầu trang nghiêm (không vẫy đuôi lố)
+        baseKey = "wolf_happy_pet";
+        mode = "pingpong";
+        speed = 2.6;
+        allowFlipX = true;
+      } else if (this.handCue === "food") {
+        // Khi Bàn Tay Thần cầm Ngũ cốc gần Sói: ngồi điềm tĩnh hướng ánh mắt lên
+        baseKey = "wolf_idle_sit";
+        mode = "range";
+        rangeMin = 0.5;
+        rangeMax = 1.0;
+        speed = 2.0;
+        allowFlipX = true;
+      } else if (this.shameTimer > 0) {
+        baseKey = "wolf_hurt_shame";
+        mode = "pingpong";
+        speed = 2.4;
+        allowFlipX = true;
+      } else if (this.happyTimer > 0 || this.showOffTimer > 0) {
+        baseKey = "wolf_happy_pet";
+        mode = "pingpong";
+        speed = 2.8;
+        allowFlipX = true;
+      } else {
+        baseKey = "wolf_idle_sit";
+        mode = "pingpong";
+        speed = 2.1 * this.getStageTempo();
+        allowFlipX = true;
+      }
+
+      // Từ Mức 7 (60%+) trở lên: chuyển toàn bộ hoạt ảnh sang bộ Chiến Thần Sói 2 Chân (8 khung)!
+      // Đã gắn sẵn 6 slot mở rộng (walk_up, walk_down_diag, walk_up_diag, carry_work, meditate, heavy_slam) — tự kích hoạt ngay khi có ảnh PNG.
+      if (this.isBiped()) {
+        const pickBiped = (preferred, fallback) =>
+          assets && assets.get(preferred) ? preferred : fallback;
+        allowFlipX = true;
+        if (baseKey === "wolf_attack_bite") {
+          const isHeavy = Boolean(this.actionAnim && this.actionAnim.heavySlam);
+          baseKey = isHeavy
+            ? pickBiped("wolf_biped_heavy_slam", "wolf_biped_attack")
+            : "wolf_biped_attack";
+        } else if (baseKey === "wolf_attack_lightning") {
+          baseKey = "wolf_biped_lightning";
+        } else if (baseKey === "wolf_cast_rain") {
+          baseKey = "wolf_biped_rain";
+        } else if (baseKey === "wolf_roar_howl") {
+          baseKey = "wolf_biped_roar";
+        } else if (baseKey === "wolf_run_sprint") {
+          baseKey = "wolf_biped_sprint";
+        } else if (baseKey === "wolf_walk_down") {
+          baseKey = "wolf_biped_walk_down";
+        } else if (baseKey === "wolf_walk_down_diag") {
+          baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk_down");
+        } else if (baseKey === "wolf_walk_up") {
+          baseKey = pickBiped("wolf_biped_walk_up", "wolf_biped_walk");
+        } else if (baseKey === "wolf_walk_up_diag") {
+          baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk");
+        } else if (baseKey === "wolf_carry_work") {
+          baseKey = pickBiped("wolf_biped_carry_work", "wolf_biped_walk");
+        } else if (baseKey === "wolf_fish_pounce") {
+          baseKey = pickBiped("wolf_biped_gather_hunt", "wolf_biped_attack");
+        } else if (baseKey === "wolf_eat") {
+          baseKey = pickBiped("wolf_biped_feast_absorb", "wolf_biped_praise_hurt");
+        } else if (baseKey === "wolf_yawn_stretch") {
+          baseKey = pickBiped("wolf_biped_meditate", "wolf_biped_roar");
+        } else if (baseKey.startsWith("wolf_walk_")) {
+          baseKey = "wolf_biped_walk";
+        } else if (baseKey === "wolf_happy_pet") {
+          baseKey = "wolf_biped_praise_hurt";
+          mode = "range";
+          rangeMin = 0.0;
+          rangeMax = 0.5;
+          speed = 2.4;
+        } else if (baseKey === "wolf_sleep" && assets && assets.get("wolf_biped_meditate")) {
+          baseKey = "wolf_biped_meditate";
+          mode = "pingpong";
+          speed = 1.6;
+        } else if (baseKey === "wolf_hurt_shame" || baseKey === "wolf_sleep") {
+          const isSleep = baseKey === "wolf_sleep";
+          baseKey = "wolf_biped_praise_hurt";
+          mode = "range";
+          rangeMin = 0.5;
+          rangeMax = 1.0;
+          speed = isSleep ? 1.2 : 2.0;
+        } else {
+          baseKey = "wolf_biped_idle";
+        }
+      }
+
+      const goodSheet = assets && assets.get(baseKey);
+      const needsEvil = this.getEvilVisualBlend() > 0.02;
+      const evilSheet = needsEvil && assets ? assets.get(`${baseKey}_evil`) : goodSheet;
+      if (!goodSheet || !goodSheet.frameWidth) return null;
+
+      const fc = Math.max(1, goodSheet.frameCount || Math.round(goodSheet.width / goodSheet.frameWidth) || 4);
+      let frameIdx = 0;
+      let nextIdx = 0;
+      let subBlend = 0;
+
+      if (mode === "action") {
+        const rawT = Math.min(0.999, Math.max(0, this.actionAnim.timer / Math.max(0.05, this.actionAnim.duration)));
+        const curved = this.evalActionProgress(baseKey, rawT);
+        const fPos = curved * fc;
+        frameIdx = Math.min(fc - 1, Math.floor(fPos));
+        nextIdx = Math.min(fc - 1, frameIdx + 1);
+        const frac = fPos - frameIdx;
+        // Hòa khung mượt cho hoạt ảnh chậm & toàn bộ sheet 4 khung, giữ sắc nét 100% cho đòn cắn/sét!
+        if (
+          fc <= 4 ||
+          baseKey === "wolf_happy_pet" ||
+          baseKey === "wolf_yawn_stretch" ||
+          baseKey === "wolf_cast_rain" ||
+          baseKey === "wolf_biped_rain" ||
+          baseKey === "wolf_biped_feast_absorb"
+        ) {
+          subBlend = frac > 0.55 ? ((frac - 0.55) / 0.45) * 0.36 : 0;
+        }
+      } else if (mode === "loop") {
+        const mult = baseKey === "wolf_run_sprint" || baseKey === "wolf_biped_sprint" ? speed : 1.0;
+        const fPos = ((this.walkCycle * mult * fc) % fc + fc) % fc;
+        frameIdx = Math.floor(fPos) % fc;
+        nextIdx = (frameIdx + 1) % fc;
+        if (fc <= 4) {
+          const frac = fPos - frameIdx;
+          subBlend = frac > 0.55 ? ((frac - 0.55) / 0.45) * 0.35 : 0;
+        }
+      } else if (mode === "range") {
+        const iMin = Math.floor(rangeMin * fc);
+        const iMax = Math.max(iMin, Math.min(fc - 1, Math.ceil(rangeMax * fc) - 1));
+        const subLen = iMax - iMin + 1;
+        const pp = this.getPingPongFrame(this.animTime * speed, subLen);
+        frameIdx = iMin + pp.idxA;
+        nextIdx = iMin + pp.idxB;
+        subBlend = pp.frac > 0.55 ? ((pp.frac - 0.55) / 0.45) * 0.35 : 0;
+      } else {
+        // Ping-Pong mượt cho trạng thái tĩnh / ngủ / cảm xúc
+        const pp = this.getPingPongFrame(this.animTime * speed, fc);
+        frameIdx = pp.idxA;
+        nextIdx = pp.idxB;
+        subBlend = pp.frac > 0.55 ? ((pp.frac - 0.55) / 0.45) * 0.38 : 0;
+      }
+
+      return { goodSheet, evilSheet: evilSheet || goodSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction };
+    }
+
+    /** Vẽ 1 khung sprite với hỗ trợ chuyển sắc mượt Bạch Lang <-> Hỏa Lang */
+    drawWolfSpriteFrame(ctx, goodSheet, evilSheet, frameIdx, evilBlend, dx, dy, destW, destH, alpha = 1) {
+      const fw = goodSheet.frameWidth;
+      const fh = goodSheet.frameHeight || goodSheet.height;
+      const prevA = ctx.globalAlpha;
+      if (evilBlend <= 0.02) {
+        ctx.globalAlpha = prevA * alpha;
+        ctx.drawImage(goodSheet.canvas, frameIdx * fw, 0, fw, fh, dx, dy, destW, destH);
+      } else if (evilBlend >= 0.98) {
+        ctx.globalAlpha = prevA * alpha;
+        ctx.drawImage(evilSheet.canvas, frameIdx * fw, 0, fw, fh, dx, dy, destW, destH);
+      } else {
+        ctx.globalAlpha = prevA * alpha;
+        ctx.drawImage(goodSheet.canvas, frameIdx * fw, 0, fw, fh, dx, dy, destW, destH);
+        ctx.globalAlpha = prevA * alpha * evilBlend;
+        ctx.drawImage(evilSheet.canvas, frameIdx * fw, 0, fw, fh, dx, dy, destW, destH);
+      }
+      ctx.globalAlpha = prevA;
+    }
+
+    /** Vẽ Sói Thần bằng hệ thống 8-khung siêu mượt + Cross-State Blend + Dư Ảnh + VFX 3 giai đoạn uy nghiêm */
+    renderAnimatedWolf(ctx, assets, showDebug = false) {
+      const anim = this.getActiveWolfAnimFrame(assets);
+      if (!anim) {
+        super.render(ctx, assets, showDebug);
+        return;
+      }
+
+      const { goodSheet, evilSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction } = anim;
+      const evilBlend = this.getEvilVisualBlend();
+      const fw = goodSheet.frameWidth;
+      const fh = goodSheet.frameHeight || goodSheet.height;
+      const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 232 : 197);
+
+      const scale = (fh >= 230 && fh < 260 ? this.drawHeight / 214 : this.drawHeight / 184) * this.growScale;
+      const destW = Math.max(12, Math.round(fw * scale));
+      const destH = Math.max(12, Math.round(fh * scale));
+      const feetPad = Math.round((fh - feetY) * scale);
+      const flipX = allowFlipX && this.facing === -1 ? -1 : 1;
+
+      // Cross-State Transition Blend (~0.12s): chuyển mượt giữa IDLE <-> WALK <-> ACTION không giật khung!
+      if (this.lastAnimSnap && this.lastAnimSnap.baseKey !== baseKey) {
+        this.prevAnimBlend = {
+          ...this.lastAnimSnap,
+          timer: 0.12,
+          maxTime: 0.12,
+        };
+      }
+      this.lastAnimSnap = { goodSheet, evilSheet, frameIdx, flipX, baseKey, destW, destH, feetPad };
+
+      // Tạo Dư Ảnh Chuyển Động (Motion Afterimage) khi lao cắn / chạy nước rút / giáng sét
+      const slamArc = this.slamJumpTimer > 0 ? Math.sin((this.slamJumpTimer / 0.42) * Math.PI) * 34 : 0;
+      const bipedStepBob = this.isBiped() && this.isMoving ? Math.abs(Math.sin(this.walkCycle * Math.PI * 2)) * 5 : 0;
+      const drawX = this.x + this.lungeX;
+      const drawY = this.y + this.lungeY - slamArc - bipedStepBob;
+      if (isFastAction && this.afterimageTimer <= 0 && this.hitStopTimer <= 0) {
+        this.afterimageTimer = baseKey === "wolf_run_sprint" ? 0.085 : 0.06;
+        this.afterimages.push({
+          x: drawX,
+          y: drawY - this.z,
+          goodSheet,
+          evilSheet,
+          frameIdx,
+          flipX,
+          destW,
+          destH,
+          feetPad,
+          life: 0.19,
+          maxLife: 0.19,
+          isEvil: evilBlend >= 0.5,
+        });
+        if (this.afterimages.length > 3) this.afterimages.shift();
+      }
+
+      // Chuyển động hô hấp & nhịp bước uy nghiêm (BỎ hoàn toàn động tác nhảy nhót cún con!)
+      let scaleX = 1;
+      let scaleY = 1;
+      let hopY = 0;
+      if (!this.isMoving && !this.actionAnim && this.aiState !== "SLEEPING") {
+        const breathe = Math.sin(this.animTime * 2.6);
+        scaleX = 1 - breathe * 0.011;
+        scaleY = 1 + breathe * 0.013;
+      } else if (this.isMoving && !this.actionAnim) {
+        const strideBob = Math.abs(Math.sin(this.walkCycle * Math.PI * 2));
+        hopY = strideBob * 1.25;
+      }
+
+      // 1. Bóng đổ mặt đất theo đúng vị trí thân Sói (kèm vọt thân lunge)
+      const shadowRx = Math.max(22, Math.round(this.drawHeight * (allowFlipX ? 0.44 : 0.30)));
+      const shadowRy = Math.max(8, Math.round(shadowRx * 0.32));
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 16, 18, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(this.x + this.lungeX * 0.65), Math.round(this.y + this.lungeY * 0.65), shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. Dư ảnh chuyển động mờ dần (Afterimages) phía sau Sói khi tung đòn / chạy nhanh
+      if (this.afterimages.length > 0) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalCompositeOperation = "lighter";
+        for (const af of this.afterimages) {
+          const a = Math.max(0, af.life / af.maxLife) * 0.32;
+          ctx.save();
+          ctx.translate(Math.round(af.x), Math.round(af.y));
+          ctx.scale(af.flipX, 1);
+          const adx = Math.round(-af.destW / 2);
+          const ady = Math.round(-af.destH + af.feetPad);
+          this.drawWolfSpriteFrame(ctx, af.goodSheet, af.evilSheet, af.frameIdx, af.isEvil ? 1 : 0, adx, ady, af.destW, af.destH, a);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      const dx = Math.round(-destW / 2);
+      const dy = Math.round(-destH + feetPad);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(Math.round(drawX), Math.round(drawY - this.z - hopY));
+
+      // 3. Khung chuyển tiếp trạng thái trước đó (Cross-State Blend 0.12s) mờ êm phía dưới
+      if (this.prevAnimBlend && this.prevAnimBlend.timer > 0) {
+        const pb = this.prevAnimBlend;
+        const bt = Math.max(0, pb.timer / pb.maxTime);
+        ctx.save();
+        ctx.scale(pb.flipX * scaleX, scaleY);
+        const pdx = Math.round(-pb.destW / 2);
+        const pdy = Math.round(-pb.destH + pb.feetPad);
+        this.drawWolfSpriteFrame(ctx, pb.goodSheet, pb.evilSheet, pb.frameIdx, evilBlend, pdx, pdy, pb.destW, pb.destH, bt * 0.55);
+        ctx.restore();
+      }
+
+      // 4. Khung Sói Thần chính (kèm Sub-Frame Cross-Blend cực nhẹ cho trạng thái tĩnh/cảm xúc)
+      ctx.scale(flipX * scaleX, scaleY);
+      const inAlpha = this.prevAnimBlend ? 1 - (this.prevAnimBlend.timer / this.prevAnimBlend.maxTime) * 0.25 : 1;
+      if (subBlend > 0.02 && nextIdx !== frameIdx) {
+        this.drawWolfSpriteFrame(ctx, goodSheet, evilSheet, frameIdx, evilBlend, dx, dy, destW, destH, inAlpha * (1 - subBlend * 0.45));
+        this.drawWolfSpriteFrame(ctx, goodSheet, evilSheet, nextIdx, evilBlend, dx, dy, destW, destH, inAlpha * subBlend);
+      } else {
+        this.drawWolfSpriteFrame(ctx, goodSheet, evilSheet, frameIdx, evilBlend, dx, dy, destW, destH, inAlpha);
+      }
+      ctx.restore();
+
+      // 5. Tia tĩnh điện lách tách quanh bờm Sói trong lúc Tụ Khí chuẩn bị giáng Sét (THINKING CAST_LIGHTNING)
+      if (this.aiState === "THINKING" && this.thinking && this.thinking.spellKey === "lightning") {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = this.isEvil() ? "#ffd257" : "#9ef7ff";
+        ctx.lineWidth = 2;
+        for (let b = 0; b < 2; b++) {
+          ctx.beginPath();
+          let sx = drawX + (Math.random() - 0.5) * this.drawHeight * 0.55;
+          let sy = drawY - this.drawHeight * (0.45 + Math.random() * 0.35);
+          ctx.moveTo(sx, sy);
+          for (let s = 0; s < 3; s++) {
+            sx += (Math.random() - 0.5) * 26;
+            sy += (Math.random() - 0.5) * 22;
+            ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 6. Hiệu ứng Tiến hóa / Biến hình uy nghiêm (Vòng cổ ngữ mặt đất + 3 dải năng lượng xoắn thanh mảnh, bỏ cột khối thô!)
+      if (this.evolveVfx) {
+        const p = Math.max(0, this.evolveVfx.timer / this.evolveVfx.maxTime);
+        const inv = 1 - p;
+        const cMain = this.evolveVfx.isEvil ? `rgba(255, 92, 38, ${(p * 0.85).toFixed(2)})` : `rgba(124, 245, 255, ${(p * 0.85).toFixed(2)})`;
+        const cGold = `rgba(255, 232, 146, ${(p * 0.9).toFixed(2)})`;
+        const rx = Math.round(this.drawHeight * (0.44 + inv * 0.35));
+        const ry = Math.round(rx * 0.42);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = cMain;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = cGold;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.lineDashOffset = -this.animTime * 68;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), Math.round(rx * 0.72), Math.round(ry * 0.72), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3 dải năng lượng thanh mảnh uốn xoắn bốc lên quanh thân Sói
+        for (let r = 0; r < 3; r++) {
+          const baseAng = this.animTime * 5.2 + (Math.PI * 2 * r) / 3;
+          ctx.strokeStyle = r === 0 ? cGold : cMain;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          for (let step = 0; step <= 8; step++) {
+            const st = step / 8;
+            const ang = baseAng + st * 2.2;
+            const rr = rx * (0.62 - st * 0.28);
+            const px = this.x + Math.cos(ang) * rr;
+            const py = this.y - 6 - st * this.drawHeight * (1.05 + inv * 0.35);
+            if (step === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 6a. Biến đổi Hình Dạng theo 10 Mốc Trưởng Thành (Mức 7+ đứng 2 chân) + Vòng Hồi Phục Kiệt Sức
+      const biped = this.isBiped();
+      if (this.isStunned()) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = this.isEvil() ? "rgba(255, 138, 72, 0.72)" : "rgba(130, 245, 215, 0.72)";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([12, 8]);
+        ctx.lineDashOffset = -this.animTime * 28;
+        const rx = Math.round(this.drawHeight * 0.48);
+        const ry = Math.round(rx * 0.38);
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else {
+        const evil = this.isEvil();
+        const lv = this.getStageLevel();
+
+        // Mức 3+ (Thiếu Niên trở lên): Ấn ký trán phát sáng
+        if (lv >= 3 && this.aiState !== "SLEEPING" && this.moveDir !== "up") {
+          const fx = Math.round(drawX + this.facing * this.drawHeight * (biped ? 0.1 : 0.22));
+          const fy = Math.round(drawY - this.drawHeight * (biped ? 0.91 : 0.78));
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.54 + Math.sin(this.animTime * 3.0) * 0.14;
+          ctx.fillStyle = evil ? "#ff7a38" : "#9ef7ff";
+          ctx.fillRect(fx - 2, fy - 2, 4, 4);
+          ctx.fillStyle = "#fff5cc";
+          ctx.fillRect(fx - 1, fy - 1, 2, 2);
+          ctx.restore();
+        }
+
+        // Mức 5–6 (Sói 4 chân Trưởng Thành / Cự Lang): Dải linh khí sống lưng
+        if (lv >= 5 && !biped) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.26 + Math.sin(this.animTime * 2.6) * 0.07;
+          ctx.strokeStyle = evil ? "#ff6838" : "#7cf5ff";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(drawX - this.facing * this.drawHeight * 0.34), Math.round(drawY - this.drawHeight * 0.44));
+          ctx.quadraticCurveTo(
+            Math.round(drawX),
+            Math.round(drawY - this.drawHeight * 0.58),
+            Math.round(drawX + this.facing * this.drawHeight * 0.22),
+            Math.round(drawY - this.drawHeight * 0.64)
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Mức 6+ (Cự Lang & Chiến Thần 2 Chân): Hào quang bờm / vai & hạt linh khí
+        if (lv >= 6) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.28 + Math.sin(this.animTime * 2.4) * 0.06;
+          ctx.strokeStyle = evil ? "#ff7a38" : "#8ef7ff";
+          ctx.lineWidth = lv >= 8 ? 2.4 : 2;
+          ctx.beginPath();
+          ctx.ellipse(
+            Math.round(drawX),
+            Math.round(drawY - this.drawHeight * (biped ? 0.72 : 0.62)),
+            Math.round(this.drawHeight * (biped ? 0.28 : 0.34)),
+            Math.round(this.drawHeight * (biped ? 0.11 : 0.14)),
+            0,
+            Math.PI * 1.08,
+            Math.PI * 1.92
+          );
+          ctx.stroke();
+          for (let k = 0; k < 3; k++) {
+            const ang = this.animTime * 1.4 + (Math.PI * 2 * k) / 3;
+            const px = Math.round(drawX + Math.cos(ang) * this.drawHeight * (biped ? 0.28 : 0.36));
+            const py = Math.round(drawY - this.drawHeight * (biped ? 0.62 : 0.52) - ((this.animTime * 18 + k * 24) % 48));
+            ctx.fillStyle = k === 0 ? "#ffe58a" : evil ? "#ff6838" : "#9ef7ff";
+            ctx.globalAlpha = 0.46;
+            ctx.fillRect(px - 2, py - 2, 3, 3);
+          }
+          ctx.restore();
+        }
+
+        // Mức 8+ (Chiến Lang Thần Tướng 2 Chân): Cổ ngữ phát sáng trên 2 bắp tay & vai cơ bắp
+        if (lv >= 8 && biped) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = evil ? "#ff7b3b" : "#8ef7ff";
+          ctx.globalAlpha = 0.58 + Math.sin(this.animTime * 3.0) * 0.14;
+          ctx.lineWidth = 2;
+          for (const side of [-1, 1]) {
+            const ax = Math.round(drawX + side * this.drawHeight * 0.21);
+            const ay = Math.round(drawY - this.drawHeight * 0.62);
+            ctx.beginPath();
+            ctx.moveTo(ax - 3, ay - 6);
+            ctx.lineTo(ax + 3, ay);
+            ctx.lineTo(ax - 2, ay + 7);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Mức 9+ (Hộ Quốc Lang Vương & Thượng Cổ Chiến Thần): Vầng Hào Quang Cổ Ngữ sau lưng (Halo)
+        if (lv >= 9) {
+          const haloX = Math.round(drawX - this.facing * this.drawHeight * 0.03);
+          const haloY = Math.round(drawY - this.drawHeight * 0.78);
+          const haloR = Math.round(this.drawHeight * 0.24);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = evil ? "#ff6b38" : "#7cf5ff";
+          ctx.globalAlpha = 0.44;
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([10, 7]);
+          ctx.lineDashOffset = -this.animTime * 22;
+          ctx.beginPath();
+          ctx.arc(haloX, haloY, haloR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // Mức 10 (Thượng Cổ Chiến Thần Lang 90–100%): Vương miện Cổ Ngữ + Trận Đồ Cổ Ngữ dưới chân (TUYỆT ĐỐI KHÔNG CÁNH!)
+        if (lv >= 10) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          // 1. Trận đồ cổ ngữ xoay chậm dưới chân
+          const sealRx = Math.round(this.drawHeight * 0.44);
+          const sealRy = Math.round(sealRx * 0.36);
+          ctx.strokeStyle = evil ? "#ff5c2b" : "#ffe27a";
+          ctx.globalAlpha = 0.48;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([12, 6]);
+          ctx.lineDashOffset = this.animTime * 26;
+          ctx.beginPath();
+          ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), sealRx, sealRy, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 2. Vương miện Cổ Ngữ lơ lửng trên đỉnh đầu sói
+          const crownX = Math.round(drawX + this.facing * this.drawHeight * 0.05);
+          const crownY = Math.round(drawY - this.drawHeight * 1.03 + Math.sin(this.animTime * 2.6) * 3);
+          ctx.strokeStyle = "#ffe58a";
+          ctx.globalAlpha = 0.86;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(crownX, crownY, Math.round(this.drawHeight * 0.10), Math.round(this.drawHeight * 0.035), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = evil ? "#ff6838" : "#9ef7ff";
+          ctx.fillRect(crownX - 2, crownY - 6, 4, 4);
+          ctx.restore();
+        }
+      }
+
+      // 6a2. Thiền Định 2 Chân (Ngủ / Hồi phục) & Vác Tài Nguyên trên Vai 2 Chân
+      if (biped && (this.aiState === "SLEEPING" || this.isStunned())) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let b = 0; b < 4; b++) {
+          const ang = this.animTime * 1.6 + (Math.PI * 2 * b) / 4;
+          const bx = Math.round(drawX + Math.cos(ang) * this.drawHeight * 0.32);
+          const by = Math.round(drawY - this.drawHeight * 0.35 + Math.sin(ang) * this.drawHeight * 0.11);
+          ctx.fillStyle = b % 2 === 0 ? "#8ef7ff" : "#ffe27a";
+          ctx.globalAlpha = 0.72;
+          ctx.fillRect(bx - 2, by - 2, 5, 5);
+        }
+        ctx.restore();
+      }
+      if (biped && this.carryingType) {
+        const shX = Math.round(drawX - this.facing * this.drawHeight * 0.12);
+        const shY = Math.round(drawY - this.drawHeight * 0.74);
+        ctx.save();
+        ctx.translate(shX, shY);
+        ctx.rotate(this.facing * -0.18);
+        if (this.carryingType === "wood") {
+          ctx.fillStyle = "#2b190f";
+          ctx.fillRect(-34, -8, 68, 16);
+          ctx.fillStyle = "#8a5632";
+          ctx.fillRect(-32, -6, 64, 12);
+          ctx.fillStyle = "#b57a4a";
+          ctx.fillRect(-30, -4, 60, 4);
+        } else if (this.carryingType === "stone" || this.carryingType === "rock") {
+          ctx.fillStyle = "#1e262e";
+          ctx.fillRect(-16, -14, 32, 24);
+          ctx.fillStyle = "#8e9eab";
+          ctx.fillRect(-14, -12, 28, 20);
+          ctx.fillStyle = "#cbd6df";
+          ctx.fillRect(-10, -10, 14, 7);
+        } else {
+          ctx.fillStyle = "#4d3512";
+          ctx.fillRect(-18, -10, 36, 18);
+          ctx.fillStyle = "#f2c94c";
+          ctx.fillRect(-16, -8, 32, 14);
+        }
+        ctx.restore();
+      }
+
+      // Điểm sáng ánh mắt khẽ nhấp nháy theo nhịp thở (tự khớp vị trí đầu 4 chân & đầu 2 chân)
+      if (!this.isStunned() && this.aiState !== "SLEEPING" && this.moveDir !== "up" && (this.aiState === "IDLE" || this.aiState === "COMBAT")) {
+        const blink = Math.sin(this.animTime * 2.2);
+        if (blink > -0.78) {
+          const eyeX = Math.round(drawX + this.facing * this.drawHeight * (biped ? 0.12 : 0.24));
+          const eyeY = Math.round(drawY - this.drawHeight * (biped ? 0.87 : 0.72));
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.36 + (blink + 0.78) * 0.22;
+          ctx.fillStyle = this.isEvil() ? "#ff9e42" : "#9ef7ff";
+          ctx.fillRect(eyeX - 1, eyeY - 1, 3, 2);
+          ctx.restore();
+        }
+      }
+
+      // 6b. Hiển thị HÌNH DẠNG RÕ RÀNG 4 Món Trang Bị Pixel Art trên Thân Sói (khớp cả 4 chân & 2 chân!)
+      if (this.equipment) {
+        const eq = this.equipment.equipped;
+        const rarMap = global.BW2.RARITIES || {};
+        const evil = this.isEvil();
+
+        // 1. 🛡 CHIẾN GIÁP: Giáp vai chiến binh (Pauldrons) + dây đai giáp ngực/lưng đính ngọc theo phẩm chất!
+        if (eq.armor) {
+          const rCol = (rarMap[eq.armor.rarity] && rarMap[eq.armor.rarity].color) || "#7cf5ff";
+          const darkMetal = "#1e2630";
+          const midMetal = "#4f6275";
+          ctx.save();
+          if (biped) {
+            const pW = Math.max(12, Math.round(this.drawHeight * 0.13));
+            const pH = Math.max(10, Math.round(this.drawHeight * 0.095));
+            const shY = Math.round(drawY - this.drawHeight * 0.72);
+            // Hai mảnh giáp vai (Pauldrons)
+            for (const side of [-1, 1]) {
+              const px = Math.round(drawX + side * this.drawHeight * 0.17 - pW / 2);
+              ctx.fillStyle = darkMetal;
+              ctx.fillRect(px - 2, shY - 2, pW + 4, pH + 4);
+              ctx.fillStyle = midMetal;
+              ctx.fillRect(px, shY, pW, pH);
+              ctx.fillStyle = rCol;
+              ctx.fillRect(px, shY, pW, 3);
+              ctx.fillRect(px + Math.round(pW * 0.35), shY + Math.round(pH * 0.4), Math.max(4, Math.round(pW * 0.3)), 4);
+            }
+            // Dây đai giáp chéo ngực + khiên ngực trung tâm
+            const chX = Math.round(drawX + this.facing * this.drawHeight * 0.02);
+            const chY = Math.round(drawY - this.drawHeight * 0.61);
+            ctx.strokeStyle = darkMetal;
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(drawX - this.drawHeight * 0.14, shY + 6);
+            ctx.lineTo(drawX + this.drawHeight * 0.14, chY + 14);
+            ctx.stroke();
+            ctx.strokeStyle = rCol;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            // Ngọc ngực
+            ctx.fillStyle = darkMetal;
+            ctx.fillRect(chX - 6, chY - 6, 12, 12);
+            ctx.fillStyle = rCol;
+            ctx.fillRect(chX - 4, chY - 4, 8, 8);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(chX - 2, chY - 2, 3, 3);
+          } else {
+            // Dạng 4 chân: Giáp yên lưng & vai bản rộng
+            const bw = Math.max(22, Math.round(this.drawHeight * 0.34));
+            const bh = Math.max(12, Math.round(this.drawHeight * 0.16));
+            const ax = Math.round(drawX - bw / 2);
+            const ay = Math.round(drawY - this.drawHeight * 0.56);
+            ctx.fillStyle = darkMetal;
+            ctx.fillRect(ax - 2, ay - 2, bw + 4, bh + 4);
+            ctx.fillStyle = midMetal;
+            ctx.fillRect(ax, ay, bw, bh);
+            ctx.fillStyle = rCol;
+            ctx.fillRect(ax, ay, bw, 3);
+            ctx.fillRect(ax, ay + bh - 3, bw, 3);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(Math.round(drawX - 3), Math.round(ay + bh * 0.35), 6, 5);
+          }
+          ctx.restore();
+        }
+
+        // 2. 💠 VÒNG CỔ THẦN: Vòng cổ kim loại dày đính viên ngọc phát sáng rõ ở cổ/ngực
+        if (eq.collar) {
+          const cCol = (rarMap[eq.collar.rarity] && rarMap[eq.collar.rarity].color) || "#8ef7c8";
+          const neckX = Math.round(drawX + this.facing * this.drawHeight * (biped ? 0.04 : 0.16));
+          const neckY = Math.round(drawY - this.drawHeight * (biped ? 0.74 : 0.58));
+          const cw = Math.max(14, Math.round(this.drawHeight * (biped ? 0.16 : 0.18)));
+          ctx.save();
+          ctx.fillStyle = "#1b222a";
+          ctx.fillRect(neckX - Math.round(cw / 2) - 1, neckY - 3, cw + 2, 7);
+          ctx.fillStyle = cCol;
+          ctx.fillRect(neckX - Math.round(cw / 2), neckY - 2, cw, 5);
+          // Viên ngọc treo trung tâm
+          ctx.fillStyle = "#1b222a";
+          ctx.fillRect(neckX - 5, neckY + 1, 10, 9);
+          ctx.fillStyle = cCol;
+          ctx.fillRect(neckX - 3, neckY + 3, 6, 5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(neckX - 1, neckY + 4, 2, 2);
+          ctx.restore();
+        }
+
+        // 3. ⚔ THẦN TRẢO: 3 Móng vuốt năng lượng phát sáng sắc nét ở tay/chân trước!
+        if (eq.claw) {
+          const clCol = (rarMap[eq.claw.rarity] && rarMap[eq.claw.rarity].color) || "#ff8c52";
+          const hx = Math.round(drawX + this.facing * this.drawHeight * (biped ? 0.24 : 0.26));
+          const hy = Math.round(drawY - this.drawHeight * (biped ? 0.44 : 0.14));
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = clCol;
+          ctx.lineWidth = 2.4;
+          for (let k = -1; k <= 1; k++) {
+            ctx.beginPath();
+            ctx.moveTo(hx, hy + k * 4);
+            ctx.lineTo(hx + this.facing * Math.max(10, Math.round(this.drawHeight * 0.09)), hy + k * 5 + 4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 4. 🔮 THẦN ẤN: Ấn phù 8 góc + Bảo ngọc phát sáng bay xoay rõ nét cạnh vai Sói!
+        if (eq.crest) {
+          const crCol = (rarMap[eq.crest.rarity] && rarMap[eq.crest.rarity].color) || "#c97bff";
+          const casting = this.aiState === "THINKING" && this.thinking && this.thinking.spellKey;
+          const orbitAng = this.animTime * (casting ? 4.2 : 1.8);
+          const ox = Math.round(drawX - this.facing * this.drawHeight * (biped ? 0.28 : 0.30) + Math.cos(orbitAng) * 7);
+          const oy = Math.round(drawY - this.drawHeight * (biped ? 0.88 : 0.80) + Math.sin(orbitAng * 1.4) * 5);
+          const sz = Math.max(7, Math.round(this.drawHeight * 0.068));
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.fillStyle = "rgba(18, 22, 32, 0.72)";
+          ctx.beginPath();
+          ctx.arc(0, 0, sz + 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.rotate(this.animTime * (casting ? 3.5 : 1.3));
+          ctx.strokeStyle = crCol;
+          ctx.globalAlpha = casting ? 0.96 : 0.85;
+          ctx.lineWidth = 2.2;
+          ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+          ctx.rotate(Math.PI / 4);
+          ctx.strokeStyle = evil ? "#ffd257" : "#ffffff";
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+          ctx.fillStyle = crCol;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(3, Math.round(sz * 0.45)), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 7. 3 Vệt Móng Vuốt Phát Sáng (Triple Glowing Claw Slash) trên mọi đòn cận chiến!
+      if (this.clawVfx.length > 0) {
+        ctx.save();
+        for (const cv of this.clawVfx) {
+          const p = Math.max(0, cv.timer / cv.maxTime);
+          const sweep = 1 - p;
+          const rBase = cv.radius * (0.78 + sweep * 0.32);
+          const dir = cv.facing >= 0 ? 1 : -1;
+          ctx.save();
+          ctx.translate(Math.round(cv.x), Math.round(cv.y));
+          const comboAngle = cv.comboParity === 1 ? 0.34 : -0.24;
+          ctx.rotate(dir >= 0 ? comboAngle : Math.PI - comboAngle);
+
+          // Viền bóng tối Hỏa Lang giúp vết cào lửa nổi bật cực nét trên cỏ sáng
+          if (cv.isEvil) {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.strokeStyle = `rgba(24, 10, 14, ${(p * 0.85).toFixed(2)})`;
+            for (let k = -1; k <= 1; k++) {
+              ctx.lineWidth = Math.max(3, (cv.isCrit ? 10 : 7) * p);
+              ctx.beginPath();
+              ctx.arc(-10, k * 11, rBase + k * 5, -0.78, 0.78);
+              ctx.stroke();
+            }
+          }
+
+          ctx.globalCompositeOperation = "lighter";
+          for (let k = -1; k <= 1; k++) {
+            const wOuter = Math.max(2, (cv.isCrit ? 7 : 5) * p);
+            if (cv.clawColor && k !== 0) {
+              ctx.globalAlpha = p;
+              ctx.strokeStyle = cv.clawColor;
+            } else {
+              ctx.globalAlpha = 1;
+              ctx.strokeStyle = cv.isEvil
+                ? k === 0 ? `rgba(255, 204, 84, ${p.toFixed(2)})` : `rgba(255, 86, 36, ${p.toFixed(2)})`
+                : k === 0 ? `rgba(255, 242, 168, ${p.toFixed(2)})` : `rgba(116, 242, 255, ${p.toFixed(2)})`;
+            }
+            ctx.lineWidth = wOuter;
+            ctx.beginPath();
+            ctx.arc(-10, k * 11, rBase + k * 5, -0.76 + sweep * 0.15, 0.76);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+
+            // Lõi trắng sắc bén ở giữa vết chém
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(p * 0.92).toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.2, wOuter * 0.38);
+            ctx.beginPath();
+            ctx.arc(-10, k * 11, rBase + k * 5, -0.58 + sweep * 0.15, 0.58);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // 8. Đòn Chém Chữ X Thần Thoại khi Chí Mạng / Kết Liễu Boss (finisherVfx)
+      if (this.finisherVfx) {
+        const fv = this.finisherVfx;
+        const p = Math.max(0, fv.timer / fv.maxTime);
+        const radius = Math.round(this.drawHeight * (0.58 + (1 - p) * 0.42));
+        const archF = this.getArchetype();
+        const fvCol = archF && archF.id !== "origin" ? archF.color : null;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const flipArc of [-1, 1]) {
+          ctx.save();
+          ctx.translate(Math.round(fv.x), Math.round(fv.y));
+          ctx.rotate(flipArc * 0.55);
+          if (fvCol) {
+            ctx.globalAlpha = p;
+            ctx.strokeStyle = fvCol;
+          } else {
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = fv.isEvil ? `rgba(255, 112, 46, ${p.toFixed(2)})` : `rgba(124, 245, 255, ${p.toFixed(2)})`;
+          }
+          ctx.lineWidth = Math.max(2.5, Math.round(10 * p));
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, -0.85, 0.85);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = `rgba(255, 252, 224, ${(p * 0.95).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1.5, Math.round(4 * p));
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, -0.68, 0.68);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // 9. 3 Vòng Sóng Âm Đồng Tâm Lan Tỏa Khi Gầm Uy Nghiêm (roarWaves — ăn theo màu 5 Hình Thái!)
+      if (this.roarWaves.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const rw of this.roarWaves) {
+          if (rw.delay > 0) continue;
+          const p = Math.max(0, rw.timer / rw.maxTime);
+          const inv = 1 - p;
+          const dist = inv * rw.maxR * 0.85;
+          const rad = 18 + inv * rw.maxR * 0.55;
+          const rx = Math.round(rw.x + rw.facing * dist);
+          const ry = Math.round(rw.y);
+          const startA = rw.facing >= 0 ? -0.95 : Math.PI - 0.95;
+          const endA = rw.facing >= 0 ? 0.95 : Math.PI + 0.95;
+
+          if (rw.waveColor) {
+            ctx.globalAlpha = p * 0.9;
+            ctx.strokeStyle = rw.waveColor;
+          } else {
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = rw.isEvil
+              ? `rgba(255, 98, 38, ${(p * 0.9).toFixed(2)})`
+              : `rgba(124, 245, 255, ${(p * 0.9).toFixed(2)})`;
+          }
+          ctx.lineWidth = Math.max(2, 6 * p);
+          ctx.beginPath();
+          ctx.arc(rx, ry, rad, startA, endA);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+
+          ctx.strokeStyle = `rgba(255, 242, 178, ${(p * 0.85).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1, 2.5 * p);
+          ctx.beginPath();
+          ctx.arc(rx, ry, rad - 3, startA + 0.15, endA - 0.15);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (showDebug) {
+        ctx.save();
+        ctx.strokeStyle = "#7cf5ff";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(
+          Math.round(this.x - destW * 0.36),
+          Math.round(this.y - this.drawHeight),
+          Math.round(destW * 0.72),
+          Math.round(this.drawHeight)
+        );
+        ctx.fillStyle = "#ffe27a";
+        ctx.fillRect(Math.round(this.x - 3), Math.round(this.y - 3), 6, 6);
+        ctx.restore();
+      }
+    }
+
+    renderAdditiveGlow(ctx) {
+      const pulse = 1 + Math.sin(this.animTime * 3.0) * 0.1;
+      const evil = this.isEvil();
+      const wa = this.workAura;
+      const cx = Math.round(this.x);
+      const cy = Math.round(this.y - this.drawHeight * 0.46);
+      const radius = Math.round(this.drawHeight * (wa ? 0.92 : 0.76) * pulse);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, radius);
+      if (wa) {
+        grad.addColorStop(0, wa.rgba0);
+        grad.addColorStop(0.55, wa.rgba1);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else if (evil) {
+        grad.addColorStop(0, "rgba(255, 92, 38, 0.24)");
+        grad.addColorStop(0.55, "rgba(220, 48, 22, 0.11)");
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        grad.addColorStop(0, "rgba(114, 236, 250, 0.24)");
+        grad.addColorStop(0.55, "rgba(242, 212, 120, 0.10)");
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      }
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    render(ctx, assets, showDebug = false) {
+      const pulse = 1 + Math.sin(this.animTime * 3.2) * 0.08;
+      const evil = this.isEvil();
+      const wa = this.workAura;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const baseR = Math.max(16, Math.min(220, Math.round((this.drawHeight || 118) * (wa ? 0.62 : 0.5) * pulse)));
+      const grad = ctx.createRadialGradient(
+        Math.round(this.x),
+        Math.round(this.y - 10),
+        8,
+        Math.round(this.x),
+        Math.round(this.y - 10),
+        baseR
+      );
+      if (wa) {
+        grad.addColorStop(0, wa.rgba0);
+        grad.addColorStop(0.65, wa.rgba1);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else if (evil) {
+        grad.addColorStop(0, "rgba(255, 86, 36, 0.34)");
+        grad.addColorStop(1, "rgba(255, 86, 36, 0)");
+      } else {
+        grad.addColorStop(0, "rgba(114, 232, 247, 0.30)");
+        grad.addColorStop(1, "rgba(114, 232, 247, 0)");
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(this.x),
+        Math.round(this.y - 6),
+        baseR,
+        Math.round(baseR * 0.44),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // Vòng sáng nét mảnh màu công việc xoay quanh chân Sói khi hỗ trợ nghề (Vàng / Xanh / Xám / Nâu)
+      if (wa) {
+        ctx.strokeStyle = wa.hex;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.lineDashOffset = -this.animTime * 36;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.round(this.x),
+          Math.round(this.y - 4),
+          Math.round(baseR * 0.85),
+          Math.round(baseR * 0.36),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+
+      // Đã có sprite sheet riêng cho Ngủ (09), Buồn/Sợ (11), Vui vẻ (10) -> chỉ giữ ánh chớp khi biến hình / bị tát!
+      ctx.save();
+      if (this.morphFlash > 0 || (this.slapFlash > 0 && Math.floor(this.slapFlash * 25) % 2 === 0)) {
+        ctx.filter = this.slapFlash > 0 ? "brightness(2.4) saturate(1.8)" : "brightness(2.2)";
+      }
+      this.renderAnimatedWolf(ctx, assets, showDebug);
+      ctx.restore();
+
+      // Tia điện mini chạy quanh thân Sói khi bị Roi Sét kỷ luật
+      if (this.shockTimer > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = "#aef7ff";
+        ctx.lineWidth = 3;
+        for (let b = 0; b < 3; b++) {
+          ctx.beginPath();
+          let px = this.x + (Math.random() - 0.5) * this.drawHeight * 0.5;
+          let py = this.y - this.drawHeight * 0.85;
+          ctx.moveTo(px, py);
+          for (let s = 0; s < 4; s++) {
+            px += (Math.random() - 0.5) * 38;
+            py += this.drawHeight * 0.18;
+            ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Thanh HP của Sói Thần (hiện khi đang chiến đấu, bị mất máu hoặc đang hồi phục)
+      const headY = Math.round(this.y - this.drawHeight - 18);
+      let bannerY = headY;
+      if (this.hp < this.maxHp || this.aiState === "COMBAT" || this.isStunned()) {
+        const hpW = 92;
+        const hpX = Math.round(this.x - hpW / 2);
+        const hpY = headY - 6;
+        const hpRatio = Math.max(0, this.hp / Math.max(1, this.maxHp));
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 16, 20, 0.9)";
+        ctx.fillRect(hpX - 2, hpY - 2, hpW + 4, 10);
+        ctx.fillStyle = hpRatio > 0.5 ? "#72f09c" : hpRatio > 0.25 ? "#ffd452" : "#ff5938";
+        ctx.fillRect(hpX, hpY, Math.round(hpW * hpRatio), 6);
+        ctx.restore();
+        bannerY = headY - 16;
+      }
+
+      const showThoughtBubble = (this.aiState === "THINKING" && this.thinking) || this.thoughtFeedback;
+      const topAnchorY = bannerY;
+
+      if (this.isStunned()) {
+        ctx.save();
+        ctx.font = 'bold 20px "VT323", monospace';
+        const txt = `💫 Đang hồi sức (${Math.ceil(this.stunnedTimer)}s)`;
+        const tw = ctx.measureText(txt).width + 16;
+        ctx.fillStyle = "rgba(16, 14, 22, 0.9)";
+        ctx.fillRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
+        ctx.strokeStyle = "#ff8c52";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
+        ctx.fillStyle = "#ffbe82";
+        ctx.textAlign = "center";
+        ctx.fillText(txt, Math.round(this.x), topAnchorY);
+        ctx.restore();
+      } else if (this.handFeedReady) {
+        ctx.save();
+        ctx.font = '22px "VT323", monospace';
+        const txt = "Thả ra để đút ăn!";
+        const tw = ctx.measureText(txt).width + 18;
+        ctx.fillStyle = "rgba(12, 22, 26, 0.9)";
+        ctx.fillRect(Math.round(this.x - tw / 2), topAnchorY - 18, tw, 24);
+        ctx.strokeStyle = "#ffe27a";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(this.x - tw / 2), topAnchorY - 18, tw, 24);
+        ctx.fillStyle = "#ffe27a";
+        ctx.textAlign = "center";
+        ctx.fillText(txt, Math.round(this.x), topAnchorY);
+        ctx.restore();
+      } else if (this.aiState === "WAITING_DECREE" && this.pendingQuestion) {
+        const bw = 152;
+        const bx = Math.round(this.x - bw / 2);
+        const by = topAnchorY - 10;
+        const pulse = 0.8 + 0.2 * Math.sin(this.animTime * 6);
+        ctx.save();
+        ctx.font = '18px "VT323", monospace';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(14, 22, 28, 0.92)";
+        ctx.fillRect(bx - 4, by - 21, bw + 8, 26);
+        ctx.strokeStyle = `rgba(255, 226, 122, ${pulse.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx - 4, by - 21, bw + 8, 26);
+        ctx.fillStyle = "#ffe27a";
+        ctx.fillText("❓ THỈNH Ý THẦN LINH", Math.round(this.x), by - 3);
+        ctx.restore();
+      } else if (
+        !showThoughtBubble &&
+        !this.spellLearnBubble &&
+        this.aiState !== "IDLE" &&
+        this.aiState !== "COMMAND_MOVE" &&
+        this.aiState !== "SLEEPING" &&
+        this.aiState !== "THINKING"
+      ) {
+        const mapLabel = {
+          RETREAT_SHAME: "💦 Hủy bỏ · Hoảng sợ!",
+          COMBAT: this.isEvil() ? "⚔ Thiêu Rụi Kẻ Địch!" : "⚔ Bảo Vệ Làng!",
+          HELP_FARM: this.carryingType ? "🌾 Mang Lúa về Kho" : "🌾 Phụ Làm Ruộng",
+          HELP_WOOD: this.carryingType ? "🌲 Mang Gỗ về Đền" : "🌲 Phụ Chặt Gỗ",
+          HELP_STONE: this.carryingType ? "⛏ Mang Đá về Đền" : "⛏ Phụ Khai Thác Đá",
+          HELP_BUILD: "🔨 Phụ Xây Công Trình",
+          OBSERVE_VILLAGER: "💡 Đang quan sát học việc...",
+          FORAGE_FISH: "🐟 Tự bắt cá ven biển",
+          SEEK_SLEEP: "💤 Tìm chỗ êm ái ngủ",
+          ROAM_ISLAND: "🐾 Đi dạo tuần tra đảo",
+          OVERSEER_ROAR: "🔥 Thúc giục dân làng!",
+          HUNT_GRAIN: "Đói: Tự tìm Lúa",
+          HUNT_VILLAGER: "Đói: Săn Dân!",
+          HELP_VILLAGE: this.carryingType ? "Mang về Đền" : "Giúp Làng",
+          ENTERTAIN_VILLAGERS: "🎵 Cổ vũ & chơi cùng dân",
+          TERRORIZE_VILLAGERS: "Đi hù dọa!",
+          SMASH_BUILDING: "Đi phá phách!",
+          FETCH_ROCK: "Chơi nhặt đá!",
+          RETURN_ROCK: "Mang đá về khoe!",
+        };
+        const label = mapLabel[this.aiState];
+        if (label) {
+          const isBad = ["HUNT_VILLAGER", "TERRORIZE_VILLAGERS", "SMASH_BUILDING", "OVERSEER_ROAR"].includes(this.aiState);
+          const color = wa
+            ? wa.hex
+            : this.aiState === "RETREAT_SHAME"
+            ? "#8cc8ff"
+            : this.aiState === "COMBAT"
+            ? this.isEvil() ? "#ff7c47" : "#7cf5ff"
+            : this.aiState === "OBSERVE_VILLAGER"
+            ? "#ffe880"
+            : this.aiState === "ROAM_ISLAND"
+            ? "#b8e9ef"
+            : isBad
+            ? "#ff7052"
+            : "#ffe27a";
+          ctx.save();
+          ctx.font = '20px "VT323", monospace';
+          const tw = ctx.measureText(label).width + 16;
+          const bx = Math.round(this.x - tw / 2);
+          ctx.fillStyle = "rgba(12, 20, 24, 0.86)";
+          ctx.fillRect(bx, topAnchorY - 16, tw, 22);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, topAnchorY - 16, tw, 22);
+          ctx.fillStyle = color;
+          ctx.textAlign = "center";
+          ctx.fillText(label, Math.round(this.x), topAnchorY);
+          ctx.restore();
+        }
+      }
+    }
+
+    /** Vẽ Bong bóng suy nghĩ (THINKING) & Bong bóng học phép (💡) ở lớp trên cùng để không bị mây mưa hay chữ bay che khuất */
+    renderOverheadBubbles(ctx) {
+      if (this.isStunned()) return;
+      const headY = Math.round(this.y - this.drawHeight - 18);
+      let topAnchorY =
+        this.hp < this.maxHp || this.aiState === "COMBAT" ? headY - 16 : headY;
+      const showThoughtBubble = (this.aiState === "THINKING" && this.thinking) || this.thoughtFeedback;
+      if (showThoughtBubble) {
+        topAnchorY = this.renderThoughtBubble(ctx, topAnchorY);
+      }
+      if (this.spellLearnBubble) {
+        this.renderSpellLearnBubble(ctx, topAnchorY);
+      }
+    }
+
+    /** Vẽ biểu tượng Pixel Art sắc nét 20x20 cho Bong bóng suy nghĩ & Bong bóng học phép */
+    drawThoughtIcon(ctx, iconKind, cx, cy) {
+      const x = Math.round(cx - 10);
+      const y = Math.round(cy - 10);
+      const px = (ox, oy, w, h, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(x + ox * 2, y + oy * 2, w * 2, h * 2);
+      };
+
+      if (iconKind === "villager") {
+        px(3, 0, 4, 1, "#2b1d12"); // tóc
+        px(3, 1, 4, 3, "#f2c394"); // mặt
+        px(4, 2, 1, 1, "#1e1a18"); // mắt trái
+        px(6, 2, 1, 1, "#1e1a18"); // mắt phải
+        px(2, 4, 6, 4, "#3b7ec7"); // áo dân làng
+        px(3, 5, 4, 1, "#62a9f0");
+        px(3, 8, 2, 2, "#4a3320"); // chân trái
+        px(5, 8, 2, 2, "#4a3320"); // chân phải
+      } else if (iconKind === "grain") {
+        px(4, 1, 2, 2, "#ffdf6b");
+        px(2, 2, 2, 2, "#e8b938");
+        px(6, 2, 2, 2, "#e8b938");
+        px(3, 4, 4, 2, "#ffd54f");
+        px(2, 5, 2, 2, "#d49c24");
+        px(6, 5, 2, 2, "#d49c24");
+        px(4, 6, 2, 4, "#94742a"); // thân lúa
+      } else if (iconKind === "tree") {
+        px(4, 0, 2, 2, "#59c462");
+        px(2, 2, 6, 2, "#3ea34b");
+        px(1, 4, 8, 3, "#2b823b");
+        px(3, 2, 2, 2, "#7ae07e");
+        px(4, 7, 2, 3, "#7a4e2a"); // thân gỗ
+      } else if (iconKind === "ore") {
+        px(2, 4, 6, 5, "#6b7780");
+        px(1, 6, 8, 3, "#505a61");
+        px(3, 3, 4, 2, "#8f9da6");
+        px(3, 5, 2, 2, "#7cf5ff"); // tinh thể quặng
+        px(6, 6, 2, 1, "#ffe27a");
+      } else if (iconKind === "build") {
+        px(4, 1, 2, 1, "#b84432");
+        px(2, 2, 6, 2, "#d1523d");
+        px(1, 4, 8, 1, "#8f3224");
+        px(2, 5, 6, 4, "#d9b784"); // tường nhà
+        px(4, 6, 2, 3, "#6b4426"); // cửa gỗ
+      } else if (iconKind === "rain") {
+        px(3, 1, 4, 2, "#a8cde0");
+        px(1, 2, 8, 3, "#6e9cb5");
+        px(2, 2, 4, 1, "#d8f0fc");
+        px(2, 6, 1, 2, "#3cc6f0"); // hạt mưa
+        px(5, 7, 1, 2, "#3cc6f0");
+        px(7, 6, 1, 2, "#3cc6f0");
+      } else if (iconKind === "lightning") {
+        px(5, 0, 3, 2, "#fff5a8");
+        px(3, 2, 4, 2, "#ffd23f");
+        px(2, 4, 6, 2, "#fff5a8");
+        px(4, 6, 3, 2, "#ffae2b");
+        px(3, 8, 2, 2, "#ff7b24");
+      } else if (iconKind === "bulb") {
+        px(3, 0, 4, 1, "#fff6b0");
+        px(2, 1, 6, 4, "#ffe047");
+        px(3, 2, 2, 2, "#ffffff");
+        px(3, 5, 4, 2, "#f0b829");
+        px(3, 7, 4, 2, "#7c8b96"); // đui đèn
+        px(4, 9, 2, 1, "#4e5961");
+      }
+    }
+
+    /** Vẽ Bong bóng suy nghĩ Pixel Art trên đầu Sói (THINKING: biểu tượng + "?" | Can thiệp: ✓ xanh / ✗ đỏ) */
+    renderThoughtBubble(ctx, anchorY) {
+      const bob = Math.round(Math.sin(this.animTime * 4.5) * 3);
+      const cx = Math.round(this.x + this.facing * 12);
+      const bw = 68;
+      const bh = 38;
+      const by = Math.round(anchorY - bh - 16 + bob);
+      const bx = Math.round(cx - bw / 2);
+
+      const isFeedback = Boolean(this.thoughtFeedback && (!this.thinking || this.aiState !== "THINKING"));
+      const fbKind = isFeedback ? this.thoughtFeedback.kind : null;
+      const iconKind = isFeedback ? this.thoughtFeedback.iconKind : this.thinking ? this.thinking.iconKind : "grain";
+      const isDanger =
+        !isFeedback &&
+        this.thinking &&
+        ["EAT_VILLAGER", "SMASH_BUILDING", "CAST_LIGHTNING"].includes(this.thinking.action);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+
+      // Hai chấm mây suy nghĩ pixel nối từ đầu Sói lên bong bóng
+      const dotCol = fbKind === "approve" ? "#e6ffef" : fbKind === "reject" ? "#ffeae8" : "#faf5e6";
+      const borderCol =
+        fbKind === "approve"
+          ? "#1ea858"
+          : fbKind === "reject"
+          ? "#d9322b"
+          : isDanger
+          ? "#c9422c"
+          : "#1b2630";
+
+      // Chấm nhỏ gần đầu
+      ctx.fillStyle = borderCol;
+      ctx.fillRect(cx - 8, by + bh + 10, 6, 6);
+      ctx.fillStyle = dotCol;
+      ctx.fillRect(cx - 6, by + bh + 12, 2, 2);
+      // Chấm vừa
+      ctx.fillStyle = borderCol;
+      ctx.fillRect(cx - 4, by + bh + 2, 10, 8);
+      ctx.fillStyle = dotCol;
+      ctx.fillRect(cx - 2, by + bh + 4, 6, 4);
+
+      // Khung mây Pixel Art bo bậc thang (không viền mờ)
+      ctx.fillStyle = borderCol;
+      ctx.fillRect(bx + 4, by - 2, bw - 8, bh + 4);
+      ctx.fillRect(bx, by + 4, bw, bh - 8);
+      ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+
+      ctx.fillStyle = dotCol;
+      ctx.fillRect(bx + 4, by, bw - 8, bh);
+      ctx.fillRect(bx + 2, by + 4, bw - 4, bh - 8);
+
+      // Viền bóng đáy nhẹ tạo độ nổi pixel
+      ctx.fillStyle = fbKind === "approve" ? "#b8f2cc" : fbKind === "reject" ? "#f5c4c0" : "#dfd6be";
+      ctx.fillRect(bx + 4, by + bh - 4, bw - 8, 4);
+
+      // Biểu tượng hành động bên trái trong bong bóng
+      this.drawThoughtIcon(ctx, iconKind, bx + 20, by + 17);
+
+      // Ký hiệu bên phải: "?" (THINKING) | "✓" (Vuốt ve) | "✗" (Tát/Hủy)
+      if (fbKind === "approve") {
+        // Dấu tích xanh (✓) bằng khối pixel sắc nét
+        const sx = bx + 40;
+        const sy = by + 11;
+        ctx.fillStyle = "#18a350";
+        ctx.fillRect(sx, sy + 8, 4, 4);
+        ctx.fillRect(sx + 4, sy + 12, 4, 4);
+        ctx.fillRect(sx + 8, sy + 8, 4, 4);
+        ctx.fillRect(sx + 12, sy + 4, 4, 4);
+        ctx.fillRect(sx + 16, sy, 4, 4);
+      } else if (fbKind === "reject") {
+        // Dấu X đỏ (✗) bằng khối pixel sắc nét
+        const sx = bx + 42;
+        const sy = by + 10;
+        ctx.fillStyle = "#db2c2c";
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(sx + i * 4, sy + i * 4, 4, 4);
+          ctx.fillRect(sx + (3 - i) * 4, sy + i * 4, 4, 4);
+        }
+      } else {
+        // Dấu "?" pixel art rõ nét
+        const qx = bx + 44;
+        const qy = by + 7;
+        ctx.fillStyle = isDanger ? "#d9322b" : "#2265c9";
+        ctx.fillRect(qx + 2, qy, 8, 3);
+        ctx.fillRect(qx, qy + 3, 3, 3);
+        ctx.fillRect(qx + 9, qy + 3, 3, 4);
+        ctx.fillRect(qx + 5, qy + 7, 4, 3);
+        ctx.fillRect(qx + 4, qy + 10, 4, 3);
+        ctx.fillRect(qx + 4, qy + 15, 4, 4);
+
+        // Thanh đếm ngược nhỏ ở đáy bong bóng để người chơi biết còn bao lâu để Vuốt ve / Tát
+        if (this.thinking) {
+          const ratio = Math.max(0, this.thinking.timer / Math.max(0.1, this.thinking.maxTime));
+          const barW = bw - 16;
+          ctx.fillStyle = "#222b33";
+          ctx.fillRect(bx + 8, by + bh - 6, barW, 4);
+          ctx.fillStyle = isDanger ? "#eb4c38" : "#3aa9e6";
+          ctx.fillRect(bx + 8, by + bh - 6, Math.round(barW * ratio), 4);
+        }
+      }
+
+      ctx.restore();
+      return by - 8;
+    }
+
+    /** Vẽ Bong bóng Học phép bằng Quan sát (💡 + biểu tượng phép + "+34%" + thanh tiến độ) */
+    renderSpellLearnBubble(ctx, anchorY) {
+      const b = this.spellLearnBubble;
+      if (!b) return anchorY;
+      const bob = Math.round(Math.sin(this.animTime * 6) * 2);
+      const bw = 114;
+      const bh = 42;
+      const bx = Math.round(this.x - bw / 2);
+      const by = Math.round(anchorY - bh - 10 + bob);
+      const isRain = b.spellKey === "rain";
+      const accent = isRain ? "#7cf5ff" : "#ffe054";
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+
+      // Khung thẻ Pixel Art tối màu viền sáng
+      ctx.fillStyle = accent;
+      ctx.fillRect(bx + 2, by - 2, bw - 4, bh + 4);
+      ctx.fillRect(bx - 2, by + 2, bw + 4, bh - 4);
+      ctx.fillStyle = "rgba(13, 21, 30, 0.94)";
+      ctx.fillRect(bx, by, bw, bh);
+
+      // Bóng đèn pixel 💡 bên trái + icon phép ở giữa
+      this.drawThoughtIcon(ctx, "bulb", bx + 16, by + 15);
+      this.drawThoughtIcon(ctx, b.spellKey, bx + 40, by + 15);
+
+      // Chữ "+34%" hoặc "100% ★" bên phải
+      ctx.font = 'bold 20px "VT323", monospace';
+      ctx.textAlign = "left";
+      ctx.fillStyle = b.mastered ? "#72f09c" : accent;
+      const txt = b.mastered ? "100% ★" : b.gained > 0 ? `+${b.gained}%` : `${b.pct}%`;
+      ctx.fillText(txt, bx + 56, by + 21);
+
+      // Thanh tiến độ học phép mini ở đáy bong bóng
+      const barX = bx + 8;
+      const barY = by + bh - 10;
+      const barW = bw - 16;
+      ctx.fillStyle = "#080f16";
+      ctx.fillRect(barX, barY, barW, 6);
+      ctx.fillStyle = b.mastered ? "#72f09c" : accent;
+      ctx.fillRect(barX, barY, Math.round((barW * Math.min(100, b.pct)) / 100), 6);
+
+      ctx.restore();
+      return by - 8;
+    }
+  }
+
+  global.BW2 = global.BW2 || {};
+  global.BW2.ACTION_LABELS = ACTION_LABELS;
+  global.BW2.ISLAND_INTERACTIONS = ISLAND_INTERACTIONS;
+  global.BW2.ISLAND_INTERACTION_KEYS = ISLAND_INTERACTION_KEYS;
+  global.BW2.GROWTH_STAGES = GROWTH_STAGES;
+  global.BW2.WORK_AURAS = WORK_AURAS;
+  global.BW2.ARCHETYPES = ARCHETYPES;
+  global.BW2.Creature = Creature;
+})(window);

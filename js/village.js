@@ -1,0 +1,1062 @@
+/**
+ * js/village.js
+ * Hệ thống Quản lý Làng mạc, Đế chế, Công trình & Đền thờ Trung tâm (Black & White 2):
+ * - Tài nguyên: Dân số (Pop/MaxPop), Gỗ (Wood), Lương thực (Grain), Niềm tin (Mana), Độ tráng lệ (Impressiveness).
+ * - Đền thờ trung tâm (TownAltar) ở giữa đảo làm nơi nộp tài nguyên và cầu nguyện sinh Mana.
+ * - Các công trình xây dựng từ Bản thiết kế (Blueprint):
+ *     + Nhà dân (house): tốn Gỗ -> tăng dân số tối đa
+ *     + Kho lương thực (granary): tốn Gỗ -> tăng tốc độ & sản lượng thu hoạch lúa
+ *     + Tượng Thần / Kỳ quan (wonder): tốn Gỗ + Mana -> tăng mạnh Độ tráng lệ & mở rộng Vòng ảnh hưởng
+ * - Biểu tượng nghề nghiệp Pixel Art cho 4 loại Tín đồ/Thợ (Disciples): Rìu, Bông lúa, Ngôi sao, Búa.
+ */
+(function (global) {
+  "use strict";
+
+  const { createOffscreen } = global.BW2;
+
+  const SPELL_COSTS = {
+    rain: 15,
+    lightning: 25,
+  };
+
+  const BUILDING_DEFS = {
+    house: {
+      type: "house",
+      name: "Nhà Dân",
+      woodCost: 40,
+      stoneCost: 0,
+      manaCost: 0,
+      popBonus: 4,
+      impressiveness: 18,
+      w: 90,
+      h: 80, // = 5x người dân (16px)
+      solidRadius: 34,
+      buildSteps: 5,
+      maxHp: 110,
+    },
+    granary: {
+      type: "granary",
+      name: "Kho Lương Thực",
+      woodCost: 55,
+      stoneCost: 15,
+      manaCost: 0,
+      popBonus: 0,
+      impressiveness: 30,
+      w: 90,
+      h: 80, // = 5x người dân (16px)
+      solidRadius: 35,
+      buildSteps: 6,
+      maxHp: 130,
+    },
+    tower: {
+      type: "tower",
+      name: "Tháp Canh",
+      woodCost: 45,
+      stoneCost: 35,
+      manaCost: 0,
+      popBonus: 0,
+      impressiveness: 28,
+      w: 66,
+      h: 92,
+      solidRadius: 28,
+      buildSteps: 6,
+      maxHp: 150,
+      range: 275,
+      damage: 16,
+      fireRate: 1.1,
+    },
+    shrine: {
+      type: "shrine",
+      name: "Đài Chiến Thần",
+      woodCost: 35,
+      stoneCost: 45,
+      manaCost: 25,
+      popBonus: 0,
+      impressiveness: 55,
+      w: 78,
+      h: 96,
+      solidRadius: 32,
+      buildSteps: 7,
+      maxHp: 185,
+      hpBonus: 60,
+      atkBonus: 12,
+      healRange: 220,
+    },
+    wonder: {
+      type: "wonder",
+      name: "Tượng Thần / Kỳ Quan",
+      woodCost: 90,
+      stoneCost: 50,
+      manaCost: 60,
+      popBonus: 2,
+      impressiveness: 140,
+      w: 114,
+      h: 144, // = 9x người dân
+      solidRadius: 40,
+      buildSteps: 8,
+      maxHp: 280,
+    },
+  };
+
+  const PROFESSION_INFO = {
+    lumberjack: { label: "Thợ Chặt Gỗ", color: "#d9a466" },
+    miner: { label: "Thợ Mỏ", color: "#b8dcf5" },
+    farmer: { label: "Nông Dân", color: "#ffe27a" },
+    worshipper: { label: "Tín Đồ Cầu Nguyện", color: "#7cf5ff" },
+    builder: { label: "Thợ Xây", color: "#9ef5c8" },
+  };
+
+  function makeSprite(w, h, drawFn) {
+    const c = createOffscreen(w, h);
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    drawFn(ctx, w, h);
+    return { canvas: c, width: w, height: h };
+  }
+
+  /* ==========================================================================
+   * 1. BỘ SPRITE PIXEL ART: ĐỀN THỜ, 3 CÔNG TRÌNH & 4 ICON NGHỀ NGHIỆP
+   * ========================================================================== */
+  function createVillageSprites() {
+    const s = {};
+
+    // Đền thờ Trung tâm (Altar / Town Center — 64x54 -> vẽ 128x108)
+    s.altar = makeSprite(64, 54, (ctx) => {
+      // Bậc tam cấp đá cẩm thạch
+      ctx.fillStyle = "#546066";
+      ctx.fillRect(6, 42, 52, 9);
+      ctx.fillStyle = "#7a888f";
+      ctx.fillRect(8, 39, 48, 6);
+      ctx.fillStyle = "#9aa8af";
+      ctx.fillRect(11, 36, 42, 4);
+
+      // 4 cột đá thần điện
+      [13, 23, 37, 47].forEach((cx) => {
+        ctx.fillStyle = "#69777d";
+        ctx.fillRect(cx, 17, 4, 20);
+        ctx.fillStyle = "#adbcc2";
+        ctx.fillRect(cx, 17, 2, 19);
+        ctx.fillStyle = "#d8b464";
+        ctx.fillRect(cx - 1, 16, 6, 2);
+      });
+
+      // Bệ thờ trung tâm & tinh thể Niềm tin
+      ctx.fillStyle = "#4d595e";
+      ctx.fillRect(26, 27, 12, 10);
+      ctx.fillStyle = "#d9b45b";
+      ctx.fillRect(28, 25, 8, 3);
+      ctx.fillStyle = "#72e8f7";
+      ctx.fillRect(30, 19, 4, 6);
+      ctx.fillStyle = "#d9fbff";
+      ctx.fillRect(31, 20, 2, 3);
+
+      // Mái đền tam giác cổ điển viền vàng
+      for (let r = 0; r < 12; r++) {
+        const inset = Math.max(0, 11 - r) * 2;
+        ctx.fillStyle = r % 2 === 0 ? "#8a999e" : "#a9b8bd";
+        ctx.fillRect(7 + inset, 5 + r, 50 - inset * 2, 1);
+      }
+      ctx.fillStyle = "#c9a04c";
+      ctx.fillRect(6, 15, 52, 2);
+      ctx.fillStyle = "#ffe596";
+      ctx.fillRect(30, 2, 4, 4);
+    });
+
+    // Khung đang xây chung (56x50)
+    s.scaffold = makeSprite(56, 50, (ctx) => {
+      ctx.fillStyle = "#565e61";
+      ctx.fillRect(8, 39, 40, 7);
+      ctx.fillStyle = "#768185";
+      ctx.fillRect(9, 39, 38, 2);
+      ctx.fillStyle = "#634229";
+      ctx.fillRect(10, 18, 4, 22);
+      ctx.fillRect(42, 18, 4, 22);
+      ctx.fillRect(26, 20, 4, 20);
+      ctx.fillStyle = "#8a5f3b";
+      ctx.fillRect(10, 19, 36, 3);
+      ctx.fillRect(10, 30, 36, 3);
+      ctx.fillStyle = "#bd8a57";
+      ctx.fillRect(14, 34, 10, 4);
+    });
+
+    // 1. Nhà dân hoàn thiện (56x50)
+    s.house = makeSprite(56, 50, (ctx) => {
+      ctx.fillStyle = "#4d5558";
+      ctx.fillRect(8, 40, 40, 6);
+      ctx.fillStyle = "#747f83";
+      ctx.fillRect(22, 43, 12, 4);
+      ctx.fillStyle = "#d1be9b";
+      ctx.fillRect(10, 22, 36, 19);
+      ctx.fillStyle = "#b5a07d";
+      ctx.fillRect(10, 35, 36, 6);
+      ctx.fillStyle = "#4d321f";
+      ctx.fillRect(10, 22, 3, 19);
+      ctx.fillRect(43, 22, 3, 19);
+      ctx.fillRect(10, 22, 36, 2);
+      ctx.fillRect(10, 39, 36, 2);
+      ctx.fillStyle = "#362114";
+      ctx.fillRect(23, 29, 10, 12);
+      ctx.fillStyle = "#6b452a";
+      ctx.fillRect(24, 30, 8, 11);
+      ctx.fillStyle = "#e8c46b";
+      ctx.fillRect(30, 35, 1, 2);
+      [13, 37].forEach((wx) => {
+        ctx.fillStyle = "#362114";
+        ctx.fillRect(wx, 26, 6, 7);
+        ctx.fillStyle = "#f7c454";
+        ctx.fillRect(wx + 1, 27, 4, 5);
+        ctx.fillStyle = "#fff0a8";
+        ctx.fillRect(wx + 1, 27, 2, 2);
+      });
+      ctx.fillStyle = "#525a5e";
+      ctx.fillRect(37, 5, 7, 14);
+      for (let r = 0; r < 17; r++) {
+        const inset = Math.max(0, 15 - r);
+        ctx.fillStyle = r % 3 === 0 ? "#7a3f29" : r % 3 === 1 ? "#995135" : "#8c482e";
+        ctx.fillRect(3 + inset, 6 + r, 50 - inset * 2, 1);
+      }
+      ctx.fillStyle = "#4d271a";
+      ctx.fillRect(3, 22, 50, 2);
+    });
+
+    // 2. Kho lương thực hoàn thiện (56x50)
+    s.granary = makeSprite(56, 50, (ctx) => {
+      // Móng đá rộng
+      ctx.fillStyle = "#52595c";
+      ctx.fillRect(6, 39, 44, 7);
+      // Thân kho bằng gỗ ván ngang ấm
+      ctx.fillStyle = "#8a5e36";
+      ctx.fillRect(9, 21, 38, 19);
+      ctx.fillStyle = "#704927";
+      for (let y = 24; y < 40; y += 4) ctx.fillRect(9, y, 38, 1);
+      // Đai sắt & trụ gỗ
+      ctx.fillStyle = "#452c18";
+      ctx.fillRect(9, 21, 3, 19);
+      ctx.fillRect(44, 21, 3, 19);
+      // Cửa kho rộng chứa đầy lúa vàng
+      ctx.fillStyle = "#2e1c0f";
+      ctx.fillRect(19, 27, 18, 13);
+      ctx.fillStyle = "#e0b342";
+      ctx.fillRect(21, 32, 14, 8);
+      ctx.fillStyle = "#ffe580";
+      ctx.fillRect(23, 30, 10, 5);
+      // Bao tải ngũ cốc bên ngoài
+      ctx.fillStyle = "#c9a86b";
+      ctx.fillRect(11, 35, 6, 5);
+      ctx.fillRect(39, 35, 6, 5);
+      // Mái rơm vàng vòm cong đặc trưng của Kho lúa
+      for (let r = 0; r < 15; r++) {
+        const inset = Math.floor(Math.pow(Math.max(0, 13 - r), 1.08));
+        ctx.fillStyle = r % 3 === 0 ? "#c49435" : "#dfb24b";
+        ctx.fillRect(4 + inset, 7 + r, 48 - inset * 2, 1);
+      }
+      ctx.fillStyle = "#8c6420";
+      ctx.fillRect(4, 21, 48, 2);
+    });
+
+    // 3. Tượng Thần / Kỳ quan hoàn thiện (52x66 -> vẽ 104x132)
+    s.wonder = makeSprite(52, 66, (ctx) => {
+      // Đế đá bậc thang tráng lệ
+      ctx.fillStyle = "#485257";
+      ctx.fillRect(5, 56, 42, 8);
+      ctx.fillStyle = "#6c7a80";
+      ctx.fillRect(9, 50, 34, 7);
+      ctx.fillStyle = "#91a1a8";
+      ctx.fillRect(13, 45, 26, 6);
+      // Viền vàng đế kỳ quan
+      ctx.fillStyle = "#dfb555";
+      ctx.fillRect(13, 45, 26, 2);
+
+      // Thân tháp tượng đá cẩm thạch khắc vàng
+      ctx.fillStyle = "#7a888f";
+      ctx.fillRect(18, 20, 16, 25);
+      ctx.fillStyle = "#b0bfc7";
+      ctx.fillRect(19, 20, 8, 25);
+      // Đôi cánh / vòm vàng hai bên
+      ctx.fillStyle = "#c79a3c";
+      ctx.fillRect(12, 24, 6, 16);
+      ctx.fillRect(34, 24, 6, 16);
+      ctx.fillStyle = "#f2cf6b";
+      ctx.fillRect(13, 25, 3, 13);
+      ctx.fillRect(36, 25, 3, 13);
+
+      // Đầu tượng Sói vàng uy nghi trên đỉnh
+      ctx.fillStyle = "#d9ad48";
+      ctx.fillRect(19, 10, 14, 11);
+      ctx.fillStyle = "#ffe282";
+      ctx.fillRect(20, 6, 3, 5); // tai trái
+      ctx.fillRect(29, 6, 3, 5); // tai phải
+      ctx.fillRect(21, 11, 10, 8);
+      // Mắt tinh thể sáng rực
+      ctx.fillStyle = "#72f5ff";
+      ctx.fillRect(22, 14, 2, 2);
+      ctx.fillRect(28, 14, 2, 2);
+      // Hào quang vương miện đỉnh kỳ quan
+      ctx.fillStyle = "#fff4bd";
+      ctx.fillRect(24, 2, 4, 4);
+    });
+
+    // 4. Tháp Canh phòng thủ (33x46 -> vẽ 66x92)
+    s.tower = makeSprite(33, 46, (ctx) => {
+      // Móng đá kiên cố
+      ctx.fillStyle = "#3f4a50";
+      ctx.fillRect(5, 39, 23, 6);
+      ctx.fillStyle = "#5c6b73";
+      ctx.fillRect(6, 36, 21, 5);
+      // Thân tháp đá hẹp dần
+      ctx.fillStyle = "#6c7c85";
+      ctx.fillRect(9, 17, 15, 20);
+      ctx.fillStyle = "#8a9ca6";
+      ctx.fillRect(10, 17, 7, 20);
+      // Vân gạch đá ngang
+      ctx.fillStyle = "#4c5961";
+      for (let y = 21; y < 37; y += 4) {
+        ctx.fillRect(9, y, 15, 1);
+      }
+      // Lỗ châu mai & cửa gỗ nhỏ
+      ctx.fillStyle = "#1c2429";
+      ctx.fillRect(15, 22, 3, 6);
+      ctx.fillRect(14, 34, 5, 6);
+      ctx.fillStyle = "#6e482b";
+      ctx.fillRect(15, 35, 3, 5);
+      // Sàn gỗ chòi canh trên cao
+      ctx.fillStyle = "#5c3b22";
+      ctx.fillRect(5, 15, 23, 4);
+      ctx.fillStyle = "#8c5c36";
+      ctx.fillRect(6, 13, 21, 3);
+      // Răng cưa pháo đài đá
+      ctx.fillStyle = "#7a8c96";
+      ctx.fillRect(5, 9, 4, 5);
+      ctx.fillRect(11, 9, 4, 5);
+      ctx.fillRect(18, 9, 4, 5);
+      ctx.fillRect(24, 9, 4, 5);
+      ctx.fillStyle = "#a8bac4";
+      ctx.fillRect(5, 9, 4, 1);
+      ctx.fillRect(11, 9, 4, 1);
+      ctx.fillRect(18, 9, 4, 1);
+      ctx.fillRect(24, 9, 4, 1);
+      // Cột đèn tín hiệu / nỏ ánh sáng trên đỉnh tháp
+      ctx.fillStyle = "#4d301b";
+      ctx.fillRect(15, 4, 3, 9);
+      ctx.fillStyle = "#e0b34c";
+      ctx.fillRect(13, 4, 7, 2);
+      ctx.fillStyle = "#7cf5ff";
+      ctx.fillRect(15, 1, 3, 4);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(16, 2, 1, 2);
+    });
+
+    // 5. Đài Chiến Thần bổ trợ Sói Thần (39x48 -> vẽ 78x96)
+    s.shrine = makeSprite(39, 48, (ctx) => {
+      // Bệ đá bậc thang uy nghiêm viền đồng
+      ctx.fillStyle = "#3c464d";
+      ctx.fillRect(3, 40, 33, 7);
+      ctx.fillStyle = "#5c6a73";
+      ctx.fillRect(6, 36, 27, 6);
+      ctx.fillStyle = "#81929c";
+      ctx.fillRect(9, 32, 21, 5);
+      ctx.fillStyle = "#d9ad48";
+      ctx.fillRect(9, 32, 21, 2);
+
+      // Hai trụ đá khắc cổ ngữ hai bên
+      [8, 26].forEach((px) => {
+        ctx.fillStyle = "#54626b";
+        ctx.fillRect(px, 14, 5, 19);
+        ctx.fillStyle = "#8a9ba6";
+        ctx.fillRect(px, 14, 2, 18);
+        ctx.fillStyle = "#d9ad48";
+        ctx.fillRect(px - 1, 12, 7, 3);
+        ctx.fillStyle = "#7cf5ff";
+        ctx.fillRect(px + 2, 18, 1, 9);
+      });
+
+      // Vòm đồng kết nối đỉnh Đài
+      ctx.fillStyle = "#9c752b";
+      ctx.fillRect(7, 10, 25, 3);
+      ctx.fillStyle = "#f0c965";
+      ctx.fillRect(11, 7, 17, 4);
+      ctx.fillStyle = "#ffe89e";
+      ctx.fillRect(16, 4, 7, 4);
+
+      // Bệ thờ chiến hồn ở giữa
+      ctx.fillStyle = "#48545c";
+      ctx.fillRect(15, 25, 9, 8);
+      ctx.fillStyle = "#e0b551";
+      ctx.fillRect(16, 24, 7, 2);
+      // Cờ chiến đỏ-vàng rủ hai bên trụ
+      ctx.fillStyle = "#b83c28";
+      ctx.fillRect(5, 15, 3, 12);
+      ctx.fillRect(31, 15, 3, 12);
+      ctx.fillStyle = "#f0c85b";
+      ctx.fillRect(5, 25, 3, 2);
+      ctx.fillRect(31, 25, 3, 2);
+    });
+
+    // Biểu tượng nghề nghiệp Pixel Art 10x10 (vẽ trên đầu dân làng)
+    // 1) Rìu - Thợ chặt gỗ
+    s.icon_lumberjack = makeSprite(10, 10, (ctx) => {
+      ctx.fillStyle = "#9c6738";
+      ctx.fillRect(4, 2, 2, 7);
+      ctx.fillStyle = "#cfdbe0";
+      ctx.fillRect(5, 1, 4, 4);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(7, 2, 2, 2);
+    });
+
+    // 2) Bông lúa - Nông dân
+    s.icon_farmer = makeSprite(10, 10, (ctx) => {
+      ctx.fillStyle = "#a37b29";
+      ctx.fillRect(4, 5, 2, 4);
+      ctx.fillStyle = "#ffd95c";
+      ctx.fillRect(3, 2, 4, 4);
+      ctx.fillRect(4, 1, 2, 2);
+      ctx.fillStyle = "#fff6b8";
+      ctx.fillRect(4, 2, 2, 2);
+    });
+
+    // 3) Ngôi sao niềm tin - Tín đồ cầu nguyện
+    s.icon_worshipper = makeSprite(10, 10, (ctx) => {
+      ctx.fillStyle = "#72e8f7";
+      ctx.fillRect(4, 1, 2, 8);
+      ctx.fillRect(1, 4, 8, 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(3, 3, 4, 4);
+    });
+
+    // 4) Búa gỗ - Thợ xây
+    s.icon_builder = makeSprite(10, 10, (ctx) => {
+      ctx.fillStyle = "#a6713d";
+      ctx.fillRect(4, 4, 2, 5);
+      ctx.fillStyle = "#b8c7cc";
+      ctx.fillRect(1, 1, 8, 3);
+      ctx.fillStyle = "#eef6f8";
+      ctx.fillRect(2, 1, 5, 1);
+    });
+
+    // 5) Cuốc chim - Thợ Mỏ (Khai thác Đá & Quặng)
+    s.icon_miner = makeSprite(10, 10, (ctx) => {
+      ctx.fillStyle = "#9c6738";
+      ctx.fillRect(4, 3, 2, 6);
+      ctx.fillStyle = "#9ec4de";
+      ctx.fillRect(2, 1, 6, 2);
+      ctx.fillRect(1, 2, 2, 2);
+      ctx.fillRect(7, 2, 2, 2);
+      ctx.fillStyle = "#e6f6ff";
+      ctx.fillRect(3, 1, 4, 1);
+    });
+
+    return s;
+  }
+
+  /* ==========================================================================
+   * 2. ĐỀN THỜ TRUNG TÂM (TOWN ALTAR)
+   * ========================================================================== */
+  class TownAltar {
+    constructor(x, y, sprites) {
+      this.x = x;
+      this.y = y;
+      this.w = 132;
+      this.h = 112;
+      this.solidRadius = 46;
+      this.sprites = sprites;
+    }
+
+    getSortY() {
+      return this.y;
+    }
+
+    render(ctx, time, isEvil, assets = null, sunState = null, evilRatio = 0) {
+      const shDx = sunState ? sunState.shadowDx : 14;
+      const shDy = sunState ? sunState.shadowDy : 5;
+      const shAlpha = sunState ? sunState.shadowAlpha : 0.34;
+      const nightF = sunState ? sunState.nightFactor : 0;
+
+      ctx.save();
+      // Bóng đổ đồng bộ theo hướng nắng
+      ctx.fillStyle = `rgba(8, 16, 18, ${shAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(Math.round(this.x + shDx * 0.65), Math.round(this.y - 2 + shDy * 0.45), 68, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.imageSmoothingEnabled = false;
+      const goodHi = assets && assets.get("island_altar");
+      const evilHi = assets && assets.get("island_altar_evil");
+      const blend = Math.max(0, Math.min(1, evilRatio > 0 ? evilRatio : isEvil ? 1 : 0));
+
+      if (goodHi) {
+        const drawH = 132;
+        const drawW = Math.round(drawH * (goodHi.bbox.w / Math.max(1, goodHi.bbox.h)));
+        const dx = Math.round(this.x - drawW / 2);
+        const dy = Math.round(this.y - drawH + 14);
+        if (blend <= 0.02 || !evilHi) {
+          ctx.drawImage(goodHi.canvas, goodHi.bbox.x, goodHi.bbox.y, goodHi.bbox.w, goodHi.bbox.h, dx, dy, drawW, drawH);
+        } else if (blend >= 0.98) {
+          ctx.drawImage(evilHi.canvas, evilHi.bbox.x, evilHi.bbox.y, evilHi.bbox.w, evilHi.bbox.h, dx, dy, drawW, drawH);
+        } else {
+          ctx.drawImage(goodHi.canvas, goodHi.bbox.x, goodHi.bbox.y, goodHi.bbox.w, goodHi.bbox.h, dx, dy, drawW, drawH);
+          ctx.globalAlpha = blend;
+          ctx.drawImage(evilHi.canvas, evilHi.bbox.x, evilHi.bbox.y, evilHi.bbox.w, evilHi.bbox.h, dx, dy, drawW, drawH);
+          ctx.globalAlpha = 1;
+        }
+        // Hào quang tinh thể Đền Thờ nhấp nháy nhẹ (rực rỡ hơn vào ban đêm)
+        const pulse = 0.35 + Math.sin(time * 3.8) * 0.12 + nightF * 0.35;
+        ctx.globalCompositeOperation = "lighter";
+        const cX = Math.round(this.x);
+        const cY = Math.round(this.y - 68);
+        const g = ctx.createRadialGradient(cX, cY, 3, cX, cY, 34 + nightF * 18);
+        if (isEvil) {
+          g.addColorStop(0, `rgba(255, 130, 56, ${Math.min(0.9, pulse).toFixed(2)})`);
+          g.addColorStop(1, "rgba(255, 68, 28, 0)");
+        } else {
+          g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.9, pulse).toFixed(2)})`);
+          g.addColorStop(1, "rgba(124, 245, 255, 0)");
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cX, cY, 34 + nightF * 18, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.drawImage(
+          this.sprites.altar.canvas,
+          Math.round(this.x - this.w / 2),
+          Math.round(this.y - this.h),
+          this.w,
+          this.h
+        );
+        const bob = Math.round(Math.sin(time * 4) * 2);
+        ctx.fillStyle = isEvil ? "#ff5c2b" : "#7cf5ff";
+        ctx.fillRect(Math.round(this.x - 4), Math.round(this.y - 74 + bob), 8, 12);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 72 + bob), 4, 5);
+      }
+      ctx.restore();
+    }
+  }
+
+  /* ==========================================================================
+   * 3. LỚP CÔNG TRÌNH (NHÀ DÂN / KHO LƯƠNG THỰC / TƯỢNG THẦN KỲ QUAN)
+   * ========================================================================== */
+  class Building {
+    constructor(opts) {
+      const def = BUILDING_DEFS[opts.type] || BUILDING_DEFS.house;
+      this.id = opts.id || `bld_${opts.type}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      this.type = def.type;
+      this.name = def.name;
+      this.def = def;
+      this.x = opts.x;
+      this.y = opts.y;
+      this.w = def.w;
+      this.h = def.h;
+      this.solidRadius = def.solidRadius;
+      this.sprites = opts.sprites;
+
+      this.built = Boolean(opts.built);
+      this.progress = this.built ? 1 : 0.08;
+      this.level = opts.level || 1;
+      this.maxLevel = 3;
+      this.maxHp = def.maxHp || 120;
+      this.hp = this.maxHp;
+      this.fireCooldown = 0;
+      this.alive = true;
+      this.smokeTimer = Math.random() * 1.2;
+      this.shakeTimer = 0;
+    }
+
+    getUpgradeCost() {
+      if (this.level >= this.maxLevel) return null;
+      const mult = this.level;
+      return {
+        wood: Math.round((this.def.woodCost || 35) * (0.75 * mult)),
+        stone: Math.round(Math.max(15, this.def.stoneCost || 20) * (0.8 * mult)),
+        essence: this.level >= 2 ? 10 : 0,
+      };
+    }
+
+    upgrade(village, creature, particles, sfx) {
+      if (!this.alive || !this.built || this.level >= this.maxLevel) return { ok: false, reason: "Đã đạt cấp tối đa!" };
+      const cost = this.getUpgradeCost();
+      const ess = creature && creature.equipment ? creature.equipment.essence : 0;
+      if (village.wood < cost.wood || village.stone < cost.stone || ess < cost.essence) {
+        if (sfx) sfx.error();
+        return {
+          ok: false,
+          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${cost.essence ? ` · ${cost.essence}💎` : ""}!`,
+        };
+      }
+      village.wood -= cost.wood;
+      village.stone -= cost.stone;
+      if (cost.essence > 0 && creature && creature.equipment) {
+        creature.equipment.essence -= cost.essence;
+      }
+      this.level += 1;
+      this.maxHp = Math.round(this.maxHp * 1.45);
+      this.hp = this.maxHp;
+      if (sfx) sfx.growUp();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 24, 96, "#ffe27a");
+        particles.spawnText(this.x, this.y - 68, `⬆ ${this.name} CẤP ${this.level}!`, "#ffe27a", 23);
+      }
+      return { ok: true, level: this.level };
+    }
+
+    getSortY() {
+      return this.y;
+    }
+
+    takeDamage(amount, particles, sfx) {
+      if (!this.alive) return false;
+      this.hp = Math.max(0, this.hp - amount);
+      this.shakeTimer = 0.2;
+      if (sfx) sfx.hit(false);
+      if (particles) {
+        for (let i = 0; i < 6; i++) {
+          particles.spawn(this.x + (Math.random() - 0.5) * 34, this.y - 24 - Math.random() * 24, {
+            vx: (Math.random() - 0.5) * 95,
+            vy: -35 - Math.random() * 55,
+            size: 4,
+            color: i % 2 === 0 ? "#8a98a0" : "#b87a4b",
+            life: 0.45,
+            gravity: 200,
+          });
+        }
+      }
+      if (this.hp <= 0) {
+        this.destroy(particles);
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.h, `${this.name.toUpperCase()} BỊ PHÁ HỦY!`, "#ff6647", 23);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    repair(amount, particles, sfx) {
+      if (!this.alive || !this.built || this.hp >= this.maxHp) return true;
+      this.hp = Math.min(this.maxHp, this.hp + amount);
+      this.shakeTimer = 0.1;
+      if (sfx) sfx.build();
+      if (particles) {
+        for (let i = 0; i < 3; i++) {
+          particles.spawn(this.x + (Math.random() - 0.5) * 32, this.y - 24 - Math.random() * 20, {
+            vx: (Math.random() - 0.5) * 45,
+            vy: -28 - Math.random() * 26,
+            size: 3,
+            color: "#9ef5c8",
+            life: 0.42,
+          });
+        }
+      }
+      if (this.hp >= this.maxHp) {
+        if (particles) particles.spawnText(this.x, this.y - this.h - 4, `Đã sửa xong ${this.name}!`, "#9ef5c8", 19);
+        return true;
+      }
+      return false;
+    }
+
+    addBuildWork(particles, sfx, onComplete) {
+      if (this.built || !this.alive) return true;
+      this.progress = Math.min(1, this.progress + 1 / this.def.buildSteps);
+      this.shakeTimer = 0.14;
+      if (sfx) sfx.build();
+
+      if (particles) {
+        for (let i = 0; i < 4; i++) {
+          particles.spawn(this.x + (Math.random() - 0.5) * 40, this.y - 22 - Math.random() * 20, {
+            vx: (Math.random() - 0.5) * 55,
+            vy: -30 - Math.random() * 35,
+            size: 3,
+            color: this.type === "wonder" || this.type === "shrine" ? "#ffe28a" : "#d9a96c",
+            life: 0.42,
+            gravity: 160,
+          });
+        }
+      }
+
+      if (this.progress >= 1) {
+        this.built = true;
+        this.hp = this.maxHp;
+        if (sfx) sfx.buildDone();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 8, this.type === "wonder" ? 120 : 72, "#ffe28a");
+          particles.spawnText(this.x, this.y - this.h + 4, `HOÀN THÀNH ${this.name.toUpperCase()}!`, "#9ef5c8", 22);
+        }
+        if (onComplete) onComplete(this);
+        return true;
+      }
+      return false;
+    }
+
+    destroy(particles) {
+      if (!this.alive) return;
+      this.alive = false;
+      if (particles) {
+        for (let i = 0; i < 22; i++) {
+          particles.spawn(this.x + (Math.random() - 0.5) * 48, this.y - 16 - Math.random() * 44, {
+            vx: (Math.random() - 0.5) * 165,
+            vy: -55 - Math.random() * 115,
+            size: 5,
+            color: i % 3 === 0 ? "#ff6829" : i % 3 === 1 ? "#7a4a2c" : "#382f2c",
+            life: 0.72,
+            gravity: 240,
+          });
+        }
+      }
+    }
+
+    update(dt, particles) {
+      if (!this.alive) return;
+      if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+
+      if (this.built && this.type === "house" && particles) {
+        this.smokeTimer -= dt;
+        if (this.smokeTimer <= 0) {
+          this.smokeTimer = 0.65 + Math.random() * 0.45;
+          particles.spawn(this.x + 20, this.y - this.h + 8, {
+            vx: 6 + Math.random() * 6,
+            vy: -15 - Math.random() * 9,
+            size: 4,
+            color: "rgba(225, 232, 236, 0.52)",
+            life: 1.1,
+          });
+        }
+      }
+    }
+
+    render(ctx, time, assets = null, sunState = null, evilRatio = 0) {
+      if (!this.alive) return;
+      const shakeX = this.shakeTimer > 0 ? Math.sin(this.shakeTimer * 90) * 2.5 : 0;
+      const shDx = sunState ? sunState.shadowDx : 12;
+      const shDy = sunState ? sunState.shadowDy : 4;
+      const shAlpha = sunState ? sunState.shadowAlpha : 0.32;
+      const nightF = sunState ? sunState.nightFactor : 0;
+
+      ctx.save();
+      // Bóng đổ nghiêng đồng bộ theo hướng nắng (kéo dài vào Hoàng hôn)
+      ctx.fillStyle = `rgba(8, 16, 18, ${shAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(this.x + shDx * 0.55),
+        Math.round(this.y - 2 + shDy * 0.4),
+        Math.round(this.w * 0.48),
+        14,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      ctx.imageSmoothingEnabled = false;
+
+      if (!this.built) {
+        ctx.strokeStyle = "rgba(114, 232, 247, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), Math.round(this.w * 0.48), 16, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const sprite = this.sprites.scaffold;
+        const sw = Math.round(this.w * 0.96);
+        const sh = Math.round(Math.min(this.h, 84));
+        ctx.drawImage(sprite.canvas, Math.round(this.x - sw / 2 + shakeX), Math.round(this.y - sh), sw, sh);
+
+        const bw = 64;
+        const bx = Math.round(this.x - bw / 2);
+        const by = Math.round(this.y - sh - 6);
+        ctx.fillStyle = "rgba(10, 18, 24, 0.9)";
+        ctx.fillRect(bx - 2, by - 2, bw + 4, 10);
+        ctx.fillStyle = "#72e8f7";
+        ctx.fillRect(bx, by, Math.round(bw * this.progress), 6);
+
+        ctx.font = '18px "VT323", monospace';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#c9f7ff";
+        ctx.fillText(this.name, Math.round(this.x), by - 5);
+      } else {
+        const hiMap = {
+          house: { key: "island_house", h: 90, yPad: 10 },
+          granary: { key: "island_granary", h: 96, yPad: 11 },
+          shrine: { key: "island_shrine", h: 92, yPad: 10 },
+          wonder: { key: "island_wonder", h: 136, yPad: 12 },
+          tower: { key: "island_tower", h: 124, yPad: 10 },
+        };
+        const spec = hiMap[this.type];
+        const hiSprite = spec && assets && assets.get(spec.key);
+        const hiEvil = spec && assets && assets.get(`${spec.key}_evil`);
+
+        if (hiSprite) {
+          const drawH = spec.h;
+          const drawW = Math.round(drawH * (hiSprite.bbox.w / Math.max(1, hiSprite.bbox.h)));
+          const dx = Math.round(this.x - drawW / 2 + shakeX);
+          const dy = Math.round(this.y - drawH + spec.yPad);
+
+          if (!hiEvil || evilRatio <= 0.02) {
+            ctx.drawImage(hiSprite.canvas, hiSprite.bbox.x, hiSprite.bbox.y, hiSprite.bbox.w, hiSprite.bbox.h, dx, dy, drawW, drawH);
+          } else if (evilRatio >= 0.98) {
+            ctx.drawImage(hiEvil.canvas, hiEvil.bbox.x, hiEvil.bbox.y, hiEvil.bbox.w, hiEvil.bbox.h, dx, dy, drawW, drawH);
+          } else {
+            ctx.drawImage(hiSprite.canvas, hiSprite.bbox.x, hiSprite.bbox.y, hiSprite.bbox.w, hiSprite.bbox.h, dx, dy, drawW, drawH);
+            ctx.globalAlpha = evilRatio;
+            ctx.drawImage(hiEvil.canvas, hiEvil.bbox.x, hiEvil.bbox.y, hiEvil.bbox.w, hiEvil.bbox.h, dx, dy, drawW, drawH);
+            ctx.globalAlpha = 1;
+          }
+
+          // Ánh đèn cửa sổ ấm áp vào Hoàng hôn / Ban đêm (Nhà dân) & hào quang tinh thể (Đài/Tháp/Tượng)
+          if (this.type === "house" && nightF > 0.12) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const flicker = 0.85 + Math.sin(time * 7 + this.x) * 0.15;
+            const g = ctx.createRadialGradient(Math.round(this.x + 12), Math.round(this.y - 24), 2, Math.round(this.x + 12), Math.round(this.y - 24), 40);
+            g.addColorStop(0, `rgba(255, 206, 98, ${(nightF * 0.55 * flicker).toFixed(2)})`);
+            g.addColorStop(1, "rgba(255, 160, 48, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(Math.round(this.x + 12), Math.round(this.y - 24), 40, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (this.type === "tower" || this.type === "shrine" || this.type === "wonder") {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const cy = this.type === "tower" ? this.y - drawH + 14 : this.type === "wonder" ? this.y - drawH + 38 : this.y - drawH + 28;
+            const pulse = 0.28 + Math.sin(time * 4.5 + this.x) * 0.1 + nightF * 0.32;
+            const r = this.type === "wonder" ? 42 : 28;
+            const g = ctx.createRadialGradient(Math.round(this.x), Math.round(cy), 2, Math.round(this.x), Math.round(cy), r);
+            if (evilRatio > 0.5) {
+              g.addColorStop(0, `rgba(255, 120, 48, ${Math.min(0.85, pulse).toFixed(2)})`);
+              g.addColorStop(1, "rgba(255, 64, 24, 0)");
+            } else {
+              g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.85, pulse).toFixed(2)})`);
+              g.addColorStop(1, "rgba(124, 245, 255, 0)");
+            }
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(Math.round(this.x), Math.round(cy), r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        } else {
+          const sprite = this.sprites[this.type] || this.sprites.house;
+          ctx.drawImage(
+            sprite.canvas,
+            Math.round(this.x - this.w / 2 + shakeX),
+            Math.round(this.y - this.h),
+            this.w,
+            this.h
+          );
+        }
+
+        // Huy hiệu sao vàng cho công trình đã nâng cấp (Cấp 2 -> ★★, Cấp 3 -> ★★★)
+        if (this.level > 1) {
+          ctx.save();
+          ctx.font = 'bold 14px "VT323", monospace';
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#ffe27a";
+          ctx.strokeStyle = "#16100a";
+          ctx.lineWidth = 3;
+          const stars = "★".repeat(this.level);
+          const sy = Math.round(this.y - this.h - 14);
+          ctx.strokeText(stars, Math.round(this.x), sy);
+          ctx.fillText(stars, Math.round(this.x), sy);
+          ctx.restore();
+        }
+
+        // Thanh máu công trình khi bị quái đánh hỏng
+        if (this.hp < this.maxHp) {
+          const ratio = Math.max(0, this.hp / this.maxHp);
+          const bw = 58;
+          const bx = Math.round(this.x - bw / 2);
+          const by = Math.round(this.y - this.h - 10);
+          ctx.fillStyle = "rgba(10, 16, 20, 0.9)";
+          ctx.fillRect(bx - 2, by - 2, bw + 4, 9);
+          ctx.fillStyle = ratio > 0.5 ? "#7cf08d" : ratio > 0.25 ? "#ffd452" : "#ff5938";
+          ctx.fillRect(bx, by, Math.round(bw * ratio), 5);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  /* ==========================================================================
+   * 4. TRÌNH QUẢN LÝ TÀI NGUYÊN & ĐẾ CHẾ (VILLAGE MANAGER)
+   * ========================================================================== */
+  class VillageManager {
+    constructor(altar, sprites) {
+      this.altar = altar;
+      this.sprites = sprites;
+      this.buildings = [];
+
+      this.wood = 95;
+      this.stone = 35;
+      this.grain = 55;
+      this.mana = 80;
+      this.maxMana = 250;
+      this.basePop = 6;
+      this.baseImpressiveness = 30;
+    }
+
+    getBuiltCount(type) {
+      return this.buildings.filter((b) => b.alive && b.built && b.type === type).length;
+    }
+
+    /** Buff chiến đấu vĩnh viễn cho Sói Thần từ các Đài Chiến Thần (tối đa 3 đài, tăng mạnh theo Cấp 1-3!) */
+    getShrineBuffs() {
+      const shrines = this.buildings.filter((b) => b.alive && b.built && b.type === "shrine");
+      const count = shrines.length;
+      const top = shrines.slice(0, 3);
+      let hpBonus = 0;
+      let atkBonus = 0;
+      for (const s of top) {
+        const mult = 1 + ((s.level || 1) - 1) * 0.4;
+        hpBonus += Math.round((BUILDING_DEFS.shrine.hpBonus || 60) * mult);
+        atkBonus += Math.round((BUILDING_DEFS.shrine.atkBonus || 12) * mult);
+      }
+      return {
+        count,
+        effectiveCount: top.length,
+        hpBonus,
+        atkBonus,
+      };
+    }
+
+    getMaxPop() {
+      let cap = this.basePop;
+      for (const b of this.buildings) {
+        if (b.alive && b.built) {
+          const lvl = b.level || 1;
+          cap += b.def.popBonus + (b.def.popBonus > 0 ? (lvl - 1) * 2 : 0);
+        }
+      }
+      return cap;
+    }
+
+    /** Hệ số nhân tốc độ/sản lượng lúa từ các Kho lương thực (tăng theo cấp 1-3) */
+    getGrainMultiplier() {
+      let bonus = 0;
+      for (const b of this.buildings) {
+        if (b.alive && b.built && b.type === "granary") {
+          const lvl = b.level || 1;
+          bonus += lvl === 1 ? 0.45 : lvl === 2 ? 0.75 : 1.1;
+        }
+      }
+      return 1 + bonus;
+    }
+
+    /** Tổng Độ tráng lệ (Impressiveness) của đế chế */
+    getImpressiveness() {
+      let score = this.baseImpressiveness;
+      for (const b of this.buildings) {
+        if (b.alive && b.built) {
+          const lvl = b.level || 1;
+          score += Math.round(b.def.impressiveness * (1 + (lvl - 1) * 0.45));
+        }
+      }
+      return score;
+    }
+
+    /** Hệ số mở rộng Vòng ảnh hưởng theo Độ tráng lệ (tăng rõ rệt khi có Kỳ quan!) */
+    getInfluenceScale() {
+      const imp = this.getImpressiveness();
+      // Từ 0.94 (cơ bản) mở rộng dần lên tới 1.18 khi xây nhiều công trình & Kỳ quan
+      return Math.min(1.18, 0.92 + (imp / 600) * 0.24);
+    }
+
+    canAffordBuilding(type) {
+      const def = BUILDING_DEFS[type];
+      if (!def) return false;
+      const stoneNeed = def.stoneCost || 0;
+      return this.wood >= def.woodCost && this.stone >= stoneNeed && this.mana >= def.manaCost;
+    }
+
+    placeBlueprint(type, x, y, particles, sfx) {
+      const def = BUILDING_DEFS[type];
+      if (!def) return null;
+      const stoneNeed = def.stoneCost || 0;
+      if (!this.canAffordBuilding(type)) {
+        if (sfx) sfx.error();
+        if (particles) {
+          const parts = [];
+          if (def.woodCost > 0) parts.push(`${def.woodCost} Gỗ`);
+          if (stoneNeed > 0) parts.push(`${stoneNeed} Đá`);
+          if (def.manaCost > 0) parts.push(`${def.manaCost} Mana`);
+          particles.spawnText(x, y - 28, `Cần ${parts.join(" + ")}!`, "#ff7c61", 20);
+        }
+        return null;
+      }
+
+      this.wood -= def.woodCost;
+      this.stone -= stoneNeed;
+      this.mana -= def.manaCost;
+
+      const bld = new Building({
+        type,
+        x,
+        y,
+        sprites: this.sprites,
+        built: false,
+      });
+      this.buildings.push(bld);
+      if (sfx) sfx.blueprint();
+      if (particles) {
+        particles.spawnRing(x, y, 48, "#72e8f7");
+        particles.spawnText(x, y - 54, `Đặt bản thiết kế ${def.name}!`, "#9ef4ff", 20);
+      }
+      return bld;
+    }
+
+    canCastSpell(spellKey) {
+      const cost = SPELL_COSTS[spellKey] ?? 0;
+      return this.mana >= cost;
+    }
+
+    spendManaForSpell(spellKey, x, y, particles, sfx) {
+      const cost = SPELL_COSTS[spellKey] ?? 0;
+      if (this.mana < cost) {
+        if (sfx) sfx.error();
+        if (particles) {
+          particles.spawnText(x, Math.max(48, y - 34), `Thiếu Mana! (Cần ${cost})`, "#ff7c61", 21);
+        }
+        return false;
+      }
+      this.mana = Math.max(0, this.mana - cost);
+      return true;
+    }
+
+    addWood(amount) {
+      this.wood += amount;
+    }
+
+    addStone(amount) {
+      this.stone += amount;
+    }
+
+    addGrain(amount) {
+      this.grain += Math.round(amount * this.getGrainMultiplier());
+    }
+
+    addMana(amount) {
+      this.mana = Math.min(this.maxMana, this.mana + amount);
+    }
+
+    update(dt, particles) {
+      // Đền thờ trung tâm tự hồi phục nhẹ 1.2 Mana/giây (và Kỳ quan cộng thêm 2.5 Mana/giây)
+      const wonderBonus = this.getBuiltCount("wonder") * 2.5;
+      this.addMana((1.2 + wonderBonus) * dt);
+
+      for (const b of this.buildings) {
+        if (b.alive) b.update(dt, particles);
+      }
+      this.buildings = this.buildings.filter((b) => b.alive);
+    }
+  }
+
+  global.BW2 = global.BW2 || {};
+  global.BW2.SPELL_COSTS = SPELL_COSTS;
+  global.BW2.BUILDING_DEFS = BUILDING_DEFS;
+  global.BW2.PROFESSION_INFO = PROFESSION_INFO;
+  global.BW2.createVillageSprites = createVillageSprites;
+  global.BW2.TownAltar = TownAltar;
+  global.BW2.Building = Building;
+  global.BW2.VillageManager = VillageManager;
+})(window);

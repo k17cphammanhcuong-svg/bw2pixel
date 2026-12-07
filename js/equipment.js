@@ -1,0 +1,765 @@
+(function (global) {
+  "use strict";
+
+  const Entity = global.BW2.Entity;
+
+  const EQUIP_SLOTS = {
+    armor: { id: "armor", label: "Chiến Giáp", icon: "🛡", short: "Giáp" },
+    crest: { id: "crest", label: "Thần Ấn", icon: "🔮", short: "Ấn" },
+    claw: { id: "claw", label: "Thần Trảo", icon: "⚔", short: "Trảo" },
+    collar: { id: "collar", label: "Vòng Cổ Thần", icon: "💠", short: "Vòng" },
+  };
+
+  const SLOT_ORDER = ["armor", "crest", "claw", "collar"];
+
+  const RARITIES = {
+    common: {
+      id: "common",
+      name: "Thường",
+      color: "#dfe6ed",
+      bg: "rgba(223, 230, 237, 0.12)",
+      border: "#8c9aa8",
+      salvageEssence: 6,
+      statMult: 1.0,
+    },
+    rare: {
+      id: "rare",
+      name: "Hiếm",
+      color: "#63c5ff",
+      bg: "rgba(99, 197, 255, 0.14)",
+      border: "#449be0",
+      salvageEssence: 16,
+      statMult: 1.35,
+    },
+    epic: {
+      id: "epic",
+      name: "Sử Thi",
+      color: "#c97bff",
+      bg: "rgba(201, 123, 255, 0.16)",
+      border: "#9b52e0",
+      salvageEssence: 36,
+      statMult: 1.75,
+    },
+    mythic: {
+      id: "mythic",
+      name: "Thần Thoại",
+      color: "#ffd764",
+      bg: "rgba(255, 215, 100, 0.18)",
+      border: "#e6aa32",
+      salvageEssence: 85,
+      statMult: 2.25,
+    },
+  };
+
+  const ELEMENTS = {
+    light: { id: "light", label: "Thủy Quang", goodLabel: "Thánh", evilLabel: "U Quang", color: "#7cf5ff" },
+    flame: { id: "flame", label: "Hỏa Ám", goodLabel: "Thánh Hỏa", evilLabel: "Ma", color: "#ff7242" },
+    sea: { id: "sea", label: "Hải Thần", goodLabel: "Hải", evilLabel: "Hải", color: "#8ee6c8" },
+  };
+
+  const SET_DEFS = {
+    ocean_god: {
+      id: "ocean_god",
+      name: "Bộ Hải Thần",
+      color: "#72e8f7",
+      twoPieceDesc: "2 món: +14% HP tối đa · +15% Uy lực Phép",
+      fourPieceDesc: "4 món: Mưa gọi Sóng Thần đẩy lùi · Sét giáng thêm tia phụ",
+    },
+    war_wolf: {
+      id: "war_wolf",
+      name: "Bộ Chiến Lang",
+      color: "#ffb454",
+      twoPieceDesc: "2 món: +14% ATK · +10% Tỷ lệ Chí mạng",
+      fourPieceDesc: "4 món: Đòn thứ 3 tung Trảm Sóng lan rộng & hồi 4% HP",
+    },
+  };
+
+  const ITEM_TEMPLATES = {
+    armor: {
+      common: [
+        { baseGood: "Giáp Vảy San Hô", baseEvil: "Giáp Xương Cua Đá" },
+        { baseGood: "Chiến Giáp Bờ Biển", baseEvil: "Chiến Giáp Đá Đen" },
+      ],
+      rare: [
+        { baseGood: "Thánh Giáp Sóng Bạc", baseEvil: "Hắc Giáp Đáy Vực" },
+        { baseGood: "Giáp Lân Bạch Ngọc", baseEvil: "Giáp Dung Nham Cứng" },
+      ],
+      epic: [
+        { baseGood: "Long Lân Thủy Vệ", baseEvil: "Hắc Long Hỏa Giáp", setId: "ocean_god" },
+        { baseGood: "Chiến Bào Thủ Lĩnh", baseEvil: "Huyết Giáp Cuồng Lang", setId: "war_wolf" },
+      ],
+      mythic: [
+        { baseGood: "Thần Giáp Hải Vương", baseEvil: "Ma Giáp Thâm Uyên", setId: "ocean_god" },
+        { baseGood: "Bất Diệt Lang Giáp", baseEvil: "Diệt Thế Huyết Giáp", setId: "war_wolf" },
+      ],
+    },
+    crest: {
+      common: [
+        { baseGood: "Ấn Thủy Tinh Nhỏ", baseEvil: "Ấn Tro Tàn Nhỏ" },
+        { baseGood: "Phù Chú Gió Biển", baseEvil: "Phù Chú Bóng Đêm" },
+      ],
+      rare: [
+        { baseGood: "Thần Ấn Triều Dâng", baseEvil: "Ma Ấn Lửa Thiêng" },
+        { baseGood: "Ngọc Ấn Thiên Thanh", baseEvil: "Huyết Ấn Sấm Sét" },
+      ],
+      epic: [
+        { baseGood: "Thủy Thần Cổ Ấn", baseEvil: "Hỏa Ngục Cổ Ấn", setId: "ocean_god" },
+        { baseGood: "Chiến Hồn Pháp Ấn", baseEvil: "Cuồng Nộ Pháp Ấn", setId: "war_wolf" },
+      ],
+      mythic: [
+        { baseGood: "Thiên Nhãn Hải Thần", baseEvil: "Ma Nhãn Cự Thú", setId: "ocean_god" },
+        { baseGood: "Thánh Ấn Thái Dương", baseEvil: "Tà Ấn Nhật Thực", setId: "war_wolf" },
+      ],
+    },
+    claw: {
+      common: [
+        { baseGood: "Vuốt Vỏ Sò Sắc", baseEvil: "Vuốt Gai Biển" },
+        { baseGood: "Nanh Sói Sóng Xanh", baseEvil: "Nanh Đá Núi Lửa" },
+      ],
+      rare: [
+        { baseGood: "Ngân Trảo Bạch Lang", baseEvil: "Xích Trảo Hỏa Lang" },
+        { baseGood: "Nanh Bạc Phá Sóng", baseEvil: "Nanh Đỏ Xé Mây" },
+      ],
+      epic: [
+        { baseGood: "Thần Trảo Triều Cường", baseEvil: "Ma Trảo Liệt Diệm", setId: "ocean_god" },
+        { baseGood: "Cuồng Trảo Chiến Lang", baseEvil: "Huyết Trảo Sát Phạt", setId: "war_wolf" },
+      ],
+      mythic: [
+        { baseGood: "Nanh Thần Leviathan", baseEvil: "Ma Nanh Hỗn Mang", setId: "ocean_god" },
+        { baseGood: "Thiên Phạt Lang Trảo", baseEvil: "Địa Ngục Lang Trảo", setId: "war_wolf" },
+      ],
+    },
+    collar: {
+      common: [
+        { baseGood: "Vòng Ngọc Trai Biển", baseEvil: "Vòng Răng Cá Mập" },
+        { baseGood: "Dây Chuyền Bọt Sóng", baseEvil: "Dây Chuyền Xỉ Than" },
+      ],
+      rare: [
+        { baseGood: "Vòng Cổ Thanh Phong", baseEvil: "Vòng Cổ Lửa Rừng" },
+        { baseGood: "Khuyên Bờm Bạc Trắng", baseEvil: "Khuyên Bờm Hắc Diện" },
+      ],
+      epic: [
+        { baseGood: "Vòng Cổ Hải Lưu", baseEvil: "Vòng Cổ Bão Tố", setId: "ocean_god" },
+        { baseGood: "Vòng Hồn Chiến Thú", baseEvil: "Xiềng Hồn Ma Lang", setId: "war_wolf" },
+      ],
+      mythic: [
+        { baseGood: "Vương Miện Sóng Thần", baseEvil: "Vương Miện Lửa Ngục", setId: "ocean_god" },
+        { baseGood: "Thánh Vòng Bất Tử", baseEvil: "Ma Vòng Khát Máu", setId: "war_wolf" },
+      ],
+    },
+  };
+
+  let nextItemUid = 1;
+
+  function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function createLootSprite(rarityId, slotId) {
+    const r = RARITIES[rarityId] || RARITIES.common;
+    const c = document.createElement("canvas");
+    c.width = 24;
+    c.height = 24;
+    const ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    const rim = r.color;
+    const dark = "#1a1418";
+    const wood = "#5e3c26";
+    const woodHi = "#8b5a36";
+
+    // Hòm báu / Thánh vật Hi-Bit 24x24
+    ctx.fillStyle = dark;
+    ctx.fillRect(3, 7, 18, 13);
+    ctx.fillStyle = wood;
+    ctx.fillRect(4, 8, 16, 11);
+    ctx.fillStyle = woodHi;
+    ctx.fillRect(5, 9, 14, 4);
+
+    // Viền kim loại theo phẩm chất
+    ctx.fillStyle = rim;
+    ctx.fillRect(4, 8, 16, 2);
+    ctx.fillRect(4, 17, 16, 2);
+    ctx.fillRect(4, 8, 2, 11);
+    ctx.fillRect(18, 8, 2, 11);
+
+    // Viên ngọc trung tâm theo ô trang bị
+    const gemColor =
+      slotId === "armor" ? "#7cf5ff" : slotId === "crest" ? "#c97bff" : slotId === "claw" ? "#ff7b54" : "#8ef7c8";
+    ctx.fillStyle = dark;
+    ctx.fillRect(10, 11, 4, 5);
+    ctx.fillStyle = gemColor;
+    ctx.fillRect(11, 12, 2, 3);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(11, 12, 1, 1);
+
+    return { canvas: c, width: 24, height: 24 };
+  }
+
+  class LootDrop extends Entity {
+    constructor({ item, x, y }) {
+      super({
+        id: `loot_${item.uid}`,
+        name: item.baseGood,
+        x,
+        y,
+        z: 18,
+        drawHeight: 28,
+        pickable: true,
+        pickRadius: 24,
+        restitution: 0.4,
+        shadowScale: 0.5,
+      });
+      this.entityType = "loot";
+      this.item = item;
+      this.age = 0;
+      this.maxGroundTime = 60.0;
+      this.bobPhase = Math.random() * Math.PI * 2;
+      this.sprite = createLootSprite(item.rarity, item.slot);
+      this.vz = 150;
+      this.vx = (Math.random() - 0.5) * 70;
+      this.vy = (Math.random() - 0.5) * 45;
+      this.isAirborne = true;
+    }
+
+    update(dt, island, evilRatio, particles, sfx, onSplashInSea, onAutoStore) {
+      this.age += dt;
+      this.bobPhase += dt * 3.4;
+
+      if (!this.isHeld && this.isAirborne) {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.z += this.vz * dt;
+        this.vz -= 760 * dt;
+
+        if (this.z <= 0) {
+          this.z = 0;
+          if (island && !island.isOnLand(this.x, this.y)) {
+            // Đẩy ngược vào bờ nếu rơi sát mép biển để không mất đồ rơi
+            const dx = island.centerX - this.x;
+            const dy = island.centerY - this.y;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            this.x += (dx / len) * 56;
+            this.y += (dy / len) * 56;
+          }
+          this.isAirborne = false;
+          this.vx = 0;
+          this.vy = 0;
+          this.vz = 0;
+          if (sfx) sfx.bounce(0.35);
+        }
+      }
+
+      if (!this.isHeld && this.age >= this.maxGroundTime) {
+        this.alive = false;
+        if (onAutoStore) onAutoStore(this);
+      }
+    }
+
+    render(ctx) {
+      if (!this.alive) return;
+      const r = RARITIES[this.item.rarity] || RARITIES.common;
+      const bob = this.isHeld ? 0 : Math.sin(this.bobPhase) * 3;
+      const drawY = Math.round(this.y - this.z + bob);
+      const drawX = Math.round(this.x);
+
+      // Bóng đổ trên mặt đất
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 14, 18, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(drawX, Math.round(this.y + 2), 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cột sáng màu theo phẩm chất (đứng trên mặt đất)
+      if (!this.isHeld) {
+        const beamH = this.item.rarity === "mythic" ? 68 : this.item.rarity === "epic" ? 54 : this.item.rarity === "rare" ? 42 : 28;
+        const beamW = this.item.rarity === "mythic" ? 18 : 12;
+        ctx.globalCompositeOperation = "lighter";
+        const grad = ctx.createLinearGradient(drawX, drawY - 12, drawX, drawY - 12 - beamH);
+        grad.addColorStop(0, r.color);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = this.item.rarity === "common" ? 0.25 : 0.46;
+        ctx.fillStyle = grad;
+        ctx.fillRect(drawX - beamW / 2, drawY - 12 - beamH, beamW, beamH);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
+
+      // Hòm báu pixel
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.sprite.canvas, drawX - 15, drawY - 28, 30, 30);
+
+      // Nhãn phẩm chất nhỏ phía trên khi hiếm+ hoặc đang cầm
+      if (this.item.rarity !== "common" || this.isHeld) {
+        const slotMeta = EQUIP_SLOTS[this.item.slot];
+        const tag = `${slotMeta.icon} ${r.name}`;
+        ctx.font = '15px "VT323", monospace';
+        ctx.textAlign = "center";
+        const tw = Math.ceil(ctx.measureText(tag).width) + 10;
+        ctx.fillStyle = "rgba(12, 18, 22, 0.85)";
+        ctx.fillRect(drawX - tw / 2, drawY - 46, tw, 17);
+        ctx.strokeStyle = r.border;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(drawX - tw / 2, drawY - 46, tw, 17);
+        ctx.fillStyle = r.color;
+        ctx.fillText(tag, drawX, drawY - 33);
+      }
+      ctx.restore();
+    }
+  }
+
+  class EquipmentManager {
+    constructor() {
+      this.equipped = {
+        armor: null,
+        crest: null,
+        claw: null,
+        collar: null,
+      };
+      this.inventory = [];
+      this.maxInventory = 16;
+      this.essence = 0; // Tinh Hoa Biển
+      this.selectedItemId = null;
+
+      // Bảo hiểm (Pity)
+      this.nonBossDryKills = 0;
+      this.bossDryMythic = 0;
+      this.firstBossDropped = false;
+    }
+
+    getItemById(uid) {
+      for (const slot of SLOT_ORDER) {
+        if (this.equipped[slot] && this.equipped[slot].uid === uid) return this.equipped[slot];
+      }
+      return this.inventory.find((it) => it.uid === uid) || null;
+    }
+
+    isEquipped(uid) {
+      return SLOT_ORDER.some((s) => this.equipped[s] && this.equipped[s].uid === uid);
+    }
+
+    getItemDisplayName(item, isEvil = false) {
+      if (!item) return "";
+      const base = isEvil ? item.baseEvil : item.baseGood;
+      return item.level > 0 ? `${base} +${item.level}` : base;
+    }
+
+    createItem({ slot = null, rarity = "common", element = null, setId = null } = {}) {
+      const chosenSlot = slot || pickRandom(SLOT_ORDER);
+      const chosenRarity = RARITIES[rarity] ? rarity : "common";
+      const tplList = ITEM_TEMPLATES[chosenSlot][chosenRarity];
+      const tpl = pickRandom(tplList);
+      const chosenElement = element || pickRandom(["light", "flame", "sea"]);
+      const mult = RARITIES[chosenRarity].statMult;
+      const roll = () => 0.9 + Math.random() * 0.22;
+
+      const stats = {};
+      if (chosenSlot === "armor") {
+        stats.maxHp = Math.round((26 + Math.random() * 14) * mult * roll());
+        if (chosenRarity !== "common") {
+          stats.damageReduce = Math.min(28, Math.round((4 + Math.random() * 3.5) * mult * 10) / 10);
+        }
+        if (chosenRarity === "mythic") {
+          stats.reflectPct = Math.round(10 + Math.random() * 8);
+        }
+      } else if (chosenSlot === "crest") {
+        stats.cooldownReduce = Math.min(36, Math.round((7 + Math.random() * 4) * mult));
+        if (chosenRarity !== "common") {
+          stats.spellPower = Math.round((10 + Math.random() * 6) * mult);
+        }
+        if (chosenRarity === "mythic") {
+          stats.spellRadius = Math.round(15 + Math.random() * 10);
+        }
+      } else if (chosenSlot === "claw") {
+        stats.atk = Math.round((5 + Math.random() * 3.5) * mult * roll());
+        if (chosenRarity !== "common") {
+          stats.critChance = Math.min(35, Math.round((5 + Math.random() * 3.5) * mult));
+        }
+        if (chosenRarity === "mythic") {
+          stats.lifestealPct = Math.round(6 + Math.random() * 5);
+        }
+      } else if (chosenSlot === "collar") {
+        stats.speedBonus = Math.round((6 + Math.random() * 4) * mult);
+        if (chosenRarity !== "common") {
+          stats.hpRegen = Math.round((1.4 + Math.random() * 1.1) * mult * 10) / 10;
+        }
+        if (chosenRarity === "mythic") {
+          stats.energyRegen = Math.round((1.5 + Math.random() * 1.2) * 10) / 10;
+        }
+      }
+
+      // Hiệu ứng đặc biệt cho Sử Thi & Thần Thoại
+      let affix = null;
+      if (chosenRarity === "epic" || chosenRarity === "mythic") {
+        const affixPool = {
+          armor: [
+            { id: "low_hp_shield", label: "Khiên Hộ Mệnh: Giảm thêm 20% sát thương khi HP < 40%" },
+            { id: "thorns", label: "Gai Phản Đòn: Phản lại 12% sát thương cận chiến" },
+          ],
+          crest: [
+            { id: "rain_heal", label: "Mưa Thánh: Phép Mưa hồi +28 HP cho Sói & dân làng" },
+            { id: "lightning_chain", label: "Sét Lan: Phép Sét giật lan thêm 2 kẻ địch gần" },
+          ],
+          claw: [
+            { id: "lifesteal", label: "Hút Sinh Lực: Đòn cắn hồi 8% sát thương gây ra" },
+            { id: "heavy_knock", label: "Cuồng Lực: Tăng 40% đẩy lùi & +10% choáng" },
+          ],
+          collar: [
+            { id: "swift_hunt", label: "Thần Hành: Tăng 12% tốc độ đánh khi truy kích" },
+            { id: "sea_luck", label: "Phúc Hải Thần: +15% Tinh Hoa Biển khi phân giải" },
+          ],
+        };
+        affix = pickRandom(affixPool[chosenSlot]);
+      }
+
+      return {
+        uid: `eq_${nextItemUid++}_${Math.random().toString(36).slice(2, 5)}`,
+        slot: chosenSlot,
+        rarity: chosenRarity,
+        element: chosenElement,
+        baseGood: tpl.baseGood,
+        baseEvil: tpl.baseEvil,
+        setId: setId || tpl.setId || null,
+        level: 0,
+        maxLevel: 5,
+        stats,
+        affix,
+        hiddenStat: null, // Mở khóa ở +5
+      };
+    }
+
+    /**
+     * Bảng tỷ lệ rơi hiếm hơn từ Quái Vật Biển:
+     * - raider: 4.5% (75% Thường, 22% Hiếm, 3% Sử Thi, 0% Thần Thoại)
+     * - brute:  16%   (40% Thường, 44% Hiếm, 14.5% Sử Thi, 1.5% Thần Thoại)
+     * - boss:   100% món 1 (0% Thường, 52% Hiếm, 38% Sử Thi, 10% Thần Thoại) + 25% rơi món 2
+     * Kèm cộng dồn theo đợt (+0.6% mỗi đợt, tối đa +10%) & Bảo hiểm (Pity).
+     */
+    rollDropForEnemy(enemy, waveNumber = 1) {
+      if (!enemy) return [];
+      const kind = enemy.kind || "raider";
+      const waveBonus = Math.min(0.1, Math.max(0, (waveNumber - 1) * 0.006));
+      const dropped = [];
+
+      const rollRarity = (weights) => {
+        const r = Math.random();
+        let acc = 0;
+        for (const [key, w] of weights) {
+          acc += w;
+          if (r <= acc) return key;
+        }
+        return weights[0][0];
+      };
+
+      if (kind === "boss") {
+        let r1;
+        if (!this.firstBossDropped) {
+          this.firstBossDropped = true;
+          r1 = Math.random() < 0.14 ? "mythic" : "epic";
+        } else if (this.bossDryMythic >= 5) {
+          r1 = "mythic";
+        } else {
+          const mythicW = Math.min(0.2, 0.1 + waveBonus * 0.5);
+          const epicW = 0.38 + waveBonus * 0.5;
+          const rareW = Math.max(0.25, 1 - mythicW - epicW);
+          r1 = rollRarity([
+            ["mythic", mythicW],
+            ["epic", epicW],
+            ["rare", rareW],
+          ]);
+        }
+        if (r1 === "mythic") this.bossDryMythic = 0;
+        else this.bossDryMythic += 1;
+
+        dropped.push(this.createItem({ rarity: r1 }));
+
+        // 25% cơ hội rơi món thứ 2 từ Boss
+        if (Math.random() < 0.25) {
+          const r2 = Math.random() < 0.32 ? "epic" : "rare";
+          dropped.push(this.createItem({ rarity: r2 }));
+        }
+        return dropped;
+      }
+
+      const baseDropChance = kind === "brute" ? 0.16 : 0.045;
+      const pityTriggered = this.nonBossDryKills >= 22;
+      if (pityTriggered || Math.random() < baseDropChance + waveBonus * 0.25) {
+        this.nonBossDryKills = 0;
+        let rarity;
+        if (kind === "brute") {
+          const mythicW = 0.015 + waveBonus * 0.15;
+          const epicW = 0.145 + waveBonus * 0.45;
+          const rareW = 0.44 + waveBonus * 0.4;
+          const commonW = Math.max(0.15, 1 - mythicW - epicW - rareW);
+          rarity = rollRarity([
+            ["mythic", mythicW],
+            ["epic", epicW],
+            ["rare", rareW],
+            ["common", commonW],
+          ]);
+        } else {
+          const epicW = 0.03 + waveBonus * 0.3;
+          const rareW = 0.22 + waveBonus * 0.7;
+          const commonW = Math.max(0.45, 1 - epicW - rareW);
+          rarity = rollRarity([
+            ["epic", epicW],
+            ["rare", rareW],
+            ["common", commonW],
+          ]);
+        }
+        dropped.push(this.createItem({ rarity }));
+      } else {
+        this.nonBossDryKills += 1;
+      }
+
+      return dropped;
+    }
+
+    addToInventory(item) {
+      if (!item) return { stored: false, salvagedEssence: 0 };
+      if (this.inventory.length < this.maxInventory) {
+        this.inventory.push(item);
+        if (!this.selectedItemId) this.selectedItemId = item.uid;
+        return { stored: true, salvagedEssence: 0 };
+      }
+      // Kho đầy -> tự phân giải món Thường cũ nhất hoặc chính món mới
+      const commonIdx = this.inventory.findIndex((it) => it.rarity === "common");
+      if (commonIdx >= 0 && item.rarity !== "common") {
+        const removed = this.inventory.splice(commonIdx, 1)[0];
+        const gained = this.getSalvageValue(removed);
+        this.essence += gained;
+        this.inventory.push(item);
+        return { stored: true, salvagedEssence: gained };
+      }
+      const gained = this.getSalvageValue(item);
+      this.essence += gained;
+      return { stored: false, salvagedEssence: gained };
+    }
+
+    equipItem(item) {
+      if (!item || !EQUIP_SLOTS[item.slot]) return null;
+      // Nếu đang ở trong kho -> rút ra khỏi kho
+      const invIdx = this.inventory.findIndex((it) => it.uid === item.uid);
+      if (invIdx >= 0) this.inventory.splice(invIdx, 1);
+
+      const previous = this.equipped[item.slot];
+      this.equipped[item.slot] = item;
+      if (previous && previous.uid !== item.uid) {
+        this.addToInventory(previous);
+      }
+      this.selectedItemId = item.uid;
+      return previous;
+    }
+
+    unequipSlot(slot) {
+      const item = this.equipped[slot];
+      if (!item) return false;
+      if (this.inventory.length >= this.maxInventory) return false;
+      this.equipped[slot] = null;
+      this.inventory.push(item);
+      this.selectedItemId = item.uid;
+      return true;
+    }
+
+    getSalvageValue(item) {
+      if (!item) return 0;
+      const base = (RARITIES[item.rarity] || RARITIES.common).salvageEssence;
+      const levelBonus = item.level * 8;
+      const luckBonus = item.affix && item.affix.id === "sea_luck" ? 1.15 : 1.0;
+      return Math.round((base + levelBonus) * luckBonus);
+    }
+
+    salvageItem(uid) {
+      const idx = this.inventory.findIndex((it) => it.uid === uid);
+      if (idx < 0) return { ok: false, essence: 0, reason: "Không thể phân giải đồ đang mặc!" };
+      const item = this.inventory.splice(idx, 1)[0];
+      const gained = this.getSalvageValue(item);
+      this.essence += gained;
+      if (this.selectedItemId === uid) {
+        this.selectedItemId = this.inventory[0]?.uid || null;
+      }
+      return { ok: true, essence: gained, item };
+    }
+
+    salvageAllCommon() {
+      let count = 0;
+      let totalEssence = 0;
+      for (let i = this.inventory.length - 1; i >= 0; i--) {
+        if (this.inventory[i].rarity === "common") {
+          const item = this.inventory.splice(i, 1)[0];
+          totalEssence += this.getSalvageValue(item);
+          count += 1;
+        }
+      }
+      this.essence += totalEssence;
+      if (this.selectedItemId && !this.getItemById(this.selectedItemId)) {
+        this.selectedItemId = this.inventory[0]?.uid || null;
+      }
+      return { count, essence: totalEssence };
+    }
+
+    getEnchantCost(item) {
+      if (!item || item.level >= item.maxLevel) return null;
+      const rarityFactor = item.rarity === "mythic" ? 2.0 : item.rarity === "epic" ? 1.5 : item.rarity === "rare" ? 1.2 : 1.0;
+      const nextLv = item.level + 1;
+      return {
+        essence: Math.round((8 + nextLv * 7) * rarityFactor),
+        mana: Math.round((10 + nextLv * 6) * rarityFactor),
+      };
+    }
+
+    enchantItem(uid, village) {
+      const item = this.getItemById(uid);
+      if (!item) return { ok: false, reason: "Không tìm thấy trang bị." };
+      if (item.level >= item.maxLevel) return { ok: false, reason: "Đã đạt cấp tối đa +5!" };
+      const cost = this.getEnchantCost(item);
+      if (this.essence < cost.essence) {
+        return { ok: false, reason: `Thiếu Tinh Hoa Biển (${this.essence}/${cost.essence})` };
+      }
+      if (village && village.mana < cost.mana) {
+        return { ok: false, reason: `Thiếu Mana (${Math.floor(village.mana)}/${cost.mana})` };
+      }
+
+      this.essence -= cost.essence;
+      if (village) village.mana = Math.max(0, village.mana - cost.mana);
+      item.level += 1;
+
+      // Mở khóa Dòng Ẩn khi đạt +5!
+      let unlockedHidden = false;
+      if (item.level === 5 && !item.hiddenStat) {
+        unlockedHidden = true;
+        const hiddenPool = {
+          armor: { key: "maxHp", value: 45, label: "Dòng Ẩn +5: +45 HP tối đa" },
+          crest: { key: "spellPower", value: 18, label: "Dòng Ẩn +5: +18% Uy lực Phép" },
+          claw: { key: "atk", value: 12, label: "Dòng Ẩn +5: +12 ATK" },
+          collar: { key: "speedBonus", value: 12, label: "Dòng Ẩn +5: +12% Tốc độ chạy" },
+        };
+        item.hiddenStat = hiddenPool[item.slot];
+      }
+
+      return { ok: true, item, unlockedHidden };
+    }
+
+    /** Tính tổng chỉ số cộng thêm + hiệu ứng cộng hưởng Thiện/Ác + Hiệu ứng Bộ 2/4 món */
+    computeStats(isEvil = false) {
+      const total = {
+        maxHp: 0,
+        atk: 0,
+        damageReduce: 0,
+        reflectPct: 0,
+        cooldownReduce: 0,
+        spellPower: 0,
+        spellRadius: 0,
+        critChance: 0,
+        lifestealPct: 0,
+        speedBonus: 0,
+        hpRegen: 0,
+        energyRegen: 0,
+        affixes: new Set(),
+        setCounts: { ocean_god: 0, war_wolf: 0 },
+        activeSets: [],
+        hpPctMult: 1,
+        atkPctMult: 1,
+        hasOcean4: false,
+        hasWarWolf4: false,
+      };
+
+      for (const slot of SLOT_ORDER) {
+        const item = this.equipped[slot];
+        if (!item) continue;
+
+        // Cộng hưởng bản chất: Thủy Quang (+20% cho Bạch Lang), Hỏa Ám (+20% cho Hỏa Lang)
+        const resonance =
+          (item.element === "light" && !isEvil) || (item.element === "flame" && isEvil) ? 1.2 : 1.0;
+        const levelMult = 1 + item.level * 0.15;
+        const mult = resonance * levelMult;
+
+        const s = item.stats || {};
+        if (s.maxHp) total.maxHp += Math.round(s.maxHp * mult);
+        if (s.atk) total.atk += Math.round(s.atk * mult);
+        if (s.damageReduce) total.damageReduce += s.damageReduce * mult;
+        if (s.reflectPct) total.reflectPct += Math.round(s.reflectPct * mult);
+        if (s.cooldownReduce) total.cooldownReduce += s.cooldownReduce * mult;
+        if (s.spellPower) total.spellPower += Math.round(s.spellPower * mult);
+        if (s.spellRadius) total.spellRadius += Math.round(s.spellRadius * mult);
+        if (s.critChance) total.critChance += s.critChance * mult;
+        if (s.lifestealPct) total.lifestealPct += s.lifestealPct * mult;
+        if (s.speedBonus) total.speedBonus += s.speedBonus * mult;
+        if (s.hpRegen) total.hpRegen += s.hpRegen * mult;
+        if (s.energyRegen) total.energyRegen += s.energyRegen * mult;
+
+        if (item.hiddenStat) {
+          total[item.hiddenStat.key] = (total[item.hiddenStat.key] || 0) + item.hiddenStat.value;
+        }
+        if (item.affix) {
+          total.affixes.add(item.affix.id);
+        }
+        if (item.setId && total.setCounts[item.setId] !== undefined) {
+          total.setCounts[item.setId] += 1;
+        }
+      }
+
+      // Hiệu ứng Bộ (2 món & 4 món)
+      if (total.setCounts.ocean_god >= 2) {
+        total.hpPctMult += 0.14;
+        total.spellPower += 15;
+        total.activeSets.push({ id: "ocean_god", tier: total.setCounts.ocean_god >= 4 ? 4 : 2 });
+      }
+      if (total.setCounts.ocean_god >= 4) {
+        total.hasOcean4 = true;
+      }
+
+      if (total.setCounts.war_wolf >= 2) {
+        total.atkPctMult += 0.14;
+        total.critChance += 10;
+        total.activeSets.push({ id: "war_wolf", tier: total.setCounts.war_wolf >= 4 ? 4 : 2 });
+      }
+      if (total.setCounts.war_wolf >= 4) {
+        total.hasWarWolf4 = true;
+      }
+
+      total.damageReduce = Math.min(48, Math.round(total.damageReduce));
+      total.cooldownReduce = Math.min(45, Math.round(total.cooldownReduce));
+      total.critChance = Math.min(55, Math.round(total.critChance));
+      total.speedBonus = Math.min(45, Math.round(total.speedBonus));
+      if (total.affixes.has("lifesteal")) total.lifestealPct += 8;
+      if (total.affixes.has("thorns")) total.reflectPct += 12;
+
+      return total;
+    }
+
+    getStatSummaryLines(item, isEvil = false) {
+      if (!item) return [];
+      const resonance =
+        (item.element === "light" && !isEvil) || (item.element === "flame" && isEvil) ? 1.2 : 1.0;
+      const mult = resonance * (1 + item.level * 0.15);
+      const s = item.stats || {};
+      const lines = [];
+      if (s.maxHp) lines.push(`+${Math.round(s.maxHp * mult)} HP tối đa`);
+      if (s.damageReduce) lines.push(`-${(s.damageReduce * mult).toFixed(1)}% Sát thương nhận`);
+      if (s.reflectPct) lines.push(`Phản ${Math.round(s.reflectPct * mult)}% sát thương`);
+      if (s.cooldownReduce) lines.push(`-${Math.round(s.cooldownReduce * mult)}% Hồi chiêu phép`);
+      if (s.spellPower) lines.push(`+${Math.round(s.spellPower * mult)}% Uy lực phép`);
+      if (s.spellRadius) lines.push(`+${Math.round(s.spellRadius * mult)}% Phạm vi phép`);
+      if (s.atk) lines.push(`+${Math.round(s.atk * mult)} Sức mạnh ATK`);
+      if (s.critChance) lines.push(`+${Math.round(s.critChance * mult)}% Tỷ lệ chí mạng`);
+      if (s.lifestealPct) lines.push(`Hút ${Math.round(s.lifestealPct * mult)}% máu khi cắn`);
+      if (s.speedBonus) lines.push(`+${Math.round(s.speedBonus * mult)}% Tốc độ di chuyển`);
+      if (s.hpRegen) lines.push(`+${(s.hpRegen * mult).toFixed(1)} HP/giây`);
+      if (s.energyRegen) lines.push(`+${(s.energyRegen * mult).toFixed(1)} Thể lực/giây`);
+      if (item.affix) lines.push(`✦ ${item.affix.label}`);
+      if (item.hiddenStat) lines.push(`★ ${item.hiddenStat.label}`);
+      if (resonance > 1.0) lines.push(`✧ Cộng hưởng ${ELEMENTS[item.element].label} (+20%)`);
+      return lines;
+    }
+  }
+
+  global.BW2 = global.BW2 || {};
+  global.BW2.EQUIP_SLOTS = EQUIP_SLOTS;
+  global.BW2.SLOT_ORDER = SLOT_ORDER;
+  global.BW2.RARITIES = RARITIES;
+  global.BW2.ELEMENTS = ELEMENTS;
+  global.BW2.SET_DEFS = SET_DEFS;
+  global.BW2.LootDrop = LootDrop;
+  global.BW2.EquipmentManager = EquipmentManager;
+})(window);
