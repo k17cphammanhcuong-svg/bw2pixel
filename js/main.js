@@ -37,8 +37,8 @@
     ACTION_LABELS,
   } = global.BW2;
 
-  const CANVAS_W = 960;
-  const CANVAS_H = 540;
+  let CANVAS_W = 960;
+  let CANVAS_H = 540;
   const WORLD_W = 1920;
   const WORLD_H = 1140;
   const PIXEL_SCALE = 3; // 640x380 pixel-art nướng tĩnh phóng 3x -> 1920x1140 sắc nét
@@ -57,8 +57,8 @@
 
       this.minZoom = 0.5;
       this.maxZoom = 1.65;
-      this.zoom = 0.6;
-      this.targetZoom = 0.6;
+      this.zoom = 0.62;
+      this.targetZoom = 0.62;
 
       // Tâm camera (tọa độ thế giới)
       this.cx = worldW * 0.5;
@@ -70,7 +70,7 @@
     }
 
     resetOverview() {
-      this.targetZoom = 0.6;
+      this.targetZoom = Math.max(this.minZoom, 0.62);
       this.cx = this.worldW * 0.5;
       this.cy = this.worldH * 0.52;
     }
@@ -2270,6 +2270,15 @@
       this.btnZoomReset = document.getElementById("btnZoomReset");
       this.btnMind = document.getElementById("btnMind");
       this.btnEquipQuick = document.getElementById("btnEquipQuick");
+      this.btnSettingsMenu = document.getElementById("btnSettingsMenu");
+      this.settingsPopover = document.getElementById("settingsPopover");
+      this.hudTopBar = document.getElementById("hudTopBar");
+      this.roleDock = document.getElementById("roleDock");
+      this.commandDock = document.getElementById("commandDock");
+      this.dockTabButtons = Array.from(document.querySelectorAll("[data-dock-tab]"));
+      this.dockTabPanels = Array.from(document.querySelectorAll("[data-dock-panel]"));
+      this.activeDockTab = "build";
+      this._resetConfirmTimer = null;
       this.btnTimeCycle = document.getElementById("btnTimeCycle");
       this.btnMute = document.getElementById("btnMute");
       this.btnDebug = document.getElementById("btnDebug");
@@ -2460,11 +2469,17 @@
         moved: false,
       };
 
-      // Trên điện thoại (<= 860px): tự ẩn Bảng Tâm Trí Sói lúc mới mở để lộ trọn bản đồ đảo
-      if (window.innerWidth <= 860 && this.mindPanel) {
+      // Đóng mặc định ngăn kéo Tâm Trí Sói lúc khởi đầu để lộ trọn bản đồ hòn đảo
+      if (this.mindPanel) {
         this.mindPanel.classList.add("hidden");
-        if (this.btnMind) this.btnMind.classList.remove("is-active");
       }
+      this.syncDrawerButtons();
+
+      // Tự động căn chỉnh độ phân giải logic của Canvas khớp tỉ lệ khung nhìn toàn màn hình
+      this.resizeCanvas();
+      this.camera.resetOverview();
+      this.camera.zoom = this.camera.targetZoom;
+      this.camera.clamp();
 
       this.spawnInitialWorldEntities();
       const loadedSave = this.loadProgress();
@@ -2473,11 +2488,113 @@
         this.creature.equipment.addToInventory(starterArmor);
       }
       this.bindEvents();
+      this.setDockTab("build");
       this.selectSpell("rain");
       this.setTouchMode("hand");
       this.selectTool("hand", true);
       this.syncHUD();
       this.start();
+    }
+
+    resizeCanvas() {
+      if (!this.canvas) return;
+      const host = this.canvas.parentElement || document.documentElement;
+      const rect = host.getBoundingClientRect();
+      const cssW = Math.max(320, rect.width || window.innerWidth);
+      const cssH = Math.max(320, rect.height || window.innerHeight);
+      const aspect = cssW / cssH;
+
+      let targetW;
+      let targetH;
+      if (aspect >= 1) {
+        targetW = Math.min(1120, Math.max(860, Math.round(cssW / 1.45)));
+        targetH = Math.round(targetW / aspect);
+        if (targetH < 480) {
+          targetH = 480;
+          targetW = Math.round(targetH * aspect);
+        } else if (targetH > 720) {
+          targetH = 720;
+          targetW = Math.round(targetH * aspect);
+        }
+      } else {
+        targetW = Math.max(460, Math.min(620, Math.round(cssW * 1.15)));
+        targetH = Math.round(targetW / aspect);
+      }
+
+      CANVAS_W = Math.min(WORLD_W, Math.max(360, targetW));
+      CANVAS_H = Math.min(WORLD_H, Math.max(360, targetH));
+
+      if (this.canvas.width !== CANVAS_W || this.canvas.height !== CANVAS_H) {
+        this.canvas.width = CANVAS_W;
+        this.canvas.height = CANVAS_H;
+        if (this.ctx) this.ctx.imageSmoothingEnabled = false;
+      }
+
+      if (this.camera) {
+        this.camera.viewW = CANVAS_W;
+        this.camera.viewH = CANVAS_H;
+        this.camera.minZoom = Math.max(0.5, CANVAS_W / WORLD_W, CANVAS_H / WORLD_H);
+        if (this.camera.targetZoom < this.camera.minZoom) this.camera.targetZoom = this.camera.minZoom;
+        if (this.camera.zoom < this.camera.minZoom) this.camera.zoom = this.camera.minZoom;
+        this.camera.clamp();
+      }
+    }
+
+    getHudSafeInsets() {
+      const rect = this.canvas ? this.canvas.getBoundingClientRect() : { width: 960, height: 540, top: 0, left: 0 };
+      const scaleX = CANVAS_W / Math.max(1, rect.width);
+      const scaleY = CANVAS_H / Math.max(1, rect.height);
+      const topRect = this.hudTopBar ? this.hudTopBar.getBoundingClientRect() : null;
+      const roleRect = this.roleDock ? this.roleDock.getBoundingClientRect() : null;
+      const dockRect = this.commandDock ? this.commandDock.getBoundingClientRect() : null;
+      const mindVisible = this.mindPanel && !this.mindPanel.classList.contains("hidden");
+      const mindRect = mindVisible ? this.mindPanel.getBoundingClientRect() : null;
+
+      const topSafe = topRect ? Math.max(14, Math.ceil((topRect.bottom - rect.top + 8) * scaleY)) : 52;
+      const leftTopSafe = roleRect ? Math.max(topSafe, Math.ceil((roleRect.bottom - rect.top + 8) * scaleY)) : topSafe;
+      const bottomSafe = dockRect ? Math.max(14, Math.ceil((rect.bottom - dockRect.top + 8) * scaleY)) : 64;
+      const rightSafe = mindRect ? Math.max(14, Math.ceil((rect.right - mindRect.left + 10) * scaleX)) : 14;
+      return { topSafe, leftTopSafe, bottomSafe, rightSafe, mindVisible };
+    }
+
+    syncDrawerButtons() {
+      const open = Boolean(this.mindPanel && !this.mindPanel.classList.contains("hidden"));
+      if (this.btnMind) this.btnMind.classList.toggle("is-active", open && this.activeMindTab !== "equip");
+      if (this.btnEquipQuick) this.btnEquipQuick.classList.toggle("is-active", open && this.activeMindTab === "equip");
+    }
+
+    setDockTab(tabName) {
+      const target = ["build", "spell", "altar"].includes(tabName) ? tabName : "build";
+      this.activeDockTab = target;
+      if (this.dockTabButtons) {
+        this.dockTabButtons.forEach((btn) => {
+          const active = btn.dataset.dockTab === target;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+      }
+      if (this.dockTabPanels) {
+        this.dockTabPanels.forEach((panel) => {
+          panel.classList.toggle("hidden", panel.dataset.dockPanel !== target);
+        });
+      }
+    }
+
+    setSettingsOpen(open) {
+      if (!this.settingsPopover || !this.btnSettingsMenu) return;
+      const next = Boolean(open);
+      this.settingsPopover.classList.toggle("hidden", !next);
+      this.btnSettingsMenu.classList.toggle("is-active", next);
+      this.btnSettingsMenu.setAttribute("aria-expanded", next ? "true" : "false");
+      if (!next && this._resetConfirmTimer) {
+        clearTimeout(this._resetConfirmTimer);
+        this._resetConfirmTimer = null;
+        if (this.btnResetSave) {
+          this.btnResetSave.classList.remove("is-confirming");
+          const lbl = this.btnResetSave.querySelector(".settings-item-label");
+          if (lbl) lbl.textContent = "🔄 Chơi lại từ đầu";
+        }
+      }
     }
 
     openVillagerRolePopup(villager) {
@@ -2501,12 +2618,12 @@
         return;
       }
       const sc = this.camera.worldToScreen(this.selectedVillager.x, this.selectedVillager.y - 26);
-      const pw = 212;
-      const ph = 148;
-      const mindVisible = this.mindPanel && !this.mindPanel.classList.contains("hidden");
-      const maxX = mindVisible ? CANVAS_W - 284 - pw : CANVAS_W - pw - 14;
-      const px = Math.max(14, Math.min(Math.max(14, maxX), sc.x - pw / 2));
-      const py = Math.max(48, Math.min(CANVAS_H - ph - 14, sc.y - ph - 10));
+      const pw = 228;
+      const ph = 158;
+      const safe = this.getHudSafeInsets();
+      const maxX = Math.max(14, CANVAS_W - safe.rightSafe - pw);
+      const px = Math.max(14, Math.min(maxX, sc.x - pw / 2));
+      const py = Math.max(safe.topSafe, Math.min(CANVAS_H - safe.bottomSafe - ph, sc.y - ph - 10));
       this.villagerRolePopup.style.left = `${((px / CANVAS_W) * 100).toFixed(2)}%`;
       this.villagerRolePopup.style.top = `${((py / CANVAS_H) * 100).toFixed(2)}%`;
     }
@@ -2744,6 +2861,7 @@
       this.touchMode = ["rain", "lightning", "shield", "meteor"].includes(mode) ? mode : "hand";
       if (this.touchMode !== "hand") {
         this.selectedSpell = this.touchMode;
+        this.setDockTab("spell");
       }
       if (this.btnTouchHand) this.btnTouchHand.classList.toggle("is-selected", this.touchMode === "hand");
       if (this.btnSpellRain) this.btnSpellRain.classList.toggle("is-selected", this.touchMode === "rain");
@@ -2763,6 +2881,7 @@
     setBlueprintMode(type) {
       this.placingBlueprint = this.placingBlueprint === type ? null : type;
       if (this.placingBlueprint) {
+        this.setDockTab("build");
         this.setTouchMode("hand");
         this.tools.resetToHand();
         this.setToolPopupOpen(false);
@@ -4349,12 +4468,51 @@
       this.btnZoomReset.addEventListener("click", () => this.camera.resetOverview());
 
       const toggleMind = () => {
-        const isHidden = this.mindPanel.classList.toggle("hidden");
-        this.btnMind.classList.toggle("is-active", !isHidden);
+        const isOpen = !this.mindPanel.classList.contains("hidden");
+        if (isOpen && this.activeMindTab === "equip") {
+          this.setMindTab("mind");
+        } else {
+          this.mindPanel.classList.toggle("hidden");
+          if (!this.mindPanel.classList.contains("hidden")) {
+            this.setMindTab("mind");
+          }
+        }
+        this.syncDrawerButtons();
         if (this.tools.popupOpen) this.updateToolPopupPosition();
       };
       this.btnMind.addEventListener("click", toggleMind);
-      this.btnCloseMind.addEventListener("click", toggleMind);
+      this.btnCloseMind.addEventListener("click", () => {
+        this.mindPanel.classList.add("hidden");
+        this.syncDrawerButtons();
+        if (this.tools.popupOpen) this.updateToolPopupPosition();
+      });
+
+      if (this.dockTabButtons) {
+        this.dockTabButtons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            this.setDockTab(btn.dataset.dockTab);
+          });
+        });
+      }
+
+      if (this.btnSettingsMenu && this.settingsPopover) {
+        this.btnSettingsMenu.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const isHidden = this.settingsPopover.classList.contains("hidden");
+          this.setSettingsOpen(isHidden);
+        });
+        document.addEventListener("pointerdown", (e) => {
+          if (
+            !this.settingsPopover.classList.contains("hidden") &&
+            !this.settingsPopover.contains(e.target) &&
+            !this.btnSettingsMenu.contains(e.target)
+          ) {
+            this.setSettingsOpen(false);
+          }
+        });
+      }
+
+      window.addEventListener("resize", () => this.resizeCanvas());
 
       this.btnGrowBoost.addEventListener("click", () => {
         this.sfx.ensureContext();
@@ -4460,6 +4618,13 @@
         });
       }
 
+      const setSettingsBtnLabel = (btn, text) => {
+        if (!btn) return;
+        const lbl = btn.querySelector(".settings-item-label");
+        if (lbl) lbl.textContent = text;
+        else btn.textContent = text;
+      };
+
       const cycleTimeMode = () => {
         const order = ["auto", "day", "sunset", "night"];
         const labels = {
@@ -4471,7 +4636,7 @@
         const idx = order.indexOf(this.timeMode);
         this.timeMode = order[(idx + 1) % order.length];
         if (this.btnTimeCycle) {
-          this.btnTimeCycle.textContent = labels[this.timeMode];
+          setSettingsBtnLabel(this.btnTimeCycle, labels[this.timeMode]);
           this.btnTimeCycle.classList.toggle("is-active", this.timeMode !== "auto");
         }
       };
@@ -4479,11 +4644,13 @@
         this.btnTimeCycle.addEventListener("click", cycleTimeMode);
       }
 
-      this.btnMute.addEventListener("click", () => {
+      const toggleMuteSound = () => {
         const muted = this.sfx.toggleMute();
-        this.btnMute.textContent = muted ? "Âm: Tắt" : "Âm: Bật";
-        this.btnMute.classList.toggle("is-active", muted);
-      });
+        setSettingsBtnLabel(this.btnMute, muted ? "🔇 Âm: Tắt" : "🔊 Âm: Bật");
+        if (this.btnMute) this.btnMute.classList.toggle("is-active", muted);
+      };
+      this.btnMute.addEventListener("click", toggleMuteSound);
+
       const toggleDebug = () => {
         this.showDebug = !this.showDebug;
         this.btnDebug.classList.toggle("is-active", this.showDebug);
@@ -4493,9 +4660,14 @@
 
       if (this.btnEquipQuick) {
         this.btnEquipQuick.addEventListener("click", () => {
-          this.mindPanel.classList.remove("hidden");
-          this.btnMind.classList.add("is-active");
-          this.setMindTab("equip");
+          const isOpen = !this.mindPanel.classList.contains("hidden");
+          if (isOpen && this.activeMindTab === "equip") {
+            this.mindPanel.classList.add("hidden");
+          } else {
+            this.mindPanel.classList.remove("hidden");
+            this.setMindTab("equip");
+          }
+          this.syncDrawerButtons();
         });
       }
 
@@ -4515,8 +4687,24 @@
 
       if (this.btnResetSave) {
         this.btnResetSave.addEventListener("click", () => {
-          if (window.confirm("Xóa bản lưu hiện tại và bắt đầu lại Đảo Thần Thoại từ đầu?")) {
+          if (this.btnResetSave.classList.contains("is-confirming")) {
+            if (this._resetConfirmTimer) clearTimeout(this._resetConfirmTimer);
+            this._resetConfirmTimer = null;
+            this.btnResetSave.classList.remove("is-confirming");
+            setSettingsBtnLabel(this.btnResetSave, "🔄 Chơi lại từ đầu");
+            this.setSettingsOpen(false);
             this.resetProgress();
+          } else {
+            this.btnResetSave.classList.add("is-confirming");
+            setSettingsBtnLabel(this.btnResetSave, "⚠ Bấm lại để xóa bản lưu");
+            if (this._resetConfirmTimer) clearTimeout(this._resetConfirmTimer);
+            this._resetConfirmTimer = setTimeout(() => {
+              this._resetConfirmTimer = null;
+              if (this.btnResetSave) {
+                this.btnResetSave.classList.remove("is-confirming");
+                setSettingsBtnLabel(this.btnResetSave, "🔄 Chơi lại từ đầu");
+              }
+            }, 4000);
           }
         });
       }
@@ -4529,25 +4717,34 @@
           e.preventDefault();
         }
         if (e.code === "Escape") {
-          if (this.selectedBuilding) this.closeBuildingUpgradePopup();
+          if (this.settingsPopover && !this.settingsPopover.classList.contains("hidden")) {
+            this.setSettingsOpen(false);
+          } else if (this.selectedBuilding) this.closeBuildingUpgradePopup();
           else if (this.selectedVillager) this.closeVillagerRolePopup();
           else if (this.tools.popupOpen) this.setToolPopupOpen(false);
           else if (this.placingBlueprint) this.setBlueprintMode(null);
           else if (this.tools.isTrainingTool()) this.selectTool("hand");
+          else if (this.mindPanel && !this.mindPanel.classList.contains("hidden")) {
+            this.mindPanel.classList.add("hidden");
+            this.syncDrawerButtons();
+          }
         } else if (e.code === "KeyC") {
           toggleMind();
         } else if (e.code === "KeyI") {
-          this.mindPanel.classList.remove("hidden");
-          this.btnMind.classList.add("is-active");
-          this.setMindTab("equip");
+          const isOpen = !this.mindPanel.classList.contains("hidden");
+          if (isOpen && this.activeMindTab === "equip") {
+            this.mindPanel.classList.add("hidden");
+          } else {
+            this.mindPanel.classList.remove("hidden");
+            this.setMindTab("equip");
+          }
+          this.syncDrawerButtons();
         } else if (e.code === "KeyT") {
           cycleTimeMode();
         } else if (e.code === "F3") {
           toggleDebug();
         } else if (e.code === "KeyM") {
-          const muted = this.sfx.toggleMute();
-          this.btnMute.textContent = muted ? "Âm: Tắt" : "Âm: Bật";
-          this.btnMute.classList.toggle("is-active", muted);
+          toggleMuteSound();
         } else if (e.code === "Digit1") {
           this.setBlueprintMode(null);
           this.setTouchMode("rain");
@@ -4847,10 +5044,17 @@
 
     setMindTab(tab) {
       this.activeMindTab = tab === "equip" ? "equip" : "mind";
-      if (this.btnTabMind) this.btnTabMind.classList.toggle("is-active", this.activeMindTab === "mind");
-      if (this.btnTabEquip) this.btnTabEquip.classList.toggle("is-active", this.activeMindTab === "equip");
+      if (this.btnTabMind) {
+        this.btnTabMind.classList.toggle("is-active", this.activeMindTab === "mind");
+        this.btnTabMind.setAttribute("aria-selected", this.activeMindTab === "mind" ? "true" : "false");
+      }
+      if (this.btnTabEquip) {
+        this.btnTabEquip.classList.toggle("is-active", this.activeMindTab === "equip");
+        this.btnTabEquip.setAttribute("aria-selected", this.activeMindTab === "equip" ? "true" : "false");
+      }
       if (this.mindTabMind) this.mindTabMind.classList.toggle("hidden", this.activeMindTab !== "mind");
       if (this.mindTabEquip) this.mindTabEquip.classList.toggle("hidden", this.activeMindTab !== "equip");
+      this.syncDrawerButtons();
       if (this.activeMindTab === "equip") {
         this._lastInvSig = null;
         this.syncEquipmentUI();
@@ -5020,8 +5224,12 @@
     updateBuildingUpgradePopupPosition() {
       if (!this.selectedBuilding || !this.selectedBuilding.alive || !this.buildingUpgradePopup) return;
       const sp = this.camera.worldToScreen(this.selectedBuilding.x, this.selectedBuilding.y - this.selectedBuilding.h - 14);
-      const px = Math.max(96, Math.min(CANVAS_W - 96, sp.x));
-      const py = Math.max(76, Math.min(CANVAS_H - 92, sp.y));
+      const pw = 228;
+      const ph = 140;
+      const safe = this.getHudSafeInsets();
+      const maxX = Math.max(14, CANVAS_W - safe.rightSafe - pw);
+      const px = Math.max(14, Math.min(maxX, sp.x - pw / 2));
+      const py = Math.max(safe.topSafe, Math.min(CANVAS_H - safe.bottomSafe - ph, sp.y - ph));
       this.buildingUpgradePopup.style.left = `${((px / CANVAS_W) * 100).toFixed(2)}%`;
       this.buildingUpgradePopup.style.top = `${((py / CANVAS_H) * 100).toFixed(2)}%`;
     }
@@ -5964,27 +6172,30 @@
 
     renderCanvasHUD(ctx) {
       ctx.save();
+      const safe = this.getHudSafeInsets();
+      const topY = safe.topSafe;
+      const leftY = safe.leftTopSafe;
+      const maxRight = CANVAS_W - safe.rightSafe;
+
       const zoneTitle =
         this.creature.getEvilTerrainRatio() > 0.45
           ? "Đảo Tro Tàn · Vùng Đất Bóng Tối"
           : "Đảo Thần Thoại · Đại Lục Cổ";
 
       const fullTitle = `${zoneTitle} (${Math.round(this.camera.zoom * 100)}%)`;
-      ctx.font = '20px "VT323", monospace';
+      ctx.font = '19px "VT323", monospace';
       const boxW = Math.ceil(ctx.measureText(fullTitle).width) + 20;
 
-      ctx.fillStyle = "rgba(11, 20, 26, 0.76)";
-      ctx.fillRect(14, 14, boxW, 28);
-      ctx.strokeStyle = this.creature.isEvil() ? "#c95338" : "#b5965b";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(14, 14, boxW, 28);
+      ctx.fillStyle = "rgba(11, 20, 26, 0.80)";
+      ctx.fillRect(14, leftY, boxW, 26);
+      ctx.strokeStyle = this.creature.isEvil() ? "#c95338" : "#a38550";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(14, leftY, boxW, 26);
 
-      ctx.fillStyle = "#f2e5c7";
-      ctx.fillText(fullTitle, 24, 34);
+      ctx.fillStyle = "#f4ead2";
+      ctx.fillText(fullTitle, 24, leftY + 19);
 
-      // Thanh trạng thái Đợt Xâm Lăng đặt gọn phía trên không bị đè bởi Bảng Tâm Trí Sói
-      const mindVisible = this.mindPanel && !this.mindPanel.classList.contains("hidden");
-      const waveAnchorX = mindVisible ? Math.max(boxW + 135, 455) : CANVAS_W / 2;
+      // Thanh trạng thái Đợt Xâm Lăng đặt gọn ở góc phải/giữa ngay dưới thanh HUD trên, tránh đè Thanh Nhân Lực & Ngăn Kéo Tâm Trí
       let waveLabel = "";
       let waveBorder = "#7eb8e0";
       let waveColor = "#d9f3ff";
@@ -6001,27 +6212,27 @@
         waveLabel = `🛡 Đợt ${this.waves.waveNumber + 1} sau: ${Math.ceil(this.waves.countdown)}s`;
       }
 
-      ctx.font = '20px "VT323", monospace';
+      ctx.font = '19px "VT323", monospace';
       const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 22;
-      const maxRight = mindVisible ? CANVAS_W - 290 : CANVAS_W - 14;
-      const wx = Math.round(Math.min(maxRight - waveW, Math.max(boxW + 24, waveAnchorX - waveW / 2)));
+      const waveY = topY;
+      const wx = Math.round(Math.max(14, maxRight - waveW));
 
-      ctx.fillStyle = "rgba(13, 18, 26, 0.84)";
-      ctx.fillRect(wx, 14, waveW, 28);
+      ctx.fillStyle = "rgba(13, 20, 26, 0.86)";
+      ctx.fillRect(wx, waveY, waveW, 26);
       ctx.strokeStyle = waveBorder;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(wx, 14, waveW, 28);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(wx, waveY, waveW, 26);
       ctx.fillStyle = waveColor;
-      ctx.fillText(waveLabel, wx + 11, 34);
+      ctx.fillText(waveLabel, wx + 11, waveY + 19);
 
       // Thanh HP Boss Hải Quái Cự Thú khi Boss đang trên đảo
       const boss = this.waves.getActiveBoss();
       if (boss) {
-        const bw = 310;
-        const bx = Math.round(Math.min(maxRight - bw, Math.max(24, (mindVisible ? (CANVAS_W - 280) / 2 : CANVAS_W / 2) - bw / 2)));
-        const by = 50;
+        const bw = Math.min(310, Math.max(210, maxRight - 28));
+        const bx = Math.round(Math.min(maxRight - bw, Math.max(14, (maxRight - bw) / 2)));
+        const by = waveY + 34;
         const ratio = Math.max(0, boss.hp / Math.max(1, boss.maxHp));
-        ctx.fillStyle = "rgba(20, 10, 18, 0.9)";
+        ctx.fillStyle = "rgba(20, 10, 18, 0.92)";
         ctx.fillRect(bx, by, bw, 32);
         ctx.strokeStyle = "#ff4275";
         ctx.lineWidth = 2;
@@ -6036,12 +6247,12 @@
       }
 
       // Góc HUD nhỏ gọn hiển thị % tiến độ Học Phép của Sói Thần (Mưa: X% · Sét: Y%)
-      let nextHudY = 50;
+      let nextHudY = leftY + 34;
       const sk = this.creature.spellKnowledge || { rain: 0, lightning: 0 };
       const rainPct = Math.round(sk.rain || 0);
       const lightPct = Math.round(sk.lightning || 0);
       const hoverWolf = this.ready && this.hand.inside && this.creature.hitTest(this.hand.wx, this.hand.wy);
-      const spBoxW = 268;
+      const spBoxW = 256;
       const spBoxH = hoverWolf ? 44 : 26;
       ctx.fillStyle = "rgba(11, 20, 28, 0.84)";
       ctx.fillRect(14, nextHudY, spBoxW, spBoxH);
@@ -6051,21 +6262,21 @@
 
       ctx.font = '18px "VT323", monospace';
       ctx.fillStyle = "#ffe880";
-      ctx.fillText("💡 Phép Sói:", 22, nextHudY + 18);
+      ctx.fillText("Phép Sói:", 22, nextHudY + 18);
       ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-      ctx.fillText(`☁ ${rainPct}%`, 124, nextHudY + 18);
+      ctx.fillText(`☁ ${rainPct}%`, 104, nextHudY + 18);
       ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-      ctx.fillText(`⚡ ${lightPct}%`, 196, nextHudY + 18);
+      ctx.fillText(`⚡ ${lightPct}%`, 182, nextHudY + 18);
 
       // Thanh tiến độ mini dưới chữ
       ctx.fillStyle = "#081018";
-      ctx.fillRect(124, nextHudY + 21, 58, 3);
+      ctx.fillRect(104, nextHudY + 21, 64, 3);
       ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-      ctx.fillRect(124, nextHudY + 21, Math.round((58 * rainPct) / 100), 3);
+      ctx.fillRect(104, nextHudY + 21, Math.round((64 * rainPct) / 100), 3);
       ctx.fillStyle = "#081018";
-      ctx.fillRect(196, nextHudY + 21, 58, 3);
+      ctx.fillRect(182, nextHudY + 21, 64, 3);
       ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-      ctx.fillRect(196, nextHudY + 21, Math.round((58 * lightPct) / 100), 3);
+      ctx.fillRect(182, nextHudY + 21, Math.round((64 * lightPct) / 100), 3);
 
       if (hoverWolf) {
         const cdTxt = this.creature.spellCooldown > 0 ? `Hồi phép: ${Math.ceil(this.creature.spellCooldown)}s` : "Phép sẵn sàng!";
@@ -6098,11 +6309,11 @@
           `Wolf HP: ${Math.ceil(this.creature.hp)}/${this.creature.maxHp} | ATK: ${this.creature.atk} | Enemies: ${this.waves.enemies.length}`,
           `RL -> GRAIN:${w.EAT_GRAIN.toFixed(2)} DEFEND:${w.DEFEND_VILLAGE.toFixed(2)} VILLAGER:${w.EAT_VILLAGER.toFixed(2)}`,
         ];
-        ctx.fillStyle = "rgba(9, 16, 20, 0.86)";
-        ctx.fillRect(14, nextHudY, 520, 68);
+        ctx.fillStyle = "rgba(9, 16, 20, 0.88)";
+        ctx.fillRect(14, nextHudY, 500, 68);
         ctx.strokeStyle = "#62a6b8";
         ctx.lineWidth = 1;
-        ctx.strokeRect(14, nextHudY, 520, 68);
+        ctx.strokeRect(14, nextHudY, 500, 68);
         ctx.font = '18px "VT323", monospace';
         ctx.fillStyle = "#8be8f2";
         lines.forEach((line, idx) => ctx.fillText(line, 24, nextHudY + 20 + idx * 19));
