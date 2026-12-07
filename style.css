@@ -39,12 +39,16 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background-color: var(--bg-ocean);
   color: var(--ink-parchment);
   font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 
 button:focus-visible {
@@ -54,6 +58,10 @@ button:focus-visible {
 
 .hidden {
   display: none !important;
+}
+
+.lbl-short {
+  display: none;
 }
 
 /* ==================== FULL-VIEWPORT GAME STAGE ==================== */
@@ -757,6 +765,46 @@ button:focus-visible {
   gap: 6px;
   max-width: calc(100vw - 24px);
   padding: 5px 10px;
+}
+
+.workforce-toggle-btn {
+  display: none;
+  appearance: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--imperial-gold);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wf-alert-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff9c42;
+  box-shadow: 0 0 8px rgba(255, 156, 66, 0.9);
+  animation: lowResPulse 1.4s ease-in-out infinite;
+}
+
+.wf-toggle-caret {
+  font-size: 0.85rem;
+  color: var(--bronze-bright);
+  transition: transform 160ms var(--ease-ui);
+}
+
+.workforce-rail.is-expanded .wf-toggle-caret {
+  transform: rotate(180deg);
+}
+
+.workforce-items {
+  display: contents;
 }
 
 .workforce-label {
@@ -1661,6 +1709,29 @@ button:focus-visible {
   color: #fff2ef;
 }
 
+/* Dải nhắc trạng thái cảm ứng (chạm niệm phép / kéo đặt công trình) */
+.touch-mode-chip {
+  position: absolute;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  max-width: calc(100vw - 28px);
+  padding: 6px 12px;
+  background: rgba(11, 20, 26, 0.92);
+  border: 1.5px solid var(--good-cyan);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e6fbff;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 /* Oracle Modal (Thỉnh Ý Thần Linh) */
 .oracle-modal {
   position: absolute;
@@ -1922,23 +1993,53 @@ button:focus-visible {
   }
 }
 
+/* ==================== MOBILE PORTRAIT (iPhone 11+ & Phones <= 900px) ==================== */
 @media (max-width: 900px) {
   .hud-top-bar {
-    top: 6px;
-    left: 6px;
-    right: 6px;
+    top: max(6px, env(safe-area-inset-top));
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
+    min-height: 0;
     padding: 6px 8px;
     flex-wrap: wrap;
-    gap: 6px 8px;
+    gap: 5px 8px;
   }
 
   .hud-zone-brand {
     order: 1;
+    gap: 6px;
+  }
+
+  .brand-mark {
+    display: none;
+  }
+
+  .alignment-panel {
+    width: 146px;
+  }
+
+  .alignment-title {
+    font-size: 0.98rem;
   }
 
   .hud-zone-actions {
     order: 2;
     margin-left: auto;
+    gap: 5px;
+  }
+
+  .hud-action-btns {
+    gap: 5px;
+  }
+
+  .hud-action-btns .mythic-btn {
+    min-height: 40px;
+    padding: 5px 9px;
+    font-size: 0.76rem;
+  }
+
+  .btn-settings-gear {
+    min-width: 40px;
   }
 
   .wolf-vitals-mini {
@@ -1949,89 +2050,531 @@ button:focus-visible {
     order: 3;
     width: 100%;
     justify-content: space-between;
+    padding: 2px 4px;
     overflow-x: auto;
+    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .empire-strip::-webkit-scrollbar {
+    display: none;
   }
 
   .res-metric {
     padding: 2px 6px;
+    gap: 4px;
+  }
+
+  .res-val {
+    font-size: 1.24rem;
   }
 
   .keycap {
     display: none;
   }
 
+  /* Thanh Nhân Lực thu gọn mặc định 1 chạm trên iPhone -> mở rộng góc nhìn đảo */
   .workforce-rail {
-    top: 98px;
-    left: 6px;
-    right: 6px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 4px 8px;
-    -webkit-overflow-scrolling: touch;
+    top: calc(max(6px, env(safe-area-inset-top)) + 90px);
+    left: max(6px, env(safe-area-inset-left));
+    right: auto;
+    max-width: calc(100vw - max(12px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+    padding: 2px 4px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
   }
 
-  .role-btn {
-    min-height: 34px;
-    flex: 0 0 auto;
-  }
-
-  .role-alert {
+  .workforce-label {
     display: none;
   }
 
+  .workforce-toggle-btn {
+    display: inline-flex;
+    min-height: 38px;
+    padding: 4px 10px;
+  }
+
+  .workforce-items {
+    display: none;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 4px 4px;
+    border-top: 1px solid var(--bronze-hairline);
+  }
+
+  .workforce-rail.is-expanded {
+    right: max(6px, env(safe-area-inset-right));
+    padding: 4px 8px 8px;
+  }
+
+  .workforce-rail.is-expanded .workforce-items {
+    display: flex;
+  }
+
+  .role-btn {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  .role-plus {
+    width: 22px;
+    height: 22px;
+    font-size: 0.9rem;
+  }
+
+  .workforce-meta {
+    border-left: none;
+    padding-left: 2px;
+  }
+
+  .role-alert {
+    width: 100%;
+    padding-left: 2px;
+    font-size: 0.74rem;
+  }
+
+  /* Ngăn kéo Tâm Trí & Kho Đồ khớp vùng an toàn iPhone */
   .mind-drawer {
-    top: 6px;
-    right: 6px;
-    bottom: 6px;
-    width: min(360px, calc(100vw - 12px));
+    top: max(6px, env(safe-area-inset-top));
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    width: min(372px, calc(100vw - max(12px, env(safe-area-inset-left) + env(safe-area-inset-right))));
     z-index: 35;
   }
 
-  .command-dock {
-    bottom: 6px;
-    left: 6px;
-    right: 6px;
-    transform: none;
-    max-width: none;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    justify-content: flex-start;
-    padding: 6px 8px;
-    gap: 8px;
-    -webkit-overflow-scrolling: touch;
+  .drawer-header .icon-close-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 1.35rem;
   }
 
-  .command-dock .mythic-btn {
-    min-height: 40px;
-    padding: 6px 10px;
+  .drawer-tab {
+    min-height: 44px;
+    font-size: 0.86rem;
+  }
+
+  .mw-decree-btn {
+    min-width: 38px;
+    height: 36px;
+    font-size: 0.92rem;
+  }
+
+  .mw-row {
+    grid-template-columns: 74px 1fr 40px;
+  }
+
+  .equip-inv-cell {
+    height: 54px;
+  }
+
+  /* Thanh điều khiển 2 tầng tối ưu ngón cái (Thumb-Zone >= 44px, tránh thanh Home iOS) */
+  .command-dock {
+    bottom: 0;
+    left: 0;
+    right: 0;
+    transform: none;
+    max-width: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 6px;
+    padding: 7px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
 
   .dock-tabbed-core {
-    flex-shrink: 0;
+    display: contents;
+  }
+
+  .dock-tab-panels {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 1px;
+  }
+
+  .dock-tab-panels::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dock-panel {
+    width: max-content;
+    gap: 6px;
+  }
+
+  .dock-fixed-left {
+    grid-column: 1;
+    grid-row: 2;
+    border: none;
+    padding: 0;
+  }
+
+  .dock-tab-switcher {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    justify-content: space-between;
+    padding: 2px;
+  }
+
+  .dock-tab-btn {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 4px 6px;
+    font-size: 0.78rem;
+  }
+
+  .dock-fixed-right {
+    grid-column: 3;
+    grid-row: 2;
+    border: none;
+    padding: 0;
+    gap: 5px;
+  }
+
+  .command-dock .mythic-btn {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
   }
 
   .zoom-cluster {
     display: none;
   }
 
+  .lbl-full {
+    display: none;
+  }
+
+  .lbl-short {
+    display: inline;
+  }
+
+  /* Popup & banner luôn nằm gọn phía trên thanh 2 tầng */
   .oracle-modal {
-    left: 8px;
-    right: 8px;
-    bottom: 66px;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
     width: auto;
   }
 
+  .oracle-btn {
+    min-height: 44px;
+  }
+
   .guide-banner {
-    bottom: 66px;
-    left: 8px;
-    right: 8px;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
     transform: none;
     max-width: none;
   }
 
   .btn-cancel-bp {
-    bottom: 66px;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 116px);
+    min-height: 44px;
+    padding: 8px 18px;
+  }
+
+  .touch-mode-chip {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
+  }
+
+  .btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 166px);
+  }
+
+  .event-banner {
+    top: calc(max(6px, env(safe-area-inset-top)) + 136px);
+  }
+
+  .settings-popover {
+    width: min(256px, calc(100vw - 20px));
+  }
+
+  .settings-item {
+    min-height: 44px;
+  }
+
+  .vp-btn,
+  .bu-btn {
+    min-height: 44px;
+  }
+}
+
+/* Màn hình iPhone Portrait hẹp (375px - 430px): tinh chỉnh độ nén hàng ngón cái để không bao giờ tràn ngang */
+@media (max-width: 460px) {
+  .alignment-panel {
+    width: 126px;
+  }
+
+  .hud-action-btns .mythic-btn {
+    padding: 5px 7px;
+    font-size: 0.73rem;
+  }
+
+  .command-dock {
+    gap: 5px;
+    padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+
+  .command-dock .dock-fixed-left .mythic-btn,
+  .command-dock .dock-fixed-right .mythic-btn {
+    padding: 6px 8px;
+    font-size: 0.74rem;
+    gap: 3px;
+  }
+
+  .command-dock .dock-fixed-right .mythic-btn small {
+    font-size: 0.65rem;
+  }
+
+  .dock-tab-btn {
+    padding: 4px 4px;
+    font-size: 0.74rem;
+  }
+}
+
+/* ==================== MOBILE LANDSCAPE (iPhone 11+ xoay ngang, cao <= 500px) ==================== */
+@media (max-height: 500px) and (max-width: 960px) {
+  .hud-top-bar {
+    top: max(4px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    min-height: 42px;
+    padding: 4px 10px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .hud-zone-brand {
+    order: 1;
+  }
+
+  .brand-mark,
+  .hud-divider,
+  .wolf-vitals-mini,
+  .res-label,
+  .keycap {
+    display: none;
+  }
+
+  .alignment-panel {
+    width: 118px;
+  }
+
+  .alignment-top {
+    font-size: 0.65rem;
+  }
+
+  .alignment-title {
+    font-size: 0.92rem;
+  }
+
+  .empire-strip {
+    order: 2;
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 2px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .empire-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .res-metric {
+    padding: 2px 6px;
+  }
+
+  .res-val {
+    font-size: 1.16rem;
+  }
+
+  .hud-zone-actions {
+    order: 3;
+    margin-left: 0;
+  }
+
+  .hud-action-btns .mythic-btn {
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 0.74rem;
+  }
+
+  .btn-settings-gear {
+    min-width: 36px;
+  }
+
+  /* Nhân lực thu gọn góc trái trên */
+  .workforce-rail {
+    top: calc(max(4px, env(safe-area-inset-top)) + 48px);
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
+    max-width: calc(100vw - max(20px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+    padding: 2px 4px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .workforce-label {
+    display: none;
+  }
+
+  .workforce-toggle-btn {
+    display: inline-flex;
+    min-height: 36px;
+    padding: 3px 9px;
+  }
+
+  .workforce-items {
+    display: none;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 5px;
+    padding: 5px 4px 3px;
+    border-top: 1px solid var(--bronze-hairline);
+    max-width: calc(100vw - max(28px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+  }
+
+  .workforce-rail.is-expanded {
+    right: auto;
+    padding: 4px 8px 6px;
+  }
+
+  .workforce-rail.is-expanded .workforce-items {
+    display: flex;
+  }
+
+  .role-btn {
+    min-height: 38px;
+    padding: 4px 8px;
+    flex: 0 0 auto;
+  }
+
+  /* Thanh điều khiển 1 hàng siêu gọn cho màn hình ngang (giữ >75% chiều cao cho đảo) */
+  .command-dock {
+    bottom: 0;
+    left: 0;
+    right: 0;
+    transform: none;
+    max-width: none;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px max(12px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  .dock-tabbed-core {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .dock-tab-switcher {
+    width: auto;
+    flex-shrink: 0;
+    padding: 2px;
+  }
+
+  .dock-tab-btn {
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 0.74rem;
+  }
+
+  .dock-tab-panels {
+    flex: 1 1 auto;
+    width: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dock-tab-panels::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dock-fixed-left,
+  .dock-fixed-right {
+    border: none;
+    padding: 0;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .command-dock .mythic-btn {
+    min-height: 40px;
+    padding: 5px 9px;
+    font-size: 0.74rem;
+  }
+
+  .zoom-cluster {
+    display: none;
+  }
+
+  .lbl-full {
+    display: none;
+  }
+
+  .lbl-short {
+    display: inline;
+  }
+
+  .mind-drawer {
+    top: max(4px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(4px, env(safe-area-inset-bottom));
+    width: min(360px, 52vw);
+    z-index: 35;
+  }
+
+  .oracle-modal {
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    width: min(440px, 64vw);
+    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 54px);
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .guide-banner,
+  .btn-cancel-bp,
+  .touch-mode-chip {
+    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 54px);
+  }
+
+  .btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
+    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 102px);
+  }
+
+  .event-banner {
+    top: calc(max(4px, env(safe-area-inset-top)) + 50px);
+    padding: 5px 12px;
   }
 }
 

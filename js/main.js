@@ -85,6 +85,17 @@
       this.clamp();
     }
 
+    /** Zoom 1:1 bám chặt 2 ngón tay cho cảm ứng pinch-zoom trên iPhone */
+    setZoomAt(nextZoomRaw, focusScreenX = this.viewW / 2, focusScreenY = this.viewH / 2) {
+      const worldBefore = this.screenToWorld(focusScreenX, focusScreenY);
+      const clamped = Math.max(this.minZoom, Math.min(this.maxZoom, nextZoomRaw));
+      this.zoom = clamped;
+      this.targetZoom = clamped;
+      this.cx = worldBefore.x - (focusScreenX - this.viewW / 2) / clamped;
+      this.cy = worldBefore.y - (focusScreenY - this.viewH / 2) / clamped;
+      this.clamp();
+    }
+
     screenToWorld(sx, sy) {
       return {
         x: this.cx + (sx - this.viewW / 2) / this.zoom,
@@ -422,6 +433,7 @@
       this.wy = WORLD_H / 2;
       this.inside = false;
       this.isDown = false;
+      this.isTouchInput = false;
       this.heldItem = null;
       this.samples = [];
       this.trail = [];
@@ -549,16 +561,43 @@
         if (!this.heldItem.alive) {
           this.heldItem = null;
         } else {
-          const targetZ = 48;
+          const targetZ = this.isTouchInput ? 60 : 48;
           this.heldItem.z += (targetZ - this.heldItem.z) * Math.min(1, dt * 14);
+          // Trên cảm ứng: nâng vật nhặt cao hơn đầu ngón tay để nhìn rõ vị trí thả
+          const touchLiftWorld = this.isTouchInput ? Math.min(68, 46 / Math.max(0.5, camera.zoom)) : 0;
           const groundY = Math.min(
             WORLD_H - 24,
-            this.wy + this.heldItem.z + this.heldItem.drawHeight * 0.42
+            this.wy - touchLiftWorld + this.heldItem.z + this.heldItem.drawHeight * 0.42
           );
           this.heldItem.x += (this.wx - this.heldItem.x) * Math.min(1, dt * 24);
           this.heldItem.y += (groundY - this.heldItem.y) * Math.min(1, dt * 24);
         }
       }
+    }
+
+    /** Vẽ tâm điểm rơi mặt đất khi đang nhấc dân làng / vật phẩm (rất trực quan trên iPhone) */
+    renderHeldDropReticle(ctx, time) {
+      if (!this.heldItem || !this.heldItem.alive) return;
+      const gx = Math.round(this.heldItem.x);
+      const gy = Math.round(this.heldItem.y);
+      const liftY = Math.round(this.heldItem.y - this.heldItem.z);
+      const pulse = 1 + Math.sin(time * 7) * 0.08;
+      ctx.save();
+      ctx.strokeStyle = this.isTouchInput ? "rgba(114, 232, 247, 0.85)" : "rgba(243, 207, 114, 0.55)";
+      ctx.fillStyle = this.isTouchInput ? "rgba(114, 232, 247, 0.16)" : "rgba(243, 207, 114, 0.1)";
+      ctx.lineWidth = this.isTouchInput ? 2.2 : 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.ellipse(gx, gy, Math.round(22 * pulse), Math.round(10 * pulse), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx, liftY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     renderSpellStrokeWorld(ctx, selectedSpell) {
@@ -2274,11 +2313,15 @@
       this.settingsPopover = document.getElementById("settingsPopover");
       this.hudTopBar = document.getElementById("hudTopBar");
       this.roleDock = document.getElementById("roleDock");
+      this.btnToggleWorkforce = document.getElementById("btnToggleWorkforce");
+      this.workforceAlertDot = document.getElementById("workforceAlertDot");
+      this.touchModeChip = document.getElementById("touchModeChip");
       this.commandDock = document.getElementById("commandDock");
       this.dockTabButtons = Array.from(document.querySelectorAll("[data-dock-tab]"));
       this.dockTabPanels = Array.from(document.querySelectorAll("[data-dock-panel]"));
       this.activeDockTab = "build";
       this._resetConfirmTimer = null;
+      this._hasUsedTouch = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
       this.btnTimeCycle = document.getElementById("btnTimeCycle");
       this.btnMute = document.getElementById("btnMute");
       this.btnDebug = document.getElementById("btnDebug");
@@ -2554,7 +2597,39 @@
       const leftTopSafe = roleRect ? Math.max(topSafe, Math.ceil((roleRect.bottom - rect.top + 8) * scaleY)) : topSafe;
       const bottomSafe = dockRect ? Math.max(14, Math.ceil((rect.bottom - dockRect.top + 8) * scaleY)) : 64;
       const rightSafe = mindRect ? Math.max(14, Math.ceil((rect.right - mindRect.left + 10) * scaleX)) : 14;
-      return { topSafe, leftTopSafe, bottomSafe, rightSafe, mindVisible };
+      return { topSafe, leftTopSafe, bottomSafe, rightSafe, mindVisible, cssW: rect.width, cssH: rect.height };
+    }
+
+    setWorkforceExpanded(expanded) {
+      if (!this.roleDock) return;
+      const next = Boolean(expanded);
+      this.roleDock.classList.toggle("is-expanded", next);
+      if (this.btnToggleWorkforce) {
+        this.btnToggleWorkforce.setAttribute("aria-expanded", next ? "true" : "false");
+      }
+    }
+
+    syncTouchModeChip() {
+      if (!this.touchModeChip) return;
+      const isCoarse =
+        this._hasUsedTouch ||
+        (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+        window.innerWidth <= 900;
+      if (!isCoarse) {
+        this.touchModeChip.classList.add("hidden");
+        return;
+      }
+      if (this.placingBlueprint) {
+        const def = BUILDING_DEFS[this.placingBlueprint];
+        this.touchModeChip.textContent = `Kéo trên bản đồ để căn ${def ? def.name : "công trình"} · Thả tay để xây`;
+        this.touchModeChip.classList.remove("hidden");
+      } else if (this.touchMode !== "hand") {
+        const spellNames = { rain: "☁ Mưa", lightning: "⚡ Sét", shield: "🛡 Khiên", meteor: "☄ Thiên Thạch" };
+        this.touchModeChip.textContent = `Chạm bản đồ niệm ${spellNames[this.touchMode] || "Phép"} · Bấm ✋ Tay để dừng`;
+        this.touchModeChip.classList.remove("hidden");
+      } else {
+        this.touchModeChip.classList.add("hidden");
+      }
     }
 
     syncDrawerButtons() {
@@ -2868,6 +2943,7 @@
       if (this.btnSpellLightning) this.btnSpellLightning.classList.toggle("is-selected", this.touchMode === "lightning");
       if (this.btnSpellShield) this.btnSpellShield.classList.toggle("is-selected", this.touchMode === "shield");
       if (this.btnSpellMeteor) this.btnSpellMeteor.classList.toggle("is-selected", this.touchMode === "meteor");
+      this.syncTouchModeChip();
     }
 
     selectSpell(spell) {
@@ -2900,6 +2976,7 @@
       if (this.btnBuildTower) this.btnBuildTower.classList.toggle("is-selected", this.placingBlueprint === "tower");
       if (this.btnBuildShrine) this.btnBuildShrine.classList.toggle("is-selected", this.placingBlueprint === "shrine");
       this.btnBuildWonder.classList.toggle("is-selected", this.placingBlueprint === "wonder");
+      this.syncTouchModeChip();
     }
 
     spawnInitialWorldEntities() {
@@ -3611,8 +3688,8 @@
       };
     }
 
-    /** Dễ dàng nhặt cả dân làng nhỏ 16px lẫn Yêu Tinh Hải Tặc (raider) ngay cả khi đang zoom toàn cảnh */
-    findPickableAt(wx, wy) {
+    /** Dễ dàng nhặt cả dân làng nhỏ 16px lẫn Yêu Tinh Hải Tặc (raider), mở rộng bán kính ngón tay cho cảm ứng */
+    findPickableAt(wx, wy, isTouch = false) {
       const candidates = [
         ...this.lootDrops.filter((l) => l.alive && l.pickable),
         ...this.waves.enemies.filter((e) => e.alive && e.pickable),
@@ -3620,11 +3697,11 @@
         ...this.resources.filter((r) => r.alive && r.pickable),
       ];
       candidates.sort((a, b) => b.getSortY() - a.getSortY());
-      const minRadius = 22 / this.camera.zoom;
+      const minRadius = (isTouch ? 34 : 22) / Math.max(0.45, this.camera.zoom);
       for (const item of candidates) {
         const cx = item.x;
         const cy = item.y - item.z - item.drawHeight * 0.45;
-        const r = Math.max(item.pickRadius, minRadius);
+        const r = Math.max(item.pickRadius * (isTouch ? 1.25 : 1), minRadius);
         if (Math.hypot(wx - cx, wy - cy) <= r) return item;
       }
       return null;
@@ -3666,6 +3743,7 @@
       );
 
       this.canvas.addEventListener("mouseenter", (e) => {
+        this.hand.isTouchInput = false;
         this.hand.inside = true;
         const sc = this.getScreenCoords(e);
         this.hand.pushSample(sc.x, sc.y, this.camera, performance.now());
@@ -3685,6 +3763,7 @@
 
       this.canvas.addEventListener("mousedown", (e) => {
         if (!this.ready) return;
+        this.hand.isTouchInput = false;
         this.sfx.ensureContext();
         const sc = this.getScreenCoords(e);
         const w = this.camera.screenToWorld(sc.x, sc.y);
@@ -4194,17 +4273,26 @@
         });
       }
 
-      // ==================== ĐIỀU KHIỂN CẢM ỨNG ĐIỆN THOẠI (TOUCH / PINCH-ZOOM) ====================
+      // ==================== ĐIỀU KHIỂN CẢM ỨNG IPHONE (TOUCH / PINCH-ZOOM / KÉO ĐẶT CÔNG TRÌNH) ====================
+      const preventSafariGesture = (e) => e.preventDefault();
+      this.canvas.addEventListener("gesturestart", preventSafariGesture, { passive: false });
+      this.canvas.addEventListener("gesturechange", preventSafariGesture, { passive: false });
+      this.canvas.addEventListener("gestureend", preventSafariGesture, { passive: false });
+
       this.canvas.addEventListener(
         "touchstart",
         (e) => {
           if (!this.ready) return;
           e.preventDefault();
+          this._hasUsedTouch = true;
+          this.hand.isTouchInput = true;
+          this.setWorkforceExpanded(false);
+          this.setSettingsOpen(false);
           this.sfx.ensureContext();
           const now = performance.now();
 
           if (e.touches.length >= 2) {
-            // 2 ngón: Chụm/mở để Zoom + Lia camera mượt
+            // 2 ngón: Chụm/mở Zoom 1:1 bám tâm + Lia camera mượt
             if (this.hand.heldItem) {
               this.hand.heldItem.throwWithVelocity(0, 0, 20);
               this.hand.heldItem = null;
@@ -4212,7 +4300,7 @@
             const s0 = this.getScreenCoords(e.touches[0]);
             const s1 = this.getScreenCoords(e.touches[1]);
             this._touchState.mode = "pinch";
-            this._touchState.pinchDist = Math.max(10, Math.hypot(s1.x - s0.x, s1.y - s0.y));
+            this._touchState.pinchDist = Math.max(12, Math.hypot(s1.x - s0.x, s1.y - s0.y));
             this._touchState.lastX = (s0.x + s1.x) * 0.5;
             this._touchState.lastY = (s0.y + s1.y) * 0.5;
             this._touchState.moved = true;
@@ -4236,24 +4324,15 @@
           this._touchState.downTime = now;
           this._touchState.moved = false;
 
-          // 1. Đang đặt Bản thiết kế -> chạm trực tiếp để đặt công trình
+          // 1. Đặt Bản thiết kế 2 bước trên iPhone: giữ & kéo để xem bóng ma trên đầu ngón tay -> thả tay để xây
           if (this.placingBlueprint) {
-            this._touchState.mode = "blueprint";
-            if (!this.island.canPlaceBuildingAt(w.x, w.y, this.village.buildings, this.altar)) {
-              this.sfx.error();
-              this.particles.spawnText(w.x, w.y - 28, "Không thể xây ở đây!", "#ff7c61", 24);
-              return;
-            }
-            const bld = this.village.placeBlueprint(this.placingBlueprint, w.x, w.y, this.particles, this.sfx);
-            if (bld) {
-              const hasBuilder = this.villagers.some((v) => v.alive && v.profession === "builder");
-              if (!hasBuilder) {
-                const freeVillager = this.villagers.find((v) => v.alive && !v.profession && !v.isHeld);
-                if (freeVillager) freeVillager.setProfession("builder", this.particles, this.sfx);
-              }
-              this.setBlueprintMode(null);
-              this.syncHUD();
-            }
+            this._touchState.mode = "blueprintDrag";
+            const previewSY = Math.max(24, sc.y - 46);
+            this.hand.sx = sc.x;
+            this.hand.sy = previewSY;
+            const pw = this.camera.screenToWorld(sc.x, previewSY);
+            this.hand.wx = pw.x;
+            this.hand.wy = pw.y;
             return;
           }
 
@@ -4268,15 +4347,15 @@
             return;
           }
 
-          // 3. Chế độ Bàn Tay: thử nhặt vật/dân/quái/trang bị trước, nếu không trúng thì chờ tap hoặc lia camera
-          const target = this.findPickableAt(w.x, w.y);
+          // 3. Chế độ Bàn Tay: nhặt vật/dân/quái/trang bị với bán kính ngón tay mở rộng
+          const target = this.findPickableAt(w.x, w.y, true);
           if (target) {
             target.grab();
-            target.z = Math.max(target.z, 24);
+            target.z = Math.max(target.z, 30);
             this.hand.heldItem = target;
             this._touchState.mode = "dragItem";
             this.sfx.pickup();
-            this.particles.spawnRing(target.x, target.y, 26, "#ffe27a");
+            this.particles.spawnRing(target.x, target.y, 28, "#ffe27a");
           } else {
             this._touchState.mode = "tapOrPan";
           }
@@ -4294,14 +4373,14 @@
           if (e.touches.length >= 2) {
             const s0 = this.getScreenCoords(e.touches[0]);
             const s1 = this.getScreenCoords(e.touches[1]);
-            const dist = Math.max(10, Math.hypot(s1.x - s0.x, s1.y - s0.y));
+            const dist = Math.max(12, Math.hypot(s1.x - s0.x, s1.y - s0.y));
             const midX = (s0.x + s1.x) * 0.5;
             const midY = (s0.y + s1.y) * 0.5;
 
             if (this._touchState.mode === "pinch" && this._touchState.pinchDist > 0) {
-              const zoomDelta = (dist - this._touchState.pinchDist) * 0.0045;
-              if (Math.abs(zoomDelta) > 0.002) {
-                this.camera.adjustZoom(zoomDelta, midX, midY);
+              const ratio = dist / this._touchState.pinchDist;
+              if (Math.abs(ratio - 1) > 0.002) {
+                this.camera.setZoomAt(this.camera.zoom * ratio, midX, midY);
               }
               this.camera.cx -= (midX - this._touchState.lastX) / this.camera.zoom;
               this.camera.cy -= (midY - this._touchState.lastY) / this.camera.zoom;
@@ -4318,6 +4397,19 @@
           const t = e.touches[0];
           const sc = this.getScreenCoords(t);
           this.hand.inside = true;
+
+          if (this._touchState.mode === "blueprintDrag" && this.placingBlueprint) {
+            const previewSY = Math.max(24, sc.y - 46);
+            this.hand.sx = sc.x;
+            this.hand.sy = previewSY;
+            const pw = this.camera.screenToWorld(sc.x, previewSY);
+            this.hand.wx = pw.x;
+            this.hand.wy = pw.y;
+            this._touchState.lastX = sc.x;
+            this._touchState.lastY = sc.y;
+            return;
+          }
+
           this.hand.pushSample(sc.x, sc.y, this.camera, now);
 
           const distMoved = Math.hypot(sc.x - this._touchState.startX, sc.y - this._touchState.startY);
@@ -4340,7 +4432,20 @@
       const finishTouch = (e) => {
         if (!this.ready) return;
         const now = performance.now();
-        if (e.touches && e.touches.length > 0) return;
+
+        // Khi thả 1 trong 2 ngón pinch -> chuyển tiếp êm sang 1 ngón pan không bị nhảy camera hay chạm nhầm!
+        if (e.touches && e.touches.length === 1) {
+          const rem = this.getScreenCoords(e.touches[0]);
+          this._touchState.mode = "tapOrPan";
+          this._touchState.startX = rem.x;
+          this._touchState.startY = rem.y;
+          this._touchState.lastX = rem.x;
+          this._touchState.lastY = rem.y;
+          this._touchState.moved = true;
+          this._touchState.pinchDist = 0;
+          return;
+        }
+        if (e.touches && e.touches.length > 1) return;
 
         this.hand.isDown = false;
         const t = e.changedTouches && e.changedTouches[0];
@@ -4348,10 +4453,37 @@
         const w = this.camera.screenToWorld(sc.x, sc.y);
         const isQuickTap = !this._touchState.moved && now - this._touchState.downTime < 280;
 
+        if (this._touchState.mode === "blueprintDrag" && this.placingBlueprint) {
+          const bx = this.hand.wx;
+          const by = this.hand.wy;
+          if (!this.island.canPlaceBuildingAt(bx, by, this.village.buildings, this.altar)) {
+            this.sfx.error();
+            this.particles.spawnText(bx, by - 28, "Không thể xây ở đây! Kéo chỗ khác", "#ff7c61", 22);
+          } else {
+            const bld = this.village.placeBlueprint(this.placingBlueprint, bx, by, this.particles, this.sfx);
+            if (bld) {
+              const hasBuilder = this.villagers.some((v) => v.alive && v.profession === "builder");
+              if (!hasBuilder) {
+                const freeVillager = this.villagers.find((v) => v.alive && !v.profession && !v.isHeld);
+                if (freeVillager) freeVillager.setProfession("builder", this.particles, this.sfx);
+              }
+              this.setBlueprintMode(null);
+              this.syncHUD();
+            }
+          }
+          this._touchState.mode = "none";
+          this.hand.inside = false;
+          return;
+        }
+
         if (this.hand.heldItem) {
           const item = this.hand.heldItem;
           this.hand.heldItem = null;
           this.creature.handFeedReady = false;
+          const hitWolfAtDrop =
+            this.creature.hitTest(item.x, item.y - item.z * 0.55) ||
+            this.creature.hitTest(item.x, item.y) ||
+            this.creature.hitTest(w.x, w.y);
 
           if (isQuickTap && item.entityType === "villager" && !item.isChild) {
             item.isHeld = false;
@@ -4368,7 +4500,7 @@
             this.creature.commandTeachAt(item, item.kind === "tree" ? "wood" : "farm", this.particles, this.sfx);
             this.syncHUD();
           } else if (item.entityType === "loot") {
-            if (this.creature.hitTest(w.x, w.y)) {
+            if (hitWolfAtDrop) {
               item.alive = false;
               this.creature.equipLootItem(item.item, this.particles, this.sfx, this.village);
               this.syncHUD();
@@ -4391,11 +4523,7 @@
               item.throwWithVelocity(vx, vy, Math.min(240, 80 + Math.hypot(vx, vy) * 0.3));
               this.sfx.throwObj();
             }
-          } else if (
-            item.entityType === "resource" &&
-            item.kind === "grain" &&
-            this.creature.hitTest(w.x, w.y)
-          ) {
+          } else if (item.entityType === "resource" && item.kind === "grain" && hitWolfAtDrop) {
             item.alive = false;
             this.creature.feedFromHand(this.particles, this.sfx);
             this.syncHUD();
@@ -4411,11 +4539,11 @@
           if (this.creature.hitTest(w.x, w.y)) {
             if (this.mindPanel) {
               this.mindPanel.classList.remove("hidden");
-              if (this.btnMind) this.btnMind.classList.add("is-active");
               this.setMindTab("mind");
+              this.syncDrawerButtons();
             }
             this.sfx.pickup();
-          } else if (Math.hypot(w.x - this.altar.x, w.y - this.altar.y) <= 84) {
+          } else if (Math.hypot(w.x - this.altar.x, w.y - this.altar.y) <= 88) {
             this.triggerAltarBloom(true);
           } else {
             const teach = this.findTeachTargetAt(w.x, w.y);
@@ -4487,6 +4615,21 @@
         if (this.tools.popupOpen) this.updateToolPopupPosition();
       });
 
+      if (this.btnToggleWorkforce && this.roleDock) {
+        this.btnToggleWorkforce.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.setWorkforceExpanded(!this.roleDock.classList.contains("is-expanded"));
+        });
+        document.addEventListener("pointerdown", (e) => {
+          if (
+            this.roleDock.classList.contains("is-expanded") &&
+            !this.roleDock.contains(e.target)
+          ) {
+            this.setWorkforceExpanded(false);
+          }
+        });
+      }
+
       if (this.dockTabButtons) {
         this.dockTabButtons.forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -4512,7 +4655,19 @@
         });
       }
 
+      const scheduleViewportResize = () => {
+        this.resizeCanvas();
+        clearTimeout(this._orientResizeTimer);
+        this._orientResizeTimer = setTimeout(() => {
+          this.resizeCanvas();
+          this.syncTouchModeChip();
+        }, 140);
+      };
       window.addEventListener("resize", () => this.resizeCanvas());
+      window.addEventListener("orientationchange", scheduleViewportResize);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", () => this.resizeCanvas());
+      }
 
       this.btnGrowBoost.addEventListener("click", () => {
         this.sfx.ensureContext();
@@ -4845,6 +5000,10 @@
         if (roleCounts.miner === 0) missing.push("Thợ Mỏ");
         if (roleCounts.farmer === 0) missing.push("Nông Dân");
         if (needBuildWork) missing.push("Thợ Xây");
+        if (this.workforceAlertDot) {
+          const hasUrgentRole = missing.length > 0 || Object.values(needMap).some(Boolean);
+          this.workforceAlertDot.classList.toggle("hidden", !hasUrgentRole);
+        }
         if (missing.length > 0) {
           this.roleAlertText.textContent = `⚠ Thiếu: ${missing.join(", ")} (Bấm [+] phân công)`;
         } else if (alivePop < this.village.getMaxPop() && this.village.grain >= 35) {
@@ -6006,11 +6165,14 @@
       ctx.font = '22px "VT323", monospace';
       ctx.textAlign = "center";
       ctx.fillStyle = valid ? "#c9f7ff" : "#ff9b8a";
-      ctx.fillText(
-        valid ? `Nhấp trái đặt ${def.name} · Phải/Esc hủy` : "Vị trí không hợp lệ",
-        x,
-        y - def.h - 10
-      );
+      const bpHint = this.hand.isTouchInput
+        ? valid
+          ? `Thả tay đặt ${def.name}`
+          : "Vị trí không hợp lệ"
+        : valid
+        ? `Nhấp trái đặt ${def.name} · Phải/Esc hủy`
+        : "Vị trí không hợp lệ";
+      ctx.fillText(bpHint, x, y - def.h - 10);
       ctx.restore();
     }
 
@@ -6145,7 +6307,8 @@
       this.particles.renderAmbientAdditive(ctx);
       this.island.renderZoneLabels(ctx, this.camera.zoom);
 
-      // Bóng ma bản thiết kế & đường vẽ phép thuật trong thế giới
+      // Tâm điểm rơi vật phẩm, bóng ma bản thiết kế & đường vẽ phép thuật trong thế giới
+      this.hand.renderHeldDropReticle(ctx, this.elapsed);
       this.renderBlueprintGhostWorld(ctx);
       this.hand.renderSpellStrokeWorld(ctx, this.selectedSpell);
 
@@ -6176,24 +6339,27 @@
       const topY = safe.topSafe;
       const leftY = safe.leftTopSafe;
       const maxRight = CANVAS_W - safe.rightSafe;
+      const isCompactScreen = (safe.cssW && safe.cssW <= 640) || (safe.cssH && safe.cssH <= 500);
 
-      const zoneTitle =
-        this.creature.getEvilTerrainRatio() > 0.45
-          ? "Đảo Tro Tàn · Vùng Đất Bóng Tối"
-          : "Đảo Thần Thoại · Đại Lục Cổ";
+      if (!isCompactScreen) {
+        const zoneTitle =
+          this.creature.getEvilTerrainRatio() > 0.45
+            ? "Đảo Tro Tàn · Vùng Đất Bóng Tối"
+            : "Đảo Thần Thoại · Đại Lục Cổ";
 
-      const fullTitle = `${zoneTitle} (${Math.round(this.camera.zoom * 100)}%)`;
-      ctx.font = '19px "VT323", monospace';
-      const boxW = Math.ceil(ctx.measureText(fullTitle).width) + 20;
+        const fullTitle = `${zoneTitle} (${Math.round(this.camera.zoom * 100)}%)`;
+        ctx.font = '19px "VT323", monospace';
+        const boxW = Math.ceil(ctx.measureText(fullTitle).width) + 20;
 
-      ctx.fillStyle = "rgba(11, 20, 26, 0.80)";
-      ctx.fillRect(14, leftY, boxW, 26);
-      ctx.strokeStyle = this.creature.isEvil() ? "#c95338" : "#a38550";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(14, leftY, boxW, 26);
+        ctx.fillStyle = "rgba(11, 20, 26, 0.80)";
+        ctx.fillRect(14, leftY, boxW, 26);
+        ctx.strokeStyle = this.creature.isEvil() ? "#c95338" : "#a38550";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(14, leftY, boxW, 26);
 
-      ctx.fillStyle = "#f4ead2";
-      ctx.fillText(fullTitle, 24, leftY + 19);
+        ctx.fillStyle = "#f4ead2";
+        ctx.fillText(fullTitle, 24, leftY + 19);
+      }
 
       // Thanh trạng thái Đợt Xâm Lăng đặt gọn ở góc phải/giữa ngay dưới thanh HUD trên, tránh đè Thanh Nhân Lực & Ngăn Kéo Tâm Trí
       let waveLabel = "";
@@ -6201,19 +6367,23 @@
       let waveColor = "#d9f3ff";
 
       if (this.waves.state === "ACTIVE") {
-        waveLabel = `⚔ ĐỢT ${this.waves.waveNumber} ĐANG XÂM LĂNG · Còn ${this.waves.enemies.length} quái`;
+        waveLabel = isCompactScreen
+          ? `⚔ Đợt ${this.waves.waveNumber} · Còn ${this.waves.enemies.length}`
+          : `⚔ ĐỢT ${this.waves.waveNumber} ĐANG XÂM LĂNG · Còn ${this.waves.enemies.length} quái`;
         waveBorder = "#ff5938";
         waveColor = "#ffba8a";
       } else if (this.waves.state === "WARNING" && this.waves.activeBeach) {
-        waveLabel = `⚠ ĐỢT ${this.waves.waveNumber} SẮP ĐỔ BỘ ${this.waves.activeBeach.name.toUpperCase()}: ${Math.ceil(this.waves.warningTimer)}s`;
+        waveLabel = isCompactScreen
+          ? `⚠ Đợt ${this.waves.waveNumber}: ${Math.ceil(this.waves.warningTimer)}s`
+          : `⚠ ĐỢT ${this.waves.waveNumber} SẮP ĐỔ BỘ ${this.waves.activeBeach.name.toUpperCase()}: ${Math.ceil(this.waves.warningTimer)}s`;
         waveBorder = "#ff9642";
         waveColor = "#ffe28a";
       } else {
         waveLabel = `🛡 Đợt ${this.waves.waveNumber + 1} sau: ${Math.ceil(this.waves.countdown)}s`;
       }
 
-      ctx.font = '19px "VT323", monospace';
-      const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 22;
+      ctx.font = isCompactScreen ? '18px "VT323", monospace' : '19px "VT323", monospace';
+      const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 18;
       const waveY = topY;
       const wx = Math.round(Math.max(14, maxRight - waveW));
 
@@ -6223,12 +6393,12 @@
       ctx.lineWidth = 1.5;
       ctx.strokeRect(wx, waveY, waveW, 26);
       ctx.fillStyle = waveColor;
-      ctx.fillText(waveLabel, wx + 11, waveY + 19);
+      ctx.fillText(waveLabel, wx + 9, waveY + 19);
 
       // Thanh HP Boss Hải Quái Cự Thú khi Boss đang trên đảo
       const boss = this.waves.getActiveBoss();
       if (boss) {
-        const bw = Math.min(310, Math.max(210, maxRight - 28));
+        const bw = Math.min(310, Math.max(200, maxRight - 28));
         const bx = Math.round(Math.min(maxRight - bw, Math.max(14, (maxRight - bw) / 2)));
         const by = waveY + 34;
         const ratio = Math.max(0, boss.hp / Math.max(1, boss.maxHp));
@@ -6246,45 +6416,47 @@
         ctx.fillRect(bx + 8, by + 20, Math.round((bw - 16) * ratio), 8);
       }
 
-      // Góc HUD nhỏ gọn hiển thị % tiến độ Học Phép của Sói Thần (Mưa: X% · Sét: Y%)
-      let nextHudY = leftY + 34;
-      const sk = this.creature.spellKnowledge || { rain: 0, lightning: 0 };
-      const rainPct = Math.round(sk.rain || 0);
-      const lightPct = Math.round(sk.lightning || 0);
-      const hoverWolf = this.ready && this.hand.inside && this.creature.hitTest(this.hand.wx, this.hand.wy);
-      const spBoxW = 256;
-      const spBoxH = hoverWolf ? 44 : 26;
-      ctx.fillStyle = "rgba(11, 20, 28, 0.84)";
-      ctx.fillRect(14, nextHudY, spBoxW, spBoxH);
-      ctx.strokeStyle = rainPct >= 100 || lightPct >= 100 ? "#72f09c" : "#6ca8c4";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(14, nextHudY, spBoxW, spBoxH);
+      // Góc HUD nhỏ gọn hiển thị % tiến độ Học Phép của Sói Thần (ẩn trên iPhone nhỏ để thoáng bản đồ — vẫn xem đầy đủ trong Tâm Trí)
+      let nextHudY = isCompactScreen ? leftY + 6 : leftY + 34;
+      if (!isCompactScreen) {
+        const sk = this.creature.spellKnowledge || { rain: 0, lightning: 0 };
+        const rainPct = Math.round(sk.rain || 0);
+        const lightPct = Math.round(sk.lightning || 0);
+        const hoverWolf = this.ready && this.hand.inside && this.creature.hitTest(this.hand.wx, this.hand.wy);
+        const spBoxW = 256;
+        const spBoxH = hoverWolf ? 44 : 26;
+        ctx.fillStyle = "rgba(11, 20, 28, 0.84)";
+        ctx.fillRect(14, nextHudY, spBoxW, spBoxH);
+        ctx.strokeStyle = rainPct >= 100 || lightPct >= 100 ? "#72f09c" : "#6ca8c4";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(14, nextHudY, spBoxW, spBoxH);
 
-      ctx.font = '18px "VT323", monospace';
-      ctx.fillStyle = "#ffe880";
-      ctx.fillText("Phép Sói:", 22, nextHudY + 18);
-      ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-      ctx.fillText(`☁ ${rainPct}%`, 104, nextHudY + 18);
-      ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-      ctx.fillText(`⚡ ${lightPct}%`, 182, nextHudY + 18);
+        ctx.font = '18px "VT323", monospace';
+        ctx.fillStyle = "#ffe880";
+        ctx.fillText("Phép Sói:", 22, nextHudY + 18);
+        ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
+        ctx.fillText(`☁ ${rainPct}%`, 104, nextHudY + 18);
+        ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
+        ctx.fillText(`⚡ ${lightPct}%`, 182, nextHudY + 18);
 
-      // Thanh tiến độ mini dưới chữ
-      ctx.fillStyle = "#081018";
-      ctx.fillRect(104, nextHudY + 21, 64, 3);
-      ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-      ctx.fillRect(104, nextHudY + 21, Math.round((64 * rainPct) / 100), 3);
-      ctx.fillStyle = "#081018";
-      ctx.fillRect(182, nextHudY + 21, 64, 3);
-      ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-      ctx.fillRect(182, nextHudY + 21, Math.round((64 * lightPct) / 100), 3);
+        // Thanh tiến độ mini dưới chữ
+        ctx.fillStyle = "#081018";
+        ctx.fillRect(104, nextHudY + 21, 64, 3);
+        ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
+        ctx.fillRect(104, nextHudY + 21, Math.round((64 * rainPct) / 100), 3);
+        ctx.fillStyle = "#081018";
+        ctx.fillRect(182, nextHudY + 21, 64, 3);
+        ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
+        ctx.fillRect(182, nextHudY + 21, Math.round((64 * lightPct) / 100), 3);
 
-      if (hoverWolf) {
-        const cdTxt = this.creature.spellCooldown > 0 ? `Hồi phép: ${Math.ceil(this.creature.spellCooldown)}s` : "Phép sẵn sàng!";
-        ctx.font = '16px "VT323", monospace';
-        ctx.fillStyle = "#c8dce8";
-        ctx.fillText(`Mưa ${rainPct}% · Sét ${lightPct}% · ${cdTxt}`, 22, nextHudY + 39);
+        if (hoverWolf) {
+          const cdTxt = this.creature.spellCooldown > 0 ? `Hồi phép: ${Math.ceil(this.creature.spellCooldown)}s` : "Phép sẵn sàng!";
+          ctx.font = '16px "VT323", monospace';
+          ctx.fillStyle = "#c8dce8";
+          ctx.fillText(`Mưa ${rainPct}% · Sét ${lightPct}% · ${cdTxt}`, 22, nextHudY + 39);
+        }
+        nextHudY += spBoxH + 8;
       }
-      nextHudY += spBoxH + 8;
 
       // Huy hiệu hiển thị công cụ đang cầm (nếu không phải Bàn Tay mặc định)
       if (this.tools.isTrainingTool()) {

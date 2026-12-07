@@ -763,12 +763,23 @@
       return false;
     }
 
-    /** Hitbox tự động co giãn theo kích thước trưởng thành hiện tại của Sói */
+    /** Chiều cao & bề rộng hiển thị thực sau khi chuẩn hóa tỉ lệ giải phẫu từng tư thế */
+    getVisualHeight() {
+      return this.drawHeight * (this._poseScaleY || (this.isBiped() ? 1.24 : 1));
+    }
+
+    getVisualWidthScale() {
+      return this._poseScaleX || (this.isBiped() ? 1.26 : 1);
+    }
+
+    /** Hitbox tự động co giãn theo kích thước trưởng thành & tư thế thực tế của Sói */
     hitTest(mx, my) {
+      const vh = this.getVisualHeight();
+      const vw = this.drawHeight * this.getVisualWidthScale();
       const cx = this.x;
-      const cy = this.y - this.drawHeight * 0.48;
-      const rx = Math.max(52, this.drawHeight * 0.48);
-      const ry = Math.max(48, this.drawHeight * 0.46);
+      const cy = this.y - vh * 0.48;
+      const rx = Math.max(54, vw * 0.48);
+      const ry = Math.max(50, vh * 0.47);
       const nx = (mx - cx) / rx;
       const ny = (my - cy) / ry;
       return nx * nx + ny * ny <= 1;
@@ -776,15 +787,16 @@
 
     /** Vùng miệng/đầu Sói để đút ăn trực tiếp bằng Bàn tay Thần */
     getMouthPosition() {
+      const vh = this.getVisualHeight();
       if (this.isBiped()) {
         return {
-          x: this.x + this.facing * this.drawHeight * 0.16,
-          y: this.y - this.drawHeight * 0.84,
+          x: this.x + this.facing * this.drawHeight * this.getVisualWidthScale() * 0.16,
+          y: this.y - vh * 0.84,
         };
       }
       return {
-        x: this.x + this.facing * this.drawHeight * 0.3,
-        y: this.y - this.drawHeight * 0.62,
+        x: this.x + this.facing * this.drawHeight * this.getVisualWidthScale() * 0.3,
+        y: this.y - vh * 0.62,
       };
     }
 
@@ -5056,12 +5068,60 @@
       const evilBlend = this.getEvilVisualBlend();
       const fw = goodSheet.frameWidth;
       const fh = goodSheet.frameHeight || goodSheet.height;
-      const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 232 : 197);
+      const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 231 : 196);
 
-      const scale = (fh >= 230 && fh < 260 ? this.drawHeight / 214 : this.drawHeight / 184) * this.growScale;
-      const destW = Math.max(12, Math.round(fw * scale));
-      const destH = Math.max(12, Math.round(fh * scale));
-      const feetPad = Math.round((fh - feetY) * scale);
+      // Chuẩn hóa tỉ lệ giải phẫu theo từng tư thế: phóng to dáng đứng/đi 2 chân khớp độ vạm vỡ khi ngồi thiền
+      const POSE_SCALE = {
+        // 2 chân (Biped) — lấy tư thế thiền vạm vỡ làm chuẩn đầu & vai cơ bắp
+        wolf_biped_meditate: { sx: 0.96, sy: 0.96 },
+        wolf_biped_idle: { sx: 1.30, sy: 1.26 },
+        wolf_biped_walk: { sx: 1.28, sy: 1.25 },
+        wolf_biped_walk_down: { sx: 1.26, sy: 1.24 },
+        wolf_biped_walk_up: { sx: 1.24, sy: 1.23 },
+        wolf_biped_walk_down_diag: { sx: 1.31, sy: 1.26 },
+        wolf_biped_walk_up_diag: { sx: 1.26, sy: 1.24 },
+        wolf_biped_sprint: { sx: 1.18, sy: 1.24 },
+        wolf_biped_attack: { sx: 1.20, sy: 1.22 },
+        wolf_biped_heavy_slam: { sx: 1.22, sy: 1.24 },
+        wolf_biped_lightning: { sx: 1.22, sy: 1.22 },
+        wolf_biped_rain: { sx: 1.22, sy: 1.22 },
+        wolf_biped_roar: { sx: 1.26, sy: 1.25 },
+        wolf_biped_praise_hurt: { sx: 1.28, sy: 1.24 },
+        wolf_biped_carry_work: { sx: 1.24, sy: 1.24 },
+        wolf_biped_gather_hunt: { sx: 1.28, sy: 1.27 },
+        wolf_biped_feast_absorb: { sx: 1.30, sy: 1.27 },
+        // 4 chân (Quadruped) — cân bằng chiều cao thân giữa tư thế chạy cúi, đi thẳng & đứng
+        wolf_walk_down: { sx: 1.08, sy: 1.03 },
+        wolf_walk_up: { sx: 1.07, sy: 1.02 },
+        wolf_walk_up_diag: { sx: 1.05, sy: 1.04 },
+        wolf_run_sprint: { sx: 1.09, sy: 1.12 },
+        wolf_carry_work: { sx: 1.08, sy: 1.10 },
+        wolf_eat: { sx: 1.08, sy: 1.08 },
+        wolf_yawn_stretch: { sx: 1.06, sy: 1.08 },
+        wolf_fish_pounce: { sx: 1.10, sy: 1.12 },
+        wolf_hurt_shame: { sx: 1.05, sy: 1.05 },
+        wolf_attack_lightning: { sx: 1.04, sy: 1.04 },
+      };
+      const targetPose = POSE_SCALE[baseKey] || { sx: 1, sy: 1 };
+      if (this._poseScaleX == null || this._poseScaleY == null) {
+        this._poseScaleX = targetPose.sx;
+        this._poseScaleY = targetPose.sy;
+      } else {
+        // Nội suy mượt (~90ms) khi đổi tư thế đứng <-> thiền <-> tung đòn để không bị giật kích cỡ
+        this._poseScaleX += (targetPose.sx - this._poseScaleX) * 0.28;
+        this._poseScaleY += (targetPose.sy - this._poseScaleY) * 0.28;
+        if (Math.abs(targetPose.sx - this._poseScaleX) < 0.004) this._poseScaleX = targetPose.sx;
+        if (Math.abs(targetPose.sy - this._poseScaleY) < 0.004) this._poseScaleY = targetPose.sy;
+      }
+
+      const baseScale = (fh >= 230 && fh < 260 ? this.drawHeight / 214 : this.drawHeight / 184) * this.growScale;
+      const scaleXFinal = baseScale * this._poseScaleX;
+      const scaleYFinal = baseScale * this._poseScaleY;
+      const destW = Math.max(12, Math.round(fw * scaleXFinal));
+      const destH = Math.max(12, Math.round(fh * scaleYFinal));
+      const feetPad = Math.round((fh - feetY) * scaleYFinal);
+      const visH = this.drawHeight * this._poseScaleY;
+      const visW = this.drawHeight * this._poseScaleX;
       const flipX = allowFlipX && this.facing === -1 ? -1 : 1;
 
       // Chuyển tiếp giữa 2 trạng thái: hủy bóng mờ nếu vừa lật hướng (tránh lỗi sói 2 đầu), thêm nén nhẹ 85ms!
@@ -5209,9 +5269,9 @@
         scaleX *= 1 - squashTotal * 0.65;
       }
 
-      // 1. Bóng đổ mặt đất theo đúng vị trí thân Sói (thu nhỏ khi bật nhảy Heavy Slam hoặc lơ lửng niệm phép Mưa!)
+      // 1. Bóng đổ mặt đất theo đúng vị trí & kích thước thực của thân Sói (thu nhỏ khi bật nhảy / lơ lửng!)
       const airShrink = totalAir > 1 ? Math.max(0.68, 1 - totalAir / 115) : 1;
-      const shadowRx = Math.max(20, Math.round(this.drawHeight * (allowFlipX ? 0.44 : 0.30) * airShrink));
+      const shadowRx = Math.max(20, Math.round(visW * (allowFlipX ? 0.44 : 0.30) * airShrink));
       const shadowRy = Math.max(7, Math.round(shadowRx * 0.32));
       ctx.save();
       ctx.fillStyle = `rgba(8, 16, 18, ${(0.36 * airShrink).toFixed(2)})`;
@@ -5285,8 +5345,8 @@
       // 5. Hiệu ứng Tụ Khí Niệm Phép (Hạt năng lượng xoắn hội tụ vào tay + Quả cầu năng lượng trước khi bung phép!)
       if (castChargeRatio > 0.05) {
         const isL = isLightningCast || (isThinkingSpell && this.thinking.spellKey === "lightning");
-        const handX = Math.round(drawX + this.facing * this.drawHeight * (this.isBiped() ? 0.22 : 0.26));
-        const handY = Math.round(drawY - this.drawHeight * (this.isBiped() ? 0.65 : 0.62));
+        const handX = Math.round(drawX + this.facing * visW * (this.isBiped() ? 0.22 : 0.26));
+        const handY = Math.round(drawY - visH * (this.isBiped() ? 0.65 : 0.62));
         const colMain = isL ? (this.isEvil() ? "#ff9442" : "#9ef7ff") : "#7cf5ff";
         const colCore = isL ? "#fff5bd" : "#e8fcff";
         ctx.save();
@@ -5476,8 +5536,8 @@
 
         // Mức 3+ (Thiếu Niên trở lên): Ấn ký trán phát sáng (ẩn khi ngủ, quay lưng hoặc đang tung đòn cúi/nhảy)
         if (lv >= 3 && !isSleepingPose && !isFacingAway && !isDynamicAction) {
-          const fx = Math.round(drawX + (isFacingFront ? 0 : this.facing * this.drawHeight * (biped ? 0.1 : 0.22)));
-          const fy = Math.round(drawY - this.drawHeight * (biped ? 0.91 : 0.78));
+          const fx = Math.round(drawX + (isFacingFront ? 0 : this.facing * visW * (biped ? 0.1 : 0.22)));
+          const fy = Math.round(drawY - visH * (biped ? 0.91 : 0.78));
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
           ctx.globalAlpha = 0.54 + Math.sin(this.animTime * 3.0) * 0.14;
@@ -5496,12 +5556,12 @@
           ctx.strokeStyle = evil ? "#ff6838" : "#7cf5ff";
           ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.moveTo(Math.round(drawX - this.facing * this.drawHeight * 0.34), Math.round(drawY - this.drawHeight * 0.44));
+          ctx.moveTo(Math.round(drawX - this.facing * visW * 0.34), Math.round(drawY - visH * 0.44));
           ctx.quadraticCurveTo(
             Math.round(drawX),
-            Math.round(drawY - this.drawHeight * 0.58),
-            Math.round(drawX + this.facing * this.drawHeight * 0.22),
-            Math.round(drawY - this.drawHeight * 0.64)
+            Math.round(drawY - visH * 0.58),
+            Math.round(drawX + this.facing * visW * 0.22),
+            Math.round(drawY - visH * 0.64)
           );
           ctx.stroke();
           ctx.restore();
@@ -5518,9 +5578,9 @@
           ctx.beginPath();
           ctx.ellipse(
             Math.round(drawX),
-            Math.round(drawY - this.drawHeight * auraYMult),
-            Math.round(this.drawHeight * (biped ? 0.28 : 0.34)),
-            Math.round(this.drawHeight * (biped ? 0.11 : 0.14)),
+            Math.round(drawY - visH * auraYMult),
+            Math.round(visW * (biped ? 0.28 : 0.34)),
+            Math.round(visH * (biped ? 0.11 : 0.14)),
             0,
             Math.PI * 1.08,
             Math.PI * 1.92
@@ -5528,8 +5588,8 @@
           ctx.stroke();
           for (let k = 0; k < 3; k++) {
             const ang = this.animTime * 1.4 + (Math.PI * 2 * k) / 3;
-            const px = Math.round(drawX + Math.cos(ang) * this.drawHeight * (biped ? 0.28 : 0.36));
-            const py = Math.round(drawY - this.drawHeight * (auraYMult - 0.1) - ((this.animTime * 18 + k * 24) % 48));
+            const px = Math.round(drawX + Math.cos(ang) * visW * (biped ? 0.28 : 0.36));
+            const py = Math.round(drawY - visH * (auraYMult - 0.1) - ((this.animTime * 18 + k * 24) % 48));
             ctx.fillStyle = k === 0 ? "#ffe58a" : evil ? "#ff6838" : "#9ef7ff";
             ctx.globalAlpha = 0.46;
             ctx.fillRect(px - 2, py - 2, 3, 3);
@@ -5546,8 +5606,8 @@
           ctx.globalAlpha = 0.54 + Math.sin(this.animTime * 3.0) * 0.14;
           ctx.lineWidth = 2;
           for (const side of [-1, 1]) {
-            const ax = Math.round(drawX + side * this.drawHeight * 0.20);
-            const ay = Math.round(drawY - this.drawHeight * armYMult);
+            const ax = Math.round(drawX + side * visW * 0.20);
+            const ay = Math.round(drawY - visH * armYMult);
             ctx.beginPath();
             ctx.moveTo(ax - 3, ay - 6);
             ctx.lineTo(ax + 3, ay);
@@ -5559,9 +5619,9 @@
 
         // Mức 9+ (Hộ Quốc Lang Vương & Thượng Cổ Chiến Thần): Vầng Hào Quang Cổ Ngữ sau lưng (Halo)
         if (lv >= 9) {
-          const haloX = Math.round(drawX - (isFacingFront || isFacingAway ? 0 : this.facing * this.drawHeight * 0.03));
-          const haloY = Math.round(drawY - this.drawHeight * (isSleepingPose ? 0.60 : 0.78));
-          const haloR = Math.round(this.drawHeight * 0.24);
+          const haloX = Math.round(drawX - (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.03));
+          const haloY = Math.round(drawY - visH * (isSleepingPose ? 0.60 : 0.78));
+          const haloR = Math.round(visH * 0.23);
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
           ctx.strokeStyle = evil ? "#ff6b38" : "#7cf5ff";
@@ -5581,7 +5641,7 @@
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
           // 1. Trận đồ cổ ngữ xoay chậm dưới chân
-          const sealRx = Math.round(this.drawHeight * 0.44);
+          const sealRx = Math.round(visW * 0.44);
           const sealRy = Math.round(sealRx * 0.36);
           ctx.strokeStyle = evil ? "#ff5c2b" : "#ffe27a";
           ctx.globalAlpha = 0.48;
@@ -5594,13 +5654,13 @@
           ctx.setLineDash([]);
 
           // 2. Vương miện Cổ Ngữ lơ lửng trên đỉnh đầu sói (tự hạ thấp khi ngồi thiền)
-          const crownX = Math.round(drawX + (isFacingFront || isFacingAway ? 0 : this.facing * this.drawHeight * 0.05));
-          const crownY = Math.round(drawY - this.drawHeight * (isSleepingPose ? 0.86 : 1.03) + Math.sin(this.animTime * 2.6) * 3);
+          const crownX = Math.round(drawX + (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.05));
+          const crownY = Math.round(drawY - visH * (isSleepingPose ? 0.86 : 1.03) + Math.sin(this.animTime * 2.6) * 3);
           ctx.strokeStyle = "#ffe58a";
           ctx.globalAlpha = 0.86;
           ctx.lineWidth = 2.4;
           ctx.beginPath();
-          ctx.ellipse(crownX, crownY, Math.round(this.drawHeight * 0.10), Math.round(this.drawHeight * 0.035), 0, 0, Math.PI * 2);
+          ctx.ellipse(crownX, crownY, Math.round(visW * 0.095), Math.round(visH * 0.032), 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.fillStyle = evil ? "#ff6838" : "#9ef7ff";
           ctx.fillRect(crownX - 2, crownY - 6, 4, 4);
@@ -5683,8 +5743,8 @@
         const blink = Math.sin(this.animTime * 2.2);
         if (blink > -0.78) {
           const isFront = this.moveDir === "down" && this.isMoving;
-          const eyeX = Math.round(drawX + (isFront ? 0 : this.facing * this.drawHeight * (biped ? 0.12 : 0.24)));
-          const eyeY = Math.round(drawY - this.drawHeight * (biped ? 0.87 : 0.72));
+          const eyeX = Math.round(drawX + (isFront ? 0 : this.facing * visW * (biped ? 0.12 : 0.24)));
+          const eyeY = Math.round(drawY - visH * (biped ? 0.87 : 0.72));
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
           ctx.globalAlpha = 0.36 + (blink + 0.78) * 0.22;
@@ -5717,11 +5777,11 @@
           const midMetal = "#46586b";
           ctx.save();
           if (biped) {
-            const pW = Math.max(9, Math.round(this.drawHeight * 0.095));
-            const pH = Math.max(7, Math.round(this.drawHeight * 0.068));
-            const shY = Math.round(drawY - this.drawHeight * 0.72);
+            const pW = Math.max(9, Math.round(visW * 0.095));
+            const pH = Math.max(7, Math.round(visH * 0.068));
+            const shY = Math.round(drawY - visH * 0.72);
             for (const side of [-1, 1]) {
-              const px = Math.round(drawX + side * this.drawHeight * 0.165 - pW / 2);
+              const px = Math.round(drawX + side * visW * 0.165 - pW / 2);
               ctx.fillStyle = darkMetal;
               ctx.fillRect(px - 1, shY - 1, pW + 2, pH + 2);
               ctx.fillStyle = midMetal;
@@ -5730,8 +5790,8 @@
               ctx.fillRect(px, shY, pW, 2);
               ctx.fillRect(px + Math.round(pW * 0.35), shY + Math.round(pH * 0.42), Math.max(3, Math.round(pW * 0.3)), 3);
             }
-            const chX = Math.round(drawX + (isFront ? 0 : this.facing * this.drawHeight * 0.02));
-            const chY = Math.round(drawY - this.drawHeight * 0.61);
+            const chX = Math.round(drawX + (isFront ? 0 : this.facing * visW * 0.02));
+            const chY = Math.round(drawY - visH * 0.61);
             ctx.fillStyle = darkMetal;
             ctx.fillRect(chX - 5, chY - 5, 10, 10);
             ctx.fillStyle = rCol;
@@ -5740,10 +5800,10 @@
             ctx.fillRect(chX - 1, chY - 1, 2, 2);
           } else if (!isFront) {
             // Dạng 4 chân: Giáp yên lưng gọn gàng theo sống lưng
-            const bw = Math.max(18, Math.round(this.drawHeight * 0.26));
-            const bh = Math.max(9, Math.round(this.drawHeight * 0.11));
+            const bw = Math.max(18, Math.round(visW * 0.26));
+            const bh = Math.max(9, Math.round(visH * 0.11));
             const ax = Math.round(drawX - bw / 2);
-            const ay = Math.round(drawY - this.drawHeight * 0.56);
+            const ay = Math.round(drawY - visH * 0.56);
             ctx.fillStyle = darkMetal;
             ctx.fillRect(ax - 1, ay - 1, bw + 2, bh + 2);
             ctx.fillStyle = midMetal;
@@ -5760,9 +5820,9 @@
         // 2. 💠 VÒNG CỔ THẦN: Mặt ngọc gọn ở cổ/ngực (tự căn giữa khi đi thẳng về phía trước)
         if (eq.collar && showBodyGear) {
           const cCol = (rarMap[eq.collar.rarity] && rarMap[eq.collar.rarity].color) || "#8ef7c8";
-          const neckX = Math.round(drawX + (isFront ? 0 : this.facing * this.drawHeight * (biped ? 0.04 : 0.16)));
-          const neckY = Math.round(drawY - this.drawHeight * (biped ? 0.74 : 0.58));
-          const cw = Math.max(11, Math.round(this.drawHeight * (biped ? 0.12 : 0.14)));
+          const neckX = Math.round(drawX + (isFront ? 0 : this.facing * visW * (biped ? 0.04 : 0.16)));
+          const neckY = Math.round(drawY - visH * (biped ? 0.74 : 0.58));
+          const cw = Math.max(11, Math.round(visW * (biped ? 0.12 : 0.14)));
           ctx.save();
           ctx.fillStyle = "#1b222a";
           ctx.fillRect(neckX - Math.round(cw / 2) - 1, neckY - 2, cw + 2, 5);
@@ -5780,8 +5840,8 @@
         // 3. ⚔ THẦN TRẢO: Tia năng lượng sắc gọn quanh móng vuốt (ẩn khi ngủ, quay lưng hoặc vung đòn đã có clawVfx)
         if (eq.claw && showBodyGear && !isFront) {
           const clCol = (rarMap[eq.claw.rarity] && rarMap[eq.claw.rarity].color) || "#ff8c52";
-          const hx = Math.round(drawX + this.facing * this.drawHeight * (biped ? 0.22 : 0.25));
-          const hy = Math.round(drawY - this.drawHeight * (biped ? 0.44 : 0.14));
+          const hx = Math.round(drawX + this.facing * visW * (biped ? 0.22 : 0.25));
+          const hy = Math.round(drawY - visH * (biped ? 0.44 : 0.14));
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
           ctx.globalAlpha = 0.82;
@@ -5790,7 +5850,7 @@
           for (let k = -1; k <= 1; k++) {
             ctx.beginPath();
             ctx.moveTo(hx, hy + k * 3.5);
-            ctx.lineTo(hx + this.facing * Math.max(8, Math.round(this.drawHeight * 0.075)), hy + k * 4.5 + 3);
+            ctx.lineTo(hx + this.facing * Math.max(8, Math.round(visW * 0.075)), hy + k * 4.5 + 3);
             ctx.stroke();
           }
           ctx.restore();
@@ -5801,10 +5861,10 @@
           const crCol = (rarMap[eq.crest.rarity] && rarMap[eq.crest.rarity].color) || "#c97bff";
           const casting = this.aiState === "THINKING" && this.thinking && this.thinking.spellKey;
           const orbitAng = this.animTime * (casting ? 4.2 : 1.8);
-          const ox = Math.round(drawX - this.facing * this.drawHeight * (biped ? 0.28 : 0.30) + Math.cos(orbitAng) * 7);
+          const ox = Math.round(drawX - this.facing * visW * (biped ? 0.28 : 0.30) + Math.cos(orbitAng) * 7);
           const crestH = isSleeping ? (biped ? 0.68 : 0.56) : biped ? 0.88 : 0.80;
-          const oy = Math.round(drawY - this.drawHeight * crestH + Math.sin(orbitAng * 1.4) * 5);
-          const sz = Math.max(7, Math.round(this.drawHeight * 0.065));
+          const oy = Math.round(drawY - visH * crestH + Math.sin(orbitAng * 1.4) * 5);
+          const sz = Math.max(7, Math.round(visH * 0.062));
           ctx.save();
           ctx.translate(ox, oy);
           ctx.fillStyle = "rgba(18, 22, 32, 0.72)";
@@ -6092,8 +6152,8 @@
         ctx.restore();
       }
 
-      // Thanh HP của Sói Thần (hiện khi đang chiến đấu, bị mất máu hoặc đang hồi phục)
-      const headY = Math.round(this.y - this.drawHeight - 18);
+      // Thanh HP của Sói Thần (neo theo chiều cao hiển thị thực để không đè lên đầu Sói 2 chân)
+      const headY = Math.round(this.y - this.getVisualHeight() - 18);
       let bannerY = headY;
       if (this.hp < this.maxHp || this.aiState === "COMBAT" || this.isStunned()) {
         const hpW = 92;
@@ -6221,7 +6281,7 @@
     /** Vẽ Bong bóng suy nghĩ (THINKING) & Bong bóng học phép (💡) ở lớp trên cùng để không bị mây mưa hay chữ bay che khuất */
     renderOverheadBubbles(ctx) {
       if (this.isStunned()) return;
-      const headY = Math.round(this.y - this.drawHeight - 18);
+      const headY = Math.round(this.y - this.getVisualHeight() - 18);
       let topAnchorY =
         this.hp < this.maxHp || this.aiState === "COMBAT" ? headY - 16 : headY;
       const showThoughtBubble = (this.aiState === "THINKING" && this.thinking) || this.thoughtFeedback;

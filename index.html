@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0c2b3f" />
+  <meta name="format-detection" content="telephone=no" />
   <title>Đảo Thần Thoại — Black &amp; White 2 Pixel Art</title>
   <meta
     name="description"
@@ -19,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Cinzel:wght@600;700&family=VT323&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261207a" />
+  <link rel="stylesheet" href="style.css?v=20261207d" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -32,6 +37,9 @@
         <button id="btnCancelBlueprint" class="mythic-btn btn-cancel-bp hidden" type="button" title="Hủy đặt bản thiết kế (Esc)">
           ✕ Hủy đặt công trình
         </button>
+
+        <!-- Dải nhắc trạng thái cảm ứng (chỉ hiện trên màn hình chạm khi đang chọn Phép hoặc đặt Bản thiết kế) -->
+        <div id="touchModeChip" class="touch-mode-chip hidden" role="status" aria-live="polite"></div>
 
         <!-- Chỉ dẫn 3 bước khởi đầu -->
         <div id="guideBanner" class="guide-banner hidden" role="status" aria-live="polite">
@@ -245,41 +253,56 @@
 
     <!-- ==================== THANH PHÂN CÔNG NHÂN LỰC NỔI GỌN ==================== -->
     <div id="roleDock" class="workforce-rail" role="group" aria-label="Phân công vai trò dân làng">
+      <button
+        id="btnToggleWorkforce"
+        class="workforce-toggle-btn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="workforceItems"
+        title="Mở / Thu gọn thanh phân công Nhân lực"
+      >
+        <span class="wf-toggle-ico" aria-hidden="true">👥</span>
+        <span class="wf-toggle-txt">Nhân lực</span>
+        <span id="workforceAlertDot" class="wf-alert-dot hidden" aria-hidden="true"></span>
+        <span class="wf-toggle-caret" aria-hidden="true">▾</span>
+      </button>
       <span class="workforce-label">Nhân lực</span>
-      <button class="role-btn" type="button" data-assign-job="lumberjack" title="Chỉ định 1 dân làm Thợ Chặt Gỗ (Khu Rừng Tây)">
-        <span class="role-ico" aria-hidden="true">🪓</span>
-        <span class="role-name">Gỗ</span>
-        <strong id="cntLumberjack" class="role-cnt">0</strong>
-        <span class="role-plus">+</span>
-      </button>
-      <button class="role-btn" type="button" data-assign-job="miner" title="Chỉ định 1 dân làm Thợ Mỏ Đá (Khu Mỏ Đông)">
-        <span class="role-ico" aria-hidden="true">⛏</span>
-        <span class="role-name">Đá</span>
-        <strong id="cntMiner" class="role-cnt">0</strong>
-        <span class="role-plus">+</span>
-      </button>
-      <button class="role-btn" type="button" data-assign-job="farmer" title="Chỉ định 1 dân làm Nông Dân (Đồng Ruộng Nam)">
-        <span class="role-ico" aria-hidden="true">🌾</span>
-        <span class="role-name">Lúa</span>
-        <strong id="cntFarmer" class="role-cnt">4</strong>
-        <span class="role-plus">+</span>
-      </button>
-      <button class="role-btn" type="button" data-assign-job="builder" title="Chỉ định 1 dân làm Thợ Xây (Xây & sửa công trình)">
-        <span class="role-ico" aria-hidden="true">🔨</span>
-        <span class="role-name">Xây</span>
-        <strong id="cntBuilder" class="role-cnt">0</strong>
-        <span class="role-plus">+</span>
-      </button>
-      <button class="role-btn" type="button" data-assign-job="worshipper" title="Chỉ định 1 dân làm Tín Đồ cầu nguyện sinh Mana">
-        <span class="role-ico" aria-hidden="true">✦</span>
-        <span class="role-name">Đền</span>
-        <strong id="cntWorshipper" class="role-cnt">0</strong>
-        <span class="role-plus">+</span>
-      </button>
-      <span class="workforce-meta" title="Em bé mới sinh sẽ lớn thành dân trưởng thành sau ~25s (Sói Thiện chơi cùng sẽ lớn nhanh hơn!)">
-        Trẻ: <strong id="cntChildren" class="role-cnt">0</strong>
-      </span>
-      <span id="roleAlertText" class="role-alert"></span>
+      <div id="workforceItems" class="workforce-items">
+        <button class="role-btn" type="button" data-assign-job="lumberjack" title="Chỉ định 1 dân làm Thợ Chặt Gỗ (Khu Rừng Tây)">
+          <span class="role-ico" aria-hidden="true">🪓</span>
+          <span class="role-name">Gỗ</span>
+          <strong id="cntLumberjack" class="role-cnt">0</strong>
+          <span class="role-plus">+</span>
+        </button>
+        <button class="role-btn" type="button" data-assign-job="miner" title="Chỉ định 1 dân làm Thợ Mỏ Đá (Khu Mỏ Đông)">
+          <span class="role-ico" aria-hidden="true">⛏</span>
+          <span class="role-name">Đá</span>
+          <strong id="cntMiner" class="role-cnt">0</strong>
+          <span class="role-plus">+</span>
+        </button>
+        <button class="role-btn" type="button" data-assign-job="farmer" title="Chỉ định 1 dân làm Nông Dân (Đồng Ruộng Nam)">
+          <span class="role-ico" aria-hidden="true">🌾</span>
+          <span class="role-name">Lúa</span>
+          <strong id="cntFarmer" class="role-cnt">4</strong>
+          <span class="role-plus">+</span>
+        </button>
+        <button class="role-btn" type="button" data-assign-job="builder" title="Chỉ định 1 dân làm Thợ Xây (Xây & sửa công trình)">
+          <span class="role-ico" aria-hidden="true">🔨</span>
+          <span class="role-name">Xây</span>
+          <strong id="cntBuilder" class="role-cnt">0</strong>
+          <span class="role-plus">+</span>
+        </button>
+        <button class="role-btn" type="button" data-assign-job="worshipper" title="Chỉ định 1 dân làm Tín Đồ cầu nguyện sinh Mana">
+          <span class="role-ico" aria-hidden="true">✦</span>
+          <span class="role-name">Đền</span>
+          <strong id="cntWorshipper" class="role-cnt">0</strong>
+          <span class="role-plus">+</span>
+        </button>
+        <span class="workforce-meta" title="Em bé mới sinh sẽ lớn thành dân trưởng thành sau ~25s (Sói Thiện chơi cùng sẽ lớn nhanh hơn!)">
+          Trẻ: <strong id="cntChildren" class="role-cnt">0</strong>
+        </span>
+        <span id="roleAlertText" class="role-alert"></span>
+      </div>
     </div>
 
     <!-- ==================== NGĂN KÉO TÂM TRÍ SÓI & KHO ĐỒ (ĐÓNG MẶC ĐỊNH) ==================== -->
@@ -516,7 +539,7 @@
       <!-- Luôn hiện: Bàn Tay mặc định -->
       <div class="dock-fixed-left">
         <button id="btnTouchHand" class="mythic-btn tool-hand is-selected" type="button" title="Chế độ Bàn Tay: chạm/kéo nhặt đồ, di chuyển Sói, kéo bản đồ">
-          ✋ Bàn Tay
+          ✋ <span class="lbl-full">Bàn Tay</span><span class="lbl-short">Tay</span>
         </button>
       </div>
 
@@ -524,13 +547,13 @@
       <div class="dock-tabbed-core">
         <div class="dock-tab-switcher" role="tablist" aria-label="Nhóm lệnh Thần linh">
           <button class="dock-tab-btn is-active" type="button" role="tab" aria-selected="true" data-dock-tab="build">
-            Xây Dựng
+            <span class="lbl-full">Xây Dựng</span><span class="lbl-short">Xây</span>
           </button>
           <button class="dock-tab-btn" type="button" role="tab" aria-selected="false" data-dock-tab="spell">
-            Phép Thuật
+            <span class="lbl-full">Phép Thuật</span><span class="lbl-short">Phép</span>
           </button>
           <button class="dock-tab-btn" type="button" role="tab" aria-selected="false" data-dock-tab="altar">
-            Đền Thờ
+            <span class="lbl-full">Đền Thờ</span><span class="lbl-short">Đền</span>
           </button>
         </div>
 
@@ -602,13 +625,13 @@
     </footer>
   </main>
 
-  <script src="js/assets.js?v=20261207c"></script>
-  <script src="js/village.js?v=20261207c"></script>
-  <script src="js/tools.js?v=20261207c"></script>
-  <script src="js/entities.js?v=20261207c"></script>
-  <script src="js/equipment.js?v=20261207c"></script>
-  <script src="js/combat.js?v=20261207c"></script>
-  <script src="js/creature.js?v=20261207c"></script>
-  <script src="js/main.js?v=20261207c"></script>
+  <script src="js/assets.js?v=20261207d"></script>
+  <script src="js/village.js?v=20261207d"></script>
+  <script src="js/tools.js?v=20261207d"></script>
+  <script src="js/entities.js?v=20261207d"></script>
+  <script src="js/equipment.js?v=20261207d"></script>
+  <script src="js/combat.js?v=20261207d"></script>
+  <script src="js/creature.js?v=20261207d"></script>
+  <script src="js/main.js?v=20261207d"></script>
 </body>
 </html>

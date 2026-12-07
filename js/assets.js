@@ -335,6 +335,37 @@
     return { canvas: out, width, height, bbox };
   }
 
+  /**
+   * Đo nhanh dòng pixel đục thấp nhất (feetY) của sprite sheet từ dưới lên trên
+   * để mọi tư thế Sói (kể cả biped_06_cast_rain hay 16_run_sprint) đều bám sát bóng đất không bị lơ lửng.
+   */
+  function measureSheetFeetY(canvas, width, height, fallbackY) {
+    try {
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return fallbackY;
+      // Quét từ đáy lên trên theo bước ngang 2px, chỉ cần quét vùng đáy (tối đa 48px) là đủ cực nhanh (<0.5ms)
+      const scanDepth = Math.min(height, 64);
+      const startY = Math.max(0, height - scanDepth);
+      const imgData = ctx.getImageData(0, startY, width, height - startY).data;
+      const rows = height - startY;
+      for (let ry = rows - 1; ry >= 0; ry--) {
+        let opaqueCount = 0;
+        const rowOffset = ry * width * 4;
+        for (let x = 0; x < width; x += 2) {
+          if (imgData[rowOffset + x * 4 + 3] > 28) {
+            opaqueCount++;
+            if (opaqueCount >= 3) {
+              return startY + ry + 1;
+            }
+          }
+        }
+      }
+    } catch (_err) {
+      // Fallback nếu canvas bị taint
+    }
+    return fallbackY;
+  }
+
   class AssetManager {
     constructor(manifest = ASSET_MANIFEST) {
       this.manifest = manifest;
@@ -350,7 +381,7 @@
         img.onerror = () => reject(new Error(`Không thể tải ảnh: ${src}`));
         img.src =
           src.includes("wolf_biped/") || src.includes("wolf_anim/")
-            ? `${src}?v=20261207c`
+            ? `${src}?v=20261207d`
             : src;
       });
     }
@@ -379,7 +410,8 @@
           processed.frameCount = fc;
           processed.frameWidth = Math.floor(processed.width / fc);
           processed.frameHeight = processed.height;
-          processed.feetY = processed.height > 260 ? 344 : processed.height >= 230 ? 232 : 197;
+          const fallbackFeetY = processed.height > 260 ? 344 : processed.height >= 230 ? 231 : 196;
+          processed.feetY = measureSheetFeetY(processed.canvas, processed.width, processed.height, fallbackFeetY);
         } else if (islandEvilSet.has(key)) {
           this.sprites[`${key}_evil`] = createEvilIslandSprite(processed, key);
         }
