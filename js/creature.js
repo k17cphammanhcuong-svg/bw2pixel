@@ -5262,6 +5262,7 @@
       const visH = this.drawHeight * this._poseScaleY;
       const visW = this.drawHeight * this._poseScaleX;
       const flipX = allowFlipX && this.facing === -1 ? -1 : 1;
+      const biped = this.isBiped();
 
       // Chuyển tiếp giữa 2 trạng thái: hủy bóng mờ nếu vừa lật hướng (tránh lỗi sói 2 đầu), thêm nén nhẹ 85ms!
       if (this.lastAnimSnap) {
@@ -5653,7 +5654,6 @@
       }
 
       // 6a. Biến đổi Hình Dạng theo 10 Mốc Trưởng Thành (Mức 7+ đứng 2 chân) + Vòng Hồi Phục Kiệt Sức
-      const biped = this.isBiped();
       if (this.isStunned()) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";

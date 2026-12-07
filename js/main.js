@@ -2640,9 +2640,13 @@
         const topH = topRect && topRect.height > 0 ? Math.ceil(topRect.bottom - vpRect.top) : 64;
         const botH = botRect && botRect.height > 0 ? Math.ceil(vpRect.bottom - botRect.top) : 72;
         const wfH = wfRect && wfRect.height > 0 ? Math.ceil(wfRect.height) : 44;
-        vp.style.setProperty("--hud-top-h", `${topH}px`);
-        vp.style.setProperty("--hud-bottom-h", `${botH}px`);
-        vp.style.setProperty("--wf-h", `${wfH}px`);
+        const sig = `${topH}|${botH}|${wfH}`;
+        if (this._lastHudMetricSig !== sig) {
+          this._lastHudMetricSig = sig;
+          vp.style.setProperty("--hud-top-h", `${topH}px`);
+          vp.style.setProperty("--hud-bottom-h", `${botH}px`);
+          vp.style.setProperty("--wf-h", `${wfH}px`);
+        }
       }
 
       if (this.camera) {
@@ -4768,7 +4772,14 @@
         window.visualViewport.addEventListener("resize", () => this.resizeCanvas());
       }
       if (typeof ResizeObserver === "function") {
-        this._hudResizeObserver = new ResizeObserver(() => this.syncHudLayoutMetrics());
+        this._hudMetricsRaf = 0;
+        this._hudResizeObserver = new ResizeObserver(() => {
+          if (this._hudMetricsRaf) return;
+          this._hudMetricsRaf = requestAnimationFrame(() => {
+            this._hudMetricsRaf = 0;
+            this.syncHudLayoutMetrics();
+          });
+        });
         if (this.hudTopBar) this._hudResizeObserver.observe(this.hudTopBar);
         if (this.commandDock) this._hudResizeObserver.observe(this.commandDock);
         if (this.roleDock) this._hudResizeObserver.observe(this.roleDock);
