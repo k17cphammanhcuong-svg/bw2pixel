@@ -4,10 +4,10 @@
   const Entity = global.BW2.Entity;
 
   const EQUIP_SLOTS = {
-    armor: { id: "armor", label: "Chiến Giáp", icon: "🛡", short: "Giáp" },
+    armor: { id: "armor", label: "Ấn Giáp", icon: "🛡", short: "Giáp" },
     crest: { id: "crest", label: "Thần Ấn", icon: "🔮", short: "Ấn" },
-    claw: { id: "claw", label: "Thần Trảo", icon: "⚔", short: "Trảo" },
-    collar: { id: "collar", label: "Vòng Cổ Thần", icon: "💠", short: "Vòng" },
+    claw: { id: "claw", label: "Ấn Trảo", icon: "⚔", short: "Trảo" },
+    collar: { id: "collar", label: "Ấn Vòng", icon: "💠", short: "Vòng" },
   };
 
   const SLOT_ORDER = ["armor", "crest", "claw", "collar"];
@@ -318,7 +318,7 @@
       };
       this.inventory = [];
       this.maxInventory = 16;
-      this.essence = 0; // Tinh Hoa Biển
+      this.essence = 0; // Kim Cương (giữ tên trường essence để tương thích bản lưu cũ)
       this.selectedItemId = null;
 
       // Bảo hiểm (Pity)
@@ -406,7 +406,7 @@
           ],
           collar: [
             { id: "swift_hunt", label: "Thần Hành: Tăng 12% tốc độ đánh khi truy kích" },
-            { id: "sea_luck", label: "Phúc Hải Thần: +15% Tinh Hoa Biển khi phân giải" },
+            { id: "sea_luck", label: "Phúc Hải Thần: +15% Kim Cương khi phân giải" },
           ],
         };
         affix = pickRandom(affixPool[chosenSlot]);
@@ -614,10 +614,10 @@
       if (item.level >= item.maxLevel) return { ok: false, reason: "Đã đạt cấp tối đa +5!" };
       const cost = this.getEnchantCost(item);
       if (this.essence < cost.essence) {
-        return { ok: false, reason: `Thiếu Tinh Hoa Biển (${this.essence}/${cost.essence})` };
+        return { ok: false, reason: `Thiếu Kim Cương (${this.essence}/${cost.essence})` };
       }
       if (village && village.mana < cost.mana) {
-        return { ok: false, reason: `Thiếu Mana (${Math.floor(village.mana)}/${cost.mana})` };
+        return { ok: false, reason: `Thiếu Niềm Tin (${Math.floor(village.mana)}/${cost.mana})` };
       }
 
       this.essence -= cost.essence;

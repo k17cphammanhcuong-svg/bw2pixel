@@ -66,11 +66,43 @@ button:focus-visible {
 
 /* ==================== FULL-VIEWPORT GAME STAGE ==================== */
 .game-viewport {
+  --hud-top-h: 64px;
+  --hud-bottom-h: 72px;
+  --wf-h: 46px;
   position: relative;
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
   background: radial-gradient(circle at 50% 45%, #164e70 0%, #0b2436 100%);
+}
+
+/* Chế độ Toàn Cảnh Sạch (Ẩn toàn bộ HUD để nhìn trọn hòn đảo không bị che) */
+.game-viewport.hud-hidden .hud-top-bar,
+.game-viewport.hud-hidden .workforce-rail,
+.game-viewport.hud-hidden .mind-drawer,
+.game-viewport.hud-hidden .command-dock,
+.game-viewport.hud-hidden .guide-banner,
+.game-viewport.hud-hidden .event-banner,
+.game-viewport.hud-hidden .touch-mode-chip,
+.game-viewport.hud-hidden .world-popup {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-8px) !important;
+  visibility: hidden !important;
+}
+
+.hud-restore-bar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-hud-restore {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 248, 224, 0.2);
 }
 
 .canvas-stage,
@@ -289,6 +321,7 @@ button:focus-visible {
 .res-stone { color: #b8dcf5; }
 .res-grain { color: #ffe27a; }
 .res-mana { color: #72e8f7; }
+.res-diamond { color: #a8f4ff; font-size: 0.85rem; }
 .res-imp { color: #f5cf6e; }
 
 .res-label {
@@ -753,18 +786,19 @@ button:focus-visible {
   color: #fff2ef;
 }
 
-/* ==================== WORKFORCE FLOATING RAIL ==================== */
+/* ==================== WORKFORCE FLOATING RAIL (− / + STEPPERS) ==================== */
 .workforce-rail {
   position: absolute;
-  top: 72px;
-  left: 12px;
+  top: calc(var(--hud-top-h) + 8px);
+  left: max(12px, env(safe-area-inset-left));
   z-index: 18;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right)));
   padding: 5px 10px;
+  transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui);
 }
 
 .workforce-toggle-btn {
@@ -816,38 +850,74 @@ button:focus-visible {
   padding-right: 4px;
 }
 
-.role-btn {
-  appearance: none;
+.role-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 30px;
+  background: rgba(13, 22, 27, 0.88);
+  border: 1px solid rgba(163, 133, 80, 0.48);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.role-stepper.is-needed {
+  border-color: #ff9c42;
+  background: rgba(84, 42, 18, 0.82);
+}
+
+.role-step-mid {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 3px 8px;
+  gap: 4px;
+  padding: 2px 7px;
   font-family: var(--font-ui);
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--ink-parchment);
-  background: rgba(13, 22, 27, 0.85);
-  border: 1px solid rgba(163, 133, 80, 0.45);
-  border-radius: var(--radius-control);
-  cursor: pointer;
   white-space: nowrap;
-  transition: border-color 130ms ease, background-color 130ms ease, transform 90ms var(--ease-ui);
 }
 
-.role-btn:hover {
-  border-color: var(--bronze-bright);
-  background: #1e313b;
+.role-step-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 0 6px;
+  background: rgba(34, 52, 62, 0.9);
+  border: none;
+  color: var(--bronze-bright);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.role-btn:active {
-  transform: translateY(1px);
+.role-step-btn.is-minus {
+  border-right: 1px solid rgba(163, 133, 80, 0.28);
+  color: #ffb29e;
 }
 
-.role-btn.is-needed {
-  border-color: #ff9c42;
-  background: rgba(84, 42, 18, 0.82);
-  color: #ffebc2;
+.role-step-btn.is-plus {
+  border-left: 1px solid rgba(163, 133, 80, 0.28);
+  color: #ffe48a;
+}
+
+.role-step-btn:hover:not(:disabled) {
+  background: #2f4b58;
+  color: #fff6dc;
+}
+
+.role-step-btn:active:not(:disabled) {
+  background: #406170;
+}
+
+.role-step-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
 }
 
 .role-cnt {
@@ -857,20 +927,6 @@ button:focus-visible {
   line-height: 1;
   color: var(--good-cyan);
   font-variant-numeric: tabular-nums;
-}
-
-.role-plus {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  background: #273e48;
-  color: #ffe28a;
-  font-size: 0.78rem;
-  font-weight: 700;
-  border-radius: 1px;
-  line-height: 1;
 }
 
 .workforce-meta {
@@ -899,14 +955,14 @@ button:focus-visible {
   display: none;
 }
 
-/* ==================== SLIDE-OVER MIND & EQUIPMENT DRAWER ==================== */
+/* ==================== SLIDE-OVER MIND, SIGILS & APEX UPGRADE DRAWER ==================== */
 .mind-drawer {
   position: absolute;
-  top: 72px;
-  right: 12px;
-  bottom: 84px;
-  width: 358px;
-  z-index: 22;
+  top: calc(var(--hud-top-h) + 8px);
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--hud-bottom-h) + 10px);
+  width: 368px;
+  z-index: 28;
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -945,9 +1001,9 @@ button:focus-visible {
 
 .drawer-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 10px 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--bronze-hairline);
   background: rgba(10, 17, 22, 0.45);
   flex-shrink: 0;
@@ -958,16 +1014,18 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 36px;
+  padding: 4px 6px;
   font-family: var(--font-ui);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-muted);
   background: rgba(18, 28, 34, 0.8);
   border: 1px solid rgba(163, 133, 80, 0.3);
   border-radius: var(--radius-control);
   cursor: pointer;
+  white-space: nowrap;
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
 }
 
@@ -988,6 +1046,158 @@ button:focus-visible {
   font-size: 1.05rem;
   color: var(--imperial-gold);
   font-variant-numeric: tabular-nums;
+}
+
+.tab-lock {
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.tab-lock.is-unlocked {
+  color: var(--imperial-gold);
+}
+
+/* ==================== LEVEL 10 APEX UPGRADE PANEL ==================== */
+.apex-locked-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 18px 14px;
+  background: rgba(10, 18, 24, 0.72);
+  border: 1px solid rgba(226, 197, 138, 0.35);
+  border-radius: var(--radius-panel);
+}
+
+.apex-lock-icon {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  background: rgba(45, 36, 20, 0.85);
+  border: 1.5px solid var(--bronze-base);
+  border-radius: 50%;
+}
+
+.apex-lock-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  letter-spacing: 0.05em;
+  color: var(--imperial-gold);
+}
+
+.apex-lock-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #cfe0e6;
+}
+
+.apex-lock-progress {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.apex-unlocked-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.apex-currency-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(10, 18, 24, 0.76);
+  border: 1px solid rgba(226, 197, 138, 0.32);
+  border-radius: var(--radius-control);
+}
+
+.apex-curr-item {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.apex-curr-item strong {
+  font-family: var(--font-pixel);
+  font-size: 1.24rem;
+  color: var(--imperial-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.apex-intro {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.42;
+  color: #c7dce3;
+}
+
+.apex-upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apex-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  background: rgba(14, 24, 30, 0.84);
+  border: 1px solid rgba(163, 133, 80, 0.45);
+  border-radius: var(--radius-control);
+}
+
+.apex-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.apex-card-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-parchment);
+}
+
+.apex-card-lv {
+  font-family: var(--font-pixel);
+  font-size: 1.12rem;
+  color: var(--imperial-gold);
+  background: rgba(58, 45, 22, 0.75);
+  border: 1px solid rgba(243, 207, 114, 0.42);
+  padding: 1px 7px;
+  border-radius: 2px;
+}
+
+.apex-card-bonus {
+  font-size: 0.74rem;
+  color: #9be8d8;
+  line-height: 1.35;
+}
+
+.apex-card-next {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.apex-card-btn {
+  width: 100%;
+  margin-top: 2px;
+  min-height: 36px;
 }
 
 .drawer-body {
@@ -1698,7 +1908,7 @@ button:focus-visible {
 /* Nút hủy bản thiết kế */
 .btn-cancel-bp {
   position: absolute;
-  bottom: 84px;
+  bottom: calc(var(--hud-bottom-h) + 12px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 26;
@@ -1712,7 +1922,7 @@ button:focus-visible {
 /* Dải nhắc trạng thái cảm ứng (chạm niệm phép / kéo đặt công trình) */
 .touch-mode-chip {
   position: absolute;
-  bottom: 84px;
+  bottom: calc(var(--hud-bottom-h) + 12px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 24;
@@ -1732,16 +1942,20 @@ button:focus-visible {
   pointer-events: none;
 }
 
+.btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
+  bottom: calc(var(--hud-bottom-h) + 60px);
+}
+
 /* Oracle Modal (Thỉnh Ý Thần Linh) */
 .oracle-modal {
   position: absolute;
-  bottom: 84px;
-  left: 16px;
+  bottom: calc(var(--hud-bottom-h) + 12px);
+  left: max(16px, env(safe-area-inset-left));
   width: min(460px, calc(100vw - 32px));
   padding: 14px 16px;
   border: 2px solid var(--imperial-gold);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), 0 0 22px rgba(243, 207, 114, 0.25);
-  z-index: 26;
+  z-index: 27;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1809,7 +2023,7 @@ button:focus-visible {
 /* Guide Banner & Event Banner */
 .guide-banner {
   position: absolute;
-  bottom: 84px;
+  bottom: calc(var(--hud-bottom-h) + 12px);
   left: 50%;
   transform: translateX(-50%);
   max-width: min(500px, calc(100vw - 32px));
@@ -1840,7 +2054,7 @@ button:focus-visible {
 
 .event-banner {
   position: absolute;
-  top: 74px;
+  top: calc(var(--hud-top-h) + var(--wf-h) + 12px);
   left: 50%;
   transform: translateX(-50%);
   max-width: min(460px, calc(100vw - 32px));
@@ -2075,7 +2289,7 @@ button:focus-visible {
 
   /* Thanh Nhân Lực thu gọn mặc định 1 chạm trên iPhone -> mở rộng góc nhìn đảo */
   .workforce-rail {
-    top: calc(max(6px, env(safe-area-inset-top)) + 90px);
+    top: calc(var(--hud-top-h) + 8px);
     left: max(6px, env(safe-area-inset-left));
     right: auto;
     max-width: calc(100vw - max(12px, env(safe-area-inset-left) + env(safe-area-inset-right)));
@@ -2114,18 +2328,21 @@ button:focus-visible {
     display: flex;
   }
 
-  .role-btn {
+  .role-stepper {
     min-height: 44px;
-    padding: 6px 10px;
-    font-size: 0.8rem;
-    flex: 1 1 auto;
+    flex: 1 1 46%;
     justify-content: space-between;
   }
 
-  .role-plus {
-    width: 22px;
-    height: 22px;
-    font-size: 0.9rem;
+  .role-step-btn {
+    min-width: 38px;
+    font-size: 1.08rem;
+  }
+
+  .role-step-mid {
+    flex: 1 1 auto;
+    justify-content: center;
+    font-size: 0.8rem;
   }
 
   .workforce-meta {
@@ -2263,11 +2480,11 @@ button:focus-visible {
     display: inline;
   }
 
-  /* Popup & banner luôn nằm gọn phía trên thanh 2 tầng */
+  /* Popup & banner tự động neo trên thanh 2 tầng bằng biến động --hud-bottom-h */
   .oracle-modal {
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
+    bottom: calc(var(--hud-bottom-h) + 8px);
     width: auto;
   }
 
@@ -2276,7 +2493,7 @@ button:focus-visible {
   }
 
   .guide-banner {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
+    bottom: calc(var(--hud-bottom-h) + 8px);
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));
     transform: none;
@@ -2284,21 +2501,21 @@ button:focus-visible {
   }
 
   .btn-cancel-bp {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 116px);
+    bottom: calc(var(--hud-bottom-h) + 10px);
     min-height: 44px;
     padding: 8px 18px;
   }
 
   .touch-mode-chip {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
+    bottom: calc(var(--hud-bottom-h) + 8px);
   }
 
   .btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
-    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 166px);
+    bottom: calc(var(--hud-bottom-h) + 60px);
   }
 
   .event-banner {
-    top: calc(max(6px, env(safe-area-inset-top)) + 136px);
+    top: calc(var(--hud-top-h) + var(--wf-h) + 8px);
   }
 
   .settings-popover {
@@ -2423,7 +2640,7 @@ button:focus-visible {
 
   /* Nhân lực thu gọn góc trái trên */
   .workforce-rail {
-    top: calc(max(4px, env(safe-area-inset-top)) + 48px);
+    top: calc(var(--hud-top-h) + 6px);
     left: max(10px, env(safe-area-inset-left));
     right: auto;
     max-width: calc(100vw - max(20px, env(safe-area-inset-left) + env(safe-area-inset-right)));
@@ -2462,10 +2679,13 @@ button:focus-visible {
     display: flex;
   }
 
-  .role-btn {
+  .role-stepper {
     min-height: 38px;
-    padding: 4px 8px;
     flex: 0 0 auto;
+  }
+
+  .role-step-btn {
+    min-width: 32px;
   }
 
   /* Thanh điều khiển 1 hàng siêu gọn cho màn hình ngang (giữ >75% chiều cao cho đảo) */
@@ -2549,7 +2769,7 @@ button:focus-visible {
     top: max(4px, env(safe-area-inset-top));
     right: max(10px, env(safe-area-inset-right));
     bottom: max(4px, env(safe-area-inset-bottom));
-    width: min(360px, 52vw);
+    width: min(368px, 54vw);
     z-index: 35;
   }
 
@@ -2557,7 +2777,7 @@ button:focus-visible {
     left: max(12px, env(safe-area-inset-left));
     right: auto;
     width: min(440px, 64vw);
-    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 54px);
+    bottom: calc(var(--hud-bottom-h) + 6px);
     padding: 10px 12px;
     gap: 6px;
   }
@@ -2565,15 +2785,15 @@ button:focus-visible {
   .guide-banner,
   .btn-cancel-bp,
   .touch-mode-chip {
-    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 54px);
+    bottom: calc(var(--hud-bottom-h) + 6px);
   }
 
   .btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
-    bottom: calc(max(4px, env(safe-area-inset-bottom)) + 102px);
+    bottom: calc(var(--hud-bottom-h) + 52px);
   }
 
   .event-banner {
-    top: calc(max(4px, env(safe-area-inset-top)) + 50px);
+    top: calc(var(--hud-top-h) + var(--wf-h) + 6px);
     padding: 5px 12px;
   }
 }

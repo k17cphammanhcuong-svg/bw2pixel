@@ -373,6 +373,13 @@
       this.combatHitCount = 0;
       this.equipVfxTimer = 0;
       this.slamJumpTimer = 0;
+      // Nâng cấp Thần Lực Cự Thú (chỉ mở khóa tại Mức 10 — 100% Trưởng Thành)
+      this.apexUpgrades = {
+        hp: 0,
+        atk: 0,
+        speed: 0,
+        magic: 0,
+      };
       this.maxHp = 157;
       this.hp = 157;
       this.atk = 21;
@@ -646,18 +653,145 @@
       return this.stunnedTimer > 0;
     }
 
-    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị */
+    isApexUnlocked() {
+      return (this.growth || 0) >= 100;
+    }
+
+    getApexUpgradeDefs() {
+      return {
+        hp: {
+          key: "hp",
+          icon: "❤️",
+          name: "Thể Phách Cự Thú",
+          perLevelText: "+38 HP tối đa · +0.6 HP/giây",
+          baseMana: 35,
+          stepMana: 20,
+          baseDiamond: 14,
+          stepDiamond: 10,
+        },
+        atk: {
+          key: "atk",
+          icon: "⚔",
+          name: "Uy Lực Thần Trảo",
+          perLevelText: "+7 ATK · +1.5% Chí mạng",
+          baseMana: 40,
+          stepMana: 22,
+          baseDiamond: 16,
+          stepDiamond: 11,
+        },
+        speed: {
+          key: "speed",
+          icon: "⚡",
+          name: "Thần Tốc Lôi Bộ",
+          perLevelText: "+6% Tốc chạy · -3% Hồi phép",
+          baseMana: 35,
+          stepMana: 18,
+          baseDiamond: 14,
+          stepDiamond: 10,
+        },
+        magic: {
+          key: "magic",
+          icon: "🔮",
+          name: "Thánh Ấn Ma Lực",
+          perLevelText: "+10% Uy lực Phép · +8% Nạp Tuyệt Kỹ",
+          baseMana: 45,
+          stepMana: 24,
+          baseDiamond: 18,
+          stepDiamond: 12,
+        },
+      };
+    }
+
+    getApexUpgradeCost(statKey) {
+      const defs = this.getApexUpgradeDefs();
+      const def = defs[statKey];
+      if (!def) return null;
+      const lv = (this.apexUpgrades && this.apexUpgrades[statKey]) || 0;
+      return {
+        mana: def.baseMana + lv * def.stepMana,
+        diamond: def.baseDiamond + lv * def.stepDiamond,
+      };
+    }
+
+    getApexBonuses() {
+      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
+      const hpLv = Math.max(0, Math.floor(u.hp || 0));
+      const atkLv = Math.max(0, Math.floor(u.atk || 0));
+      const spdLv = Math.max(0, Math.floor(u.speed || 0));
+      const magLv = Math.max(0, Math.floor(u.magic || 0));
+      return {
+        hpBonus: hpLv * 38,
+        hpRegenBonus: hpLv * 0.6,
+        atkBonus: atkLv * 7,
+        critBonus: atkLv * 1.5,
+        speedBonus: Math.min(75, spdLv * 6),
+        cooldownReduce: Math.min(35, spdLv * 3),
+        spellPowerBonus: magLv * 10,
+        ultChargeBonus: magLv * 8,
+      };
+    }
+
+    upgradeApexStat(statKey, village, particles = null, sfx = null) {
+      if (!this.isApexUnlocked()) {
+        return { ok: false, reason: "Cần đạt Mức 10 (100% Trưởng Thành)!" };
+      }
+      const defs = this.getApexUpgradeDefs();
+      const def = defs[statKey];
+      if (!def) return { ok: false, reason: "Chỉ số không hợp lệ." };
+      const cost = this.getApexUpgradeCost(statKey);
+      const curMana = village ? Math.floor(village.mana) : 0;
+      const curDiamond = this.equipment ? this.equipment.essence : 0;
+      if (curMana < cost.mana) {
+        return { ok: false, reason: `Thiếu Niềm Tin (${curMana}/${cost.mana})` };
+      }
+      if (curDiamond < cost.diamond) {
+        return { ok: false, reason: `Thiếu Kim Cương (${curDiamond}/${cost.diamond})` };
+      }
+
+      if (village) village.mana = Math.max(0, village.mana - cost.mana);
+      if (this.equipment) this.equipment.essence = Math.max(0, this.equipment.essence - cost.diamond);
+      if (!this.apexUpgrades) this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0 };
+      this.apexUpgrades[statKey] = (this.apexUpgrades[statKey] || 0) + 1;
+
+      this.syncCombatStats(village);
+      this.evolveVfx = { timer: 0.75, maxTime: 0.75, isEvil: this.isEvil() };
+      this.playActionAnim("wolf_happy_pet", 0.75);
+      if (sfx) sfx.growUp();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 18, 128, "#ffd764");
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 18,
+          `★ ${def.name.toUpperCase()} +${this.apexUpgrades[statKey]}!`,
+          "#ffd764",
+          24
+        );
+      }
+      this.currentThought = `${def.name} đạt cấp +${this.apexUpgrades[statKey]} — thần lực cuộn trào!`;
+      this.pushLog(`★ Nâng cấp ${def.name} lên Cấp +${this.apexUpgrades[statKey]} (-${cost.mana}✦, -${cost.diamond}💎).`);
+      return { ok: true, level: this.apexUpgrades[statKey], def };
+    }
+
+    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Nâng Cấp Mức 10 */
     syncCombatStats(village) {
       const buffs = village && typeof village.getShrineBuffs === "function"
         ? village.getShrineBuffs()
         : { hpBonus: 0, atkBonus: 0 };
-      const eq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
+      const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
+      const apex = this.getApexBonuses();
+      const eq = Object.assign({}, rawEq, {
+        hpRegen: (rawEq.hpRegen || 0) + apex.hpRegenBonus,
+        critChance: Math.min(80, (rawEq.critChance || 0) + apex.critBonus),
+        cooldownReduce: Math.min(60, (rawEq.cooldownReduce || 0) + apex.cooldownReduce),
+        spellPower: (rawEq.spellPower || 0) + apex.spellPowerBonus,
+        speedBonus: (rawEq.speedBonus || 0) + apex.speedBonus,
+      });
       this.equipStats = eq;
       const arch = typeof this.getArchetype === "function" ? this.getArchetype() : ARCHETYPES.origin;
 
       const prevMax = this.maxHp || 157;
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
-      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0)) * guardianHpMult;
+      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0) + apex.hpBonus) * guardianHpMult;
       this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1));
       if (this.maxHp > prevMax) {
         this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
@@ -666,7 +800,7 @@
       const evilAtkMult = this.isEvil() ? 1.25 : 1.0;
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
-      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) * evilAtkMult * feralAtkMult * nightBuffMult;
+      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + apex.atkBonus) * evilAtkMult * feralAtkMult * nightBuffMult;
       this.atk = Math.round(baseAtk * (eq.atkPctMult || 1));
       this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100));
     }
@@ -1005,7 +1139,12 @@
     }
 
     addUltCharge(amount) {
-      this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + amount));
+      let eff = amount;
+      if (eff > 0 && typeof this.getApexBonuses === "function") {
+        const apex = this.getApexBonuses();
+        eff *= 1 + (apex.ultChargeBonus || 0) / 100;
+      }
+      this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + eff));
     }
 
     /** 5 Tuyệt Kỹ Chủ Động RIÊNG BIỆT theo từng Hình Thái Tính Cách (khi Nộ / Linh Khí đạt 100%) */
@@ -5298,6 +5437,9 @@
         ctx.restore();
       }
 
+      // 2b. Quỹ đạo 3D phía SAU Sói Thần (các Ấn Ký đang xoay ra sau lưng: sin < 0)
+      this.renderOrbitingSigils(ctx, "back", drawX, drawY - this.z, visW, visH, biped, baseKey);
+
       const dx = Math.round(-destW / 2);
       const dy = Math.round(-destH + feetPad);
 
@@ -5754,140 +5896,8 @@
         }
       }
 
-      // 6b. Hiển thị 4 Món Trang Bị tinh gọn, bám hướng & trạng thái (ẩn giáp/vòng cổ tĩnh khi ngủ, quay lưng hoặc vung đòn mạnh)
-      if (this.equipment) {
-        const eq = this.equipment.equipped;
-        const rarMap = global.BW2.RARITIES || {};
-        const evil = this.isEvil();
-        const isSleeping = this.aiState === "SLEEPING" || this.isStunned() || baseKey === "wolf_biped_meditate";
-        const isAway = this.moveDir === "up" && this.isMoving && !this.actionAnim;
-        const isFront = this.moveDir === "down" && this.isMoving && !this.actionAnim;
-        const isSwinging = Boolean(
-          this.actionAnim &&
-            (this.actionAnim.key === "wolf_attack_bite" ||
-              this.actionAnim.key === "wolf_fish_pounce" ||
-              this.actionAnim.key === "wolf_yawn_stretch")
-        );
-        const showBodyGear = !isSleeping && !isAway && !isSwinging;
-
-        // 1. 🛡 CHIẾN GIÁP: Điểm nhấn giáp vai & lõi ngọc ngực mảnh gọn (không che lấp chi tiết sprite Pixel Art)
-        if (eq.armor && showBodyGear) {
-          const rCol = (rarMap[eq.armor.rarity] && rarMap[eq.armor.rarity].color) || "#7cf5ff";
-          const darkMetal = "#1e2630";
-          const midMetal = "#46586b";
-          ctx.save();
-          if (biped) {
-            const pW = Math.max(9, Math.round(visW * 0.095));
-            const pH = Math.max(7, Math.round(visH * 0.068));
-            const shY = Math.round(drawY - visH * 0.72);
-            for (const side of [-1, 1]) {
-              const px = Math.round(drawX + side * visW * 0.165 - pW / 2);
-              ctx.fillStyle = darkMetal;
-              ctx.fillRect(px - 1, shY - 1, pW + 2, pH + 2);
-              ctx.fillStyle = midMetal;
-              ctx.fillRect(px, shY, pW, pH);
-              ctx.fillStyle = rCol;
-              ctx.fillRect(px, shY, pW, 2);
-              ctx.fillRect(px + Math.round(pW * 0.35), shY + Math.round(pH * 0.42), Math.max(3, Math.round(pW * 0.3)), 3);
-            }
-            const chX = Math.round(drawX + (isFront ? 0 : this.facing * visW * 0.02));
-            const chY = Math.round(drawY - visH * 0.61);
-            ctx.fillStyle = darkMetal;
-            ctx.fillRect(chX - 5, chY - 5, 10, 10);
-            ctx.fillStyle = rCol;
-            ctx.fillRect(chX - 3, chY - 3, 6, 6);
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(chX - 1, chY - 1, 2, 2);
-          } else if (!isFront) {
-            // Dạng 4 chân: Giáp yên lưng gọn gàng theo sống lưng
-            const bw = Math.max(18, Math.round(visW * 0.26));
-            const bh = Math.max(9, Math.round(visH * 0.11));
-            const ax = Math.round(drawX - bw / 2);
-            const ay = Math.round(drawY - visH * 0.56);
-            ctx.fillStyle = darkMetal;
-            ctx.fillRect(ax - 1, ay - 1, bw + 2, bh + 2);
-            ctx.fillStyle = midMetal;
-            ctx.fillRect(ax, ay, bw, bh);
-            ctx.fillStyle = rCol;
-            ctx.fillRect(ax, ay, bw, 2);
-            ctx.fillRect(ax, ay + bh - 2, bw, 2);
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(Math.round(drawX - 2), Math.round(ay + bh * 0.35), 4, 4);
-          }
-          ctx.restore();
-        }
-
-        // 2. 💠 VÒNG CỔ THẦN: Mặt ngọc gọn ở cổ/ngực (tự căn giữa khi đi thẳng về phía trước)
-        if (eq.collar && showBodyGear) {
-          const cCol = (rarMap[eq.collar.rarity] && rarMap[eq.collar.rarity].color) || "#8ef7c8";
-          const neckX = Math.round(drawX + (isFront ? 0 : this.facing * visW * (biped ? 0.04 : 0.16)));
-          const neckY = Math.round(drawY - visH * (biped ? 0.74 : 0.58));
-          const cw = Math.max(11, Math.round(visW * (biped ? 0.12 : 0.14)));
-          ctx.save();
-          ctx.fillStyle = "#1b222a";
-          ctx.fillRect(neckX - Math.round(cw / 2) - 1, neckY - 2, cw + 2, 5);
-          ctx.fillStyle = cCol;
-          ctx.fillRect(neckX - Math.round(cw / 2), neckY - 1, cw, 3);
-          ctx.fillStyle = "#1b222a";
-          ctx.fillRect(neckX - 4, neckY + 1, 8, 7);
-          ctx.fillStyle = cCol;
-          ctx.fillRect(neckX - 2, neckY + 2, 4, 4);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(neckX - 1, neckY + 3, 2, 2);
-          ctx.restore();
-        }
-
-        // 3. ⚔ THẦN TRẢO: Tia năng lượng sắc gọn quanh móng vuốt (ẩn khi ngủ, quay lưng hoặc vung đòn đã có clawVfx)
-        if (eq.claw && showBodyGear && !isFront) {
-          const clCol = (rarMap[eq.claw.rarity] && rarMap[eq.claw.rarity].color) || "#ff8c52";
-          const hx = Math.round(drawX + this.facing * visW * (biped ? 0.22 : 0.25));
-          const hy = Math.round(drawY - visH * (biped ? 0.44 : 0.14));
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = 0.82;
-          ctx.strokeStyle = clCol;
-          ctx.lineWidth = 2;
-          for (let k = -1; k <= 1; k++) {
-            ctx.beginPath();
-            ctx.moveTo(hx, hy + k * 3.5);
-            ctx.lineTo(hx + this.facing * Math.max(8, Math.round(visW * 0.075)), hy + k * 4.5 + 3);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-
-        // 4. 🔮 THẦN ẤN: Ấn phù 8 góc bay lơ lửng độc lập bên vai Sói (tự hạ thấp khi ngồi thiền/ngủ — luôn bám mượt!)
-        if (eq.crest) {
-          const crCol = (rarMap[eq.crest.rarity] && rarMap[eq.crest.rarity].color) || "#c97bff";
-          const casting = this.aiState === "THINKING" && this.thinking && this.thinking.spellKey;
-          const orbitAng = this.animTime * (casting ? 4.2 : 1.8);
-          const ox = Math.round(drawX - this.facing * visW * (biped ? 0.28 : 0.30) + Math.cos(orbitAng) * 7);
-          const crestH = isSleeping ? (biped ? 0.68 : 0.56) : biped ? 0.88 : 0.80;
-          const oy = Math.round(drawY - visH * crestH + Math.sin(orbitAng * 1.4) * 5);
-          const sz = Math.max(7, Math.round(visH * 0.062));
-          ctx.save();
-          ctx.translate(ox, oy);
-          ctx.fillStyle = "rgba(18, 22, 32, 0.72)";
-          ctx.beginPath();
-          ctx.arc(0, 0, sz + 3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.rotate(this.animTime * (casting ? 3.5 : 1.3));
-          ctx.strokeStyle = crCol;
-          ctx.globalAlpha = casting ? 0.96 : 0.85;
-          ctx.lineWidth = 2.2;
-          ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
-          ctx.rotate(Math.PI / 4);
-          ctx.strokeStyle = evil ? "#ffd257" : "#ffffff";
-          ctx.lineWidth = 1.8;
-          ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
-          ctx.fillStyle = crCol;
-          ctx.beginPath();
-          ctx.arc(0, 0, Math.max(3, Math.round(sz * 0.45)), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
+      // 6b. Quỹ đạo 3D phía TRƯỚC Sói Thần (4 Ấn Ký Trang Bị xoay nghiêng theo phẩm chất, có chiều sâu trước/sau!)
+      this.renderOrbitingSigils(ctx, "front", drawX, drawY - this.z, visW, visH, biped, baseKey);
 
       // 7. 3 Vệt Móng Vuốt Phát Sáng (Triple Glowing Claw Slash) trên mọi đòn cận chiến!
       if (this.clawVfx.length > 0) {
@@ -6510,6 +6520,239 @@
 
       ctx.restore();
       return by - 8;
+    }
+
+    /**
+     * Vẽ 4 Ấn Ký Trang Bị xoay quanh Sói Thần theo Quỹ Đạo Nghiêng 3D (có chiều sâu trước / sau).
+     * - pass === "back": vẽ nửa sau quỹ đạo & các ấn ký có depth = sin(angle) < 0 (nằm sau lưng Sói)
+     * - pass === "front": vẽ nửa trước quỹ đạo & các ấn ký có depth = sin(angle) >= 0 (nằm phía trước Sói)
+     * Màu sắc hoàn toàn theo phẩm chất (Thường / Hiếm / Sử Thi / Thần Thoại).
+     */
+    renderOrbitingSigils(ctx, pass, anchorX, anchorY, visW, visH, biped, baseKey) {
+      if (!this.equipment || !this.equipment.equipped) return;
+      const eq = this.equipment.equipped;
+      const slots = ["armor", "crest", "claw", "collar"];
+      const equippedList = [];
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        if (eq[slot]) equippedList.push({ slot, item: eq[slot], idx: i });
+      }
+      if (equippedList.length === 0) return;
+
+      const rarMap = global.BW2.RARITIES || {};
+      const isSleeping = this.aiState === "SLEEPING" || this.isStunned();
+      const isMeditating = baseKey === "wolf_biped_meditate";
+      const isActiveCombat =
+        Boolean(this.actionAnim) || (this.aiState === "THINKING" && this.thinking && this.thinking.spellKey);
+
+      const cx = Math.round(anchorX);
+      const centerRatio = isSleeping ? (biped ? 0.44 : 0.38) : isMeditating ? 0.50 : biped ? 0.56 : 0.48;
+      const cy = Math.round(anchorY - visH * centerRatio);
+      const rx = Math.max(30, visW * (biped ? 0.58 : 0.54));
+      const ry = Math.max(11, rx * 0.34);
+      const tilt = -0.22; // Quỹ đạo nghiêng 3D thanh thoát
+      const cosT = Math.cos(tilt);
+      const sinT = Math.sin(tilt);
+
+      const orbitSpeed = isActiveCombat ? 2.15 : isMeditating ? 1.65 : 1.2;
+      const baseAngle = this.animTime * orbitSpeed;
+
+      // 1. Vẽ vòng quỹ đạo mờ 3D (nửa sau khi pass === "back", nửa trước khi pass === "front")
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineWidth = 1.4;
+      const highestColor =
+        equippedList.some((e) => e.item.rarity === "mythic")
+          ? "#ffd764"
+          : equippedList.some((e) => e.item.rarity === "epic")
+          ? "#c97bff"
+          : equippedList.some((e) => e.item.rarity === "rare")
+          ? "#63c5ff"
+          : "#dfe6ed";
+      ctx.strokeStyle = highestColor;
+      ctx.globalAlpha = pass === "back" ? 0.14 : 0.24;
+      ctx.beginPath();
+      if (pass === "back") {
+        ctx.ellipse(0, 0, rx, ry, 0, Math.PI, Math.PI * 2);
+      } else {
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Tính vị trí từng Ấn Ký trên quỹ đạo 3D, lọc theo pass và sắp xếp theo chiều sâu depth
+      const renderQueue = [];
+      for (const entry of equippedList) {
+        const ang = baseAngle + entry.idx * (Math.PI * 0.5);
+        const depth = Math.sin(ang); // -1 (xa nhất sau lưng) .. +1 (gần nhất phía trước)
+        if (pass === "back" && depth >= 0) continue;
+        if (pass === "front" && depth < 0) continue;
+
+        const lx = Math.cos(ang) * rx;
+        const ly = depth * ry;
+        const px = cx + lx * cosT - ly * sinT;
+        const py = cy + lx * sinT + ly * cosT + Math.sin(this.animTime * 3.0 + entry.idx * 1.7) * 2.2;
+
+        // Vệt đuôi ngắn đi sau ấn ký trên quỹ đạo
+        const trailAng = ang - 0.28;
+        const tlx = Math.cos(trailAng) * rx;
+        const tly = Math.sin(trailAng) * ry;
+        const tx = cx + tlx * cosT - tly * sinT;
+        const ty = cy + tlx * sinT + tly * cosT;
+
+        renderQueue.push({
+          slot: entry.slot,
+          item: entry.item,
+          px,
+          py,
+          tx,
+          ty,
+          depth,
+        });
+      }
+
+      renderQueue.sort((a, b) => a.depth - b.depth);
+
+      const baseSize = Math.max(7, Math.min(14, Math.round(visH * 0.068)));
+      for (const node of renderQueue) {
+        const rar = rarMap[node.item.rarity] || rarMap.common || { color: "#dfe6ed", border: "#8c9aa8" };
+        const depthNorm = (node.depth + 1) * 0.5; // 0 (sau) -> 1 (trước)
+        const perspScale = 0.72 + depthNorm * 0.44;
+        const alpha = 0.56 + depthNorm * 0.44;
+        const sz = baseSize * perspScale;
+
+        // Vệt sáng quỹ đạo mảnh theo sau ấn ký
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = rar.color;
+        ctx.globalAlpha = alpha * 0.45;
+        ctx.lineWidth = Math.max(1.5, sz * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(node.tx, node.ty);
+        ctx.lineTo(node.px, node.py);
+        ctx.stroke();
+        ctx.restore();
+
+        this.drawSingleSigilGlyph(ctx, node.slot, node.item, node.px, node.py, sz, rar.color, alpha);
+      }
+    }
+
+    /** Vẽ từng Ấn Ký hình học sắc nét riêng biệt cho 4 ô Trang Bị */
+    drawSingleSigilGlyph(ctx, slot, item, x, y, sz, color, alpha) {
+      const isMythic = item.rarity === "mythic";
+      const isEpic = item.rarity === "epic";
+      const pulse = 1 + Math.sin(this.animTime * 4.5 + x * 0.05) * 0.06;
+      const r = sz * pulse;
+
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.globalAlpha = alpha;
+
+      // Nền đá tối giúp ấn ký luôn nổi bật cực rõ trên cả cỏ sáng lẫn biển xanh
+      ctx.fillStyle = "rgba(9, 15, 22, 0.76)";
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vòng hào quang ngoài cho Sử Thi / Thần Thoại
+      if (isMythic || isEpic) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = alpha * (isMythic ? 0.65 : 0.42);
+        ctx.lineWidth = isMythic ? 1.8 : 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + (isMythic ? 4.5 : 3.2), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = Math.max(1.6, r * 0.19);
+      ctx.lineJoin = "miter";
+
+      if (slot === "armor") {
+        // 🛡 ẤN GIÁP: Lục giác Hộ Mệnh + lõi khiên kim cương
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (Math.PI / 3) * k - Math.PI / 2;
+          const vx = Math.cos(a) * r;
+          const vy = Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.56);
+        ctx.lineTo(r * 0.46, 0);
+        ctx.lineTo(0, r * 0.56);
+        ctx.lineTo(-r * 0.46, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (slot === "crest") {
+        // 🔮 THẦN ẤN: Bát giác Sao 8 cánh tự xoay chậm
+        const rot = this.animTime * 1.4;
+        const sq = r * 0.78;
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = Math.max(1.2, r * 0.14);
+        ctx.strokeRect(-sq, -sq, sq * 2, sq * 2);
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2.2, r * 0.34), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (slot === "claw") {
+        // ⚔ ẤN TRẢO: Ấn Thoi Nanh Thần + 3 vết trảo phát sáng
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.05);
+        ctx.lineTo(r * 0.78, 0);
+        ctx.lineTo(0, r * 1.05);
+        ctx.lineTo(-r * 0.78, 0);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = Math.max(1.4, r * 0.16);
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(k * r * 0.28 - r * 0.16, -r * 0.45);
+          ctx.lineTo(k * r * 0.28 + r * 0.16, r * 0.45);
+          ctx.stroke();
+        }
+      } else {
+        // 💠 ẤN VÒNG: Vòng Sen đồng tâm + 4 hạt cổ ngữ xoay quanh
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+
+        const beadRot = -this.animTime * 1.8;
+        ctx.fillStyle = "#ffffff";
+        for (let k = 0; k < 4; k++) {
+          const a = beadRot + (Math.PI * 0.5) * k;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92, Math.max(1.4, r * 0.18), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Lõi sáng trắng tinh khiết ở tâm + điểm sáng cường hóa (+level)
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-1.2, -1.2, 2.4, 2.4);
+      ctx.restore();
     }
   }
 

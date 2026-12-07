@@ -532,6 +532,22 @@
         if (particles) particles.spawnText(this.x, this.y - 22, "Em bé cần lớn trước!", "#ffe27a", 18);
         return;
       }
+      if (!job || job === "idle") {
+        if (!this.profession) return;
+        this.profession = null;
+        this.carrying = null;
+        this.workTarget = null;
+        this.target = null;
+        this.workTick = 0;
+        this.state = "IDLE";
+        this.stateTimer = 0.2;
+        if (sfx) sfx.pickup();
+        if (particles) {
+          particles.spawnRing(this.x, this.y, 28, "#bfd1d6");
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, "Rảnh việc", "#dceef3", 18);
+        }
+        return;
+      }
       if (!PROFESSION_INFO[job]) return;
       this.profession = job;
       this.carrying = null;
