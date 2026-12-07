@@ -350,7 +350,7 @@
         img.onerror = () => reject(new Error(`Không thể tải ảnh: ${src}`));
         img.src =
           src.includes("wolf_biped/") || src.includes("wolf_anim/")
-            ? `${src}?v=20261207b`
+            ? `${src}?v=20261207c`
             : src;
       });
     }
