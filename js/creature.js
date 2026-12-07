@@ -5070,26 +5070,26 @@
       const fh = goodSheet.frameHeight || goodSheet.height;
       const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 231 : 196);
 
-      // Chuẩn hóa tỉ lệ giải phẫu theo từng tư thế: phóng to dáng đứng/đi 2 chân khớp độ vạm vỡ khi ngồi thiền
+      // Chuẩn hóa tỉ lệ giải phẫu 1:1 không bóp méo — toàn bộ 17 sheet Sói 2 chân đã đồng nhất cơ bắp & vạch chân
       const POSE_SCALE = {
-        // 2 chân (Biped) — lấy tư thế thiền vạm vỡ làm chuẩn đầu & vai cơ bắp
+        // 2 chân (Biped) — giữ nguyên tỷ lệ 1:1 chuẩn giải phẫu, đồng bộ đầu & vai giữa dáng ngồi thiền và dáng đứng
         wolf_biped_meditate: { sx: 0.96, sy: 0.96 },
-        wolf_biped_idle: { sx: 1.30, sy: 1.26 },
-        wolf_biped_walk: { sx: 1.28, sy: 1.25 },
-        wolf_biped_walk_down: { sx: 1.26, sy: 1.24 },
-        wolf_biped_walk_up: { sx: 1.24, sy: 1.23 },
-        wolf_biped_walk_down_diag: { sx: 1.31, sy: 1.26 },
-        wolf_biped_walk_up_diag: { sx: 1.26, sy: 1.24 },
-        wolf_biped_sprint: { sx: 1.18, sy: 1.24 },
-        wolf_biped_attack: { sx: 1.20, sy: 1.22 },
-        wolf_biped_heavy_slam: { sx: 1.22, sy: 1.24 },
-        wolf_biped_lightning: { sx: 1.22, sy: 1.22 },
-        wolf_biped_rain: { sx: 1.22, sy: 1.22 },
-        wolf_biped_roar: { sx: 1.26, sy: 1.25 },
-        wolf_biped_praise_hurt: { sx: 1.28, sy: 1.24 },
+        wolf_biped_idle: { sx: 1.24, sy: 1.24 },
+        wolf_biped_walk: { sx: 1.24, sy: 1.24 },
+        wolf_biped_walk_down: { sx: 1.24, sy: 1.24 },
+        wolf_biped_walk_up: { sx: 1.24, sy: 1.24 },
+        wolf_biped_walk_down_diag: { sx: 1.24, sy: 1.24 },
+        wolf_biped_walk_up_diag: { sx: 1.24, sy: 1.24 },
+        wolf_biped_sprint: { sx: 1.25, sy: 1.25 },
+        wolf_biped_attack: { sx: 1.24, sy: 1.24 },
+        wolf_biped_heavy_slam: { sx: 1.24, sy: 1.24 },
+        wolf_biped_lightning: { sx: 1.23, sy: 1.23 },
+        wolf_biped_rain: { sx: 1.23, sy: 1.23 },
+        wolf_biped_roar: { sx: 1.25, sy: 1.25 },
+        wolf_biped_praise_hurt: { sx: 1.24, sy: 1.24 },
         wolf_biped_carry_work: { sx: 1.24, sy: 1.24 },
-        wolf_biped_gather_hunt: { sx: 1.28, sy: 1.27 },
-        wolf_biped_feast_absorb: { sx: 1.30, sy: 1.27 },
+        wolf_biped_gather_hunt: { sx: 1.25, sy: 1.25 },
+        wolf_biped_feast_absorb: { sx: 1.25, sy: 1.25 },
         // 4 chân (Quadruped) — cân bằng chiều cao thân giữa tư thế chạy cúi, đi thẳng & đứng
         wolf_walk_down: { sx: 1.08, sy: 1.03 },
         wolf_walk_up: { sx: 1.07, sy: 1.02 },

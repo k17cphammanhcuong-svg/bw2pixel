@@ -1827,7 +1827,11 @@
 
       // Thuyền Buồm Hi-Bit neo đậu cạnh bến cảng, đung đưa nhẹ theo nhịp sóng biển!
       const boatSprite = assets && assets.get("island_boat");
-      if (boatSprite) {
+      const boatDrawableReady =
+        boatSprite &&
+        boatSprite.canvas &&
+        (!global.BW2.isDrawableReady || global.BW2.isDrawableReady(boatSprite.canvas));
+      if (boatDrawableReady) {
         const bx = pierX + 74;
         const by = pierY + 58 + Math.sin(time * 2.4) * 3.5;
         const tilt = Math.sin(time * 1.9 + 0.5) * 0.04;

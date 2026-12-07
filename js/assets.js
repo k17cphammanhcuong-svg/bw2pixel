@@ -122,6 +122,14 @@
     return canvas;
   }
 
+  function isDrawableReady(source) {
+    if (!source) return false;
+    if (typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement) {
+      return source.complete && source.naturalWidth > 0 && source.naturalHeight > 0;
+    }
+    return (source.width || 0) > 0 && (source.height || 0) > 0;
+  }
+
   /**
    * Tách nền tự động cho ảnh sprite Pixel Art:
    * - Lấy màu tại pixel góc trên cùng bên trái (0, 0).
@@ -130,16 +138,26 @@
    * - Đo bounding box thực của nhân vật để căn chân chính xác lên mặt đất.
    */
   function removeBackground(img, tolerance = 30, skipPixelScanIfTransparent = false) {
+    if (!isDrawableReady(img)) {
+      return null;
+    }
     const width = img.naturalWidth || img.width;
     const height = img.naturalHeight || img.height;
+    if (!width || !height) return null;
     const defaultBbox = { x: 0, y: 0, w: width, h: height };
 
     const offscreen = createOffscreen(width, height);
     const ctx = offscreen.getContext("2d", { willReadFrequently: true });
+    if (!ctx) {
+      return isDrawableReady(img) ? { canvas: img, width, height, bbox: defaultBbox } : null;
+    }
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 0, 0, width, height);
 
+    let drewToCanvas = false;
     try {
+      ctx.drawImage(img, 0, 0, width, height);
+      drewToCanvas = true;
+
       // Kiểm tra nhanh pixel góc (0,0): nếu ảnh sheet Sói đã tách nền trong suốt sẵn -> không cần quét 500k pixel!
       if (skipPixelScanIfTransparent) {
         const corner = ctx.getImageData(0, 0, 1, 1).data;
@@ -213,7 +231,10 @@
 
       return { canvas: offscreen, width, height, bbox };
     } catch (_securityErr) {
-      return { canvas: img, width, height, bbox: defaultBbox };
+      if (drewToCanvas) {
+        return { canvas: offscreen, width, height, bbox: defaultBbox };
+      }
+      return isDrawableReady(img) ? { canvas: img, width, height, bbox: defaultBbox } : null;
     }
   }
 
@@ -374,16 +395,42 @@
       this.totalCount = Object.keys(manifest).length;
     }
 
-    loadImage(src) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error(`Không thể tải ảnh: ${src}`));
-        img.src =
-          src.includes("wolf_biped/") || src.includes("wolf_anim/")
-            ? `${src}?v=20261207d`
-            : src;
-      });
+    loadImage(src, retries = 2) {
+      const attempt = (left) =>
+        new Promise((resolve, reject) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = async () => {
+            try {
+              if (typeof img.decode === "function") {
+                await img.decode();
+              }
+            } catch (_decodeErr) {
+              // Nếu decode lỗi dù onload đã chạy, kiểm tra lại naturalWidth ở bước dưới
+            }
+            if (isDrawableReady(img)) {
+              resolve(img);
+            } else if (left > 0) {
+              setTimeout(() => attempt(left - 1).then(resolve, reject), 120);
+            } else {
+              reject(new Error(`Ảnh lỗi không thể giải mã: ${src}`));
+            }
+          };
+          img.onerror = () => {
+            if (left > 0) {
+              setTimeout(() => attempt(left - 1).then(resolve, reject), 160);
+            } else {
+              reject(new Error(`Không thể tải ảnh: ${src}`));
+            }
+          };
+          const baseUrl =
+            src.includes("wolf_biped/") || src.includes("wolf_anim/")
+              ? `${src}?v=20261207f`
+              : src;
+          const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
+          img.src = `${baseUrl}${retryTag}`;
+        });
+      return attempt(retries);
     }
 
     async loadAll(onProgress, tolerance = 30) {
@@ -393,29 +440,42 @@
       const wolfAnimSet = new Set(WOLF_ANIM_KEYS);
       const islandEvilSet = new Set(ISLAND_EVIL_KEYS);
 
-      // Tải song song tất cả ảnh trước, rồi xử lý theo nhịp để trình duyệt không bị đơ
-      const loadedImgs = await Promise.all(
-        entries.map(async ([key, src]) => {
-          const img = await this.loadImage(src);
-          return [key, img];
-        })
-      );
+      // Tải theo đợt 8 ảnh song song để tránh nghẽn giải mã trình duyệt/proxy gây broken HTMLImageElement
+      const loadedImgs = [];
+      const BATCH_SIZE = 8;
+      for (let start = 0; start < entries.length; start += BATCH_SIZE) {
+        const slice = entries.slice(start, start + BATCH_SIZE);
+        const batchResults = await Promise.all(
+          slice.map(async ([key, src]) => {
+            try {
+              const img = await this.loadImage(src, 2);
+              return [key, img];
+            } catch (err) {
+              console.warn(`[Assets] Bỏ qua sprite lỗi (${key}):`, err.message);
+              return [key, null];
+            }
+          })
+        );
+        loadedImgs.push(...batchResults);
+      }
 
       for (let i = 0; i < loadedImgs.length; i++) {
         const [key, img] = loadedImgs[i];
         const isWolfAnim = wolfAnimSet.has(key);
-        const processed = removeBackground(img, tolerance, isWolfAnim);
-        if (isWolfAnim) {
-          const fc = Math.max(1, Math.round(processed.width / 256));
-          processed.frameCount = fc;
-          processed.frameWidth = Math.floor(processed.width / fc);
-          processed.frameHeight = processed.height;
-          const fallbackFeetY = processed.height > 260 ? 344 : processed.height >= 230 ? 231 : 196;
-          processed.feetY = measureSheetFeetY(processed.canvas, processed.width, processed.height, fallbackFeetY);
-        } else if (islandEvilSet.has(key)) {
-          this.sprites[`${key}_evil`] = createEvilIslandSprite(processed, key);
+        const processed = img ? removeBackground(img, tolerance, isWolfAnim) : null;
+        if (processed && isDrawableReady(processed.canvas)) {
+          if (isWolfAnim) {
+            const fc = Math.max(1, Math.round(processed.width / 256));
+            processed.frameCount = fc;
+            processed.frameWidth = Math.floor(processed.width / fc);
+            processed.frameHeight = processed.height;
+            const fallbackFeetY = processed.height > 260 ? 344 : processed.height >= 230 ? 231 : 196;
+            processed.feetY = measureSheetFeetY(processed.canvas, processed.width, processed.height, fallbackFeetY);
+          } else if (islandEvilSet.has(key)) {
+            this.sprites[`${key}_evil`] = createEvilIslandSprite(processed, key);
+          }
+          this.sprites[key] = processed;
         }
-        this.sprites[key] = processed;
         this.loadedCount += 1;
         if (onProgress) onProgress(this.loadedCount, this.totalCount, key);
         if (i % 6 === 5) {
@@ -449,7 +509,7 @@
         while (idx < ordered.length) {
           const baseKey = ordered[idx++];
           const evilKey = `${baseKey}_evil`;
-          if (!this.sprites[evilKey] && this.sprites[baseKey]) {
+          if (!this.sprites[evilKey] && this.sprites[baseKey] && isDrawableReady(this.sprites[baseKey].canvas)) {
             this.sprites[evilKey] = createEvilWolfSheet(this.sprites[baseKey], baseKey);
             break; // Mỗi nhịp rảnh chỉ xử lý tối đa 1 sheet để giữ 60fps mượt
           }
@@ -462,15 +522,18 @@
     }
 
     get(key) {
-      if (this.sprites[key]) return this.sprites[key];
+      const cached = this.sprites[key];
+      if (cached) {
+        return isDrawableReady(cached.canvas) ? cached : null;
+      }
       // Tạo bản Hỏa Lang Ác theo nhu cầu (lazy) lần đầu tiên được gọi -> tăng tốc khởi động gấp 3 lần!
       if (typeof key === "string" && key.endsWith("_evil")) {
         const baseKey = key.slice(0, -5);
         const baseSprite = this.sprites[baseKey];
-        if (baseSprite && WOLF_ANIM_KEYS.includes(baseKey)) {
+        if (baseSprite && isDrawableReady(baseSprite.canvas) && WOLF_ANIM_KEYS.includes(baseKey)) {
           const evilSheet = createEvilWolfSheet(baseSprite, baseKey);
           this.sprites[key] = evilSheet;
-          return evilSheet;
+          return isDrawableReady(evilSheet.canvas) ? evilSheet : null;
         }
       }
       return null;
@@ -801,6 +864,7 @@
   global.BW2 = global.BW2 || {};
   global.BW2.ASSET_MANIFEST = ASSET_MANIFEST;
   global.BW2.createOffscreen = createOffscreen;
+  global.BW2.isDrawableReady = isDrawableReady;
   global.BW2.removeBackground = removeBackground;
   global.BW2.AssetManager = AssetManager;
   global.BW2.SoundFX = SoundFX;
