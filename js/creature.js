@@ -474,7 +474,16 @@
       this.handCue = null; // "food" | "reward" | "punish" | null (Phản ứng dự đoán theo Bàn Tay Thần)
       this.evolveVfx = null; // { timer, maxTime, isEvil } — Vòng cổ ngữ & dải sáng tiến hóa uy nghiêm
       this.finisherVfx = null; // { timer, maxTime, x, y, facing, isEvil } — Đòn chém X chí mạng / kết liễu Boss
+      this.impactFlashes = []; // Lóe sáng va chạm 4 cánh (Impact Flash Star) tại đúng frame chạm đòn
+      this.groundCracks = []; // Vết nứt chấn địa + cụm bụi nổ khi tung Heavy Slam / Chí Mạng
       this.idleYawnTimer = 18.0;
+
+      // Khóa chiến đấu tuyệt đối & Động học di chuyển mượt / Thế chiến đấu
+      this.waveCombatLock = false;
+      this.combatStanceBlend = 0; // 0 (bình thường) -> 1 (Thế Chiến Đấu sẵn sàng suốt đợt quái)
+      this.turnLean = 0; // Nghiêng thân động học theo góc cua khi đổi hướng
+      this.prevMoveAngle = null;
+      this.sprintDustTimer = 0;
 
       // Hào quang màu công việc (Vàng/Xanh/Xám/Nâu/Đỏ), Quan sát học hỏi (💡), Khoe công (★)
       this.workAura = null;
@@ -1369,7 +1378,7 @@
 
     /** Học qua quan sát (Imitation Learning): thấy hành động của người chơi */
     observePlayerAction(kind, particles) {
-      if (this.aiState === "SLEEPING") return;
+      if (this.aiState === "SLEEPING" || this.waveCombatLock || this.aiState === "COMBAT") return;
 
       if (kind === "rain") {
         this.weights.EAT_GRAIN = Math.min(3.0, Number((this.weights.EAT_GRAIN + 0.12).toFixed(2)));
@@ -1404,13 +1413,15 @@
       const dist = Math.hypot(sx - this.x, sy - this.y);
       if (dist > 280 && !isLeashed) return false;
 
-      // Đánh thức nhẹ nếu đang ngủ & tạm dừng việc không khẩn cấp để quay đầu nhìn phép!
-      if (this.aiState === "SLEEPING") this.aiState = "IDLE";
-      if (this.aiState !== "COMBAT") {
+      const inCombatLock = Boolean(this.waveCombatLock || this.aiState === "COMBAT");
+
+      // Chỉ đánh thức / quay đầu / tạm dừng quan sát khi KHÔNG đang trong đợt chiến đấu!
+      if (!inCombatLock) {
+        if (this.aiState === "SLEEPING") this.aiState = "IDLE";
         this.isMoving = false;
         this.observeSpellTimer = 2.1;
+        this.updateDirection(sx - this.x, sy - this.y);
       }
-      this.updateDirection(sx - this.x, sy - this.y);
 
       const prev = this.spellKnowledge[spellKey] || 0;
       const next = Math.min(100, prev + 34);
@@ -1419,21 +1430,25 @@
       const justMastered = prev < 100 && next >= 100;
       const spellName = SPELL_NAMES[spellKey] || spellKey;
 
-      this.spellLearnBubble = {
-        spellKey,
-        timer: justMastered ? 3.4 : 2.6,
-        maxTime: justMastered ? 3.4 : 2.6,
-        gained: gained > 0 ? gained : 0,
-        pct: next,
-        mastered: justMastered,
-      };
+      if (!inCombatLock) {
+        this.spellLearnBubble = {
+          spellKey,
+          timer: justMastered ? 3.4 : 2.6,
+          maxTime: justMastered ? 3.4 : 2.6,
+          gained: gained > 0 ? gained : 0,
+          pct: next,
+          mastered: justMastered,
+        };
+      }
 
       if (justMastered) {
-        this.happyTimer = 0.9;
-        this.playActionAnim(spellKey === "rain" ? "wolf_cast_rain" : "wolf_attack_lightning", 0.95);
-        this.spellCooldown = 5.0; // Sẵn sàng thử nghiệm phép mới học sớm!
-        this.currentThought = `💡 Tuyệt vời! Mình đã học thuộc phép ${spellName}!`;
-        if (sfx) sfx.victory();
+        if (!inCombatLock) {
+          this.happyTimer = 0.9;
+          this.playActionAnim(spellKey === "rain" ? "wolf_cast_rain" : "wolf_attack_lightning", 0.95);
+          this.currentThought = `💡 Tuyệt vời! Mình đã học thuộc phép ${spellName}!`;
+          if (sfx) sfx.victory();
+        }
+        this.spellCooldown = Math.min(this.spellCooldown || 5.0, 4.0);
         if (particles) {
           particles.spawnRing(this.x, this.y - 22, Math.round(this.drawHeight * 0.78), spellKey === "rain" ? "#7cf5ff" : "#ffe27a");
           particles.spawnText(
@@ -1446,8 +1461,10 @@
         }
         this.pushLog(`Sói Thần đã học được phép ${spellName}!`);
       } else if (gained > 0) {
-        this.currentThought = `💡 Đang nhìn Thần làm mẫu phép ${spellName} (${next}%)...`;
-        if (sfx) sfx.learn(true);
+        if (!inCombatLock) {
+          this.currentThought = `💡 Đang nhìn Thần làm mẫu phép ${spellName} (${next}%)...`;
+          if (sfx) sfx.learn(true);
+        }
         if (particles) {
           particles.spawnText(
             this.x,
@@ -1458,7 +1475,7 @@
           );
         }
         this.pushLog(`Quan sát phép ${spellName}: +${gained}% (${next}%).`);
-      } else {
+      } else if (!inCombatLock) {
         this.currentThought = `Mình đã thành thạo phép ${spellName} rồi!`;
       }
 
@@ -1499,21 +1516,32 @@
 
     /** Kích hoạt chuỗi hoạt ảnh hành động (tự động khớp 4 hoặc 8 khung hình + đường cong tốc độ uy lực) */
     playActionAnim(key, duration = 0.62, opts = {}) {
+      // Bảo vệ tuyệt đối: trong lúc chiến đấu, KHÔNG cho hoạt ảnh sinh hoạt/ăn mừng/ngáp ghi đè đòn đánh!
+      const isNonCombatAnim =
+        key === "wolf_happy_pet" ||
+        key === "wolf_hurt_shame" ||
+        key === "wolf_yawn_stretch" ||
+        key === "wolf_eat" ||
+        key === "wolf_sleep";
+      if (isNonCombatAnim && (this.waveCombatLock || this.aiState === "COMBAT" || this.pendingStrike || this.pendingSpell)) {
+        return this.actionAnim;
+      }
+
       let heavySlam = Boolean(opts && opts.heavySlam);
       let dur = duration;
       if (key === "wolf_attack_bite" && this.isBiped()) {
         this._bipedAttackCount = (this._bipedAttackCount || 0) + 1;
         if (!heavySlam && this._bipedAttackCount % 3 === 0) {
           heavySlam = true;
-          dur = Math.max(duration, 0.88);
+          dur = Math.max(duration, 0.86);
         }
       }
       this.actionAnim = { key, timer: 0, duration: dur, heavySlam };
       // Nén nhẹ lấy đà theo trục chân khi bắt đầu đòn đánh / gầm / niệm phép
       if (key === "wolf_attack_bite") {
-        this.transitionSquash = heavySlam ? -0.075 : -0.045;
+        this.transitionSquash = heavySlam ? -0.085 : -0.05;
       } else if (key === "wolf_roar_howl" || key === "wolf_attack_lightning") {
-        this.transitionSquash = 0.05;
+        this.transitionSquash = 0.055;
       }
       return this.actionAnim;
     }
@@ -1740,12 +1768,12 @@
       }
     }
 
-    /** Tạo 3 vệt móng vuốt phát sáng + vọt thân vật lý + khựng đòn uy lực (Hit-Stop 55–80ms) · Ăn theo màu 5 Hình Thái! */
+    /** Tạo 3 vệt móng vuốt phát sáng + vọt thân vật lý + Hit-Stop sắc gọn + Impact Flash & Nứt Đất chấn địa */
     spawnClawSlash(tx, ty, ang, isEvil, isCrit = false, particles = null) {
-      const dist = Math.min(26, Math.max(14, this.drawHeight * 0.14));
+      const dist = Math.min(32, Math.max(16, this.drawHeight * (isCrit ? 0.17 : 0.145)));
       this.lungeX = Math.cos(ang) * dist;
-      this.lungeY = Math.sin(ang) * (dist * 0.55);
-      this.hitStopTimer = Math.max(this.hitStopTimer, isCrit ? 0.08 : 0.055);
+      this.lungeY = Math.sin(ang) * (dist * 0.58);
+      this.hitStopTimer = Math.max(this.hitStopTimer, isCrit ? 0.068 : 0.04);
       const clawItem = this.equipment && this.equipment.equipped.claw;
       const eqColor = clawItem && global.BW2.RARITIES && clawItem.rarity !== "common"
         ? global.BW2.RARITIES[clawItem.rarity].color
@@ -1754,35 +1782,72 @@
       const archColor = arch && arch.id !== "origin" ? arch.color : null;
       const clawColor = archColor || eqColor;
       const comboParity = (this.combatHitCount || 0) % 2;
+      const isHeavySlam = Boolean(this.actionAnim && this.actionAnim.heavySlam);
       if (isCrit && this.isBiped()) {
         this.slamJumpTimer = 0.42;
       }
+      const impactY = ty - (this.isBiped() ? 40 : 20);
       this.clawVfx.push({
         x: tx,
-        y: ty - (this.isBiped() ? 42 : 20),
+        y: impactY,
         ang,
         facing: this.facing,
         isEvil,
         isCrit,
+        isHeavySlam,
         comboParity,
         clawColor,
-        timer: isCrit ? 0.34 : 0.28,
-        maxTime: isCrit ? 0.34 : 0.28,
-        radius: Math.round(this.drawHeight * (isCrit ? 0.58 : 0.44)),
+        timer: isCrit ? 0.34 : 0.26,
+        maxTime: isCrit ? 0.34 : 0.26,
+        radius: Math.round(this.drawHeight * (isCrit ? 0.6 : 0.46)),
       });
       if (this.clawVfx.length > 6) this.clawVfx.shift();
-      // Bụi đất va chạm theo hướng đánh & màu Hình Thái
+
+      // Lóe sáng điểm chạm 4 cánh (Impact Flash Star) giúp mỗi đòn đánh có cảm giác "nặng & sắc"
+      const flashCol = clawColor || (isEvil ? "#ff6838" : "#8ef7ff");
+      this.impactFlashes.push({
+        x: tx,
+        y: impactY,
+        color: flashCol,
+        isEvil,
+        isCrit: isCrit || isHeavySlam,
+        rot: ang + (comboParity ? 0.4 : -0.35),
+        size: Math.round(this.drawHeight * (isCrit || isHeavySlam ? 0.24 : 0.16)),
+        timer: isCrit || isHeavySlam ? 0.2 : 0.14,
+        maxTime: isCrit || isHeavySlam ? 0.2 : 0.14,
+      });
+      if (this.impactFlashes.length > 6) this.impactFlashes.shift();
+
+      // Vết nứt chấn địa + bụi đá tung tóe khi tung Chí Mạng / Heavy Slam
+      if (isCrit || isHeavySlam) {
+        this.groundCracks.push({
+          x: tx,
+          y: ty - 4,
+          color: flashCol,
+          isEvil,
+          radius: Math.round(this.drawHeight * (isHeavySlam ? 0.42 : 0.3)),
+          seed: (this.combatHitCount || 1) * 1.37,
+          timer: isHeavySlam ? 0.68 : 0.48,
+          maxTime: isHeavySlam ? 0.68 : 0.48,
+        });
+        if (this.groundCracks.length > 4) this.groundCracks.shift();
+      }
+
+      // Bụi đất & tia lửa va chạm theo hướng đánh
       if (particles) {
-        const sparkCol = clawColor || (isEvil ? "#ff7a38" : "#8ef7ff");
-        for (let i = 0; i < (isCrit ? 10 : 6); i++) {
-          const spread = ang + (Math.random() - 0.5) * 1.1;
-          const spd = 70 + Math.random() * 95;
-          particles.spawn(tx, ty - 14, {
+        const sparkCol = flashCol;
+        const count = isHeavySlam ? 14 : isCrit ? 11 : 7;
+        for (let i = 0; i < count; i++) {
+          const spread = isHeavySlam
+            ? (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35
+            : ang + (Math.random() - 0.5) * 1.15;
+          const spd = (isHeavySlam ? 85 : 72) + Math.random() * 100;
+          particles.spawn(tx, ty - 12, {
             vx: Math.cos(spread) * spd,
-            vy: Math.sin(spread) * spd * 0.65 - 24,
-            size: i % 2 === 0 ? 5 : 4,
-            color: i % 3 === 0 ? "#fff5c4" : sparkCol,
-            life: 0.38,
+            vy: Math.sin(spread) * spd * 0.58 - (isHeavySlam ? 38 : 24),
+            size: i % 3 === 0 ? 5 : 4,
+            color: i % 4 === 0 ? "#d9cca8" : i % 3 === 0 ? "#fff5c4" : sparkCol,
+            life: isHeavySlam ? 0.48 : 0.38,
           });
         }
       }
@@ -1851,6 +1916,8 @@
     /** Bước vào trạng thái Thỉnh Ý Thần Linh (hỏi đúng 1 lần định hình thói quen) hoặc THINKING nếu đã có phán quyết */
     enterThinking(plan) {
       if (!plan) return;
+      // KHÓA CHIẾN ĐẤU TUYỆT ĐỐI: Suốt đợt quái không bao giờ mở Thỉnh Ý hay đứng THINKING!
+      if (this.waveCombatLock || this.aiState === "COMBAT") return;
       const act = plan.action;
 
       if (act && this.habitDecrees[act] === "forbid") {
@@ -2130,6 +2197,51 @@
         }
         if (onWolfCastLightning) onWolfCastLightning(pt.x, pt.y);
       }
+    }
+
+    /** Thi triển phép Mưa / Sét trực tiếp ngay trong COMBAT — KHÔNG qua WAITING_DECREE hay THINKING để tránh khựng! */
+    castCombatSpellDirect(spellKey, targetEntity = null, ctxObj = {}) {
+      const { particles, sfx } = ctxObj;
+      const mysticMult = this.getArchetype().id === "mystic" ? 0.75 : 1.0;
+      const cdMult = Math.max(0.45, (1 - ((this.equipStats && this.equipStats.cooldownReduce) || 0) / 100) * mysticMult);
+      this.spellCooldown = 14.5 * cdMult;
+
+      if (spellKey === "rain") {
+        const pt = { x: this.x, y: this.y };
+        this.playActionAnim("wolf_cast_rain", 0.96);
+        this.energy = Math.max(0, this.energy - 16);
+        this.addGrowth(1.0, particles, sfx);
+        this.shiftAlignment(+5, particles, sfx);
+        this.currentThought =
+          this.hp < this.maxHp * 0.65
+            ? "Khai triển Mưa Thánh hồi phục ngay giữa trận!"
+            : "Gọi Mưa Thánh áp chế quân xâm lăng!";
+        this.pendingSpell = { kind: "rain", pt, releaseT: 0.34 };
+        this.attackCooldown = Math.max(this.attackCooldown, 0.55);
+        this.pushLog("Tung Mưa Thánh trực tiếp giữa giao chiến (+5 Thiện).");
+        return true;
+      }
+
+      const pt =
+        targetEntity && targetEntity.alive
+          ? { x: targetEntity.x, y: targetEntity.y }
+          : { x: this.x + this.facing * 120, y: this.y };
+      this.updateDirection(pt.x - this.x, pt.y - this.y);
+      this.playActionAnim("wolf_attack_lightning", 0.92);
+      this.energy = Math.max(0, this.energy - 18);
+      this.addGrowth(1.0, particles, sfx);
+      this.shiftAlignment(+2, particles, sfx);
+      this.currentThought = "Giáng Thiên Lôi trực tiếp nghiền nát quái vật!";
+      this.pendingSpell = {
+        kind: "lightning",
+        pt,
+        targetEntity: targetEntity || null,
+        hittingEnemy: true,
+        releaseT: 0.34,
+      };
+      this.attackCooldown = Math.max(this.attackCooldown, 0.55);
+      this.pushLog("Giáng Thiên Lôi trực tiếp trong giao chiến!");
+      return true;
     }
 
     /** Thực thi kế hoạch sau khi THINKING được người chơi đồng ý (✓) hoặc hết thời gian chờ */
@@ -3680,6 +3792,19 @@
         this.finisherVfx.timer -= dt;
         if (this.finisherVfx.timer <= 0) this.finisherVfx = null;
       }
+      for (let i = this.impactFlashes.length - 1; i >= 0; i--) {
+        this.impactFlashes[i].timer -= dt;
+        if (this.impactFlashes[i].timer <= 0) this.impactFlashes.splice(i, 1);
+      }
+      for (let i = this.groundCracks.length - 1; i >= 0; i--) {
+        this.groundCracks[i].timer -= dt;
+        if (this.groundCracks[i].timer <= 0) this.groundCracks.splice(i, 1);
+      }
+      if (this.sprintDustTimer > 0) this.sprintDustTimer = Math.max(0, this.sprintDustTimer - dt);
+      if (!this.isMoving && Math.abs(this.turnLean) > 0.001) {
+        this.turnLean *= Math.pow(0.0005, dt);
+        if (Math.abs(this.turnLean) < 0.002) this.turnLean = 0;
+      }
       if (this.footprintTimer > 0) this.footprintTimer = Math.max(0, this.footprintTimer - dt);
       for (let i = this.footprints.length - 1; i >= 0; i--) {
         this.footprints[i].life -= dt;
@@ -3773,32 +3898,44 @@
         this.decisionCooldown = Math.max(0, this.decisionCooldown - dt);
       }
 
-      // Kiểm tra quái vật xâm lăng trên đảo -> Tự động kích hoạt chế độ CHIẾN ĐẤU BẢO VỆ LÀNG!
-      const activeEnemies = enemies.filter((e) => e.alive && !e.isHeld && !e.isAirborne && island.isOnLand(e.x, e.y));
-      const isThinkingSpell = this.aiState === "THINKING" && this.thinking && this.thinking.spellKey;
-      if (
-        activeEnemies.length > 0 &&
-        this.aiState !== "COMBAT" &&
-        this.aiState !== "COMMAND_MOVE" &&
-        !isThinkingSpell &&
-        !this.isActionForbidden("DEFEND_VILLAGE") &&
-        this.weights.DEFEND_VILLAGE >= 0.35
-      ) {
+      // KHÓA CHIẾN ĐẤU TUYỆT ĐỐI SUỐT ĐỢT QUÁI (từ lúc Đợt quái bắt đầu / còn bất kỳ quái nào sống -> tới khi sạch quái!)
+      const allAliveEnemies = enemies.filter((e) => e && e.alive && !e.isHeld);
+      const activeEnemies = allAliveEnemies.filter((e) => !e.isAirborne && island.isOnLand(e.x, e.y));
+      const combatLocked = waveState === "ACTIVE" || allAliveEnemies.length > 0;
+      this.waveCombatLock = combatLocked;
+
+      // Làm mượt quá trình vào / thoát Thế Chiến Đấu (Combat Stance)
+      const stanceTarget = combatLocked && !this.isStunned() ? 1 : 0;
+      this.combatStanceBlend += (stanceTarget - this.combatStanceBlend) * Math.min(1, dt * 6.5);
+
+      if (combatLocked) {
+        // Xóa sạch mọi tính năng xen ngang: Thỉnh Ý, Bong bóng suy nghĩ, Học quan sát, Tương tác đảo, Ngủ
         this.thinking = null;
         this.pendingQuestion = null;
+        this.learningWindow = null;
+        this.observeSpellTimer = 0;
         this.activeIslandAction = null;
-        this.aiState = "COMBAT";
         this.workAura = null;
         this.workAuraTimer = 0;
-        this.targetEntity = this.findNearest(activeEnemies);
         this.carryingType = null;
-        this.currentThought = this.isEvil()
-          ? "Kẻ xâm lăng dám bước lên đảo?! Hỏa Lang sẽ thiêu rụi chúng!"
-          : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
+
+        const allowTacticalRetreat = this.aiState === "RETREAT_SHAME" && this.tacticalRetreatTimer > 0 && this.retreatPoint;
+        if (
+          this.aiState !== "COMBAT" &&
+          this.aiState !== "COMMAND_MOVE" &&
+          !allowTacticalRetreat &&
+          !this.isActionForbidden("DEFEND_VILLAGE")
+        ) {
+          this.aiState = "COMBAT";
+          this.targetEntity = activeEnemies.length > 0 ? this.findNearest(activeEnemies) : null;
+          this.currentThought = this.isEvil()
+            ? "Kẻ xâm lăng dám bước lên đảo?! Hỏa Lang sẽ thiêu rụi chúng!"
+            : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
+        }
       }
 
-      // TRẠNG THÁI NGỦ (SLEEPING -> hồi nhanh Năng lượng + HP + hiệu ứng Zzz)
-      if (this.aiState === "SLEEPING") {
+      // TRẠNG THÁI NGỦ (SLEEPING -> chỉ hoạt động khi KHÔNG trong đợt chiến đấu)
+      if (this.aiState === "SLEEPING" && !combatLocked) {
         this.isMoving = false;
         this.energy = Math.min(100, this.energy + 16 * dt);
         this.mood = Math.min(100, this.mood + 3 * dt);
@@ -3822,8 +3959,9 @@
         return;
       }
 
-      // Phản ứng dự đoán theo Bàn Tay Thần: quay mặt nhìn theo tay khi người chơi đưa thức ăn / công cụ lại gần!
+      // Phản ứng dự đoán theo Bàn Tay Thần (chỉ khi rảnh ngoài đợt chiến đấu!)
       if (
+        !combatLocked &&
         handCue &&
         handWorldX !== null &&
         !this.isMoving &&
@@ -3834,8 +3972,8 @@
         this.updateFacing(handWorldX - this.x);
       }
 
-      // Thỉnh thoảng vươn vai ngáp dài khi rảnh rỗi ở IDLE -> tạo cảm giác thú cưng sống động!
-      if (this.aiState === "IDLE" && !this.isMoving && !this.actionAnim && !handCue) {
+      // Thỉnh thoảng vươn vai ngáp dài khi rảnh rỗi ngoài chiến đấu
+      if (!combatLocked && this.aiState === "IDLE" && !this.isMoving && !this.actionAnim && !handCue) {
         this.idleYawnTimer -= dt;
         if (this.idleYawnTimer <= 0) {
           this.idleYawnTimer = 24 + Math.random() * 14;
@@ -3847,8 +3985,8 @@
       const drain = this.isMoving ? this.energyDrainMove : this.energyDrainIdle;
       this.energy = Math.max(0, this.energy - drain * dt);
 
-      // Khi đang tạm dừng để nhìn Thần làm mẫu phép (Observational Learning)
-      if (this.observeSpellTimer > 0 && this.aiState !== "COMBAT" && this.aiState !== "THINKING") {
+      // Khi đang tạm dừng để nhìn Thần làm mẫu phép (KHÔNG bao giờ kích hoạt trong đợt quái!)
+      if (!combatLocked && this.observeSpellTimer > 0 && this.aiState !== "COMBAT" && this.aiState !== "THINKING") {
         this.isMoving = false;
         return;
       }
@@ -3873,19 +4011,19 @@
         // Giảm dần hồi chiêu các tương tác đảo, buff tạm thời & hồi Nộ Tuyệt Kỹ
         if (this.nightAtkBuffTimer > 0) this.nightAtkBuffTimer = Math.max(0, this.nightAtkBuffTimer - dt);
         if (this.tauntShieldTimer > 0) this.tauntShieldTimer = Math.max(0, this.tauntShieldTimer - dt);
-        this.addUltCharge(1.8 * dt);
+        this.addUltCharge((combatLocked ? 2.6 : 1.8) * dt);
         for (const k of Object.keys(this.islandActionCooldowns)) {
           this.islandActionCooldowns[k] -= dt;
           if (this.islandActionCooldowns[k] <= 0) delete this.islandActionCooldowns[k];
         }
 
-        // AI ra quyết định ngay khi đang rảnh (không còn chờ Khen/Phạt!)
-        if (this.aiState === "IDLE" && this.decisionCooldown <= 0) {
+        // AI sinh hoạt chỉ ra quyết định khi KHÔNG có đợt quái nào đang diễn ra
+        if (!combatLocked && this.aiState === "IDLE" && this.decisionCooldown <= 0) {
           this.decideNextBehavior(resources, villagers, village, island, activeEnemies, sunState);
         }
 
         // Xử lý từng trạng thái AI
-        if (this.aiState === "WAITING_DECREE" && this.pendingQuestion) {
+        if (!combatLocked && this.aiState === "WAITING_DECREE" && this.pendingQuestion) {
           // Sói Thần dừng lại, hướng mắt về mục tiêu và chờ Thần Linh ban Thánh Chỉ 1 lần duy nhất
           this.isMoving = false;
           const plan = this.pendingQuestion.plan;
@@ -3988,26 +4126,22 @@
             }
           }
 
-          // 2. Niệm Phép chủ động ngay trong chiến đấu (Mưa hồi máu khi HP < 65% · Sét đánh lan Boss/đám đông, tụ nhanh 1.1s!)
+          // 2. Niệm Phép chủ động TRỰC TIẾP trong chiến đấu (KHÔNG qua WAITING_DECREE / THINKING -> không bao giờ khựng!)
           const hasCrest = Boolean(this.equipment && this.equipment.equipped.crest);
-          if (this.spellCooldown <= 0 && this.energy >= 20 && activeEnemies.length > 0) {
+          if (
+            this.spellCooldown <= 0 &&
+            this.energy >= 20 &&
+            activeEnemies.length > 0 &&
+            !this.pendingStrike &&
+            !this.pendingSpell
+          ) {
             // Ưu tiên Mưa Thánh hồi máu khi HP < 65%
             if (
               this.spellKnowledge.rain >= 100 &&
               !this.isActionForbidden("CAST_RAIN") &&
               (this.hp < this.maxHp * 0.65 || (!this.isEvil() && (hasCrest || arch.id === "mystic")))
             ) {
-              this.enterThinking({
-                nextState: "CAST_RAIN",
-                action: "CAST_RAIN",
-                spellKey: "rain",
-                iconKind: "rain",
-                targetPoint: { x: this.x, y: this.y },
-                duration: 1.1,
-                thought: this.hp < this.maxHp * 0.65
-                  ? "Niệm Mưa Thánh ngay trong trận để hồi phục sinh lực!"
-                  : "Gọi Mưa Thánh áp chế quân xâm lăng!",
-              });
+              this.castCombatSpellDirect("rain", null, ctxObj);
               return;
             }
             // Giáng Thiên Lôi khi gặp Boss, đám đông (>= 2 quái), Sói Ác, Ẩn Sĩ hoặc đang mặc Thần Ấn
@@ -4018,19 +4152,11 @@
               (hasBoss || activeEnemies.length >= 2 || this.isEvil() || hasCrest || arch.id === "mystic")
             ) {
               const strikeTarget = this.findNearest(activeEnemies);
-              this.enterThinking({
-                nextState: "CAST_LIGHTNING",
-                action: "CAST_LIGHTNING",
-                spellKey: "lightning",
-                iconKind: "lightning",
-                targetEntity: strikeTarget,
-                targetPoint: { x: strikeTarget.x, y: strikeTarget.y },
-                duration: 1.1,
-                thought: "Tụ lôi trong giao chiến! Giáng Thiên Lôi tiêu diệt kẻ địch!",
-              });
+              this.castCombatSpellDirect("lightning", strikeTarget, ctxObj);
               return;
             }
           }
+
           let target = this.targetEntity;
           if (!target || !target.alive || target.isHeld || target.isAirborne || !island.isOnLand(target.x, target.y)) {
             const bossTarget = arch.id === "feral" ? activeEnemies.find((e) => e.kind === "boss") : null;
@@ -4038,11 +4164,33 @@
             this.targetEntity = target;
           }
           if (!target) {
-            this.aiState = "IDLE";
-            this.decisionCooldown = 3.5;
-            this.showOffTimer = 2.6;
-            this.isMoving = false;
-            this.currentThought = "Đã quét sạch kẻ xâm lăng — hiên ngang bảo vệ đảo.";
+            if (combatLocked) {
+              // Quái vẫn đang lội bờ hoặc đợt quái đang tiếp diễn -> KHÔNG về IDLE, áp sát mép đất đón đánh!
+              const approaching = allAliveEnemies.length > 0 ? this.findNearest(allAliveEnemies) : null;
+              if (approaching) {
+                let ix = approaching.x;
+                let iy = approaching.y;
+                for (let step = 0; step < 12 && !island.isOnLand(ix, iy); step++) {
+                  ix += (island.centerX - ix) * 0.14;
+                  iy += (island.centerY - iy) * 0.14;
+                }
+                if (island.isOnLand(ix, iy) && Math.hypot(ix - this.x, iy - this.y) > 48) {
+                  this.moveToward(ix, iy, this.speed * 1.15, dt, island, particles);
+                } else {
+                  this.isMoving = false;
+                  this.updateDirection(approaching.x - this.x, approaching.y - this.y);
+                }
+              } else {
+                this.isMoving = false;
+              }
+            } else {
+              this.aiState = "IDLE";
+              this.decisionCooldown = 3.0;
+              this.oracleCooldown = Math.max(this.oracleCooldown || 0, 6.0);
+              this.showOffTimer = 2.4;
+              this.isMoving = false;
+              this.currentThought = "Đã quét sạch kẻ xâm lăng — hiên ngang bảo vệ đảo.";
+            }
           } else {
             // 3. Gầm Khai Chiến uy nghiêm khi lần đầu khóa mục tiêu Hải Quái Cự Thú (Boss)!
             if (target.kind === "boss" && !this.roaredBossIds.has(target.id)) {
@@ -4063,19 +4211,23 @@
               // Đang trong pha lấy đà / bật nhảy đập đất — giữ thế xoay mặt hướng mục tiêu đến đúng frame chạm
               this.isMoving = false;
               this.updateDirection(target.x - this.x, target.y - this.y);
+            } else if (this.pendingSpell) {
+              // Đang hoàn tất frame tụ/phóng phép giữa trận
+              this.isMoving = false;
+              this.updateDirection(target.x - this.x, target.y - this.y);
             } else if (dist > reach) {
               // CHỈ KHI ĐÁNH QUÁI SÓI MỚI CHẠY NƯỚC RÚT TỐC LỰC!
-              this.moveToward(target.x, target.y, this.speed * 1.22, dt, island, particles);
+              this.moveToward(target.x, target.y, this.speed * 1.24, dt, island, particles);
             } else {
               this.isMoving = false;
               this.updateDirection(target.x - this.x, target.y - this.y);
               if (this.attackCooldown <= 0) {
                 const eq = this.equipStats || {};
                 const hasSwift = eq.affixes && eq.affixes.has("swift_hunt");
-                const anim = this.playActionAnim("wolf_attack_bite", 0.62);
+                const anim = this.playActionAnim("wolf_attack_bite", 0.6);
                 const isHeavySlam = Boolean(anim && anim.heavySlam);
-                const baseCd = hasSwift ? 0.74 : 0.85;
-                this.attackCooldown = isHeavySlam ? Math.max(baseCd, anim.duration + 0.12) : baseCd;
+                const baseCd = hasSwift ? 0.72 : 0.82;
+                this.attackCooldown = isHeavySlam ? Math.max(baseCd, anim.duration + 0.1) : baseCd;
                 // Đồng bộ va chạm đúng frame vung vuốt (36%) hoặc frame đập đất (60% với Heavy Slam)
                 this.pendingStrike = {
                   kind: "combat",
@@ -4607,6 +4759,44 @@
         this.isMoving = true;
         this.updateDirection(vx, vy);
 
+        // Nghiêng thân động học theo góc cua & gia tốc chạy (giúp Sói rẽ hướng mềm mượt, không cứng góc!)
+        const moveAng = Math.atan2(vy, vx);
+        let angDiff = 0;
+        if (this.prevMoveAngle !== null) {
+          angDiff = Math.atan2(Math.sin(moveAng - this.prevMoveAngle), Math.cos(moveAng - this.prevMoveAngle));
+        }
+        this.prevMoveAngle = moveAng;
+        const speedNorm = Math.min(1.25, effSpd / Math.max(60, this.speed || 110));
+        const targetLean = Math.max(
+          -0.11,
+          Math.min(0.11, (vx / Math.max(1, effSpd)) * (isCombat ? 0.055 : 0.025) * speedNorm + angDiff * 0.26)
+        );
+        this.turnLean += (targetLean - this.turnLean) * Math.min(1, dt * 11);
+
+        // Bụi chân / sóng cát & tia linh khí bám gót khi chạy nước rút hoặc cua gắt (mọi cấp độ 1–10)
+        const sharpTurn = Math.abs(angDiff) > 0.42;
+        if (particles && (isCombat || sharpTurn) && this.sprintDustTimer <= 0) {
+          this.sprintDustTimer = sharpTurn ? 0.05 : isCombat ? 0.095 : 0.16;
+          const fieldVal = island && typeof island.getIslandField === "function" ? island.getIslandField(this.x, this.y) : 0.4;
+          const dustCol = fieldVal > 0.82 ? "#e8d8a8" : "#c7c0a3";
+          const evilGlow = this.getEvilVisualBlend() >= 0.5;
+          const accentCol = evilGlow ? "#ff6c36" : "#9af7ff";
+          const puffCount = sharpTurn ? 3 : 2;
+          for (let k = 0; k < puffCount; k++) {
+            particles.spawn(
+              this.x - (vx / Math.max(1, effSpd)) * (10 + k * 5) + (Math.random() - 0.5) * 14,
+              this.y + 2 + (Math.random() - 0.5) * 6,
+              {
+                vx: -vx * (0.14 + Math.random() * 0.1) + (Math.random() - 0.5) * 28,
+                vy: -12 - Math.random() * 18,
+                size: this.isBiped() ? 4 : 3,
+                color: k === 0 && (isCombat || this.getStageLevel() >= 7) ? accentCol : dustCol,
+                life: 0.34 + Math.random() * 0.14,
+              }
+            );
+          }
+        }
+
         // Chu kỳ bước chân chuẩn hóa: chạy nước rút luôn nhanh hơn đi bộ ở mọi cấp (1–10) & khớp tuyệt đối âm dậm chân!
         const prevCycle = Math.floor(this.walkCycle);
         const prevHalf = Math.floor(this.walkCycle * 2);
@@ -4627,7 +4817,7 @@
         // Đồng bộ tiếng bước chân trầm + độ lún trọng lượng bám đất luân phiên chân Trái <-> Phải!
         if (nextHalf !== prevHalf) {
           const lv = this.getStageLevel();
-          this.stepSquash = lv >= 9 ? -0.062 : lv >= 7 ? -0.05 : -0.022;
+          this.stepSquash = lv >= 9 ? -0.062 : lv >= 7 ? -0.05 : -0.024;
           if (lv >= 7) {
             const arch = this.getArchetype();
             const stepCol = arch.id !== "origin" ? arch.color : this.isEvil() ? "#ff773d" : "#b8e9ef";
@@ -5360,16 +5550,35 @@
         } else {
           tremorX = (Math.random() - 0.5) * chargeP * 2.2;
         }
+      } else if (this.actionAnim && this.actionAnim.key === "wolf_attack_bite" && !this.actionAnim.heavySlam) {
+        // Pha Lấy Đà -> Lao Vút Đòn Đánh Cận Chiến (Anticipation -> Strike Follow-Through)
+        const rawT = Math.min(1, Math.max(0, this.actionAnim.timer / Math.max(0.05, this.actionAnim.duration)));
+        const impactMark = (this.pendingStrike && this.pendingStrike.impactT) || 0.36;
+        if (rawT < impactMark) {
+          const ant = Math.sin((rawT / Math.max(0.1, impactMark)) * Math.PI);
+          strideSurgeX = -this.facing * ant * 7.5;
+          bodyTilt = -this.facing * ant * 0.075;
+          castScaleY = 1 - ant * 0.055;
+          castScaleX = 1 + ant * 0.05;
+        } else {
+          const snap = Math.max(0, 1 - (rawT - impactMark) / Math.max(0.15, 1 - impactMark));
+          bodyTilt = this.facing * snap * 0.095;
+          castScaleX = 1 + snap * 0.04;
+          castScaleY = 1 - snap * 0.025;
+        }
       } else if (this.isBiped() && this.isMoving && !this.actionAnim) {
-        // Động học di chuyển 2 chân rõ rệt: lắc vai luân phiên Trái <-> Phải + nghiêng người lao tới khi chạy nước rút!
+        // Động học di chuyển 2 chân rõ rệt: lắc vai luân phiên Trái <-> Phải + nghiêng người lao tới + cua mượt!
         const isSprintBiped = baseKey === "wolf_biped_sprint";
         const cycleRad = this.walkCycle * Math.PI * 2;
         const walkRoll = Math.sin(cycleRad) * (isSprintBiped ? 0.062 : allowFlipX ? 0.038 : 0.048);
         const forwardLean = allowFlipX ? this.facing * (isSprintBiped ? 0.135 : 0.045) : 0;
-        bodyTilt = forwardLean + walkRoll;
+        bodyTilt = forwardLean + walkRoll + (this.turnLean || 0) * 0.65;
         if (allowFlipX) {
           strideSurgeX = Math.sin(cycleRad * 2) * (isSprintBiped ? 4.2 : 2.0) * this.facing;
         }
+      } else if (this.isMoving && !this.actionAnim) {
+        // Động học di chuyển 4 chân mượt: nghiêng thân nhẹ khi cua hướng / chạy nước rút
+        bodyTilt = (this.turnLean || 0) * 0.85;
       }
 
       const totalAir = slamArc + castLift;
@@ -5395,18 +5604,59 @@
         if (this.afterimages.length > 3) this.afterimages.shift();
       }
 
-      // Hô hấp + Độ lún trọng lượng bám chân (Squash & Stretch neo ngay tại bàn chân, bảo toàn diện tích)
+      // Hô hấp + Thế Chiến Đấu (Combat Stance hạ trọng tâm & thở dồn dập hơn) + Squash & Stretch bám chân
       let scaleX = castScaleX;
       let scaleY = castScaleY;
+      const stance = this.combatStanceBlend || 0;
+      if (stance > 0.02 && !this.isStunned()) {
+        scaleY *= 1 - stance * 0.034;
+        scaleX *= 1 + stance * 0.026;
+      }
       if (!this.isMoving && !this.actionAnim && !isThinkingSpell && this.aiState !== "SLEEPING") {
-        const breathe = Math.sin(this.animTime * 2.6);
-        scaleX *= 1 - breathe * 0.011;
-        scaleY *= 1 + breathe * 0.013;
+        const breathFreq = 2.6 + stance * 2.4;
+        const breathAmp = 1 + stance * 0.35;
+        const breathe = Math.sin(this.animTime * breathFreq);
+        scaleX *= 1 - breathe * 0.011 * breathAmp;
+        scaleY *= 1 + breathe * 0.013 * breathAmp;
       }
       const squashTotal = (this.transitionSquash || 0) + (this.stepSquash || 0);
       if (Math.abs(squashTotal) > 0.001) {
         scaleY *= 1 + squashTotal;
         scaleX *= 1 - squashTotal * 0.65;
+      }
+
+      // 0b. Vết nứt chấn địa dưới mặt đất từ đòn Heavy Slam / Chí Mạng
+      if (this.groundCracks.length > 0) {
+        ctx.save();
+        for (const gc of this.groundCracks) {
+          const p = Math.max(0, gc.timer / gc.maxTime);
+          const gx = Math.round(gc.x);
+          const gy = Math.round(gc.y);
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.scale(1, 0.45);
+          ctx.strokeStyle = `rgba(18, 12, 10, ${(p * 0.78).toFixed(2)})`;
+          ctx.lineWidth = 3.2;
+          for (let k = 0; k < 6; k++) {
+            const a = gc.seed + (Math.PI * 2 * k) / 6;
+            const r1 = gc.radius * (0.28 + ((k % 2) * 0.12));
+            const r2 = gc.radius * (0.78 + ((k % 3) * 0.14)) * (1.05 - p * 0.15);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+            ctx.lineTo(Math.cos(a + 0.14) * r1, Math.sin(a + 0.14) * r1);
+            ctx.lineTo(Math.cos(a - 0.08) * r2, Math.sin(a - 0.08) * r2);
+            ctx.stroke();
+          }
+          ctx.globalCompositeOperation = "lighter";
+          ctx.strokeStyle = gc.color;
+          ctx.globalAlpha = p * 0.62;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, gc.radius * (1.12 - p * 0.25), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
       }
 
       // 1. Bóng đổ mặt đất theo đúng vị trí & kích thước thực của thân Sói (thu nhỏ khi bật nhảy / lơ lửng!)
@@ -5420,13 +5670,16 @@
       ctx.fill();
       ctx.restore();
 
+      // 1b. Vòng Trận Địa Thế Chiến Đấu & Khí Chất Hóa Hình Thiện / Ác (lớp hậu cảnh phía SAU Sói Thần!)
+      this.renderAlignmentAndStanceAura(ctx, drawX, drawY - this.z, visW, visH, biped, stance, evilBlend);
+
       // 2. Dư ảnh chuyển động mờ dần (Afterimages) phía sau Sói khi tung đòn / chạy nhanh
       if (this.afterimages.length > 0) {
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.globalCompositeOperation = "lighter";
         for (const af of this.afterimages) {
-          const a = Math.max(0, af.life / af.maxLife) * 0.30;
+          const a = Math.max(0, af.life / af.maxLife) * 0.32;
           ctx.save();
           ctx.translate(Math.round(af.x), Math.round(af.y));
           ctx.scale(af.flipX, 1);
@@ -5874,30 +6127,68 @@
         }
       }
 
-      // Điểm sáng ánh mắt khẽ nhấp nháy theo nhịp thở (tự khớp vị trí đầu, ẩn khi quay lưng / ngủ / đang tung đòn)
+      // Điểm sáng ánh mắt Thiện / Ác (khi vào Thế Chiến Đấu: rực sáng sắc bén, KHÔNG chớp mắt!)
       if (
         !this.isStunned() &&
         this.aiState !== "SLEEPING" &&
         !this.actionAnim &&
         this.moveDir !== "up" &&
-        (this.aiState === "IDLE" || this.aiState === "COMBAT")
+        (this.aiState === "IDLE" || this.aiState === "COMBAT" || stance > 0.35)
       ) {
-        const blink = Math.sin(this.animTime * 2.2);
+        const lockedOn = stance > 0.35;
+        const blink = lockedOn ? 0.95 : Math.sin(this.animTime * 2.2);
         if (blink > -0.78) {
           const isFront = this.moveDir === "down" && this.isMoving;
           const eyeX = Math.round(drawX + (isFront ? 0 : this.facing * visW * (biped ? 0.12 : 0.24)));
           const eyeY = Math.round(drawY - visH * (biped ? 0.87 : 0.72));
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = 0.36 + (blink + 0.78) * 0.22;
-          ctx.fillStyle = this.isEvil() ? "#ff9e42" : "#9ef7ff";
-          ctx.fillRect(eyeX - 1, eyeY - 1, 3, 2);
+          ctx.globalAlpha = lockedOn ? 0.88 : 0.36 + (blink + 0.78) * 0.22;
+          ctx.fillStyle = this.isEvil() ? "#ff5c28" : "#7cf5ff";
+          ctx.fillRect(eyeX - (lockedOn ? 2 : 1), eyeY - 1, lockedOn ? 5 : 3, lockedOn ? 3 : 2);
+          if (lockedOn) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(eyeX - 1, eyeY - 1, 2, 2);
+          }
           ctx.restore();
         }
       }
 
       // 6b. Quỹ đạo 3D phía TRƯỚC Sói Thần (4 Ấn Ký Trang Bị xoay nghiêng theo phẩm chất, có chiều sâu trước/sau!)
       this.renderOrbitingSigils(ctx, "front", drawX, drawY - this.z, visW, visH, biped, baseKey);
+
+      // 6c. Lóe sáng va chạm 4 cánh (Impact Flash Star) đúng khoảnh khắc trúng đòn
+      if (this.impactFlashes.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const fl of this.impactFlashes) {
+          const p = Math.max(0, fl.timer / fl.maxTime);
+          const rLong = fl.size * (1.28 - p * 0.35);
+          const rShort = Math.max(3, rLong * 0.24 * p);
+          ctx.save();
+          ctx.translate(Math.round(fl.x), Math.round(fl.y));
+          ctx.rotate(fl.rot);
+          ctx.globalAlpha = Math.min(1, p * 1.2);
+          ctx.fillStyle = fl.color;
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const a = (Math.PI * k) / 4;
+            const rr = k % 2 === 0 ? rLong : rShort;
+            const px = Math.cos(a) * rr;
+            const py = Math.sin(a) * rr;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(3, fl.size * 0.28 * p), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
 
       // 7. 3 Vệt Móng Vuốt Phát Sáng (Triple Glowing Claw Slash) trên mọi đòn cận chiến!
       if (this.clawVfx.length > 0) {
@@ -6520,6 +6811,166 @@
 
       ctx.restore();
       return by - 8;
+    }
+
+    /**
+     * Vẽ Vòng Trận Địa Thế Chiến Đấu & Khí Chất Hóa Hình Thiện / Ác (lớp hậu cảnh phía sau thân Sói).
+     * Giúp người chơi nhận diện trực quan tức thì Sói đang hóa Thiện (Thánh Lang lam-vàng + cánh linh khí)
+     * hay hóa Ác (Hỏa Lang đỏ-than + ngọn lửa & tàn tro) ngay cả khi thanh Thiện/Ác đã ẩn.
+     */
+    renderAlignmentAndStanceAura(ctx, anchorX, anchorY, visW, visH, biped, stance, evilBlend) {
+      if (this.isStunned() || this.aiState === "SLEEPING") return;
+
+      const cx = Math.round(anchorX);
+      const cy = Math.round(anchorY);
+      const t = this.animTime;
+      const evil = evilBlend >= 0.5 || this.isEvil();
+      const goodIntensity = Math.max(0, Math.min(1, (this.alignment - 16) / 64));
+      const evilIntensity = Math.max(0, Math.min(1, (-this.alignment - 16) / 64));
+
+      // 1. Vòng Trận Địa Thế Chiến Đấu dưới chân khi đang trong đợt quái (Combat Stance)
+      if (stance > 0.04) {
+        const ringRx = Math.max(30, Math.round(visW * (biped ? 0.5 : 0.52)));
+        const ringRy = Math.max(11, Math.round(ringRx * 0.34));
+        const strikeExpand = this.actionAnim && this.actionAnim.key === "wolf_attack_bite" ? 1.1 : 1.0;
+        const rx = ringRx * strikeExpand;
+        const ry = ringRy * strikeExpand;
+        const primary = evil ? "#ff5c28" : "#7cf5ff";
+        const secondary = evil ? "#ffbe55" : "#ffe694";
+
+        ctx.save();
+        ctx.translate(cx, cy + 2);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = stance * (0.34 + Math.sin(t * 5.2) * 0.08);
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 8]);
+        ctx.lineDashOffset = (evil ? 1 : -1) * t * 34;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 4 điểm định vị cổ ngữ xoay quanh vòng chiến đấu
+        ctx.fillStyle = secondary;
+        ctx.globalAlpha = stance * 0.72;
+        for (let k = 0; k < 4; k++) {
+          const a = t * (evil ? -1.4 : 1.2) + (Math.PI * 0.5) * k;
+          const px = Math.cos(a) * rx;
+          const py = Math.sin(a) * ry;
+          ctx.fillRect(Math.round(px - 2), Math.round(py - 2), 4, 4);
+        }
+        ctx.restore();
+      }
+
+      // 2. Khí Chất Hóa Thiện (Thánh Lang): Cánh ánh sáng linh khí lam-vàng + hạt quang năng bay lên
+      if (goodIntensity > 0.12) {
+        const gPow = Math.min(1, goodIntensity + stance * 0.25);
+        const shoulderY = Math.round(cy - visH * (biped ? 0.66 : 0.56));
+        const wingSpan = Math.round(visW * (biped ? 0.58 : 0.48) * (0.72 + gPow * 0.34));
+        const wingH = Math.round(visH * (biped ? 0.36 : 0.26) * (0.75 + gPow * 0.3));
+        const flap = Math.sin(t * (2.8 + stance * 2.4)) * 0.09;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        // Vầng sáng lam-vàng dịu sau vai
+        const grad = ctx.createRadialGradient(cx, shoulderY, 4, cx, shoulderY, wingSpan * 0.85);
+        grad.addColorStop(0, `rgba(255, 240, 178, ${(0.22 * gPow).toFixed(2)})`);
+        grad.addColorStop(0.55, `rgba(116, 242, 255, ${(0.16 * gPow).toFixed(2)})`);
+        grad.addColorStop(1, "rgba(116, 242, 255, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, shoulderY, wingSpan * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Đôi cánh linh khí mảnh (rõ hơn khi hóa Thiện sâu hoặc vào chiến đấu)
+        if (goodIntensity > 0.28 || stance > 0.35) {
+          for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(cx + side * Math.round(visW * 0.1), shoulderY);
+            ctx.rotate(side * (-0.18 + flap));
+            for (let feather = 0; feather < 3; feather++) {
+              const fScale = 1 - feather * 0.2;
+              const fY = feather * 9;
+              ctx.strokeStyle = feather === 0 ? "#ffe896" : "#7cf5ff";
+              ctx.globalAlpha = (0.34 - feather * 0.07) * gPow;
+              ctx.lineWidth = Math.max(1.6, 3.2 - feather * 0.7);
+              ctx.beginPath();
+              ctx.moveTo(0, fY);
+              ctx.quadraticCurveTo(
+                side * wingSpan * 0.56 * fScale,
+                fY - wingH * 0.62 * fScale,
+                side * wingSpan * fScale,
+                fY - wingH * 0.22 * fScale
+              );
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        // Hạt quang năng bay nhẹ lên
+        const moteCount = stance > 0.3 ? 5 : 3;
+        for (let i = 0; i < moteCount; i++) {
+          const cycle = (t * 0.65 + i * 0.23) % 1;
+          const mx = cx + Math.sin(t * 2.1 + i * 1.9) * visW * 0.36;
+          const my = cy - visH * 0.16 - cycle * visH * 0.86;
+          ctx.fillStyle = i % 2 === 0 ? "#ffe896" : "#9ef7ff";
+          ctx.globalAlpha = (1 - cycle) * 0.58 * gPow;
+          ctx.fillRect(Math.round(mx - 1.5), Math.round(my - 1.5), 3, 3);
+        }
+        ctx.restore();
+      }
+
+      // 3. Khí Chất Hóa Ác (Hỏa Lang): Hắc khí nền + lưỡi lửa đỏ rực & tàn tro bốc cuộn sau lưng
+      if (evilIntensity > 0.12) {
+        const ePow = Math.min(1, evilIntensity + stance * 0.25);
+        const bodyMidY = Math.round(cy - visH * (biped ? 0.56 : 0.48));
+        const flameR = Math.round(visW * (biped ? 0.52 : 0.46) * (0.75 + ePow * 0.3));
+
+        // Lớp bóng tối hắc hỏa mỏng phía sau giúp ngọn lửa đỏ cực nổi trên cỏ sáng
+        ctx.save();
+        ctx.fillStyle = `rgba(20, 6, 10, ${(0.24 * ePow).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, bodyMidY, flameR * 0.86, visH * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        // Lưỡi lửa cuộn bốc quanh bờm/vai
+        const plumeCount = stance > 0.3 ? 5 : 3;
+        for (let k = 0; k < plumeCount; k++) {
+          const spread = (k - (plumeCount - 1) / 2) / Math.max(1, (plumeCount - 1) / 2);
+          const flicker = Math.sin(t * (7.5 + k * 1.3) + k * 2.1);
+          const bx = cx + spread * visW * 0.34;
+          const by = cy - visH * (0.28 + (1 - Math.abs(spread)) * 0.26);
+          const fh = visH * (0.26 + ePow * 0.22 + flicker * 0.05);
+          const fw = Math.max(5, visW * 0.09);
+
+          ctx.fillStyle = k % 2 === 0 ? "#ff4e22" : "#ff9b38";
+          ctx.globalAlpha = (0.34 + Math.abs(flicker) * 0.14) * ePow;
+          ctx.beginPath();
+          ctx.moveTo(bx - fw, by);
+          ctx.quadraticCurveTo(bx - fw * 0.4 + flicker * 5, by - fh * 0.55, bx + flicker * 6, by - fh);
+          ctx.quadraticCurveTo(bx + fw * 0.4 + flicker * 3, by - fh * 0.55, bx + fw, by);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Tàn lửa đỏ-vàng bay cuộn lên
+        const emberCount = stance > 0.3 ? 6 : 4;
+        for (let i = 0; i < emberCount; i++) {
+          const cycle = (t * 0.95 + i * 0.19) % 1;
+          const ex = cx + Math.sin(t * 3.8 + i * 2.3) * visW * 0.42;
+          const ey = cy - visH * 0.12 - cycle * visH * 0.92;
+          ctx.fillStyle = i % 3 === 0 ? "#ffe078" : "#ff5a26";
+          ctx.globalAlpha = (1 - cycle) * 0.68 * ePow;
+          ctx.fillRect(Math.round(ex - 1.5), Math.round(ey - 1.5), 3, 3);
+        }
+        ctx.restore();
+      }
     }
 
     /**

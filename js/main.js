@@ -5312,8 +5312,8 @@
         this.btnCreatureMiracle.textContent = "⚡ Sói Niệm Sét";
       }
 
-      // Hiển thị Bảng Thỉnh Ý Thần Linh khi Sói Thần dừng lại chờ Thánh Chỉ 1 lần duy nhất
-      const waitingDecree = Boolean(c.aiState === "WAITING_DECREE" && c.pendingQuestion);
+      // Hiển thị Bảng Thỉnh Ý Thần Linh khi Sói Thần dừng lại chờ Thánh Chỉ (KHÔNG bao giờ hiện khi đang có đợt quái!)
+      const waitingDecree = Boolean(!c.waveCombatLock && c.aiState === "WAITING_DECREE" && c.pendingQuestion);
       if (this.oracleModal) {
         this.oracleModal.classList.toggle("hidden", !waitingDecree);
         if (waitingDecree && this.oracleQuestion) {
