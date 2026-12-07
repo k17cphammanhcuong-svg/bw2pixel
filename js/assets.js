@@ -223,12 +223,14 @@
    * - Mắt xanh lam rực & sóng phép/tia sét -> Lửa dung nham đỏ cam / vàng rực (#ff4c1a .. #ffca3a)
    * - Dải khí vàng & hoa văn sáng -> Tàn lửa đỏ cam rực cháy (#ff561c)
    */
-  function createEvilWolfSheet(sprite) {
+  function createEvilWolfSheet(sprite, baseKey = "") {
     const { canvas: srcCanvas, width, height, bbox, frameCount, frameWidth, frameHeight, feetY } = sprite;
     const out = createOffscreen(width, height);
     const ctx = out.getContext("2d", { willReadFrequently: true });
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(srcCanvas, 0, 0);
+
+    const isCarrySheet = baseKey === "wolf_biped_carry_work" || baseKey === "wolf_carry_work";
 
     try {
       const imgData = ctx.getImageData(0, 0, width, height);
@@ -242,15 +244,22 @@
 
         // Chỉ bắt đúng vùng phát sáng xanh lam bão hòa (mắt, tia sét, sóng gầm, vòng nước) — không làm cam hóa lông trắng!
         const isBrightCyanGlow = (g - r) > 54 && (b - r) > 56 && g > 155 && b > 165;
-        const isWarmGoldWisp = (r - b) > 34 && (g - b) > 12 && r > 125;
+        // Trên sheet mang vác (gỗ/lúa), tách vật mang màu nâu đất sang gỗ cháy sẫm thay vì phát sáng dung nham rực
+        const isCarryWoodOrHay = isCarrySheet && (r - b) > 22 && r > 70 && g > 40 && b < 140;
+        const isWarmGoldWisp = !isCarryWoodOrHay && (r - b) > 34 && (g - b) > 12 && r > 125;
 
         if (isBrightCyanGlow) {
           const core = g > 225 && b > 225;
           d[i] = 255;
           d[i + 1] = core ? 185 : Math.min(160, Math.round(g * 0.45 + 24));
           d[i + 2] = core ? 46 : 18;
+        } else if (isCarryWoodOrHay) {
+          // Gỗ / bó lúa vác trên vai Hỏa Lang -> sắc gỗ cháy than ấm, tự nhiên
+          d[i] = Math.min(255, Math.round(r * 0.62 + 12));
+          d[i + 1] = Math.round(g * 0.44 + 6);
+          d[i + 2] = Math.round(b * 0.36 + 6);
         } else if (isWarmGoldWisp) {
-          // Dải khí vàng & bó đồ -> ngọn lửa cam đỏ dung nham
+          // Dải khí vàng & hoa văn sáng -> ngọn lửa cam đỏ dung nham
           d[i] = Math.min(255, Math.round(r * 1.18 + 38));
           d[i + 1] = Math.min(185, Math.round(g * 0.44 + 8));
           d[i + 2] = Math.max(10, Math.round(b * 0.16));
@@ -339,7 +348,10 @@
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => reject(new Error(`Không thể tải ảnh: ${src}`));
-        img.src = src.includes("wolf_biped/") ? `${src}?v=20261206e` : src;
+        img.src =
+          src.includes("wolf_biped/") || src.includes("wolf_anim/")
+            ? `${src}?v=20261207b`
+            : src;
       });
     }
 
@@ -382,6 +394,41 @@
       return this.sprites;
     }
 
+    /**
+     * Tiền xử lý từng sheet Hỏa Lang Ác theo nhịp rảnh (idle slice) để tránh khựng khung hình
+     * ngay khoảnh khắc Sói chuyển sang Ác hoặc lần đầu tung đòn/chạy nước rút.
+     */
+    prewarmEvilWolfSheets(preferBiped = false) {
+      if (this._evilPrewarmStarted) return;
+      this._evilPrewarmStarted = true;
+      const ordered = WOLF_ANIM_KEYS.slice().sort((a, b) => {
+        const aBiped = a.startsWith("wolf_biped_");
+        const bBiped = b.startsWith("wolf_biped_");
+        if (aBiped !== bBiped) return aBiped === preferBiped ? -1 : 1;
+        return 0;
+      });
+      let idx = 0;
+      const schedule =
+        typeof global.requestIdleCallback === "function"
+          ? (fn) => global.requestIdleCallback(fn, { timeout: 120 })
+          : (fn) => setTimeout(fn, 28);
+
+      const step = () => {
+        while (idx < ordered.length) {
+          const baseKey = ordered[idx++];
+          const evilKey = `${baseKey}_evil`;
+          if (!this.sprites[evilKey] && this.sprites[baseKey]) {
+            this.sprites[evilKey] = createEvilWolfSheet(this.sprites[baseKey], baseKey);
+            break; // Mỗi nhịp rảnh chỉ xử lý tối đa 1 sheet để giữ 60fps mượt
+          }
+        }
+        if (idx < ordered.length) {
+          schedule(step);
+        }
+      };
+      schedule(step);
+    }
+
     get(key) {
       if (this.sprites[key]) return this.sprites[key];
       // Tạo bản Hỏa Lang Ác theo nhu cầu (lazy) lần đầu tiên được gọi -> tăng tốc khởi động gấp 3 lần!
@@ -389,7 +436,7 @@
         const baseKey = key.slice(0, -5);
         const baseSprite = this.sprites[baseKey];
         if (baseSprite && WOLF_ANIM_KEYS.includes(baseKey)) {
-          const evilSheet = createEvilWolfSheet(baseSprite);
+          const evilSheet = createEvilWolfSheet(baseSprite, baseKey);
           this.sprites[key] = evilSheet;
           return evilSheet;
         }
