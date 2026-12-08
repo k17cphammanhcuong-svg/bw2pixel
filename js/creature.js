@@ -1412,10 +1412,15 @@
     observePlayerSpell(spellKey, sx, sy, ctxObj = {}) {
       if (this.isStunned()) return false;
       if (spellKey !== "rain" && spellKey !== "lightning") return false;
-      const { particles, sfx, isLeashed = false } = ctxObj;
+      const { particles, sfx, isLeashed = false, village = null } = ctxObj;
+      const learnMult =
+        village && typeof village.getSchoolSpellLearnMult === "function"
+          ? village.getSchoolSpellLearnMult()
+          : 1;
 
       const dist = Math.hypot(sx - this.x, sy - this.y);
-      if (dist > 280 && !isLeashed) return false;
+      const maxObserveDist = learnMult > 1.05 ? 360 : 290;
+      if (dist > maxObserveDist && !isLeashed) return false;
 
       const inCombatLock = Boolean(this.waveCombatLock || this.aiState === "COMBAT");
 
@@ -1428,7 +1433,8 @@
       }
 
       const prev = this.spellKnowledge[spellKey] || 0;
-      const next = Math.min(100, prev + 34);
+      const stepGain = Math.round(34 * learnMult);
+      const next = Math.min(100, prev + stepGain);
       const gained = next - prev;
       this.spellKnowledge[spellKey] = next;
       const justMastered = prev < 100 && next >= 100;
@@ -1930,8 +1936,13 @@
         return;
       }
 
+      // Phép cá nhân (Mưa, Sét) sau khi học xong từ Thần -> Sói tự niệm thẳng, KHÔNG hỏi Thỉnh Ý!
+      const isAutonomousPersonalSpell =
+        (act === "CAST_RAIN" && this.spellKnowledge.rain >= 100) ||
+        (act === "CAST_LIGHTNING" && this.spellKnowledge.lightning >= 100);
+
       // Lần đầu tiên thực hiện hành vi này -> chỉ dừng Thỉnh Ý khi hết thời gian nghỉ (tránh hỏi liên tục!)
-      if (act && !this.habitDecrees[act]) {
+      if (act && !this.habitDecrees[act] && !isAutonomousPersonalSpell) {
         if ((this.oracleCooldown || 0) > 0) {
           this.aiState = "IDLE";
           this.decisionCooldown = 1.6;
@@ -2275,8 +2286,7 @@
           pt,
           releaseT: 0.36,
         };
-        this.openLearningWindow("CAST_RAIN");
-        this.pushLog("Tự thi triển phép Mưa tưới cây & đồng ruộng (+6 Thiện).");
+        this.pushLog("Tự niệm phép Mưa tưới cây & đồng ruộng (+6 Thiện).");
         return;
       }
 
@@ -2306,8 +2316,7 @@
           hittingEnemy,
           releaseT: 0.36,
         };
-        this.openLearningWindow("CAST_LIGHTNING");
-        this.pushLog(hittingEnemy ? "Giáng Sét tiêu diệt quái biển bảo vệ làng (+2 Thiện)!" : "Tự thi triển phép Sét đánh công trình (-6 Thiện)!");
+        this.pushLog(hittingEnemy ? "Tự giáng Sét tiêu diệt quái biển bảo vệ làng (+2 Thiện)!" : "Tự niệm phép Sét đánh công trình (-6 Thiện)!");
         return;
       }
 
@@ -3359,12 +3368,12 @@
         }
       }
 
-      // 0. Tự sử dụng phép đã học thuộc (100%, cooldown ~15s) phù hợp tính cách Thiện / Ác (luôn qua THINKING 2s)
+      // 0. Sói tự niệm phép cá nhân đã học thuộc (Mưa, Sét = 100%, cooldown ~15s) hoàn toàn TỰ CHỦ không cần hỏi!
       if (this.spellCooldown <= 0 && this.energy >= 24) {
         const crestBoost = hasCrest ? 1.45 : 1.0;
-        if (!this.isEvil() && this.spellKnowledge.rain >= 100 && canRunAct("CAST_RAIN")) {
+        if (!this.isEvil() && this.spellKnowledge.rain >= 100 && !this.isActionForbidden("CAST_RAIN")) {
           const flora = [...grains, ...trees];
-          if (flora.length > 0 && Math.random() < 0.42 * crestBoost * Math.min(1.6, this.weights.CAST_RAIN)) {
+          if (flora.length > 0 && Math.random() < 0.48 * crestBoost * Math.min(1.6, this.weights.CAST_RAIN)) {
             const pick = this.findNearest(flora);
             this.enterThinking({
               nextState: "CAST_RAIN",
@@ -3372,21 +3381,21 @@
               spellKey: "rain",
               iconKind: "rain",
               targetPoint: { x: pick.x, y: pick.y },
-              duration: 2.0,
-              thought: "Chuẩn bị tự niệm phép Mưa tưới cây & đồng ruộng...",
+              duration: 1.15,
+              thought: "Tự niệm phép Mưa tưới mát cây cối & đồng ruộng!",
             });
             return;
           }
         }
-        if (this.isEvil() && this.spellKnowledge.lightning >= 100 && canRunAct("CAST_LIGHTNING")) {
-          const angry = this.mood < 70 || this.alignment <= -20;
+        if (this.spellKnowledge.lightning >= 100 && !this.isActionForbidden("CAST_LIGHTNING")) {
+          const angry = this.isEvil() && (this.mood < 70 || this.alignment <= -20);
           const strikeTarget =
             activeEnemies.length > 0
               ? this.findNearest(activeEnemies)
               : angry && buildings.length > 0
               ? this.findNearest(buildings)
               : null;
-          if (strikeTarget && Math.random() < (activeEnemies.length > 0 ? 0.65 : 0.36) * crestBoost * Math.min(1.6, this.weights.CAST_LIGHTNING)) {
+          if (strikeTarget && Math.random() < (activeEnemies.length > 0 ? 0.72 : 0.36) * crestBoost * Math.min(1.6, this.weights.CAST_LIGHTNING)) {
             this.enterThinking({
               nextState: "CAST_LIGHTNING",
               action: "CAST_LIGHTNING",
@@ -3394,11 +3403,11 @@
               iconKind: "lightning",
               targetEntity: strikeTarget,
               targetPoint: { x: strikeTarget.x, y: strikeTarget.y },
-              duration: 2.0,
+              duration: 1.1,
               thought:
                 activeEnemies.length > 0
-                  ? "Chuẩn bị tự giáng phép Sét xuống kẻ địch!"
-                  : "Đang giận dữ! Chuẩn bị tự giáng Sét xuống công trình...",
+                  ? "Tự giáng Thiên Lôi đánh tan hải quái!"
+                  : "Đang giận dữ! Tự giáng Sét xuống công trình...",
             });
             return;
           }
@@ -3632,14 +3641,23 @@
           thought: `Đang ngứa móng vuốt... muốn húc phá ${target ? target.name || "công trình" : "làng"}!`,
         });
       } else {
+        const beachSpot1 =
+          typeof island.getBeachSandSpot === "function"
+            ? island.getBeachSandSpot(this.x, this.y)
+            : { x: island.centerX, y: island.centerY + 340 };
+        const beachSpot2 =
+          typeof island.getBeachSandSpot === "function"
+            ? island.getBeachSandSpot(island.centerX + (Math.random() - 0.5) * 600, island.centerY + (Math.random() - 0.5) * 320)
+            : { x: island.centerX - 420, y: island.centerY + 220 };
         const scenic = [
-          { x: island.centerX - 420, y: island.centerY + (Math.random() - 0.5) * 180, thought: "Đi dạo ngắm Khu Rừng Tây xanh mát..." },
-          { x: island.centerX + 420, y: island.centerY + (Math.random() - 0.5) * 160, thought: "Ghé qua Khu Mỏ Đông tuần tra..." },
-          { x: island.centerX + (Math.random() - 0.5) * 200, y: island.centerY + 255, thought: "Ra Đồng Ruộng & Bến Cảng Nam hóng gió biển..." },
-          { x: island.centerX + (Math.random() - 0.5) * 260, y: island.centerY + (Math.random() - 0.5) * 160, thought: "Đi dạo quanh làng thăm mọi người..." },
+          { x: beachSpot1.x, y: beachSpot1.y, thought: "Đi dạo hóng gió dọc bãi cát vàng ven biển..." },
+          { x: beachSpot2.x, y: beachSpot2.y, thought: "Rảo bước ngắm sóng biển bên bãi cát rộng..." },
+          { x: island.centerX - 490, y: island.centerY + (Math.random() - 0.5) * 200, thought: "Đi dạo ngắm Khu Rừng Tây xanh mát..." },
+          { x: island.centerX + 490, y: island.centerY + (Math.random() - 0.5) * 180, thought: "Ghé qua Khu Mỏ Đông tuần tra..." },
+          { x: island.centerX + (Math.random() - 0.5) * 280, y: island.centerY + (Math.random() - 0.5) * 180, thought: "Đi dạo quanh làng thăm mọi người..." },
         ];
         const pick = scenic[Math.floor(Math.random() * scenic.length)];
-        const pt = island.isOnLand(pick.x, pick.y)
+        const pt = island.isWalkable(pick.x, pick.y)
           ? { x: pick.x, y: pick.y }
           : island.getRandomWalkablePoint(buildings, village ? village.altar : null);
         this.targetPoint = pt;
@@ -3874,6 +3892,36 @@
         }
         if (eq.energyRegen > 0 && this.energy < 100) {
           this.energy = Math.min(100, this.energy + eq.energyRegen * dt);
+        }
+        // Trường Học: Khi Sói ở gần Trường Học đã xây, âm thầm tự lĩnh ngộ phép Mưa/Sét chưa đạt 100%
+        if (village && typeof village.getSchoolSpellLearnMult === "function") {
+          const schoolMult = village.getSchoolSpellLearnMult();
+          if (schoolMult > 1.05 && (this.spellKnowledge.rain < 100 || this.spellKnowledge.lightning < 100)) {
+            const nearSchool = (village.buildings || []).some(
+              (b) => b.alive && b.built && b.type === "school" && Math.hypot(b.x - this.x, b.y - this.y) < 220
+            );
+            if (nearSchool) {
+              const targetKey =
+                this.isEvil() && this.spellKnowledge.lightning < 100
+                  ? "lightning"
+                  : this.spellKnowledge.rain < 100
+                  ? "rain"
+                  : "lightning";
+              const prevK = this.spellKnowledge[targetKey] || 0;
+              const nextK = Math.min(100, prevK + 1.8 * schoolMult * dt);
+              this.spellKnowledge[targetKey] = nextK;
+              if (prevK < 100 && nextK >= 100) {
+                const spName = SPELL_NAMES[targetKey] || targetKey;
+                this.spellKnowledge[targetKey] = 100;
+                this.pushLog(`🏫 Nhờ Trường Học, Sói đã tự thông hiểu phép ${spName} (100%)!`);
+                if (particles) {
+                  particles.spawnRing(this.x, this.y - 22, Math.round(this.drawHeight * 0.78), targetKey === "rain" ? "#7cf5ff" : "#ffe27a");
+                  particles.spawnText(this.x, this.y - this.drawHeight - 18, `🏫 LĨNH NGỘ PHÉP ${spName.toUpperCase()}!`, "#ffe27a", 24);
+                }
+                if (sfx) sfx.victory();
+              }
+            }
+          }
         }
       }
       if (this.thoughtFeedback) {
@@ -5159,39 +5207,34 @@
     }
 
     /** Đường cong tốc độ đòn đánh & niệm phép cho cả 4 chân và 2 chân (Gồng tụ chậm -> Bung chiêu bùng nổ -> Giữ đỉnh uy lực -> Thu thế) */
-    evalActionProgress(key, rawT) {
+    evalActionProgress(key, rawT, isHeavySlam = false) {
       const t = Math.max(0, Math.min(0.999, rawT));
-      if (key === "wolf_attack_bite" || key === "wolf_biped_attack") {
-        if (t < 0.22) return (t / 0.22) * 0.22;
-        if (t < 0.48) return 0.22 + ((t - 0.22) / 0.26) * 0.42;
-        if (t < 0.68) return 0.64 + ((t - 0.48) / 0.20) * 0.14;
-        return 0.78 + ((t - 0.68) / 0.32) * 0.22;
-      }
-      if (key === "wolf_biped_heavy_slam") {
-        // f0-1 cúi lấy đà (0..0.22) -> f2-4 bật nhảy giơ hai tay (0.22..0.56) -> f5 ĐẬP ĐẤT giữ lực (0.56..0.74) -> f6-7 thu thế
+      if (key === "wolf_attack_bite" && isHeavySlam) {
+        // Cúi lấy đà (0..0.22) -> bật nhảy giơ tay (0.22..0.56) -> đập đất giữ lực (0.56..0.74) -> thu thế
         if (t < 0.22) return (t / 0.22) * 0.24;
         if (t < 0.56) return 0.24 + ((t - 0.22) / 0.34) * 0.38;
         if (t < 0.74) return 0.62 + ((t - 0.56) / 0.18) * 0.13;
         return 0.75 + ((t - 0.74) / 0.26) * 0.25;
       }
-      if (
-        key === "wolf_attack_lightning" ||
-        key === "wolf_biped_lightning" ||
-        key === "wolf_cast_rain" ||
-        key === "wolf_biped_rain"
-      ) {
-        // Đường cong phép rõ rệt: gồng tụ khí chậm ở f0-f2 (0..0.34) -> BUNG PHÉP vọt nhanh vào f3-f5 (0.34..0.48) -> giữ đỉnh (0.48..0.78) -> hạ thế
+      if (key === "wolf_attack_bite") {
+        if (t < 0.22) return (t / 0.22) * 0.22;
+        if (t < 0.48) return 0.22 + ((t - 0.22) / 0.26) * 0.42;
+        if (t < 0.68) return 0.64 + ((t - 0.48) / 0.20) * 0.14;
+        return 0.78 + ((t - 0.68) / 0.32) * 0.22;
+      }
+      if (key === "wolf_attack_lightning" || key === "wolf_cast_rain") {
+        // Đường cong phép rõ rệt: gồng tụ khí chậm (0..0.34) -> BUNG PHÉP (0.34..0.48) -> giữ đỉnh (0.48..0.78) -> hạ thế
         if (t < 0.34) return (t / 0.34) * 0.30;
         if (t < 0.48) return 0.30 + ((t - 0.34) / 0.14) * 0.30;
         if (t < 0.78) return 0.60 + ((t - 0.48) / 0.30) * 0.16;
         return 0.76 + ((t - 0.78) / 0.22) * 0.24;
       }
-      if (key === "wolf_roar_howl" || key === "wolf_biped_roar") {
+      if (key === "wolf_roar_howl") {
         if (t < 0.30) return (t / 0.30) * 0.34;
         if (t < 0.72) return 0.34 + ((t - 0.30) / 0.42) * 0.44;
         return 0.78 + ((t - 0.72) / 0.28) * 0.22;
       }
-      if (key === "wolf_fish_pounce" || key === "wolf_biped_gather_hunt") {
+      if (key === "wolf_fish_pounce") {
         if (t < 0.26) return (t / 0.26) * 0.28;
         if (t < 0.58) return 0.28 + ((t - 0.26) / 0.32) * 0.46;
         return 0.74 + ((t - 0.58) / 0.42) * 0.26;
@@ -5318,8 +5361,11 @@
         }
       }
 
-      // Từ Mức 7 (60%+) trở lên: chuyển toàn bộ hoạt ảnh sang bộ Chiến Thần Sói 2 Chân (8 khung)!
-      const isActionMode = mode === "action";
+      // Từ Mức 7 (60%+) trở lên: chuyển toàn bộ hoạt ảnh sang bộ Chiến Thần Sói 2 Chân (6 sheet chuẩn)
+      const actionKey = this.actionAnim ? this.actionAnim.key : null;
+      const isHeavySlamAction = Boolean(this.actionAnim && this.actionAnim.heavySlam);
+      const requestedAnimKey = baseKey;
+      let usedFallbackAnim = false;
       if (this.isBiped()) {
         const pickBiped = (preferred, fallback) =>
           assets && assets.get(preferred) ? preferred : fallback;
@@ -5327,12 +5373,17 @@
         if (
           baseKey === "wolf_attack_bite" ||
           baseKey === "wolf_attack_lightning" ||
-          baseKey === "wolf_cast_rain" ||
-          baseKey === "wolf_roar_howl" ||
           baseKey === "wolf_fish_pounce"
         ) {
+          // Xoay mặt linh hoạt về phía mục tiêu (trái/phải) với dáng chiến đấu chéo 3/4 sắc nét
+          baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk");
+          allowFlipX = true;
+          usedFallbackAnim = true;
+        } else if (baseKey === "wolf_cast_rain" || baseKey === "wolf_roar_howl") {
+          // Gọi mưa & gầm vang giữ dáng chính diện uy nghiêm (kèm động học bay lơ lửng 3 pha)
           baseKey = "wolf_biped_idle";
           allowFlipX = false;
+          usedFallbackAnim = true;
         } else if (baseKey === "wolf_run_sprint") {
           baseKey = "wolf_biped_walk";
         } else if (baseKey === "wolf_walk_down") {
@@ -5346,6 +5397,7 @@
         } else if (baseKey === "wolf_walk_up_diag") {
           baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk_up");
         } else if (baseKey === "wolf_carry_work") {
+          usedFallbackAnim = true;
           if (this.moveDir === "down") {
             baseKey = pickBiped("wolf_biped_walk_down", "wolf_biped_idle");
             allowFlipX = false;
@@ -5370,13 +5422,28 @@
         ) {
           baseKey = "wolf_biped_idle";
           allowFlipX = false;
+          usedFallbackAnim = true;
         } else {
+          const inCombatReadyBiped =
+            (this.aiState === "COMBAT" || (this.combatStanceBlend || 0) > 0.35) &&
+            !this.isStunned() &&
+            this.aiState !== "SLEEPING";
+          if (inCombatReadyBiped) {
+            // Thế thủ chiến đấu 2 chân: quay mặt về phía Hải Quái theo hướng trái/phải thay vì nhìn thẳng màn hình
+            baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk");
+            mode = "range";
+            rangeMin = 0.0;
+            rangeMax = 0.35;
+            speed = 2.4;
+            allowFlipX = true;
+          } else {
             mode = "pingpong";
             rangeMin = 0;
             rangeMax = 1;
             speed = 2.0 * this.getStageTempo();
             baseKey = "wolf_biped_idle";
             allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
+          }
         }
       }
 
@@ -5401,16 +5468,23 @@
 
       if (mode === "action") {
         const rawT = Math.min(0.999, Math.max(0, this.actionAnim.timer / Math.max(0.05, this.actionAnim.duration)));
-        const curved = this.evalActionProgress(baseKey, rawT);
+        const curved = this.evalActionProgress(actionKey || baseKey, rawT, isHeavySlamAction);
         const fPos = curved * subLen;
         const localIdx = Math.min(subLen - 1, Math.floor(fPos));
         frameIdx = iMin + localIdx;
         nextIdx = Math.min(iMax, frameIdx + 1);
       } else if (mode === "loop") {
-        // Nhịp chạy/đi đã chuẩn hóa hoàn toàn trong moveToward -> không nhân lại mult gây lệch tốc độ ở Mức 7–10
-        const fPos = ((this.walkCycle * fc) % fc + fc) % fc;
-        frameIdx = Math.floor(fPos) % fc;
-        nextIdx = (frameIdx + 1) % fc;
+        if (baseKey === "wolf_biped_walk" && fc > 1) {
+          // biped_02_walk.png là nửa chu kỳ sải bước (f0 -> f8): phát khứ hồi 0 -> 8 -> 0 theo walkCycle để đi ngang mượt liền mạch
+          const ppWalk = this.getPingPongFrame(this.walkCycle * (fc - 1) * 2, fc);
+          frameIdx = ppWalk.idxA;
+          nextIdx = ppWalk.idxB;
+        } else {
+          // Nhịp chạy/đi đã chuẩn hóa hoàn toàn trong moveToward -> không nhân lại mult gây lệch tốc độ ở Mức 7–10
+          const fPos = ((this.walkCycle * fc) % fc + fc) % fc;
+          frameIdx = Math.floor(fPos) % fc;
+          nextIdx = (frameIdx + 1) % fc;
+        }
       } else if (mode === "range") {
         const pp = this.getPingPongFrame(this.animTime * speed, subLen);
         frameIdx = iMin + pp.idxA;
@@ -5422,7 +5496,19 @@
         nextIdx = pp.idxB;
       }
 
-      return { goodSheet, evilSheet: evilSheet || goodSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction, isSprintAnim };
+      return {
+        goodSheet,
+        evilSheet: evilSheet || goodSheet,
+        frameIdx,
+        nextIdx,
+        subBlend,
+        allowFlipX,
+        baseKey,
+        isFastAction,
+        isSprintAnim,
+        usedFallbackAnim,
+        requestedAnimKey,
+      };
     }
 
     /** Vẽ 1 khung sprite với hỗ trợ chuyển sắc mượt Bạch Lang <-> Hỏa Lang */
@@ -5453,35 +5539,21 @@
         return;
       }
 
-      const { goodSheet, evilSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction, isSprintAnim } = anim;
+      const { goodSheet, evilSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction, isSprintAnim, usedFallbackAnim, requestedAnimKey } = anim;
       const evilBlend = this.getEvilVisualBlend();
       const fw = goodSheet.frameWidth;
       const fh = goodSheet.frameHeight || goodSheet.height;
       const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 231 : 196);
 
-      // Đồng bộ chuẩn kích cỡ 1:1 cho toàn bộ 17+ hoạt ảnh Sói Thần từ Mức 7 trở lên (không bị co/phóng khi chuyển chiêu)
+      // Đồng bộ chuẩn kích cỡ 1:1 cho toàn bộ hoạt ảnh Sói Thần từ Mức 7 trở lên (không bị co/phóng khi chuyển chiêu)
       const POSE_SCALE = {
-        // 2 chân (Biped) — đồng nhất tuyệt đối 1.24× cho mọi tư thế đứng/đi/đánh/niệm phép/gầm; ngồi thiền 0.98× để thân trên khớp 1:1
-        wolf_biped_meditate: { sx: 0.98, sy: 0.98 },
+        // 2 chân (Biped) — đồng nhất tuyệt đối 1.24× cho toàn bộ 6 sheet đang dùng
         wolf_biped_idle: { sx: 1.24, sy: 1.24 },
-        wolf_biped_idle_lv8: { sx: 1.24, sy: 1.24 },
-        wolf_biped_idle_lv9: { sx: 1.24, sy: 1.24 },
-        wolf_biped_idle_lv10: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_down: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_up: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_down_diag: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_up_diag: { sx: 1.24, sy: 1.24 },
-        wolf_biped_sprint: { sx: 1.24, sy: 1.24 },
-        wolf_biped_attack: { sx: 1.24, sy: 1.24 },
-        wolf_biped_heavy_slam: { sx: 1.24, sy: 1.24 },
-        wolf_biped_lightning: { sx: 1.24, sy: 1.24 },
-        wolf_biped_rain: { sx: 1.24, sy: 1.24 },
-        wolf_biped_roar: { sx: 1.24, sy: 1.24 },
-        wolf_biped_praise_hurt: { sx: 1.24, sy: 1.24 },
-        wolf_biped_carry_work: { sx: 1.24, sy: 1.24 },
-        wolf_biped_gather_hunt: { sx: 1.24, sy: 1.24 },
-        wolf_biped_feast_absorb: { sx: 1.24, sy: 1.24 },
         // 4 chân (Quadruped) — cân bằng chiều cao thân giữa tư thế chạy cúi, đi thẳng & đứng
         wolf_walk_down: { sx: 1.08, sy: 1.03 },
         wolf_walk_up: { sx: 1.07, sy: 1.02 },
@@ -5552,11 +5624,13 @@
       let tremorY = 0;
       let castChargeRatio = 0;
 
-      const isRainCast = this.actionAnim && (baseKey === "wolf_cast_rain" || baseKey === "wolf_biped_rain");
-      const isLightningCast = this.actionAnim && (baseKey === "wolf_attack_lightning" || baseKey === "wolf_biped_lightning");
+      const actKey = this.actionAnim ? this.actionAnim.key : null;
+      const isRainCast = actKey === "wolf_cast_rain";
+      const isLightningCast = actKey === "wolf_attack_lightning";
+      const isHeavySlam = actKey === "wolf_attack_bite" && Boolean(this.actionAnim.heavySlam);
       const isThinkingSpell = this.aiState === "THINKING" && this.thinking && this.thinking.spellKey;
 
-      if (this.actionAnim && baseKey === "wolf_biped_heavy_slam") {
+      if (isHeavySlam) {
         const rawT = Math.min(1, Math.max(0, this.actionAnim.timer / Math.max(0.05, this.actionAnim.duration)));
         if (rawT >= 0.20 && rawT <= 0.60) {
           const jumpT = (rawT - 0.20) / 0.40;
@@ -5636,7 +5710,6 @@
         // Động học di chuyển 2 chân rõ rệt: lắc vai luân phiên Trái <-> Phải + nghiêng người lao tới + cua mượt!
         const isSprintBiped =
           isSprintAnim ||
-          baseKey === "wolf_biped_sprint" ||
           (isFastAction && this.aiState === "COMBAT" && !this.carryingType);
         const cycleRad = this.walkCycle * Math.PI * 2;
         const walkRoll = Math.sin(cycleRad) * (isSprintBiped ? 0.062 : allowFlipX ? 0.038 : 0.048);
@@ -5665,7 +5738,7 @@
       const drawX = this.x + this.lungeX + strideSurgeX + tremorX;
       const drawY = this.y + this.lungeY - totalAir + tremorY;
       if (isFastAction && this.afterimageTimer <= 0 && this.hitStopTimer <= 0) {
-        const isSprint = isSprintAnim || baseKey === "wolf_run_sprint" || baseKey === "wolf_biped_sprint";
+        const isSprint = isSprintAnim || baseKey === "wolf_run_sprint";
         this.afterimageTimer = isSprint ? 0.085 : 0.06;
         this.afterimages.push({
           x: drawX,
@@ -5772,6 +5845,40 @@
       // 1b. Vòng Trận Địa Thế Chiến Đấu & Khí Chất Hóa Hình Thiện / Ác (lớp hậu cảnh phía SAU Sói Thần!)
       this.renderAlignmentAndStanceAura(ctx, drawX, pivotY, visW, visH, biped, stance, evilBlend);
 
+      // 1b-2. Vòng Phép Cổ Ngữ xoay quanh Sói khi niệm phép HOẶC khi hành động dùng hoạt ảnh thay thế (chưa có sheet riêng!)
+      const showArcaneWolfSeal = isThinkingSpell || isRainCast || isLightningCast || usedFallbackAnim;
+      if (showArcaneWolfSeal && typeof global.BW2.drawArcaneRuneCircle === "function") {
+        const req = requestedAnimKey || actKey || "";
+        const isRainTheme = isRainCast || (isThinkingSpell && this.thinking.spellKey === "rain") || req === "wolf_fish_pounce" || req === "wolf_sleep";
+        const isBoltTheme = isLightningCast || (isThinkingSpell && this.thinking.spellKey === "lightning");
+        const isFierceTheme = req === "wolf_attack_bite" || req === "wolf_hurt_shame" || this.isEvil();
+        const runePrimary = isRainTheme
+          ? "#7cf5ff"
+          : isBoltTheme
+          ? "#ffe27a"
+          : isFierceTheme
+          ? "#ff6b38"
+          : "#ffe596";
+        const runeSecondary = isRainTheme
+          ? "#c8fcff"
+          : isBoltTheme
+          ? "#8cf4ff"
+          : isFierceTheme
+          ? "#ffb347"
+          : "#7cf5ff";
+        const sealR = Math.max(38, Math.round(visW * (isRainCast || isLightningCast ? 0.62 : 0.52)));
+        const gx = Math.round(this.x + this.lungeX * 0.65);
+        const gy = Math.round(this.y + this.lungeY * 0.65 - 1);
+        global.BW2.drawArcaneRuneCircle(ctx, gx, gy, sealR, this.animTime, {
+          color: runePrimary,
+          secondary: runeSecondary,
+          alpha: isRainCast || isLightningCast || isThinkingSpell ? 0.88 : 0.66,
+          yScale: 0.44,
+          glyphs: isRainCast || isLightningCast ? 10 : 8,
+          starPoints: isBoltTheme ? 8 : 6,
+        });
+      }
+
       // 1c. Trận Đồ Cổ Ngữ Mức 10 dưới chân & Vầng Hào Quang Cổ Ngữ Mức 9+ phía SAU lưng/bờm Sói (bám Socket từng frame!)
       const stageLv = this.getStageLevel();
       if (!this.isStunned() && stageLv >= 9) {
@@ -5801,28 +5908,26 @@
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        // Bỏ vẽ trùng trên sheet biped_01_idle_lv9 vốn đã có sẵn vòng hào quang cổ ngữ sau lưng
-        if (baseKey !== "wolf_biped_idle_lv9") {
-          const hp = sock
-            ? toWorldSocket(sock.haloX, sock.haloY)
-            : { x: drawX, y: pivotY - visH * 0.76 };
-          const haloR = Math.round(visH * (stageLv >= 10 ? 0.25 : 0.23));
-          ctx.strokeStyle = isEv ? "#ff6b38" : "#7cf5ff";
-          ctx.globalAlpha = stageLv >= 10 ? 0.50 : 0.44;
-          ctx.lineWidth = 2.2;
-          ctx.setLineDash([10, 6]);
-          ctx.lineDashOffset = -this.animTime * 24;
-          ctx.beginPath();
-          ctx.arc(Math.round(hp.x), Math.round(hp.y), haloR, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.strokeStyle = isEv ? "#ffb347" : "#d8fcff";
-          ctx.globalAlpha = 0.24;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.arc(Math.round(hp.x), Math.round(hp.y), Math.max(8, haloR - 5), 0, Math.PI * 2);
-          ctx.stroke();
-        }
+        // Vòng hào quang cổ ngữ sau lưng cho Mức 9–10
+        const hp = sock
+          ? toWorldSocket(sock.haloX, sock.haloY)
+          : { x: drawX, y: pivotY - visH * 0.76 };
+        const haloR = Math.round(visH * (stageLv >= 10 ? 0.25 : 0.23));
+        ctx.strokeStyle = isEv ? "#ff6b38" : "#7cf5ff";
+        ctx.globalAlpha = stageLv >= 10 ? 0.50 : 0.44;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([10, 6]);
+        ctx.lineDashOffset = -this.animTime * 24;
+        ctx.beginPath();
+        ctx.arc(Math.round(hp.x), Math.round(hp.y), haloR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = isEv ? "#ffb347" : "#d8fcff";
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(Math.round(hp.x), Math.round(hp.y), Math.max(8, haloR - 5), 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -6074,20 +6179,13 @@
       } else {
         const evil = this.isEvil();
         const lv = this.getStageLevel();
-        const isSleepingPose = this.aiState === "SLEEPING" || baseKey === "wolf_sleep" || baseKey === "wolf_biped_meditate";
+        const isSleepingPose = this.aiState === "SLEEPING" || baseKey === "wolf_sleep";
         const isFacingAway = this.moveDir === "up" && this.isMoving && !this.actionAnim;
         const isFacingFront = this.moveDir === "down" && this.isMoving && !this.actionAnim;
         const isDynamicAction = Boolean(this.actionAnim);
-        const hasBakedLv8PlusIdle =
-          baseKey === "wolf_biped_idle_lv8" ||
-          baseKey === "wolf_biped_idle_lv9" ||
-          baseKey === "wolf_biped_idle_lv10";
-        const hasBakedCrownIdle =
-          baseKey === "wolf_biped_idle_lv9" ||
-          baseKey === "wolf_biped_idle_lv10";
 
         // Mức 3+ (Thiếu Niên trở lên): Ấn ký trán phát sáng bám chặt Socket Đầu từng frame
-        if (lv >= 3 && !isSleepingPose && !isFacingAway && !hasBakedCrownIdle) {
+        if (lv >= 3 && !isSleepingPose && !isFacingAway) {
           const fp = sock
             ? toWorldSocket(sock.headX + (allowFlipX ? 3 : 0), sock.foreheadY)
             : {
@@ -6158,8 +6256,7 @@
         }
 
         // Mức 8+ (Chiến Lang Thần Tướng -> Thượng Cổ Chiến Thần): Cổ ngữ phát sáng khóa chặt vào 2 Socket Bả Vai / Bắp Tay từng frame!
-        // Giữ nguyên tiến hóa khi Sói Mức 8–10 chuyển sang Đi bộ, Chạy nước rút, Thế thủ chiến đấu, Cào, Đập đất, Gầm, Niệm phép!
-        if (lv >= 8 && biped && !hasBakedLv8PlusIdle) {
+        if (lv >= 8 && biped) {
           const shPoints = sock
             ? [toWorldSocket(sock.shLeftX, sock.shY), toWorldSocket(sock.shRightX, sock.shY)]
             : [
@@ -6194,7 +6291,7 @@
         }
 
         // Mức 9 & Mức 10: Ấn Miện / Vương Miện Cổ Ngữ Pixel-Art bám chặt Socket Đỉnh Đầu từng frame (không bao giờ tuột khỏi đầu khi chạy/nhảy/nghiêng mình!)
-        if (lv >= 9 && biped && !hasBakedCrownIdle) {
+        if (lv >= 9 && biped) {
           const cp = sock
             ? toWorldSocket(sock.headX, sock.crownY)
             : {
@@ -6267,46 +6364,41 @@
         ctx.restore();
       }
       if (biped && this.carryingType) {
-        const hasBakedCarryLog = baseKey === "wolf_biped_carry_work";
-        // Nếu đang dùng biped_13_carry_work và vác Gỗ thì sprite đã có sẵn khúc gỗ Pixel-Art trên vai -> không vẽ thêm.
-        // Các trường hợp còn lại (Đá, Lúa, hoặc fallback sang walk): hiển thị Ấn Huy Hiệu Tài Nguyên lơ lửng tinh gọn cạnh vai (0% hộp chữ nhật thô!).
-        if (!(hasBakedCarryLog && this.carryingType === "wood")) {
-          const anchor = sock
-            ? toWorldSocket(sock.headX, sock.shY)
-            : { x: drawX, y: pivotY - visH * 0.72 };
-          const bx = Math.round(anchor.x + this.facing * 26);
-          const by = Math.round(anchor.y - 16 + Math.sin(this.animTime * 4) * 2.5);
-          const isGrain = this.carryingType === "grain";
-          const isWood = this.carryingType === "wood";
-          const rimCol = isGrain ? "#ffe27a" : isWood ? "#d99b56" : "#9fd8f0";
-          const coreCol = isGrain ? "#f2c94c" : isWood ? "#b5763c" : "#b8d0de";
-          ctx.save();
-          ctx.fillStyle = "rgba(12, 18, 26, 0.88)";
-          ctx.beginPath();
-          ctx.arc(bx, by, 10, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = rimCol;
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-          ctx.fillStyle = coreCol;
-          ctx.beginPath();
-          ctx.moveTo(bx, by - 5);
-          ctx.lineTo(bx + 5, by);
-          ctx.lineTo(bx, by + 5);
-          ctx.lineTo(bx - 5, by);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(bx - 1, by - 2, 2, 2);
-          ctx.restore();
-        }
+        // Hiển thị Ấn Huy Hiệu Tài Nguyên lơ lửng tinh gọn cạnh vai khi Sói 2 chân mang vác Gỗ / Đá / Lúa
+        const anchor = sock
+          ? toWorldSocket(sock.headX, sock.shY)
+          : { x: drawX, y: pivotY - visH * 0.72 };
+        const bx = Math.round(anchor.x + this.facing * 26);
+        const by = Math.round(anchor.y - 16 + Math.sin(this.animTime * 4) * 2.5);
+        const isGrain = this.carryingType === "grain";
+        const isWood = this.carryingType === "wood";
+        const rimCol = isGrain ? "#ffe27a" : isWood ? "#d99b56" : "#9fd8f0";
+        const coreCol = isGrain ? "#f2c94c" : isWood ? "#b5763c" : "#b8d0de";
+        ctx.save();
+        ctx.fillStyle = "rgba(12, 18, 26, 0.88)";
+        ctx.beginPath();
+        ctx.arc(bx, by, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rimCol;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = coreCol;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 5);
+        ctx.lineTo(bx + 5, by);
+        ctx.lineTo(bx, by + 5);
+        ctx.lineTo(bx - 5, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(bx - 1, by - 2, 2, 2);
+        ctx.restore();
       }
 
       // Điểm sáng ánh mắt Thiện / Ác bám chính xác vào Socket Mắt từng frame (khi vào Thế Chiến Đấu: rực sáng sắc bén, KHÔNG chớp mắt!)
       if (
         !this.isStunned() &&
         this.aiState !== "SLEEPING" &&
-        baseKey !== "wolf_biped_meditate" &&
         !this.actionAnim &&
         this.moveDir !== "up" &&
         (this.aiState === "IDLE" || this.aiState === "COMBAT" || stance > 0.35)
@@ -7148,12 +7240,11 @@
 
       const rarMap = global.BW2.RARITIES || {};
       const isSleeping = this.aiState === "SLEEPING" || this.isStunned();
-      const isMeditating = baseKey === "wolf_biped_meditate";
       const isActiveCombat =
         Boolean(this.actionAnim) || (this.aiState === "THINKING" && this.thinking && this.thinking.spellKey);
 
       const cx = Math.round(anchorX);
-      const centerRatio = isSleeping ? (biped ? 0.44 : 0.38) : isMeditating ? 0.50 : biped ? 0.56 : 0.48;
+      const centerRatio = isSleeping ? (biped ? 0.44 : 0.38) : biped ? 0.56 : 0.48;
       const cy = Math.round(anchorY - visH * centerRatio);
       const rx = Math.max(30, visW * (biped ? 0.58 : 0.54));
       const ry = Math.max(11, rx * 0.34);
@@ -7161,7 +7252,7 @@
       const cosT = Math.cos(tilt);
       const sinT = Math.sin(tilt);
 
-      const orbitSpeed = isActiveCombat ? 2.15 : isMeditating ? 1.65 : 1.2;
+      const orbitSpeed = isActiveCombat ? 2.15 : 1.2;
       const baseAngle = this.animTime * orbitSpeed;
 
       // 1. Vẽ vòng quỹ đạo mờ 3D (nửa sau khi pass === "back", nửa trước khi pass === "front")

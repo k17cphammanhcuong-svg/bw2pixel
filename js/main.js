@@ -39,9 +39,9 @@
 
   let CANVAS_W = 960;
   let CANVAS_H = 540;
-  const WORLD_W = 1920;
-  const WORLD_H = 1140;
-  const PIXEL_SCALE = 3; // 640x380 pixel-art nướng tĩnh phóng 3x -> 1920x1140 sắc nét
+  const WORLD_W = 2400;
+  const WORLD_H = 1440;
+  const PIXEL_SCALE = 3; // 800x480 pixel-art nướng tĩnh phóng 3x -> 2400x1440 sắc nét với bãi cát rộng
   const ART_W = WORLD_W / PIXEL_SCALE;
   const ART_H = WORLD_H / PIXEL_SCALE;
 
@@ -80,8 +80,8 @@
       const availH = Math.max(180, this.viewH - this.safeTop - this.safeBottom - 14);
       const fitW = availW / this.worldW;
       const fitH = availH / this.worldH;
-      this.fitZoom = Math.max(0.24, Math.min(1.0, Math.min(fitW, fitH)));
-      this.minZoom = Math.max(0.22, Math.min(0.42, this.fitZoom * 0.84));
+      this.fitZoom = Math.max(0.16, Math.min(1.0, Math.min(fitW, fitH)));
+      this.minZoom = Math.max(0.14, Math.min(0.42, this.fitZoom * 0.84));
       if (this.targetZoom < this.minZoom) this.targetZoom = this.minZoom;
       if (this.zoom < this.minZoom) this.zoom = this.minZoom;
       this.clamp();
@@ -181,11 +181,149 @@
   /* ==========================================================================
    * 1. HỆ THỐNG HẠT, ĐOM ĐÓM / TÀN LỬA MÔI TRƯỜNG & CHỮ NỔI
    * ========================================================================== */
+  /**
+   * Vẽ Vòng Phép Cổ Ngữ (Ancient Arcane Rune Circle) xoay đa lớp theo góc nhìn 2.5D isometric:
+   * - Dùng chung cho phép thuật Thần linh, phép Sói Thần và hoạt ảnh thay thế khi Sói chưa có sheet riêng.
+   */
+  function drawArcaneRuneCircle(ctx, x, y, radius, time, opts = {}) {
+    const r = Math.max(18, Number(radius) || 64);
+    const alpha = Math.max(0, Math.min(1, opts.alpha ?? 0.82));
+    if (alpha <= 0.02) return;
+    const color = opts.color || "#7cf5ff";
+    const secondary = opts.secondary || "#ffe27a";
+    const yScale = opts.yScale ?? 0.54;
+    const glyphs = Math.max(6, Math.min(14, opts.glyphs || 8));
+    const starPoints = opts.starPoints === 8 ? 8 : 6;
+    const spin = (time || 0) * (opts.speed ?? 0.85);
+
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(1, yScale);
+    ctx.globalCompositeOperation = "lighter";
+
+    // Lớp nền quang khí mờ bên trong vòng phép
+    ctx.globalAlpha = alpha * 0.16;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Vòng cổ ngữ ngoài cùng xoay thuận chiều kim đồng hồ
+    ctx.save();
+    ctx.rotate(spin);
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.8, r * 0.032);
+    ctx.setLineDash([Math.max(8, r * 0.2), Math.max(5, r * 0.1)]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Đường tròn mảnh bao quanh dải chữ cổ ngữ
+    ctx.globalAlpha = alpha * 0.52;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Các ký tự Cổ Ngữ hình học chạy quanh vành ngoài
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = Math.max(1.4, r * 0.024);
+    ctx.globalAlpha = alpha * 0.92;
+    const glyphR = r * 0.77;
+    const gs = Math.max(4.5, r * 0.095);
+    for (let i = 0; i < glyphs; i++) {
+      const a = (Math.PI * 2 * i) / glyphs;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.translate(glyphR, 0);
+      ctx.beginPath();
+      const kind = i % 4;
+      if (kind === 0) {
+        // Cổ ngữ chữ V / Lưỡi giáo
+        ctx.moveTo(-gs * 0.55, -gs * 0.7);
+        ctx.lineTo(gs * 0.55, 0);
+        ctx.lineTo(-gs * 0.55, gs * 0.7);
+        ctx.moveTo(-gs * 0.7, 0);
+        ctx.lineTo(gs * 0.3, 0);
+      } else if (kind === 1) {
+        // Cổ ngữ hình thoi mắt thần
+        ctx.moveTo(0, -gs * 0.75);
+        ctx.lineTo(gs * 0.52, 0);
+        ctx.lineTo(0, gs * 0.75);
+        ctx.lineTo(-gs * 0.52, 0);
+        ctx.closePath();
+      } else if (kind === 2) {
+        // Cổ ngữ đinh ba / tia sét
+        ctx.moveTo(-gs * 0.5, -gs * 0.65);
+        ctx.lineTo(gs * 0.45, -gs * 0.15);
+        ctx.lineTo(-gs * 0.35, gs * 0.2);
+        ctx.lineTo(gs * 0.55, gs * 0.65);
+      } else {
+        // Cổ ngữ đồng hồ cát / giao điểm
+        ctx.moveTo(-gs * 0.48, -gs * 0.65);
+        ctx.lineTo(gs * 0.48, gs * 0.65);
+        ctx.moveTo(gs * 0.48, -gs * 0.65);
+        ctx.lineTo(-gs * 0.48, gs * 0.65);
+        ctx.moveTo(-gs * 0.55, 0);
+        ctx.lineTo(gs * 0.55, 0);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Vòng trong + Sao cổ ngữ xoay ngược chiều kim đồng hồ
+    ctx.save();
+    ctx.rotate(-spin * 1.25);
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = Math.max(1.4, r * 0.022);
+    ctx.setLineDash([Math.max(5, r * 0.12), Math.max(6, r * 0.11)]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Sao cổ ngữ nội tiếp (Lục mang tinh hoặc Bát mang tinh)
+    const innerR = r * 0.62;
+    const polySides = starPoints === 8 ? 4 : 3;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha * 0.58;
+    ctx.lineWidth = 1.4;
+    for (let p = 0; p < 2; p++) {
+      const offset = (p * Math.PI) / polySides;
+      ctx.beginPath();
+      for (let k = 0; k <= polySides; k++) {
+        const ang = offset + (Math.PI * 2 * k) / polySides;
+        const px = Math.cos(ang) * innerR;
+        const py = Math.sin(ang) * innerR;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Tâm ấn sáng
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+  global.BW2.drawArcaneRuneCircle = drawArcaneRuneCircle;
+
   class ParticleSystem {
     constructor() {
       this.particles = [];
       this.hearts = [];
       this.rings = [];
+      this.runeCircles = [];
       this.floaters = [];
       this.ambient = [];
     }
@@ -280,6 +418,24 @@
       });
     }
 
+    spawnRuneCircle(x, y, opts = {}) {
+      if (this.runeCircles.length >= 14) this.runeCircles.shift();
+      const duration = Math.max(0.6, opts.duration ?? 2.0);
+      this.runeCircles.push({
+        x,
+        y,
+        radius: Math.max(28, opts.radius ?? 105),
+        color: opts.color || "#7cf5ff",
+        secondary: opts.secondary || "#ffe27a",
+        glyphs: opts.glyphs || 10,
+        starPoints: opts.starPoints || 6,
+        yScale: opts.yScale ?? 0.54,
+        speed: opts.speed ?? 0.95,
+        life: duration,
+        maxLife: duration,
+      });
+    }
+
     spawnText(x, y, text, color = "#ffe27a", size = 26) {
       if (this.floaters.length >= 18) this.floaters.shift();
       let adjustedY = y;
@@ -348,11 +504,35 @@
         r.radius = 10 + (r.maxRadius - 10) * (1 - Math.pow(1 - t, 3));
       }
 
+      for (let i = this.runeCircles.length - 1; i >= 0; i--) {
+        const rc = this.runeCircles[i];
+        rc.life -= dt;
+        if (rc.life <= 0) this.runeCircles.splice(i, 1);
+      }
+
       for (let i = this.floaters.length - 1; i >= 0; i--) {
         const f = this.floaters[i];
         f.life -= dt;
         f.y -= 32 * dt;
         if (f.life <= 0) this.floaters.splice(i, 1);
+      }
+    }
+
+    renderRuneCircles(ctx, elapsedTime = 0) {
+      for (const rc of this.runeCircles) {
+        const progress = 1 - rc.life / rc.maxLife;
+        const fadeIn = Math.min(1, progress / 0.14);
+        const fadeOut = Math.min(1, rc.life / Math.min(0.55, rc.maxLife * 0.35));
+        const popScale = 0.72 + Math.min(1, progress / 0.18) * 0.28;
+        drawArcaneRuneCircle(ctx, rc.x, rc.y, rc.radius * popScale, elapsedTime, {
+          color: rc.color,
+          secondary: rc.secondary,
+          alpha: fadeIn * fadeOut * 0.9,
+          glyphs: rc.glyphs,
+          starPoints: rc.starPoints,
+          yScale: rc.yScale,
+          speed: rc.speed,
+        });
       }
     }
 
@@ -896,32 +1076,32 @@
       this.worldH = WORLD_H;
       this.centerX = WORLD_W * 0.5;
       this.centerY = WORLD_H * 0.51;
-      // Mở rộng hòn đảo rộng rãi gấp ~4.5 lần diện tích để tha hồ quy hoạch xây dựng!
-      this.radiusX = 760;
-      this.radiusY = 435;
+      // Mở rộng hòn đảo rộng rãi & tạo dải bãi cát vàng ven biển rộng để Sói Thần dạo chơi thoải mái!
+      this.radiusX = 960;
+      this.radiusY = 560;
 
       this.landmarkSprites = buildLandmarkSprites();
       this.landmarks = [];
       this.scorches = [];
       this.seaIslets = [
-        { x: 162, y: 215, rx: 46, ry: 23, hasTree: true },
-        { x: 1758, y: 235, rx: 54, ry: 27, hasTree: true },
-        { x: 158, y: 902, rx: 58, ry: 28, hasTree: true },
-        { x: 1752, y: 892, rx: 50, ry: 24, hasTree: false },
-        { x: 430, y: 122, rx: 32, ry: 15, hasTree: false },
-        { x: 1495, y: 132, rx: 34, ry: 16, hasTree: false },
+        { x: 185, y: 245, rx: 52, ry: 26, hasTree: true },
+        { x: 2215, y: 270, rx: 58, ry: 29, hasTree: true },
+        { x: 180, y: 1185, rx: 64, ry: 30, hasTree: true },
+        { x: 2205, y: 1170, rx: 54, ry: 26, hasTree: false },
+        { x: 520, y: 132, rx: 36, ry: 17, hasTree: false },
+        { x: 1880, y: 145, rx: 38, ry: 18, hasTree: false },
       ];
       this.clouds = [
-        { x: 260, y: 240, rx: 148, ry: 48, speed: 16 },
-        { x: 1120, y: 660, rx: 185, ry: 58, speed: 13 },
-        { x: 1580, y: 340, rx: 135, ry: 44, speed: 19 },
+        { x: 320, y: 280, rx: 165, ry: 52, speed: 16 },
+        { x: 1360, y: 840, rx: 205, ry: 62, speed: 13 },
+        { x: 1980, y: 390, rx: 150, ry: 48, speed: 19 },
       ];
-      // Đàn chim hải âu bay lượn quanh bờ biển (Nhóm 3 & 4)
-      this.seagulls = Array.from({ length: 6 }, (_, i) => ({
-        angle: (Math.PI * 2 * i) / 6 + 0.3,
-        rx: 840 + (i % 3) * 62,
-        ry: 485 + (i % 2) * 48,
-        speed: 0.085 + (i % 3) * 0.018,
+      // Đàn chim hải âu bay lượn quanh bờ biển rộng
+      this.seagulls = Array.from({ length: 7 }, (_, i) => ({
+        angle: (Math.PI * 2 * i) / 7 + 0.3,
+        rx: 1055 + (i % 3) * 68,
+        ry: 620 + (i % 2) * 52,
+        speed: 0.08 + (i % 3) * 0.017,
         flapPhase: i * 1.4,
       }));
       // Cánh hoa rừng / lá bay & cỏ lay trong gió (Nhóm 4)
@@ -929,10 +1109,10 @@
       this.spiritMushrooms = [];
       this.petals = [];
       this.reefPatches = [
-        { x: this.centerX - 660, y: this.centerY + 260, rx: 64, ry: 26 },
-        { x: this.centerX + 640, y: this.centerY + 275, rx: 72, ry: 28 },
-        { x: this.centerX - 420, y: this.centerY - 415, rx: 58, ry: 22 },
-        { x: this.centerX + 440, y: this.centerY - 400, rx: 62, ry: 24 },
+        { x: this.centerX - 840, y: this.centerY + 340, rx: 74, ry: 30 },
+        { x: this.centerX + 820, y: this.centerY + 355, rx: 82, ry: 32 },
+        { x: this.centerX - 540, y: this.centerY - 525, rx: 66, ry: 26 },
+        { x: this.centerX + 560, y: this.centerY - 510, rx: 70, ry: 28 },
       ];
 
       this.islandGoodLayer = this.bakeIslandLayer(false);
@@ -1084,27 +1264,30 @@
       };
     }
 
-    /** Tìm điểm trên dải cát ven biển (0.87..0.92 bán kính đảo) để Sói bới kho báu bờ cát */
+    /** Tìm điểm trên dải bãi cát vàng rộng quanh 360° bờ biển (0.82..0.91 bán kính đảo) để Sói dạo chơi & bới kho báu */
     getBeachSandSpot(fromX = this.centerX, fromY = this.centerY) {
-      const angles = [0.42, 0.72, 1.05, 1.92, 2.24, 2.52];
+      const angles = [0.18, 0.45, 0.78, 1.12, 1.92, 2.25, 2.58, 2.95, -0.35, -0.82, -1.55, -2.25, -2.75];
       const candidates = [];
       for (const ang of angles) {
         const wave = this.getCoastWave(ang);
-        const s = wave * (0.88 + Math.random() * 0.03);
+        const s = wave * (0.83 + Math.random() * 0.075);
         const x = Math.round(this.centerX + Math.cos(ang) * this.radiusX * s);
         const y = Math.round(this.centerY + Math.sin(ang) * this.radiusY * s);
+        // Tránh cầu cảng phía Nam
+        if (Math.abs(x - (this.centerX + 18)) < 58 && y > this.centerY + this.radiusY * 0.76) continue;
         if (this.isOnLand(x, y)) {
           candidates.push({ x, y, dist: Math.hypot(x - fromX, y - fromY) });
         }
       }
       if (candidates.length === 0) return null;
       candidates.sort((a, b) => a.dist - b.dist);
-      const pick = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))];
+      const pool = candidates.slice(0, Math.min(5, candidates.length));
+      const pick = pool[Math.floor(Math.random() * pool.length)];
       return { x: pick.x, y: pick.y };
     }
 
     isWalkable(x, y, buildings = [], altar = null) {
-      if (this.getIslandField(x, y) > 0.89) return false;
+      if (this.getIslandField(x, y) > 0.94) return false;
       const st = this.getStreamInfo(x, y);
       if (st.inPond && st.pondDist < 0.85) return false;
       if (altar && Math.hypot(x - altar.x, (y - altar.y) * 1.45) < altar.solidRadius) return false;
@@ -1122,7 +1305,7 @@
     }
 
     canPlaceBuildingAt(x, y, buildings, altar) {
-      if (this.getIslandField(x, y) > 0.84) return false;
+      if (this.getIslandField(x, y) > 0.79) return false;
       const st = this.getStreamInfo(x, y);
       if (st.inPond || (st.inStream && !st.isBridge)) return false;
       if (altar && Math.hypot(x - altar.x, (y - altar.y) * 1.35) < 116) return false;
@@ -1306,9 +1489,11 @@
           const zone = this.getZoneAt(wx + jitterX, wy + jitterY);
 
           if (isEvil) {
-            if (f > 0.895) {
-              setPx(ax, ay, n > 0.5 ? 88 : 70, n > 0.5 ? 82 : 65, n > 0.5 ? 79 : 63);
-            } else if (zone === "mine" && f < 0.86) {
+            if (f > 0.805) {
+              // Bãi cát tro núi lửa rộng quanh đảo khi hóa Ác
+              if (f > 0.925) setPx(ax, ay, n > 0.5 ? 74 : 58, n > 0.5 ? 68 : 54, n > 0.5 ? 66 : 52);
+              else setPx(ax, ay, n > 0.5 ? 92 : 76, n > 0.5 ? 84 : 70, n > 0.5 ? 80 : 66);
+            } else if (zone === "mine" && f < 0.785) {
               if (n > 0.985) setPx(ax, ay, 255, 132, 54);
               else if (n > 0.55) setPx(ax, ay, 60, 52, 60);
               else setPx(ax, ay, 45, 39, 46);
@@ -1317,10 +1502,10 @@
                 Math.sin(ax * 0.11 + Math.sin(ay * 0.09) * 2.2) +
                 Math.cos(ay * 0.13 - Math.cos(ax * 0.08) * 1.9)
               );
-              if (crack < 0.085 && f < 0.84) {
+              if (crack < 0.085 && f < 0.78) {
                 if (crack < 0.036) setPx(ax, ay, 255, 128, 52);
                 else setPx(ax, ay, 186, 56, 26);
-              } else if (crack < 0.16 && f < 0.86) {
+              } else if (crack < 0.16 && f < 0.795) {
                 setPx(ax, ay, 22, 18, 20);
               } else if (n > 0.55) {
                 setPx(ax, ay, 46, 40, 42);
@@ -1329,18 +1514,21 @@
               }
             }
           } else {
-            if (f > 0.895) {
-              // Bãi cát vàng 2 sắc ấm áp + vỏ sò lấp lánh
-              if (f > 0.945) {
-                setPx(ax, ay, n > 0.5 ? 196 : 180, n > 0.5 ? 164 : 148, n > 0.5 ? 106 : 92);
+            if (f > 0.805) {
+              // Bãi cát vàng rộng rãi ven biển 360° (cát ướt sát sóng + gợn cồn cát ấm + vỏ sò lấp lánh!)
+              const duneRipple = Math.sin(ax * 0.16 + Math.cos(ay * 0.12) * 1.8) > 0.65;
+              if (f > 0.925) {
+                setPx(ax, ay, n > 0.5 ? 194 : 178, n > 0.5 ? 162 : 146, n > 0.5 ? 104 : 90);
               } else if (n > 0.992) {
-                setPx(ax, ay, 252, 244, 224);
-              } else if (n > 0.62) {
-                setPx(ax, ay, 236, 210, 148);
+                setPx(ax, ay, 253, 246, 228);
+              } else if (duneRipple || n > 0.64) {
+                setPx(ax, ay, 238, 214, 152);
+              } else if (f < 0.825 && n > 0.45) {
+                setPx(ax, ay, 206, 186, 126);
               } else {
-                setPx(ax, ay, 219, 191, 127);
+                setPx(ax, ay, 222, 194, 130);
               }
-            } else if (zone === "mine" && f < 0.855) {
+            } else if (zone === "mine" && f < 0.785) {
               // KHU MỎ ĐÁ & QUẶNG (ĐÔNG): Đá bazan bậc thang tự nhiên + ánh pha lê lam & quặng vàng
               const blob = Math.sin(ax * 0.055) * Math.cos(ay * 0.065) + Math.sin((ax - ay) * 0.038) * 0.5;
               const ridge = Math.abs(Math.sin(ax * 0.045 + ay * 0.03)) > 0.93;
@@ -1351,7 +1539,7 @@
               else if (blob < -0.56) setPx(ax, ay, 80, 91, 100);
               else if (n > 0.54) setPx(ax, ay, 104, 117, 126);
               else setPx(ax, ay, 92, 104, 113);
-            } else if (zone === "forest" && f < 0.855) {
+            } else if (zone === "forest" && f < 0.785) {
               // KHU RỪNG NGUYÊN SINH (TÂY): Thảm rêu rừng xanh sâu + khoảng sáng nắng xuyên tán + hoa rừng
               const canopyDapple = Math.sin(ax * 0.07) * Math.cos(ay * 0.08);
               if (n > 0.994) setPx(ax, ay, 250, 228, 138);
@@ -1361,11 +1549,11 @@
               else setPx(ax, ay, 37, 84, 45);
             } else if (
               zone === "farm" &&
-              f < 0.845 &&
-              Math.hypot(nx / 0.42, (ny - 0.58) / 0.20) < 1.0 + (n - 0.5) * 0.07
+              f < 0.78 &&
+              Math.hypot(nx / 0.42, (ny - 0.54) / 0.19) < 1.0 + (n - 0.5) * 0.07
             ) {
               // KHU ĐỒNG RUỘNG BẬC THANG (NAM): Luống đất màu mỡ có đường bờ cỏ chia thửa
-              const terraceBorder = Math.abs(ny - 0.58) < 0.012 || Math.abs(nx) < 0.014;
+              const terraceBorder = Math.abs(ny - 0.54) < 0.012 || Math.abs(nx) < 0.014;
               const furrow = ay % 4 === 0;
               if (terraceBorder) {
                 setPx(ax, ay, 82, 132, 68);
@@ -1376,8 +1564,8 @@
               } else {
                 setPx(ax, ay, 136, 109, 60);
               }
-            } else if (f > 0.835) {
-              setPx(ax, ay, n > 0.55 ? 92 : 78, n > 0.55 ? 146 : 129, n > 0.55 ? 74 : 66);
+            } else if (f > 0.775) {
+              setPx(ax, ay, n > 0.55 ? 98 : 84, n > 0.55 ? 152 : 134, n > 0.55 ? 78 : 70);
             } else {
               // Đồng cỏ trung tâm nhiều tầng màu ấm mát + hoa dại li ti
               const meadow = Math.sin(ax * 0.042) * Math.cos(ay * 0.056) + Math.sin((ax + ay) * 0.025) * 0.4;
@@ -1592,9 +1780,9 @@
       for (const p of this.petals) {
         p.x += p.vx * dt;
         p.y += (p.vy + Math.sin(p.phase + p.x * 0.04) * 6) * dt;
-        if (p.x > this.centerX + 580 || p.y > this.centerY + 340) {
-          p.x = this.centerX - 620 + Math.random() * 240;
-          p.y = this.centerY - 280 + Math.random() * 260;
+        if (p.x > this.centerX + 760 || p.y > this.centerY + 440) {
+          p.x = this.centerX - 780 + Math.random() * 280;
+          p.y = this.centerY - 360 + Math.random() * 320;
         }
       }
 
@@ -1677,9 +1865,9 @@
 
       // 2. Gợn sóng & ánh nắng lấp lánh trên mặt biển
       const waveStep = Math.floor(time * 3.5);
-      for (let row = 0; row < 26; row++) {
+      for (let row = 0; row < 33; row++) {
         const y = row * 44 + 18;
-        for (let col = 0; col < 18; col++) {
+        for (let col = 0; col < 22; col++) {
           const drift = ((col * 112 + row * 41 + waveStep * 6) % (WORLD_W + 80)) - 40;
           const bobY = Math.round(Math.sin(time * 2.4 + col + row) * 3) * 2;
           const wx = Math.round(drift / 3) * 3;
@@ -2326,8 +2514,6 @@
       this.hudGrowthBox = document.getElementById("hudGrowthBox");
       this.hudGrowthFill = document.getElementById("hudGrowthFill");
       this.hudGrowthText = document.getElementById("hudGrowthText");
-      this.weightGrainEl = document.getElementById("weightGrain");
-      this.weightVillagerEl = document.getElementById("weightVillager");
 
       this.statPopEl = document.getElementById("statPop");
       this.statWoodEl = document.getElementById("statWood");
@@ -2359,10 +2545,6 @@
       this.vpJobButtons = [];
       this.selectedVillager = null;
 
-      this.rlBanner = document.getElementById("rlBanner");
-      this.rlMessage = document.getElementById("rlMessage");
-      this.rlTimerFill = document.getElementById("rlTimerFill");
-
       this.oracleModal = document.getElementById("oracleModal");
       this.oracleQuestion = document.getElementById("oracleQuestion");
       this.btnOracleAllow = document.getElementById("btnOracleAllow");
@@ -2371,6 +2553,8 @@
 
       this.btnBuildHouse = document.getElementById("btnBuildHouse");
       this.btnBuildGranary = document.getElementById("btnBuildGranary");
+      this.btnBuildMarket = document.getElementById("btnBuildMarket");
+      this.btnBuildSchool = document.getElementById("btnBuildSchool");
       this.btnBuildTower = document.getElementById("btnBuildTower");
       this.btnBuildShrine = document.getElementById("btnBuildShrine");
       this.btnBuildWonder = document.getElementById("btnBuildWonder");
@@ -2412,7 +2596,6 @@
       this.btnZoomOut = document.getElementById("btnZoomOut");
       this.btnZoomReset = document.getElementById("btnZoomReset");
       this.btnMind = document.getElementById("btnMind");
-      this.btnEquipQuick = document.getElementById("btnEquipQuick");
       this.btnToggleHud = document.getElementById("btnToggleHud");
       this.hudRestoreBar = document.getElementById("hudRestoreBar");
       this.btnRestoreHud = document.getElementById("btnRestoreHud");
@@ -2429,6 +2612,12 @@
       this.commandDock = document.getElementById("commandDock");
       this.dockTabButtons = Array.from(document.querySelectorAll("[data-dock-tab]"));
       this.dockTabPanels = Array.from(document.querySelectorAll("[data-dock-panel]"));
+      this.btnToggleResTag = document.getElementById("btnToggleResTag");
+      this.tagDiamond = document.getElementById("tagDiamond");
+      this.tagPop = document.getElementById("tagPop");
+      this.tagMana = document.getElementById("tagMana");
+      this.resExpanded = false;
+      this.dockTrayOpen = false;
       this.activeDockTab = "build";
       this._resetConfirmTimer = null;
       this._hasUsedTouch = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -2569,11 +2758,8 @@
       };
       this.decreeButtons = Array.from(document.querySelectorAll("[data-decree-act]"));
 
-      // Menu nổi & Thanh cố định Công cụ (đã thay bằng cơ chế Thỉnh Ý Thần Linh)
-      this.toolPopup = document.getElementById("creatureToolPopup");
-      this.btnCloseToolPopup = document.getElementById("btnCloseToolPopup");
-      this.trainingDock = document.getElementById("trainingDock");
-      this.activeToolHint = document.getElementById("activeToolHint");
+      // Công cụ huấn luyện (các nút cũ đã chuyển sang cơ chế Thỉnh Ý Thần Linh)
+      this.toolPopup = null;
       this.toolButtons = Array.from(document.querySelectorAll("[data-tool]"));
 
       // Subsystems
@@ -2701,18 +2887,56 @@
       this.syncHudLayoutMetrics();
     }
 
+    isCompactMobileHud() {
+      return window.innerWidth <= 920 || (window.innerHeight <= 540 && window.innerWidth <= 980);
+    }
+
+    isLandscapeRailHud() {
+      return window.innerHeight <= 540 && window.innerWidth <= 980 && window.innerWidth > window.innerHeight;
+    }
+
+    setResTagExpanded(expanded) {
+      this.resExpanded = Boolean(expanded);
+      if (this.hudTopBar) {
+        this.hudTopBar.classList.toggle("is-res-open", this.resExpanded);
+      }
+      if (this.btnToggleResTag) {
+        this.btnToggleResTag.setAttribute("aria-expanded", this.resExpanded ? "true" : "false");
+      }
+    }
+
+    setDockTrayOpen(open) {
+      this.dockTrayOpen = Boolean(open);
+      if (this.commandDock) {
+        this.commandDock.classList.toggle("is-tray-open", this.dockTrayOpen);
+      }
+      if (this.dockTabButtons) {
+        this.dockTabButtons.forEach((btn) => {
+          const isOpenThis = this.dockTrayOpen && btn.dataset.dockTab === this.activeDockTab;
+          btn.setAttribute("aria-expanded", isOpenThis ? "true" : "false");
+        });
+      }
+      requestAnimationFrame(() => this.syncHudLayoutMetrics());
+    }
+
     /** Đo kích thước thực tế của thanh HUD trên / thanh Nhân lực / thanh điều khiển dưới -> cập nhật CSS vars & vùng an toàn camera để KHÔNG BAO GIỜ bị đè giao diện */
     syncHudLayoutMetrics() {
       const vp = this.gameViewport;
+      const landscapeRail = this.isLandscapeRailHud();
       if (vp) {
+        vp.classList.toggle("is-landscape-rail", landscapeRail);
         const vpRect = vp.getBoundingClientRect();
         const topRect = this.hudTopBar ? this.hudTopBar.getBoundingClientRect() : null;
         const botRect = this.commandDock ? this.commandDock.getBoundingClientRect() : null;
         const wfRect = this.roleDock ? this.roleDock.getBoundingClientRect() : null;
-        const topH = topRect && topRect.height > 0 ? Math.ceil(topRect.bottom - vpRect.top) : 64;
-        const botH = botRect && botRect.height > 0 ? Math.ceil(vpRect.bottom - botRect.top) : 72;
-        const wfH = wfRect && wfRect.height > 0 ? Math.ceil(wfRect.height) : 44;
-        const sig = `${topH}|${botH}|${wfH}`;
+        const topH = topRect && topRect.height > 0 ? Math.min(104, Math.ceil(topRect.bottom - vpRect.top)) : 52;
+        const botH = landscapeRail
+          ? (this.dockTrayOpen ? 56 : 16)
+          : botRect && botRect.height > 0
+          ? Math.min(130, Math.ceil(vpRect.bottom - botRect.top))
+          : 64;
+        const wfH = wfRect && wfRect.height > 0 ? Math.min(84, Math.ceil(wfRect.height)) : 40;
+        const sig = `${topH}|${botH}|${wfH}|${landscapeRail ? 1 : 0}`;
         if (this._lastHudMetricSig !== sig) {
           this._lastHudMetricSig = sig;
           vp.style.setProperty("--hud-top-h", `${topH}px`);
@@ -2744,6 +2968,8 @@
       if (this.hudHidden) {
         this.setSettingsOpen(false);
         this.setWorkforceExpanded(false);
+        this.setResTagExpanded(false);
+        this.setDockTrayOpen(false);
         this.closeBuildingUpgradePopup();
       }
       this.syncHudLayoutMetrics();
@@ -2756,15 +2982,20 @@
       if (this.hudHidden) {
         return { topSafe: 14, leftTopSafe: 14, bottomSafe: 14, rightSafe: 14, mindVisible: false, cssW: rect.width, cssH: rect.height };
       }
+      const landscapeRail = this.isLandscapeRailHud();
       const topRect = this.hudTopBar ? this.hudTopBar.getBoundingClientRect() : null;
       const roleRect = this.roleDock ? this.roleDock.getBoundingClientRect() : null;
       const dockRect = this.commandDock ? this.commandDock.getBoundingClientRect() : null;
       const mindVisible = this.mindPanel && !this.mindPanel.classList.contains("hidden");
       const mindRect = mindVisible ? this.mindPanel.getBoundingClientRect() : null;
 
-      const topSafe = topRect ? Math.max(14, Math.ceil((topRect.bottom - rect.top + 8) * scaleY)) : 52;
-      const leftTopSafe = roleRect ? Math.max(topSafe, Math.ceil((roleRect.bottom - rect.top + 8) * scaleY)) : topSafe;
-      const bottomSafe = dockRect ? Math.max(14, Math.ceil((rect.bottom - dockRect.top + 8) * scaleY)) : 64;
+      const topSafe = topRect ? Math.max(14, Math.min(110, Math.ceil((topRect.bottom - rect.top + 8) * scaleY))) : 52;
+      const leftTopSafe = roleRect ? Math.max(topSafe, Math.min(145, Math.ceil((roleRect.bottom - rect.top + 8) * scaleY))) : topSafe;
+      const bottomSafe = landscapeRail
+        ? Math.ceil((this.dockTrayOpen ? 58 : 16) * scaleY)
+        : dockRect
+        ? Math.max(14, Math.min(140, Math.ceil((rect.bottom - dockRect.top + 8) * scaleY)))
+        : 64;
       const rightSafe = mindRect ? Math.max(14, Math.ceil((rect.right - mindRect.left + 10) * scaleX)) : 14;
       return { topSafe, leftTopSafe, bottomSafe, rightSafe, mindVisible, cssW: rect.width, cssH: rect.height };
     }
@@ -2957,8 +3188,88 @@
       return null;
     }
 
-    /** Cơ chế Sinh Con tự nhiên: cặp nam-nữ tiêu hao 20 Lúa khi còn chỗ ở để sinh ra em bé (11px -> lớn thành 16px)! */
+    /**
+     * Cơ chế Sinh Con Trong Nhà (In-House Reproduction):
+     * - Cặp nam-nữ đi vào một Nhà Dân đã xây (inHouse = true), nhà phát sáng hồng & bay tim trong 3.2s
+     * - Sau đó cả cha, mẹ và em bé cùng bước ra khỏi cửa nhà (tiêu hao 20 Lúa)!
+     * - Nếu nhà bị phá hoặc một trong hai người bị nhấc/mất -> hủy an toàn, thả người còn lại ra ngoài.
+     */
     updateVillageBreeding(dt) {
+      // 1. Xử lý các cặp đang tiến vào nhà hoặc đang ở trong nhà sinh con
+      for (const h of this.village.buildings) {
+        if (!h._breedingCouple) continue;
+        const { dad, mom } = h._breedingCouple;
+        const houseValid = h.alive && h.built && h.type === "house";
+        const coupleValid =
+          houseValid &&
+          dad &&
+          mom &&
+          dad.alive &&
+          mom.alive &&
+          !dad.isHeld &&
+          !mom.isHeld &&
+          !dad.isAirborne &&
+          !mom.isAirborne;
+
+        if (!coupleValid) {
+          if (dad && typeof dad.cancelBreeding === "function") dad.cancelBreeding();
+          if (mom && typeof mom.cancelBreeding === "function") mom.cancelBreeding();
+          h._breedingCouple = null;
+          h.breedingTimer = 0;
+          continue;
+        }
+
+        if (dad.breedingState === "IN_HOUSE" && mom.breedingState === "IN_HOUSE") {
+          if (h.breedingTimer <= 0) h.breedingTimer = 3.2;
+          h.breedingTimer -= dt;
+          if (h.breedingTimer <= 0) {
+            // Hoàn tất sinh con trong nhà -> cả gia đình bước ra từ cửa nhà!
+            const doorX = h.x;
+            const doorY = h.y + 18;
+            this.village.grain = Math.max(0, this.village.grain - 20);
+            dad.inHouse = false;
+            mom.inHouse = false;
+            dad.breedingState = null;
+            mom.breedingState = null;
+            dad.breedingHouse = null;
+            mom.breedingHouse = null;
+            dad.breedingPartner = null;
+            mom.breedingPartner = null;
+            dad.x = doorX - 16;
+            dad.y = doorY;
+            mom.x = doorX + 16;
+            mom.y = doorY;
+            dad.breedCooldown = 40;
+            mom.breedCooldown = 40;
+            dad.showEmote("♥", "#ff8fb8", 2.4);
+            mom.showEmote("♥", "#ff8fb8", 2.4);
+            h._breedingCouple = null;
+            h.breedingTimer = 0;
+
+            const alivePopNow = this.villagers.filter((v) => v.alive).length;
+            if (alivePopNow < this.village.getMaxPop()) {
+              const childGender = Math.random() < 0.5 ? "male" : "female";
+              const child = new Villager({
+                id: `child_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                gender: childGender,
+                x: doorX,
+                y: doorY + 4,
+                isChild: true,
+                villageSprites: this.villageSprites,
+              });
+              this.villagers.push(child);
+
+              this.sfx.pet();
+              this.particles.spawnHeart(doorX, h.y - h.h * 0.5, { color: "#ff8fb8" });
+              this.particles.spawnHeart(doorX - 10, h.y - h.h * 0.42, { color: "#ffb8d2" });
+              this.particles.spawnRing(doorX, doorY, 48, "#ffe27a");
+              this.particles.spawnText(doorX, h.y - h.h - 14, "👶 EM BÉ RA ĐỜI TẠI NHÀ! (-20 Lúa)", "#ffe27a", 22);
+            }
+          }
+        }
+      }
+
+      // 2. Ghép cặp mới vào một Nhà Dân còn trống mỗi 3.0s
       this.breedingTimer -= dt;
       if (this.breedingTimer > 0) return;
       this.breedingTimer = 3.0;
@@ -2967,43 +3278,51 @@
       if (alivePop >= this.village.getMaxPop()) return;
       if (this.village.grain < 35) return;
 
+      const freeHouses = this.village.buildings.filter(
+        (b) => b.alive && b.built && b.type === "house" && !b._breedingCouple
+      );
+      if (freeHouses.length === 0) return;
+
       const males = this.villagers.filter(
-        (v) => v.alive && !v.isChild && v.gender === "male" && v.breedCooldown <= 0 && !v.isHeld && !v.isAirborne
+        (v) =>
+          v.alive &&
+          !v.isChild &&
+          v.gender === "male" &&
+          v.breedCooldown <= 0 &&
+          !v.isHeld &&
+          !v.isAirborne &&
+          !v.inHouse &&
+          !v.breedingState
       );
       const females = this.villagers.filter(
-        (v) => v.alive && !v.isChild && v.gender === "female" && v.breedCooldown <= 0 && !v.isHeld && !v.isAirborne
+        (v) =>
+          v.alive &&
+          !v.isChild &&
+          v.gender === "female" &&
+          v.breedCooldown <= 0 &&
+          !v.isHeld &&
+          !v.isAirborne &&
+          !v.inHouse &&
+          !v.breedingState
       );
       if (males.length === 0 || females.length === 0) return;
 
+      const house = freeHouses[0];
       const dad = males[0];
       const mom = females[0];
-      const mx = (dad.x + mom.x) * 0.5;
-      const my = (dad.y + mom.y) * 0.5;
-      const spawnPt = this.island.isWalkable(mx, my, this.village.buildings, this.altar)
-        ? { x: mx, y: my }
-        : { x: mom.x + 14, y: mom.y + 8 };
-
-      this.village.grain = Math.max(0, this.village.grain - 20);
-      dad.breedCooldown = 36;
-      mom.breedCooldown = 36;
-      dad.showEmote("♥", "#ff8fb8", 2.4);
-      mom.showEmote("♥", "#ff8fb8", 2.4);
-
-      const childGender = Math.random() < 0.5 ? "male" : "female";
-      const child = new Villager({
-        id: `child_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-        gender: childGender,
-        x: spawnPt.x,
-        y: spawnPt.y,
-        isChild: true,
-        villageSprites: this.villageSprites,
-      });
-      this.villagers.push(child);
-
-      this.sfx.pet();
-      this.particles.spawnHeart(spawnPt.x, spawnPt.y - 24, { color: "#ff8fb8" });
-      this.particles.spawnRing(spawnPt.x, spawnPt.y, 44, "#ffe27a");
-      this.particles.spawnText(spawnPt.x, spawnPt.y - 34, "👶 EM BÉ MỚI SINH! (-20 Lúa)", "#ffe27a", 22);
+      dad.breedingState = "GOING_TO_HOUSE";
+      mom.breedingState = "GOING_TO_HOUSE";
+      dad.breedingHouse = house;
+      mom.breedingHouse = house;
+      dad.breedingPartner = mom;
+      mom.breedingPartner = dad;
+      dad.breedingTimeout = 18.0;
+      mom.breedingTimeout = 18.0;
+      dad.carryingKind = null;
+      mom.carryingKind = null;
+      house._breedingCouple = { dad, mom };
+      dad.showEmote("♥", "#ff8fb8", 2.8);
+      mom.showEmote("♥", "#ff8fb8", 2.8);
     }
 
     triggerShake(magnitude = 8, duration = 0.25) {
@@ -3024,10 +3343,6 @@
       this.toolButtons.forEach((btn) => {
         btn.classList.toggle("is-selected", btn.dataset.tool === this.tools.activeTool);
       });
-      const def = this.tools.getDef();
-      if (this.activeToolHint) {
-        this.activeToolHint.textContent = def.hint;
-      }
       if (!silent) {
         this.sfx.pickup();
       }
@@ -3132,6 +3447,7 @@
       if (this.touchMode !== "hand") {
         this.selectedSpell = this.touchMode;
         this.setDockTab("spell");
+        if (this.isCompactMobileHud()) this.setDockTrayOpen(false);
       }
       if (this.btnTouchHand) this.btnTouchHand.classList.toggle("is-selected", this.touchMode === "hand");
       if (this.btnSpellRain) this.btnSpellRain.classList.toggle("is-selected", this.touchMode === "rain");
@@ -3159,15 +3475,15 @@
         this.toolButtons.forEach((btn) => {
           btn.classList.toggle("is-selected", btn.dataset.tool === "hand");
         });
-        if (this.activeToolHint) {
-          this.activeToolHint.textContent = this.tools.getDef("hand").hint;
-        }
+        if (this.isCompactMobileHud()) this.setDockTrayOpen(false);
       }
       if (this.btnCancelBlueprint) {
         this.btnCancelBlueprint.classList.toggle("hidden", !this.placingBlueprint);
       }
       this.btnBuildHouse.classList.toggle("is-selected", this.placingBlueprint === "house");
       this.btnBuildGranary.classList.toggle("is-selected", this.placingBlueprint === "granary");
+      if (this.btnBuildMarket) this.btnBuildMarket.classList.toggle("is-selected", this.placingBlueprint === "market");
+      if (this.btnBuildSchool) this.btnBuildSchool.classList.toggle("is-selected", this.placingBlueprint === "school");
       if (this.btnBuildTower) this.btnBuildTower.classList.toggle("is-selected", this.placingBlueprint === "tower");
       if (this.btnBuildShrine) this.btnBuildShrine.classList.toggle("is-selected", this.placingBlueprint === "shrine");
       this.btnBuildWonder.classList.toggle("is-selected", this.placingBlueprint === "wonder");
@@ -3369,6 +3685,14 @@
       } else if (bld.type === "granary") {
         this.spawnResource("grain", bld.x - 42, bld.y + 16, true);
         this.spawnResource("grain", bld.x + 42, bld.y + 16, true);
+      } else if (bld.type === "market") {
+        this.particles.spawnRing(bld.x, bld.y - 10, 105, "#ffe27a");
+        this.particles.spawnText(bld.x, bld.y - bld.h - 12, "🏪 CHỢ MỞ CỬA! TẠO KIM CƯƠNG ĐỊNH KỲ!", "#ffe27a", 23);
+        this.creature.pushLog("🏪 Chợ Đảo hoàn thành: giao thương tạo Kim Cương định kỳ!");
+      } else if (bld.type === "school") {
+        this.particles.spawnRing(bld.x, bld.y - 10, 110, "#9ee8ff");
+        this.particles.spawnText(bld.x, bld.y - bld.h - 12, "🏫 TRƯỜNG HỌC! +TỐC ĐỘ DÂN & HỌC PHÉP!", "#9ee8ff", 23);
+        this.creature.pushLog("🏫 Trường Học hoàn thành: tăng tốc độ dân & Sói học phép nhanh hơn!");
       } else if (bld.type === "tower") {
         this.particles.spawnRing(bld.x, bld.y - 10, 95, "#7cf5ff");
         this.particles.spawnText(bld.x, bld.y - bld.h - 10, "THÁP CANH SẴN SÀNG BẮN!", "#aefaff", 22);
@@ -3392,11 +3716,13 @@
       const observed = this.creature.observePlayerSpell("rain", x, y, {
         particles: this.particles,
         sfx: this.sfx,
+        village: this.village,
       });
       if (!observed) {
         this.creature.observePlayerAction("rain", this.particles);
       }
       this.rainMiracles.push(new RainMiracle(x, y));
+      this.particles.spawnRuneCircle(x, y, { radius: 118, color: "#7cf5ff", secondary: "#d4fcff", duration: 2.5, glyphs: 10, starPoints: 6 });
       this.particles.spawnRing(x, y, 120, "#72e8f7");
       this.particles.spawnText(x, Math.max(60, y - 64), `PHÉP MƯA (-${SPELL_COSTS.rain} Mana)`, "#7cf5ff", 26);
 
@@ -3416,6 +3742,7 @@
       const radMult = 1 + (eq.spellRadius || 0) / 100;
       const radius = Math.round(135 * radMult);
       this.rainMiracles.push(new RainMiracle(x, y));
+      this.particles.spawnRuneCircle(x, y, { radius: Math.round(radius * 0.92), color: "#7cf5ff", secondary: "#ffe27a", duration: 2.6, glyphs: 10, starPoints: 6 });
       this.particles.spawnRing(x, y, radius, "#72e8f7");
       this.sproutUnderRain(x, y, radius);
       this.sproutUnderRain(x, y, radius);
@@ -3465,6 +3792,7 @@
       this.skyFlash = 0.22;
       this.triggerShake(10, 0.26);
       this.lightningBolts.push(new LightningBolt(x, y));
+      this.particles.spawnRuneCircle(x, y, { radius: Math.round(radius * 0.88), color: "#ffe27a", secondary: "#8cf4ff", duration: 1.9, glyphs: 10, starPoints: 8, speed: 1.35 });
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
       let hitEnemy = false;
@@ -3557,6 +3885,7 @@
     /** Tuyệt kỹ Bạch Lang: Tiếng Hú Chúc Phúc (gọi mưa miễn phí, +25 Mana, làm choáng & đẩy lùi quái vật!) */
     executeCreatureBlessing(cx, cy) {
       this.rainMiracles.push(new RainMiracle(cx, cy));
+      this.particles.spawnRuneCircle(cx, cy, { radius: 175, color: "#7cf5ff", secondary: "#ffe27a", duration: 2.8, glyphs: 12, starPoints: 8 });
       this.sproutUnderRain(cx, cy, 180);
       this.sproutUnderRain(cx, cy, 180);
       this.village.addMana(25);
@@ -3587,6 +3916,7 @@
     /** Tuyệt kỹ Hỏa Lang: Gầm Lửa Dung Nham (gây 110 sát thương lửa diện rộng lên quái vật + đốt cây/lấy Mana!) */
     executeCreatureInferno(cx, cy) {
       this.island.addScorch(cx, cy);
+      this.particles.spawnRuneCircle(cx, cy, { radius: 185, color: "#ff5c2b", secondary: "#ffe27a", duration: 2.6, glyphs: 12, starPoints: 8, speed: 1.4 });
       this.village.addMana(25);
       const radius = 235;
       let hitEnemy = false;
@@ -3656,6 +3986,7 @@
       this.skyFlash = 0.28;
       this.triggerShake(14, 0.35);
       this.lightningBolts.push(new LightningBolt(x, y));
+      this.particles.spawnRuneCircle(x, y, { radius: 98, color: "#ffe27a", secondary: "#8cf4ff", duration: 1.9, glyphs: 10, starPoints: 8, speed: 1.4 });
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
       let extraEvil = 0;
@@ -3731,6 +4062,7 @@
       const observedSpell = this.creature.observePlayerSpell("lightning", x, y, {
         particles: this.particles,
         sfx: this.sfx,
+        village: this.village,
       });
       if (!observedSpell && hitEnemies === 0) {
         this.creature.observePlayerAction("lightning", this.particles);
@@ -3768,6 +4100,7 @@
         }
       }
       this.sfx.creatureBless();
+      this.particles.spawnRuneCircle(x, y, { radius: 140, color: "#8ceeff", secondary: "#ffe27a", duration: 2.4, glyphs: 10, starPoints: 6 });
       this.particles.spawnRing(x, y, 165, "#8ceeff");
       this.particles.spawnRing(c.x, c.y - 16, 110, "#ffe27a");
       this.particles.spawnText(
@@ -3813,6 +4146,7 @@
       }
       this.creature.addUltCharge(15);
       this.creature.shiftAlignment(hitEnemies > 0 ? +2 : -5, this.particles, this.sfx);
+      this.particles.spawnRuneCircle(x, y, { radius: 162, color: "#ff6b38", secondary: "#ffe27a", duration: 2.3, glyphs: 12, starPoints: 8, speed: 1.3 });
       this.particles.spawnRing(x, y, 180, "#ff7838");
       this.particles.spawnRing(x, y, 105, "#ffe27a");
       for (let i = 0; i < 18; i++) {
@@ -4330,6 +4664,18 @@
         this.sfx.ensureContext();
         this.setBlueprintMode("granary");
       });
+      if (this.btnBuildMarket) {
+        this.btnBuildMarket.addEventListener("click", () => {
+          this.sfx.ensureContext();
+          this.setBlueprintMode("market");
+        });
+      }
+      if (this.btnBuildSchool) {
+        this.btnBuildSchool.addEventListener("click", () => {
+          this.sfx.ensureContext();
+          this.setBlueprintMode("school");
+        });
+      }
       if (this.btnBuildTower) {
         this.btnBuildTower.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -4832,14 +5178,41 @@
         });
       }
 
+      if (this.btnToggleResTag) {
+        this.btnToggleResTag.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.setResTagExpanded(!this.resExpanded);
+        });
+      }
+
       if (this.dockTabButtons) {
         this.dockTabButtons.forEach((btn) => {
-          btn.addEventListener("click", () => {
-            this.setDockTab(btn.dataset.dockTab);
-            requestAnimationFrame(() => this.syncHudLayoutMetrics());
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const tab = btn.dataset.dockTab;
+            if (this.isCompactMobileHud()) {
+              if (this.dockTrayOpen && this.activeDockTab === tab) {
+                this.setDockTrayOpen(false);
+                return;
+              }
+              this.setDockTab(tab);
+              this.setDockTrayOpen(true);
+            } else {
+              this.setDockTab(tab);
+              requestAnimationFrame(() => this.syncHudLayoutMetrics());
+            }
           });
         });
       }
+
+      document.addEventListener("pointerdown", (e) => {
+        if (this.resExpanded && this.hudTopBar && !this.hudTopBar.contains(e.target)) {
+          this.setResTagExpanded(false);
+        }
+        if (this.isCompactMobileHud() && this.dockTrayOpen && this.commandDock && !this.commandDock.contains(e.target)) {
+          this.setDockTrayOpen(false);
+        }
+      });
 
       if (this.btnSettingsMenu && this.settingsPopover) {
         this.btnSettingsMenu.addEventListener("click", (e) => {
@@ -5057,19 +5430,6 @@
       };
       this.btnDebug.addEventListener("click", toggleDebug);
 
-      if (this.btnEquipQuick) {
-        this.btnEquipQuick.addEventListener("click", () => {
-          const isOpen = !this.mindPanel.classList.contains("hidden");
-          if (isOpen && this.activeMindTab === "equip") {
-            this.mindPanel.classList.add("hidden");
-          } else {
-            this.mindPanel.classList.remove("hidden");
-            this.setMindTab("equip");
-          }
-          this.syncDrawerButtons();
-        });
-      }
-
       if (this.btnAltarBloom) {
         this.btnAltarBloom.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -5192,9 +5552,6 @@
         this.hudGrowthBox.title = `Thanh Trưởng Thành: Mức ${stage.level}/10 · ${stage.name} (${c.growth.toFixed(1)}%) · 100% mở khóa Nâng Cấp Cự Thú`;
       }
 
-      if (this.weightGrainEl) this.weightGrainEl.textContent = c.weights.EAT_GRAIN.toFixed(2);
-      if (this.weightVillagerEl) this.weightVillagerEl.textContent = c.weights.EAT_VILLAGER.toFixed(2);
-
       const alivePop = this.villagers.filter((v) => v.alive).length;
       this.statPopEl.textContent = `${alivePop}/${this.village.getMaxPop()}`;
       this.statWoodEl.textContent = String(Math.floor(this.village.wood));
@@ -5210,6 +5567,11 @@
       }
       if (this.statDiamondEl && c.equipment) {
         this.statDiamondEl.textContent = String(Math.floor(c.equipment.essence || 0));
+      }
+      if (this.tagPop) this.tagPop.textContent = `${alivePop}/${this.village.getMaxPop()}`;
+      if (this.tagMana) this.tagMana.textContent = String(Math.floor(this.village.mana));
+      if (this.tagDiamond && c.equipment) {
+        this.tagDiamond.textContent = String(Math.floor(c.equipment.essence || 0));
       }
       this.statImpEl.textContent = String(this.village.getImpressiveness());
 
@@ -5296,6 +5658,8 @@
 
       this.btnBuildHouse.classList.toggle("is-dim", !this.village.canAffordBuilding("house"));
       this.btnBuildGranary.classList.toggle("is-dim", !this.village.canAffordBuilding("granary"));
+      if (this.btnBuildMarket) this.btnBuildMarket.classList.toggle("is-dim", !this.village.canAffordBuilding("market"));
+      if (this.btnBuildSchool) this.btnBuildSchool.classList.toggle("is-dim", !this.village.canAffordBuilding("school"));
       if (this.btnBuildTower) this.btnBuildTower.classList.toggle("is-dim", !this.village.canAffordBuilding("tower"));
       if (this.btnBuildShrine) this.btnBuildShrine.classList.toggle("is-dim", !this.village.canAffordBuilding("shrine"));
       this.btnBuildWonder.classList.toggle("is-dim", !this.village.canAffordBuilding("wonder"));
@@ -5710,6 +6074,8 @@
       const benefitMap = {
         house: "+2 Dân tối đa · +45% HP · +Tráng lệ",
         granary: "+35% sản lượng Lúa · +45% HP",
+        market: "+75% Kim Cương giao thương mỗi kỳ · +45% HP",
+        school: "+18% tốc độ dân & lớn nhanh · +45% tốc độ Sói học phép",
         tower: bld.level === 2 ? "Bắn 2 mục tiêu cùng lúc! · +Sát thương" : "+25% tốc bắn & sát thương · +45% HP",
         shrine: "+40% buff HP & ATK cho Sói Thần",
         wonder: "+45% Tráng lệ & tốc độ hồi Mana Đền",
@@ -5973,6 +6339,7 @@
           }
         }
         this.sfx.growUp();
+        this.particles.spawnRuneCircle(this.altar.x, this.altar.y - 6, { radius: 150, color: "#7ff0a8", secondary: "#ffe27a", duration: 2.5, glyphs: 12, starPoints: 6 });
         this.particles.spawnRing(this.altar.x, this.altar.y - 18, 175, "#7ff0a8");
         this.particles.spawnRing(this.altar.x, this.altar.y - 18, 115, "#ffe27a");
         this.particles.spawnText(
@@ -6205,7 +6572,7 @@
       const evilRatio = this.creature.getEvilTerrainRatio();
       const sunState = this.island.computeSunState(this.dayClock, this.timeMode);
       this.island.update(dt, this.creature.alignment, this.particles, sunState);
-      this.village.update(dt, this.particles, this.creature);
+      this.village.update(dt, this.particles, this.creature, this.villagers, this.sfx);
       this.hand.update(dt, this.camera);
       this.tools.update(dt);
 
@@ -6567,6 +6934,7 @@
       this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState);
       this.island.renderIslandGround(ctx, this.elapsed, evilRatio, this.ready ? this.assets : null, sunState);
       if (this.ready) this.creature.renderFootprints(ctx);
+      this.particles.renderRuneCircles(ctx, this.elapsed);
       this.waves.renderWarningBeacon(ctx, this.elapsed);
 
       const drawList = [];

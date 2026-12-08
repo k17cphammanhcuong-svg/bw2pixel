@@ -50,6 +50,8 @@
     island_boat: "assets/island/boat.png",
     island_mine_tunnel: "assets/island/mine_tunnel.png",
     island_windmill: "assets/island/windmill.png",
+    island_market: "assets/island/market.png",
+    island_school: "assets/island/school.png",
   };
 
   const ISLAND_EVIL_KEYS = [
@@ -57,6 +59,8 @@
     "island_shrine",
     "island_wonder",
     "island_tower",
+    "island_market",
+    "island_school",
     "island_tree_oak",
     "island_tree_pine",
     "island_ore_crystal",
@@ -229,7 +233,7 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(srcCanvas, 0, 0);
 
-    const isCarrySheet = baseKey === "wolf_biped_carry_work" || baseKey === "wolf_carry_work";
+    const isCarrySheet = baseKey === "wolf_carry_work";
 
     try {
       const imgData = ctx.getImageData(0, 0, width, height);
@@ -568,8 +572,8 @@
             }
           };
           const baseUrl =
-            src.includes("wolf_biped/") || src.includes("wolf_anim/")
-              ? `${src}?v=20261208r`
+            src.includes("wolf_biped/") || src.includes("wolf_anim/") || src.includes("island/")
+              ? `${src}?v=20261208t`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
@@ -645,14 +649,7 @@
     prewarmEvilWolfSheets(preferBiped = false) {
       if (this._evilPrewarmStarted) return;
       this._evilPrewarmStarted = true;
-      const skipUnused = new Set([
-        "wolf_biped_idle_lv8",
-        "wolf_biped_idle_lv9",
-        "wolf_biped_idle_lv10",
-        "wolf_biped_sprint",
-        "wolf_biped_carry_work",
-      ]);
-      const ordered = WOLF_ANIM_KEYS.filter((k) => !skipUnused.has(k)).sort((a, b) => {
+      const ordered = [...WOLF_ANIM_KEYS].sort((a, b) => {
         const aBiped = a.startsWith("wolf_biped_");
         const bBiped = b.startsWith("wolf_biped_");
         if (aBiped !== bBiped) return aBiped === preferBiped ? -1 : 1;

@@ -96,6 +96,34 @@
       buildSteps: 8,
       maxHp: 280,
     },
+    market: {
+      type: "market",
+      name: "Chợ Giao Thương",
+      woodCost: 60,
+      stoneCost: 25,
+      manaCost: 0,
+      popBonus: 0,
+      impressiveness: 42,
+      w: 94,
+      h: 88,
+      solidRadius: 36,
+      buildSteps: 6,
+      maxHp: 155,
+    },
+    school: {
+      type: "school",
+      name: "Trường Học",
+      woodCost: 55,
+      stoneCost: 35,
+      manaCost: 15,
+      popBonus: 0,
+      impressiveness: 48,
+      w: 88,
+      h: 92,
+      solidRadius: 35,
+      buildSteps: 6,
+      maxHp: 160,
+    },
   };
 
   const PROFESSION_INFO = {
@@ -392,6 +420,63 @@
       ctx.fillRect(31, 25, 3, 2);
     });
 
+    // 6. Chợ Giao Thương (56x52 -> tạo Kim Cương & trao đổi hàng hóa)
+    s.market = makeSprite(56, 52, (ctx) => {
+      ctx.fillStyle = "#4d5558";
+      ctx.fillRect(6, 42, 44, 7);
+      ctx.fillStyle = "#c9b58e";
+      ctx.fillRect(9, 24, 38, 19);
+      ctx.fillStyle = "#5c3b22";
+      ctx.fillRect(9, 24, 3, 19);
+      ctx.fillRect(44, 24, 3, 19);
+      // Mái bạt kẻ sọc đỏ-vàng đặc trưng khu chợ
+      for (let x = 6; x < 50; x += 6) {
+        ctx.fillStyle = (x / 6) % 2 === 0 ? "#b83b2c" : "#f0d388";
+        ctx.fillRect(x, 14, 6, 10);
+      }
+      ctx.fillStyle = "#6e271d";
+      ctx.fillRect(6, 23, 44, 2);
+      // Sạp hàng & đá quý
+      ctx.fillStyle = "#7a4e2a";
+      ctx.fillRect(14, 32, 28, 8);
+      ctx.fillStyle = "#7cf5ff";
+      ctx.fillRect(18, 30, 5, 4);
+      ctx.fillStyle = "#ffe27a";
+      ctx.fillRect(26, 30, 5, 4);
+      ctx.fillStyle = "#ff8fb8";
+      ctx.fillRect(34, 30, 5, 4);
+    });
+
+    // 7. Trường Học (54x56 -> tăng tốc độ dân & tốc độ học phép Sói Thần)
+    s.school = makeSprite(54, 56, (ctx) => {
+      ctx.fillStyle = "#485258";
+      ctx.fillRect(6, 46, 42, 7);
+      ctx.fillStyle = "#d9c9a8";
+      ctx.fillRect(9, 24, 36, 23);
+      ctx.fillStyle = "#5c3b22";
+      ctx.fillRect(9, 24, 3, 23);
+      ctx.fillRect(42, 24, 3, 23);
+      // Cửa vòm & cửa sổ sáng đèn
+      ctx.fillStyle = "#4a2e1a";
+      ctx.fillRect(22, 33, 10, 14);
+      [13, 35].forEach((wx) => {
+        ctx.fillStyle = "#362114";
+        ctx.fillRect(wx, 29, 6, 7);
+        ctx.fillStyle = "#8ceeff";
+        ctx.fillRect(wx + 1, 30, 4, 5);
+      });
+      // Mái ngói xanh lam học viện + tháp chuông
+      for (let r = 0; r < 14; r++) {
+        const inset = Math.max(0, 12 - r);
+        ctx.fillStyle = r % 2 === 0 ? "#2c5b7a" : "#3a7396";
+        ctx.fillRect(4 + inset, 11 + r, 46 - inset * 2, 1);
+      }
+      ctx.fillStyle = "#6c7c85";
+      ctx.fillRect(22, 4, 10, 10);
+      ctx.fillStyle = "#ffe27a";
+      ctx.fillRect(25, 7, 4, 5);
+    });
+
     // Biểu tượng nghề nghiệp Pixel Art 10x10 (vẽ trên đầu dân làng)
     // 1) Rìu - Thợ chặt gỗ
     s.icon_lumberjack = makeSprite(10, 10, (ctx) => {
@@ -564,6 +649,10 @@
       this.alive = true;
       this.smokeTimer = Math.random() * 1.2;
       this.shakeTimer = 0;
+      this.marketTimer = 14 + Math.random() * 6;
+      this.breedingTimer = 0;
+      this.breedingHeartTimer = 0;
+      this._breedingCouple = null;
     }
 
     getUpgradeCost() {
@@ -707,7 +796,7 @@
       }
     }
 
-    update(dt, particles) {
+    update(dt, particles, ctxObj = {}) {
       if (!this.alive) return;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
@@ -723,6 +812,41 @@
             color: "rgba(225, 232, 236, 0.52)",
             life: 1.1,
           });
+        }
+        // Nhà đang có cặp vợ chồng vào sinh con -> tỏa tim hồng ấm áp từ mái nhà
+        if (this.breedingTimer > 0) {
+          this.breedingHeartTimer -= dt;
+          if (this.breedingHeartTimer <= 0) {
+            this.breedingHeartTimer = 0.55;
+            particles.spawnHeart(this.x + (Math.random() - 0.5) * 26, this.y - this.h + 10, {
+              color: "#ff8fb8",
+              vy: -36,
+            });
+          }
+        }
+      }
+
+      // Chợ Giao Thương định kỳ tạo Kim Cương cho Đế chế (tăng mạnh theo Cấp 1-3 & dân số)
+      if (this.built && this.type === "market") {
+        const { creature, villagers = [], sfx, village } = ctxObj;
+        this.marketTimer -= dt;
+        if (this.marketTimer <= 0) {
+          const lv = Math.max(1, Math.floor(this.level || 1));
+          this.marketTimer = lv === 1 ? 22 : lv === 2 ? 18 : 15;
+          const alivePop = villagers ? villagers.filter((v) => v && v.alive).length : 4;
+          const popBonus = Math.min(4, Math.floor(alivePop / 5));
+          const diamonds = (lv === 1 ? 4 : lv === 2 ? 7 : 11) + popBonus;
+          if (creature && creature.equipment) {
+            creature.equipment.essence = (creature.equipment.essence || 0) + diamonds;
+          }
+          if (village) {
+            village.addWood(4 + lv * 2);
+          }
+          if (sfx) sfx.pickup();
+          if (particles) {
+            particles.spawnBurst(this.x, this.y - 34, 8, ["#7cf5ff", "#ffe27a", "#ffffff"], 55);
+            particles.spawnText(this.x, this.y - this.h - 6, `+${diamonds}💎 Chợ Giao Thương`, "#9be8ff", 20);
+          }
         }
       }
     }
@@ -785,6 +909,8 @@
           shrine: { key: "island_shrine", h: 92, yPad: 10 },
           wonder: { key: "island_wonder", h: 136, yPad: 12 },
           tower: { key: "island_tower", h: 124, yPad: 10 },
+          market: { key: "island_market", h: 98, yPad: 11 },
+          school: { key: "island_school", h: 102, yPad: 11 },
         };
         const spec = hiMap[this.type];
         const hiSprite = spec && assets && assets.get(spec.key);
@@ -807,19 +933,40 @@
             ctx.globalAlpha = 1;
           }
 
+          // Ánh sáng ấm áp khi nhà đang có cặp đôi sinh con bên trong
+          if (this.type === "house" && this.breedingTimer > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const pulse = 0.34 + Math.sin(time * 5.2) * 0.1;
+            const gx = Math.round(this.x);
+            const gy = Math.round(this.y - 28);
+            const g = ctx.createRadialGradient(gx, gy, 4, gx, gy, 34);
+            g.addColorStop(0, `rgba(255, 166, 206, ${pulse.toFixed(2)})`);
+            g.addColorStop(1, "rgba(255, 140, 180, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(gx, gy, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
           // Ánh đèn cửa sổ ấm áp & tinh thể công trình chỉ bật dịu vào Ban đêm (tắt hoàn toàn ban ngày)
-          if (this.type === "house" && nightF > 0.22) {
+          if ((this.type === "house" || this.type === "market" || this.type === "school") && nightF > 0.22) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
             const flicker = 0.88 + Math.sin(time * 6 + this.x) * 0.12;
-            const gx = Math.round(this.x + 12);
-            const gy = Math.round(this.y - 24);
-            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 24);
-            g.addColorStop(0, `rgba(255, 206, 98, ${(nightF * 0.34 * flicker).toFixed(2)})`);
+            const gx = Math.round(this.x + (this.type === "house" ? 12 : 0));
+            const gy = Math.round(this.y - 26);
+            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 26);
+            const warmCol =
+              this.type === "school"
+                ? `rgba(136, 232, 255, ${(nightF * 0.32 * flicker).toFixed(2)})`
+                : `rgba(255, 206, 98, ${(nightF * 0.34 * flicker).toFixed(2)})`;
+            g.addColorStop(0, warmCol);
             g.addColorStop(1, "rgba(255, 160, 48, 0)");
             ctx.fillStyle = g;
             ctx.beginPath();
-            ctx.arc(gx, gy, 24, 0, Math.PI * 2);
+            ctx.arc(gx, gy, 26, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           } else if (nightF > 0.22 && (this.type === "tower" || this.type === "shrine" || this.type === "wonder")) {
@@ -996,6 +1143,30 @@
       return 1 + bonus;
     }
 
+    /** Hệ số tăng tốc độ lao động & lớn nhanh của dân làng từ Trường Học (Cấp 1-3, tối đa 1.75x) */
+    getSchoolSpeedMult() {
+      let bonus = 0;
+      for (const b of this.buildings) {
+        if (b.alive && b.built && b.type === "school") {
+          const lvl = Math.max(1, Math.floor(b.level || 1));
+          bonus += 0.18 * (1 + (lvl - 1) * 0.4);
+        }
+      }
+      return Math.min(1.75, 1 + bonus);
+    }
+
+    /** Hệ số tăng tốc độ học phép của Sói Thần từ Trường Học (Cấp 1-3, tối đa 2.5x) */
+    getSchoolSpellLearnMult() {
+      let bonus = 0;
+      for (const b of this.buildings) {
+        if (b.alive && b.built && b.type === "school") {
+          const lvl = Math.max(1, Math.floor(b.level || 1));
+          bonus += 0.45 * (1 + (lvl - 1) * 0.45);
+        }
+      }
+      return Math.min(2.5, 1 + bonus);
+    }
+
     /** Tổng Độ tráng lệ (Impressiveness) của đế chế */
     getImpressiveness() {
       let score = this.baseImpressiveness;
@@ -1092,7 +1263,7 @@
       this.mana = Math.min(this.maxMana, this.mana + amount);
     }
 
-    update(dt, particles, creature = null) {
+    update(dt, particles, creature = null, villagers = [], sfx = null) {
       if (creature) this.recalculateMaxMana(creature);
       // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần & Sói Mức 10)
       let wonderRate = 0;
@@ -1106,8 +1277,9 @@
       const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
       this.addMana((1.2 + wonderRate + shrineRate + apexRegen) * dt);
 
+      const bCtx = { creature, villagers, sfx, village: this };
       for (const b of this.buildings) {
-        if (b.alive) b.update(dt, particles);
+        if (b.alive) b.update(dt, particles, bCtx);
       }
       this.buildings = this.buildings.filter((b) => b.alive);
     }

@@ -480,6 +480,40 @@
       this.emoteTimer = 0;
       this.maxHp = isChild ? 26 : 38;
       this.hp = this.maxHp;
+
+      // Cơ chế vào Nhà Dân sinh sản & hệ số tốc độ từ Trường Học
+      this.inHouse = false;
+      this.breedingState = null; // null | "GOING_TO_HOUSE" | "IN_HOUSE"
+      this.breedingHouse = null;
+      this.breedingPartner = null;
+      this.breedingTimeout = 0;
+      this._schoolSpeedMult = 1;
+    }
+
+    cancelBreeding() {
+      const house = this.breedingHouse;
+      const partner = this.breedingPartner;
+      this.inHouse = false;
+      this.breedingState = null;
+      this.breedingHouse = null;
+      this.breedingPartner = null;
+      this.breedingTimeout = 0;
+      if (house && house._breedingCouple && (house._breedingCouple.dad === this || house._breedingCouple.mom === this)) {
+        house._breedingCouple = null;
+        house.breedingTimer = 0;
+      }
+      if (partner && partner.breedingPartner === this) {
+        partner.inHouse = false;
+        partner.breedingState = null;
+        partner.breedingHouse = null;
+        partner.breedingPartner = null;
+        partner.breedingTimeout = 0;
+      }
+    }
+
+    hitTest(wx, wy) {
+      if (this.inHouse) return false;
+      return super.hitTest(wx, wy);
     }
 
     applyWorkBoost(kind = "cheer", duration = 15) {
@@ -498,8 +532,9 @@
     }
 
     getWorkSpeedMult() {
-      if (this.workBoostTimer <= 0) return 1;
-      return this.workBoostKind === "fear" ? 1.5 : 1.35;
+      const schoolMult = this._schoolSpeedMult || 1;
+      if (this.workBoostTimer <= 0) return schoolMult;
+      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult;
     }
 
     takeDamage(amount, particles, sfx) {
@@ -520,6 +555,7 @@
         }
       }
       if (this.hp <= 0) {
+        this.cancelBreeding();
         this.alive = false;
         if (particles) particles.spawnText(this.x, this.y - 24, `${this.name} ngã xuống!`, "#ff6647", 19);
         return true;
@@ -566,6 +602,7 @@
     }
 
     grab() {
+      this.cancelBreeding();
       super.grab();
       this.target = null;
       this.workTarget = null;
@@ -631,6 +668,8 @@
       } = ctxObj;
 
       if (!this.alive) return;
+      this._schoolSpeedMult =
+        village && typeof village.getSchoolSpeedMult === "function" ? village.getSchoolSpeedMult() : 1;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.breedCooldown > 0) this.breedCooldown = Math.max(0, this.breedCooldown - dt);
       if (this.workBoostTimer > 0) {
@@ -650,9 +689,49 @@
 
       this.animTime += dt;
 
-      // Quá trình em bé lớn lên thành dân trưởng thành (sau ~25 giây)
+      // Cơ chế cặp đôi đi vào Nhà Dân sinh sản
+      if (this.breedingState === "IN_HOUSE") {
+        const h = this.breedingHouse;
+        const p = this.breedingPartner;
+        if (!h || !h.alive || !h.built || !p || !p.alive || p.isHeld || p.isAirborne) {
+          this.cancelBreeding();
+        } else {
+          this.inHouse = true;
+          this.isMoving = false;
+          this.x = h.x;
+          this.y = h.y + 8;
+          return;
+        }
+      } else if (this.breedingState === "GOING_TO_HOUSE") {
+        const h = this.breedingHouse;
+        const p = this.breedingPartner;
+        this.breedingTimeout -= dt;
+        if (!h || !h.alive || !h.built || !p || !p.alive || p.isHeld || p.isAirborne || this.breedingTimeout <= 0) {
+          this.cancelBreeding();
+        } else {
+          const doorX = h.x + (this.gender === "male" ? -8 : 8);
+          const doorY = h.y + 12;
+          const distDoor = Math.hypot(doorX - this.x, doorY - this.y);
+          if (distDoor <= 22) {
+            this.x = h.x;
+            this.y = h.y + 8;
+            this.isMoving = false;
+            this.inHouse = true;
+            this.breedingState = "IN_HOUSE";
+            if (p.breedingState === "IN_HOUSE" && h.breedingTimer <= 0) {
+              h.breedingTimer = 3.2;
+              h.breedingHeartTimer = 0.1;
+            }
+          } else {
+            this.moveStep(doorX, doorY, this.speed * 1.18, dt, island);
+          }
+          return;
+        }
+      }
+
+      // Quá trình em bé lớn lên thành dân trưởng thành (sau ~25 giây, nhanh hơn khi có Trường Học!)
       if (this.isChild) {
-        this.childAgeTimer -= dt;
+        this.childAgeTimer -= dt * this._schoolSpeedMult;
         const growRatio = Math.max(0, Math.min(1, 1 - this.childAgeTimer / 25.0));
         this.drawHeight = Math.round(11 + growRatio * 5);
         if (this.childAgeTimer <= 0) {
@@ -1012,7 +1091,7 @@
     }
 
     render(ctx, assets, showDebug = false) {
-      if (!this.alive) return;
+      if (!this.alive || this.inHouse) return;
 
       // Vòng tăng tốc lao động khi được Sói Thiện cổ vũ hoặc Sói Ác thúc giục
       if (this.workBoostTimer > 0 && !this.isHeld) {

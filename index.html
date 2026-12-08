@@ -24,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261208h" />
+  <link rel="stylesheet" href="style.css?v=20261208t" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -128,8 +128,23 @@
         </div>
       </div>
 
+      <!-- Nút thẻ nổi thu gọn tài nguyên cho iPhone Dọc/Ngang -->
+      <button
+        id="btnToggleResTag"
+        class="res-tag-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="empireStrip"
+        title="Mở / Thu gọn toàn bộ tài nguyên Đế chế"
+      >
+        <span class="res-tag-item"><span class="res-glyph res-pop" aria-hidden="true">●</span><strong id="tagPop">4/10</strong></span>
+        <span class="res-tag-item"><span class="res-glyph res-mana" aria-hidden="true">✦</span><strong id="tagMana">80</strong></span>
+        <span class="res-tag-item"><span class="res-glyph res-diamond" aria-hidden="true">💎</span><strong id="tagDiamond">0</strong></span>
+        <span class="res-tag-caret" aria-hidden="true">▾</span>
+      </button>
+
       <!-- Cụm 2: Dải 7 tài nguyên Đế chế (gồm Niềm tin & Kim cương) -->
-      <div class="hud-zone empire-strip" aria-label="Tài nguyên Đế chế">
+      <div id="empireStrip" class="hud-zone empire-strip" aria-label="Tài nguyên Đế chế">
         <div id="chipPop" class="res-metric" title="Dân số hiện tại / Dân số tối đa (xây Nhà dân để tăng · phân công nghề qua thanh Nhân Lực)">
           <span class="res-glyph res-pop" aria-hidden="true">●</span>
           <span class="res-label">Dân</span>
@@ -613,6 +628,12 @@
             <button id="btnBuildGranary" class="mythic-btn btn-build" type="button" title="Kho Lương Thực (55 Gỗ + 15 Đá · +45% sản lượng lúa)">
               Kho Lúa <small>55G·15Đ</small>
             </button>
+            <button id="btnBuildMarket" class="mythic-btn btn-gold" type="button" title="Chợ Đảo (60 Gỗ + 25 Đá · giao thương tạo Kim Cương 💎 định kỳ)">
+              🏪 Chợ <small>60G·25Đ</small>
+            </button>
+            <button id="btnBuildSchool" class="mythic-btn btn-cyan" type="button" title="Trường Học (55 Gỗ + 35 Đá + 15 Mana · tăng tốc độ dân làm việc & giúp Sói học phép nhanh hơn)">
+              🏫 Trường <small>55G·35Đ·15M</small>
+            </button>
             <button id="btnBuildTower" class="mythic-btn btn-defense" type="button" title="Tháp Canh phòng thủ (45 Gỗ + 35 Đá · tự động bắn tên ánh sáng tầm 275px)">
               🗼 Tháp Canh <small>45G·35Đ</small>
             </button>
@@ -672,13 +693,13 @@
     </footer>
   </main>
 
-  <script src="js/assets.js?v=20261208r"></script>
-  <script src="js/village.js?v=20261208h"></script>
-  <script src="js/tools.js?v=20261208h"></script>
-  <script src="js/entities.js?v=20261208h"></script>
-  <script src="js/equipment.js?v=20261208h"></script>
-  <script src="js/combat.js?v=20261208h"></script>
-  <script src="js/creature.js?v=20261208r"></script>
-  <script src="js/main.js?v=20261208h"></script>
+  <script src="js/assets.js?v=20261208t"></script>
+  <script src="js/village.js?v=20261208t"></script>
+  <script src="js/tools.js?v=20261208t"></script>
+  <script src="js/entities.js?v=20261208t"></script>
+  <script src="js/equipment.js?v=20261208t"></script>
+  <script src="js/combat.js?v=20261208t"></script>
+  <script src="js/creature.js?v=20261208t"></script>
+  <script src="js/main.js?v=20261208t"></script>
 </body>
 </html>
