@@ -33,6 +33,7 @@
     wolf_biped_idle: "assets/wolf_biped/biped_01_idle.png",
     wolf_biped_walk: "assets/wolf_biped/biped_02_walk.png",
     wolf_biped_attack: "assets/wolf_biped/biped_04_attack_claw.png",
+    wolf_biped_walk_down: "assets/wolf_biped/biped_09_walk_down.png",
     wolf_biped_walk_up: "assets/wolf_biped/biped_10_walk_up.png",
     wolf_biped_walk_down_diag: "assets/wolf_biped/biped_11_walk_down_diag.png",
     wolf_biped_walk_up_diag: "assets/wolf_biped/biped_12_walk_up_diag.png",
@@ -85,6 +86,7 @@
     "wolf_biped_idle",
     "wolf_biped_walk",
     "wolf_biped_attack",
+    "wolf_biped_walk_down",
     "wolf_biped_walk_up",
     "wolf_biped_walk_down_diag",
     "wolf_biped_walk_up_diag",
@@ -569,7 +571,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/")
-              ? `${src}?v=20261208l`
+              ? `${src}?v=20261208m`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;

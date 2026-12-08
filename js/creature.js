@@ -5335,10 +5335,10 @@
         } else if (baseKey === "wolf_run_sprint") {
           baseKey = "wolf_biped_walk";
         } else if (baseKey === "wolf_walk_down") {
-          baseKey = "wolf_biped_idle";
+          baseKey = pickBiped("wolf_biped_walk_down", "wolf_biped_idle");
           allowFlipX = false; // Đi thẳng về phía trước: chính diện, không lật ngang
         } else if (baseKey === "wolf_walk_down_diag") {
-          baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_idle");
+          baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk_down");
         } else if (baseKey === "wolf_walk_up") {
           baseKey = pickBiped("wolf_biped_walk_up", "wolf_biped_walk");
           allowFlipX = false; // Đi thẳng quay lưng: không lật ngang
@@ -5346,7 +5346,7 @@
           baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk_up");
         } else if (baseKey === "wolf_carry_work") {
           if (this.moveDir === "down") {
-            baseKey = "wolf_biped_idle";
+            baseKey = pickBiped("wolf_biped_walk_down", "wolf_biped_idle");
             allowFlipX = false;
           } else if (this.moveDir === "up") {
             baseKey = pickBiped("wolf_biped_walk_up", "wolf_biped_walk");
