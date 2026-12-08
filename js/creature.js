@@ -5319,7 +5319,8 @@
         } else if (baseKey === "wolf_roar_howl") {
           baseKey = "wolf_biped_roar";
         } else if (baseKey === "wolf_run_sprint") {
-          baseKey = "wolf_biped_sprint";
+          // Loại bỏ biped_03_sprint bị cố định 1 chân: dùng bước chạy 2 chân luân phiên (wolf_biped_walk) + nghiêng người lao tới & dư ảnh!
+          baseKey = "wolf_biped_walk";
         } else if (baseKey === "wolf_walk_down") {
           baseKey = "wolf_biped_walk_down";
           allowFlipX = false; // Đi thẳng về phía trước: không lật ngang giật cục
@@ -5331,7 +5332,20 @@
         } else if (baseKey === "wolf_walk_up_diag") {
           baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk");
         } else if (baseKey === "wolf_carry_work") {
-          baseKey = pickBiped("wolf_biped_carry_work", "wolf_biped_walk");
+          // Loại bỏ biped_13_carry_work bị cố định 1 chân & dính giáp vai cũ: dùng dáng đi 2 chân luân phiên chuẩn theo hướng + Ấn Huy Hiệu Tài Nguyên
+          if (this.moveDir === "down") {
+            baseKey = "wolf_biped_walk_down";
+            allowFlipX = false;
+          } else if (this.moveDir === "up") {
+            baseKey = pickBiped("wolf_biped_walk_up", "wolf_biped_walk");
+            allowFlipX = false;
+          } else if (this.moveDir === "down_diag") {
+            baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk");
+          } else if (this.moveDir === "up_diag") {
+            baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk");
+          } else {
+            baseKey = "wolf_biped_walk";
+          }
         } else if (baseKey === "wolf_fish_pounce") {
           baseKey = pickBiped("wolf_biped_gather_hunt", "wolf_biped_attack");
         } else if (baseKey === "wolf_eat") {
@@ -5481,10 +5495,10 @@
       const fh = goodSheet.frameHeight || goodSheet.height;
       const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 231 : 196);
 
-      // Chuẩn hóa tỉ lệ giải phẫu 1:1 không bóp méo — toàn bộ sheet Sói 2 chân Mức 7–10 đồng nhất cơ bắp & vạch chân
+      // Đồng bộ chuẩn kích cỡ 1:1 cho toàn bộ 17+ hoạt ảnh Sói Thần từ Mức 7 trở lên (không bị co/phóng khi chuyển chiêu)
       const POSE_SCALE = {
-        // 2 chân (Biped) — giữ nguyên tỷ lệ 1:1 chuẩn giải phẫu, đồng bộ đầu & vai giữa dáng ngồi thiền, đứng Mức 7–10 và tung đòn
-        wolf_biped_meditate: { sx: 0.96, sy: 0.96 },
+        // 2 chân (Biped) — đồng nhất tuyệt đối 1.24× cho mọi tư thế đứng/đi/đánh/niệm phép/gầm; ngồi thiền 0.98× để thân trên khớp 1:1
+        wolf_biped_meditate: { sx: 0.98, sy: 0.98 },
         wolf_biped_idle: { sx: 1.24, sy: 1.24 },
         wolf_biped_idle_lv8: { sx: 1.24, sy: 1.24 },
         wolf_biped_idle_lv9: { sx: 1.24, sy: 1.24 },
@@ -5494,16 +5508,16 @@
         wolf_biped_walk_up: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_down_diag: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_up_diag: { sx: 1.24, sy: 1.24 },
-        wolf_biped_sprint: { sx: 1.25, sy: 1.25 },
+        wolf_biped_sprint: { sx: 1.24, sy: 1.24 },
         wolf_biped_attack: { sx: 1.24, sy: 1.24 },
         wolf_biped_heavy_slam: { sx: 1.24, sy: 1.24 },
-        wolf_biped_lightning: { sx: 1.23, sy: 1.23 },
-        wolf_biped_rain: { sx: 1.23, sy: 1.23 },
-        wolf_biped_roar: { sx: 1.25, sy: 1.25 },
+        wolf_biped_lightning: { sx: 1.24, sy: 1.24 },
+        wolf_biped_rain: { sx: 1.24, sy: 1.24 },
+        wolf_biped_roar: { sx: 1.24, sy: 1.24 },
         wolf_biped_praise_hurt: { sx: 1.24, sy: 1.24 },
         wolf_biped_carry_work: { sx: 1.24, sy: 1.24 },
-        wolf_biped_gather_hunt: { sx: 1.25, sy: 1.25 },
-        wolf_biped_feast_absorb: { sx: 1.25, sy: 1.25 },
+        wolf_biped_gather_hunt: { sx: 1.24, sy: 1.24 },
+        wolf_biped_feast_absorb: { sx: 1.24, sy: 1.24 },
         // 4 chân (Quadruped) — cân bằng chiều cao thân giữa tư thế chạy cúi, đi thẳng & đứng
         wolf_walk_down: { sx: 1.08, sy: 1.03 },
         wolf_walk_up: { sx: 1.07, sy: 1.02 },
@@ -5653,7 +5667,9 @@
         }
       } else if (this.isBiped() && this.isMoving && !this.actionAnim) {
         // Động học di chuyển 2 chân rõ rệt: lắc vai luân phiên Trái <-> Phải + nghiêng người lao tới + cua mượt!
-        const isSprintBiped = baseKey === "wolf_biped_sprint";
+        const isSprintBiped =
+          baseKey === "wolf_biped_sprint" ||
+          (isFastAction && this.aiState === "COMBAT" && !this.carryingType);
         const cycleRad = this.walkCycle * Math.PI * 2;
         const walkRoll = Math.sin(cycleRad) * (isSprintBiped ? 0.062 : allowFlipX ? 0.038 : 0.048);
         const forwardLean = allowFlipX ? this.facing * (isSprintBiped ? 0.135 : 0.045) : 0;
