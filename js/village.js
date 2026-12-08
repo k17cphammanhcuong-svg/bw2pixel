@@ -498,23 +498,27 @@
           ctx.drawImage(evilHi.canvas, evilHi.bbox.x, evilHi.bbox.y, evilHi.bbox.w, evilHi.bbox.h, dx, dy, drawW, drawH);
           ctx.globalAlpha = 1;
         }
-        // Hào quang tinh thể Đền Thờ nhấp nháy nhẹ (rực rỡ hơn vào ban đêm)
-        const pulse = 0.35 + Math.sin(time * 3.8) * 0.12 + nightF * 0.35;
-        ctx.globalCompositeOperation = "lighter";
-        const cX = Math.round(this.x);
-        const cY = Math.round(this.y - 68);
-        const g = ctx.createRadialGradient(cX, cY, 3, cX, cY, 34 + nightF * 18);
-        if (isEvil) {
-          g.addColorStop(0, `rgba(255, 130, 56, ${Math.min(0.9, pulse).toFixed(2)})`);
-          g.addColorStop(1, "rgba(255, 68, 28, 0)");
-        } else {
-          g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.9, pulse).toFixed(2)})`);
-          g.addColorStop(1, "rgba(124, 245, 255, 0)");
+        // Hào quang tinh thể Đền Thờ: ban ngày tắt để tránh chói, ban đêm phát sáng dịu gọn
+        if (nightF > 0.22) {
+          const pulse = 0.24 + Math.sin(time * 3.4) * 0.06;
+          const alpha = Math.min(0.42, pulse * nightF);
+          ctx.globalCompositeOperation = "lighter";
+          const cX = Math.round(this.x);
+          const cY = Math.round(this.y - 68);
+          const rad = 22 + nightF * 12;
+          const g = ctx.createRadialGradient(cX, cY, 2, cX, cY, rad);
+          if (isEvil) {
+            g.addColorStop(0, `rgba(255, 130, 56, ${alpha.toFixed(2)})`);
+            g.addColorStop(1, "rgba(255, 68, 28, 0)");
+          } else {
+            g.addColorStop(0, `rgba(124, 245, 255, ${alpha.toFixed(2)})`);
+            g.addColorStop(1, "rgba(124, 245, 255, 0)");
+          }
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cX, cY, rad, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cX, cY, 34 + nightF * 18, 0, Math.PI * 2);
-        ctx.fill();
       } else {
         ctx.drawImage(
           this.sprites.altar.canvas,
@@ -803,31 +807,33 @@
             ctx.globalAlpha = 1;
           }
 
-          // Ánh đèn cửa sổ ấm áp vào Hoàng hôn / Ban đêm (Nhà dân) & hào quang tinh thể (Đài/Tháp/Tượng)
-          if (this.type === "house" && nightF > 0.12) {
+          // Ánh đèn cửa sổ ấm áp & tinh thể công trình chỉ bật dịu vào Ban đêm (tắt hoàn toàn ban ngày)
+          if (this.type === "house" && nightF > 0.22) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
-            const flicker = 0.85 + Math.sin(time * 7 + this.x) * 0.15;
-            const g = ctx.createRadialGradient(Math.round(this.x + 12), Math.round(this.y - 24), 2, Math.round(this.x + 12), Math.round(this.y - 24), 40);
-            g.addColorStop(0, `rgba(255, 206, 98, ${(nightF * 0.55 * flicker).toFixed(2)})`);
+            const flicker = 0.88 + Math.sin(time * 6 + this.x) * 0.12;
+            const gx = Math.round(this.x + 12);
+            const gy = Math.round(this.y - 24);
+            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 24);
+            g.addColorStop(0, `rgba(255, 206, 98, ${(nightF * 0.34 * flicker).toFixed(2)})`);
             g.addColorStop(1, "rgba(255, 160, 48, 0)");
             ctx.fillStyle = g;
             ctx.beginPath();
-            ctx.arc(Math.round(this.x + 12), Math.round(this.y - 24), 40, 0, Math.PI * 2);
+            ctx.arc(gx, gy, 24, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
-          } else if (this.type === "tower" || this.type === "shrine" || this.type === "wonder") {
+          } else if (nightF > 0.22 && (this.type === "tower" || this.type === "shrine" || this.type === "wonder")) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
             const cy = this.type === "tower" ? this.y - drawH + 14 : this.type === "wonder" ? this.y - drawH + 38 : this.y - drawH + 28;
-            const pulse = 0.28 + Math.sin(time * 4.5 + this.x) * 0.1 + nightF * 0.32;
-            const r = this.type === "wonder" ? 42 : 28;
+            const pulse = (0.26 + Math.sin(time * 3.8 + this.x) * 0.06) * nightF;
+            const r = this.type === "wonder" ? 28 : 18;
             const g = ctx.createRadialGradient(Math.round(this.x), Math.round(cy), 2, Math.round(this.x), Math.round(cy), r);
             if (evilRatio > 0.5) {
-              g.addColorStop(0, `rgba(255, 120, 48, ${Math.min(0.85, pulse).toFixed(2)})`);
+              g.addColorStop(0, `rgba(255, 120, 48, ${Math.min(0.4, pulse).toFixed(2)})`);
               g.addColorStop(1, "rgba(255, 64, 24, 0)");
             } else {
-              g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.85, pulse).toFixed(2)})`);
+              g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.4, pulse).toFixed(2)})`);
               g.addColorStop(1, "rgba(124, 245, 255, 0)");
             }
             ctx.fillStyle = g;
@@ -891,9 +897,56 @@
       this.stone = 35;
       this.grain = 55;
       this.mana = 80;
+      this.baseMaxMana = 250;
       this.maxMana = 250;
       this.basePop = 6;
       this.baseImpressiveness = 30;
+    }
+
+    /** Tính chi tiết trần Tinh Thần Lực (Niềm Tin) động theo Đền, Đài Thần, Kỳ Quan và Cấp Sói */
+    getMaxManaBreakdown(creature = null) {
+      const base = this.baseMaxMana || 250;
+      let shrineBonus = 0;
+      let wonderBonus = 0;
+      for (const b of this.buildings) {
+        if (!b.alive || !b.built) continue;
+        const lv = Math.max(1, Math.floor(b.level || 1));
+        if (b.type === "shrine") {
+          shrineBonus += 60 + (lv - 1) * 30;
+        } else if (b.type === "wonder") {
+          wonderBonus += 150 + (lv - 1) * 75;
+        }
+      }
+
+      let stageBonus = 0;
+      let apexBonus = 0;
+      if (creature) {
+        const stageLv =
+          typeof creature.getStageLevel === "function"
+            ? creature.getStageLevel()
+            : typeof creature.getStageInfo === "function"
+              ? creature.getStageInfo().level
+              : 1;
+        stageBonus = Math.max(0, (Number.isFinite(stageLv) ? stageLv : 1) - 1) * 25;
+        if (creature.apexUpgrades && typeof creature.apexUpgrades === "object") {
+          const totalApex =
+            Math.max(0, Math.floor(creature.apexUpgrades.hp || 0)) +
+            Math.max(0, Math.floor(creature.apexUpgrades.atk || 0)) +
+            Math.max(0, Math.floor(creature.apexUpgrades.speed || 0)) +
+            Math.max(0, Math.floor(creature.apexUpgrades.magic || 0));
+          apexBonus = totalApex * 20;
+        }
+      }
+
+      const total = Math.max(base, base + shrineBonus + wonderBonus + stageBonus + apexBonus);
+      return { base, shrineBonus, wonderBonus, stageBonus, apexBonus, total };
+    }
+
+    recalculateMaxMana(creature = null) {
+      const info = this.getMaxManaBreakdown(creature);
+      this.maxMana = info.total;
+      if (this.mana > this.maxMana) this.mana = this.maxMana;
+      return this.maxMana;
     }
 
     getBuiltCount(type) {
@@ -1039,10 +1092,19 @@
       this.mana = Math.min(this.maxMana, this.mana + amount);
     }
 
-    update(dt, particles) {
-      // Đền thờ trung tâm tự hồi phục nhẹ 1.2 Mana/giây (và Kỳ quan cộng thêm 2.5 Mana/giây)
-      const wonderBonus = this.getBuiltCount("wonder") * 2.5;
-      this.addMana((1.2 + wonderBonus) * dt);
+    update(dt, particles, creature = null) {
+      if (creature) this.recalculateMaxMana(creature);
+      // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần & Sói Mức 10)
+      let wonderRate = 0;
+      let shrineRate = 0;
+      for (const b of this.buildings) {
+        if (!b.alive || !b.built) continue;
+        const lv = Math.max(1, Math.floor(b.level || 1));
+        if (b.type === "wonder") wonderRate += 2.5 + (lv - 1) * 1.2;
+        else if (b.type === "shrine") shrineRate += 0.8 + (lv - 1) * 0.4;
+      }
+      const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
+      this.addMana((1.2 + wonderRate + shrineRate + apexRegen) * dt);
 
       for (const b of this.buildings) {
         if (b.alive) b.update(dt, particles);

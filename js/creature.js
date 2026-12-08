@@ -126,7 +126,7 @@
     DIG_ORE_CRYSTAL: {
       icon: "⛏",
       good: true,
-      anim: "wolf_fish_pounce",
+      anim: "wolf_attack_bite",
       traits: { diligence: 10 },
       question: "Con thấy vỉa đá lấp lánh ở Khu Mỏ Đông, con có nên dùng vuốt phá đá lấy quặng về kho không?",
     },
@@ -168,7 +168,7 @@
     SCAVENGE_BEACH: {
       icon: "⚓",
       good: true,
-      anim: "wolf_fish_pounce",
+      anim: "wolf_carry_work",
       traits: { autonomy: 10, diligence: -4 },
       question: "Sóng biển vừa đánh dạt vật lạ lên bờ cát, con có nên ra bới tìm kho báu không?",
     },
@@ -715,10 +715,11 @@
       const defs = this.getApexUpgradeDefs();
       const def = defs[statKey];
       if (!def) return null;
-      const lv = (this.apexUpgrades && this.apexUpgrades[statKey]) || 0;
+      const lv = Math.max(0, Math.floor((this.apexUpgrades && this.apexUpgrades[statKey]) || 0));
       return {
-        mana: def.baseMana + lv * def.stepMana,
-        diamond: def.baseDiamond + lv * def.stepDiamond,
+        // Tăng trưởng mềm (bậc tuyến tính nhẹ + căn bậc 2) luôn thấp hơn tốc độ mở trần Tinh Thần Lực động -> nâng vô hạn không bị kẹt trần!
+        mana: Math.round(def.baseMana + lv * def.stepMana * 0.7 + Math.sqrt(lv) * 18),
+        diamond: Math.round(def.baseDiamond + lv * def.stepDiamond * 0.85 + Math.sqrt(lv) * 6),
       };
     }
 
@@ -762,6 +763,9 @@
       if (!this.apexUpgrades) this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0 };
       this.apexUpgrades[statKey] = (this.apexUpgrades[statKey] || 0) + 1;
 
+      if (village && typeof village.recalculateMaxMana === "function") {
+        village.recalculateMaxMana(this);
+      }
       this.syncCombatStats(village);
       this.evolveVfx = { timer: 0.75, maxTime: 0.75, isEvil: this.isEvil() };
       this.playActionAnim("wolf_happy_pet", 0.75);
@@ -2402,9 +2406,19 @@
         addCand("PLAY_WITH_CHILDREN", 1.3 + (p.kindness / 100) * 0.9, { x: ch.x, y: ch.y }, ch);
       }
 
-      // 4. FISH_AT_BEACH
+      // 4. FISH_AT_BEACH (Luôn chọn điểm sát mép nước biển hoặc bờ Suối Thần)
       if (this.hunger >= 32) {
-        addCand("FISH_AT_BEACH", 1.0 + (this.hunger / 100) * 1.1 + ((100 - p.diligence) / 100) * 0.6, { x: cx + (Math.random() < 0.5 ? -360 : 360), y: cy + 250 });
+        const fishSpot =
+          typeof island.getWaterEdgeFishingSpot === "function"
+            ? island.getWaterEdgeFishingSpot(this.x, this.y)
+            : null;
+        if (fishSpot) {
+          addCand(
+            "FISH_AT_BEACH",
+            1.0 + (this.hunger / 100) * 1.1 + ((100 - p.diligence) / 100) * 0.6,
+            fishSpot
+          );
+        }
       }
 
       // 5. HOWL_AT_NIGHT
@@ -2473,8 +2487,14 @@
         addCand("WHIP_WORK_ETHIC", 0.65 + ((100 - p.kindness) / 100) * 0.9, { x: v.x, y: v.y }, v);
       }
 
-      // 17. SCAVENGE_BEACH
-      addCand("SCAVENGE_BEACH", 0.85 + (p.autonomy / 100) * 0.9, { x: cx + 75, y: cy + 285 });
+      // 17. SCAVENGE_BEACH (Luôn ra dải cát ven biển, không bới trên bãi cỏ)
+      const sandSpot =
+        typeof island.getBeachSandSpot === "function"
+          ? island.getBeachSandSpot(this.x, this.y)
+          : { x: cx + 75, y: cy + 285 };
+      if (sandSpot) {
+        addCand("SCAVENGE_BEACH", 0.85 + (p.autonomy / 100) * 0.9, sandSpot);
+      }
 
       // 18. TAUNT_RAIDERS
       if (activeEnemies.length > 0) {
@@ -2576,13 +2596,22 @@
           say("👶 Chơi cùng trẻ nhỏ (trẻ lớn nhanh hơn!)", "#ffe27a");
           break;
         }
-        case "FISH_AT_BEACH":
+        case "FISH_AT_BEACH": {
+          const wx = actObj.targetPoint && Number.isFinite(actObj.targetPoint.waterX) ? actObj.targetPoint.waterX : this.x + this.facing * 26;
+          const wy = actObj.targetPoint && Number.isFinite(actObj.targetPoint.waterY) ? actObj.targetPoint.waterY : this.y + 18;
+          this.updateFacing(wx - this.x);
           this.hunger = Math.max(0, this.hunger - 35);
           if (village) village.grain += 10;
           this.addGrowth(1.0, particles, sfx);
           if (sfx) sfx.splash();
-          say("🐟 Săn cá bờ biển (-35 Đói · +10 Lúa)", "#7cf5ff");
+          if (particles) {
+            particles.spawnRing(wx, wy, 48, "#7cf5ff");
+            particles.spawnBurst(wx, wy, 10, ["#b5f8ff", "#7cf5ff", "#ffffff"], 70);
+          }
+          const srcLabel = actObj.targetPoint && actObj.targetPoint.source === "stream" ? "bờ suối" : "mép biển";
+          say(`🐟 Vồ cá sát ${srcLabel} (-35 Đói · +10 Lúa)`, "#7cf5ff");
           break;
+        }
         case "HOWL_AT_NIGHT":
           this.nightAtkBuffTimer = 25;
           this.spawnRoarWaves(this.isEvil());
@@ -2649,7 +2678,10 @@
           if (village) village.stone += 18;
           if (this.equipment && Math.random() < 0.6) this.equipment.essence += 5;
           if (sfx) sfx.pickup();
-          say("⛏ Cào vỉa đá Khu Mỏ Đông (+18 Đá · +5💎)", "#b8d9ff");
+          if (particles) {
+            particles.spawnBurst(tx, ty - 8, 12, ["#b8d9ff", "#d4e6f7", "#8899aa"], 85);
+          }
+          say("⛏ Phá vỉa đá Khu Mỏ Đông (+18 Đá · +5💎)", "#b8d9ff");
           break;
         case "PATROL_SHORE":
           if (village) village.addMana(12);
@@ -2701,6 +2733,9 @@
             village.stone += 8;
           }
           if (sfx) sfx.pickup();
+          if (particles) {
+            particles.spawnBurst(this.x + this.facing * 14, this.y + 4, 10, ["#f2d08b", "#ffe27a", "#d4a862"], 68);
+          }
           say("⚓ Bới kho báu bờ cát (+8💎 · +12 Gỗ · +8 Đá)", "#ffe27a");
           break;
         case "TAUNT_RAIDERS":
@@ -3437,14 +3472,20 @@
             });
             return;
           } else if (chosen === "FORAGE_FISH") {
-            this.targetPoint = {
-              x: island.centerX + 18 + (Math.random() - 0.5) * 70,
-              y: island.centerY + island.radiusY * 0.8,
-            };
-            this.fishTimer = 2.6;
-            this.aiState = "FORAGE_FISH";
-            this.currentThought = "Đói bụng! Tự ra bờ biển bắt cá ăn...";
-            return;
+            const fishSpot =
+              typeof island.getWaterEdgeFishingSpot === "function"
+                ? island.getWaterEdgeFishingSpot(this.x, this.y)
+                : null;
+            if (fishSpot) {
+              this.targetPoint = fishSpot;
+              this.fishTimer = 2.4;
+              this.aiState = "FORAGE_FISH";
+              this.currentThought =
+                fishSpot.source === "stream"
+                  ? "Đói bụng! Ra sát bờ Suối Thần vồ cá..."
+                  : "Đói bụng! Ra sát mép sóng biển vồ cá...";
+              return;
+            }
           } else {
             const target = this.findNearest(adults);
             this.enterThinking({
@@ -4259,15 +4300,34 @@
             this.currentThought = "Cuộn tròn ngủ ngon giấc... khò khò...";
           }
         } else if (this.aiState === "FORAGE_FISH" && this.targetPoint) {
-          if (Math.hypot(this.targetPoint.x - this.x, this.targetPoint.y - this.y) > 28) {
+          if (Math.hypot(this.targetPoint.x - this.x, this.targetPoint.y - this.y) > 24) {
             this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(1.0), dt, island, particles);
           } else {
+            // Đảm bảo Sói thực sự đang đứng sát mép nước biển hoặc bờ suối (tuyệt đối không vồ cá trên đất khô!)
+            const nearWater =
+              typeof island.isNearWaterEdge === "function" ? island.isNearWaterEdge(this.x, this.y) : true;
+            if (!nearWater && typeof island.getWaterEdgeFishingSpot === "function") {
+              const respot = island.getWaterEdgeFishingSpot(this.x, this.y);
+              if (respot) {
+                this.targetPoint = respot;
+                this.moveToward(respot.x, respot.y, this.getRegalWalkSpeed(1.0), dt, island, particles);
+                return;
+              }
+            }
             this.isMoving = false;
+            const wx = Number.isFinite(this.targetPoint.waterX) ? this.targetPoint.waterX : this.x + this.facing * 26;
+            const wy = Number.isFinite(this.targetPoint.waterY) ? this.targetPoint.waterY : this.y + 18;
+            this.updateFacing(wx - this.x);
             if (!this.actionAnim || this.actionAnim.key !== "wolf_fish_pounce") {
               this.playActionAnim("wolf_fish_pounce", Math.max(0.8, this.fishTimer));
+              if (particles) {
+                particles.spawnRing(wx, wy, 36, "#7cf5ff");
+                particles.spawnBurst(wx, wy, 7, ["#c4f8ff", "#7cf5ff"], 55);
+              }
             }
             this.fishTimer -= dt;
             if (this.fishTimer <= 0) {
+              const srcLabel = this.targetPoint.source === "stream" ? "bờ suối" : "mép biển";
               this.targetPoint = null;
               this.aiState = "IDLE";
               this.playActionAnim("wolf_eat", 0.85);
@@ -4278,11 +4338,12 @@
               this.addGrowth(1.0, particles, sfx);
               if (sfx) sfx.splash();
               if (particles) {
-                particles.spawnRing(this.x, this.y + 12, 52, "#7cf5ff");
-                particles.spawnText(this.x, this.y - this.drawHeight - 14, "🐟 TỰ BẮT CÁ ĂN NO! (-52 Đói)", "#7cf5ff", 23);
+                particles.spawnRing(wx, wy, 52, "#7cf5ff");
+                particles.spawnBurst(wx, wy, 12, ["#b8f9ff", "#7cf5ff", "#ffffff"], 76);
+                particles.spawnText(this.x, this.y - this.drawHeight - 14, `🐟 VỒ CÁ SÁT ${srcLabel.toUpperCase()}! (-52 Đói)`, "#7cf5ff", 22);
               }
-              this.currentThought = "Cá biển tươi ngon quá! No căng bụng rồi!";
-              this.pushLog("Tự ra bờ biển bắt cá ăn no bụng.");
+              this.currentThought = "Cá tươi vừa vồ dưới nước ngon quá! No căng bụng rồi!";
+              this.pushLog(`Tự ra sát ${srcLabel} vồ cá ăn no bụng.`);
             }
           }
         } else if (this.aiState === "OBSERVE_VILLAGER") {

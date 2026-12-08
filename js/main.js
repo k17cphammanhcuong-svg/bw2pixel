@@ -281,7 +281,7 @@
       });
     }
 
-    update(dt) {
+    update(dt, nightFactor = 0) {
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.life -= dt;
@@ -296,13 +296,15 @@
 
       for (let i = this.ambient.length - 1; i >= 0; i--) {
         const a = this.ambient[i];
-        a.life -= dt;
+        // Đom đóm tự tắt nhanh khi trời hửng sáng (tuyệt đối không lơ lửng ban ngày)
+        const fadeMult = a.kind === "firefly" && nightFactor < 0.25 ? 3.5 : 1;
+        a.life -= dt * fadeMult;
         if (a.life <= 0) {
           this.ambient.splice(i, 1);
           continue;
         }
-        a.phase += dt * (a.kind === "firefly" ? 3.2 : 5.5);
-        a.x += (a.vx + Math.sin(a.phase) * (a.kind === "firefly" ? 18 : 14)) * dt;
+        a.phase += dt * (a.kind === "firefly" ? 2.6 : 4.8);
+        a.x += (a.vx + Math.sin(a.phase) * (a.kind === "firefly" ? 14 : 12)) * dt;
         a.y += a.vy * dt;
       }
 
@@ -402,25 +404,28 @@
       }
     }
 
-    renderAmbientAdditive(ctx) {
+    renderAmbientAdditive(ctx, nightFactor = 0) {
       if (this.ambient.length === 0) return;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
       for (const a of this.ambient) {
+        if (a.kind === "firefly" && nightFactor < 0.22) continue;
         const lifeFade = Math.min(1, a.life * 1.2) * Math.min(1, (a.maxLife - a.life) * 2 + 0.3);
-        const pulse = a.kind === "firefly" ? 0.55 + Math.sin(a.phase * 2) * 0.45 : 0.7 + Math.sin(a.phase * 3) * 0.3;
-        const alpha = Math.max(0, lifeFade * pulse);
+        const pulse = a.kind === "firefly" ? 0.55 + Math.sin(a.phase * 2) * 0.45 : 0.65 + Math.sin(a.phase * 3) * 0.35;
+        const nightScale = a.kind === "firefly" ? Math.min(1, (nightFactor - 0.2) * 1.5) : 1;
+        const alpha = Math.max(0, lifeFade * pulse * nightScale);
+        if (alpha <= 0.02) continue;
         const ax = Math.round(a.x);
         const ay = Math.round(a.y);
 
-        const glowR = a.kind === "firefly" ? 18 : 15;
+        const glowR = 9;
         const grad = ctx.createRadialGradient(ax, ay, 1, ax, ay, glowR);
         if (a.kind === "firefly") {
-          grad.addColorStop(0, `rgba(170, 252, 255, ${(alpha * 0.65).toFixed(2)})`);
+          grad.addColorStop(0, `rgba(170, 252, 255, ${(alpha * 0.38).toFixed(2)})`);
           grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         } else {
-          grad.addColorStop(0, `rgba(255, 96, 36, ${(alpha * 0.72).toFixed(2)})`);
+          grad.addColorStop(0, `rgba(255, 96, 36, ${(alpha * 0.36).toFixed(2)})`);
           grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         }
         ctx.fillStyle = grad;
@@ -428,9 +433,9 @@
         ctx.arc(ax, ay, glowR, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.globalAlpha = Math.min(1, alpha + 0.15);
+        ctx.globalAlpha = Math.min(0.75, alpha * 0.78);
         ctx.fillStyle = a.color;
-        ctx.fillRect(ax - 1, ay - 1, a.size, a.size);
+        ctx.fillRect(ax - 1, ay - 1, Math.min(2, a.size), Math.min(2, a.size));
         ctx.globalAlpha = 1;
       }
       ctx.restore();
@@ -978,6 +983,107 @@
       return this.getIslandField(x, y) <= 0.96;
     }
 
+    /** Kiểm tra vị trí có đang đứng sát mép nước biển hoặc sát bờ Suối Thần / Hồ Linh Khí không */
+    isNearWaterEdge(x, y) {
+      const f = this.getIslandField(x, y);
+      if (f >= 0.88 && f <= 0.97) return true;
+      const st = this.getStreamInfo(x, y);
+      const ny = (y - this.centerY) / this.radiusY;
+      if (ny >= -0.58 && ny <= 0.94 && st.dist <= st.streamHalfW + 30) return true;
+      if (st.pondDist <= 1.38) return true;
+      return false;
+    }
+
+    /**
+     * Tìm tọa độ đứng trên đất sát mép nước biển hoặc sát bờ Suối Thần để Sói Thần vồ cá tự nhiên.
+     * Trả về { x, y, waterX, waterY, source: "ocean" | "stream" }.
+     */
+    getWaterEdgeFishingSpot(fromX = this.centerX, fromY = this.centerY) {
+      const candidates = [];
+
+      // 1. Các điểm sát mép sóng biển dọc bãi cát Nam, Đông Nam, Tây Nam, Đông, Tây (tránh vách thác và cầu cảng)
+      const oceanAngles = [
+        0.18, 0.36, 0.56, 0.78, 1.05, 1.88, 2.15, 2.38, 2.62, 2.86, -0.22, -2.92,
+      ];
+      for (const ang of oceanAngles) {
+        const wave = this.getCoastWave(ang);
+        const standScale = wave * 0.935;
+        const waterScale = wave * 1.045;
+        const x = Math.round(this.centerX + Math.cos(ang) * this.radiusX * standScale);
+        const y = Math.round(this.centerY + Math.sin(ang) * this.radiusY * standScale);
+        const waterX = Math.round(this.centerX + Math.cos(ang) * this.radiusX * waterScale);
+        const waterY = Math.round(this.centerY + Math.sin(ang) * this.radiusY * waterScale);
+        if (!this.isOnLand(x, y)) continue;
+        // Tránh khu vực cầu cảng Nam
+        if (Math.abs(x - (this.centerX + 18)) < 48 && y > this.centerY + this.radiusY * 0.76) continue;
+        candidates.push({
+          x,
+          y,
+          waterX,
+          waterY,
+          source: "ocean",
+          dist: Math.hypot(x - fromX, y - fromY),
+        });
+      }
+
+      // 2. Các điểm sát bờ Suối Thần (chọn bờ Đông hoặc Tây của dòng suối, tránh ngay trên cầu gỗ)
+      const streamYs = [
+        this.centerY - 175,
+        this.centerY - 105,
+        this.centerY - 45,
+        this.centerY + 75,
+        this.centerY + 145,
+        this.centerY + 210,
+      ];
+      for (const wy of streamYs) {
+        const st = this.getStreamInfo(this.getStreamCenterX(wy), wy);
+        if (st.isBridge) continue;
+        const side = fromX >= st.scx ? 1 : -1;
+        const x = Math.round(st.scx + side * (st.streamHalfW + 10));
+        const y = Math.round(wy);
+        if (!this.isOnLand(x, y) || this.getIslandField(x, y) > 0.93) continue;
+        candidates.push({
+          x,
+          y,
+          waterX: Math.round(st.scx),
+          waterY: y,
+          source: "stream",
+          dist: Math.hypot(x - fromX, y - fromY),
+        });
+      }
+
+      if (candidates.length === 0) return null;
+      candidates.sort((a, b) => a.dist - b.dist);
+      const topPool = candidates.slice(0, Math.min(3, candidates.length));
+      const picked = topPool[Math.floor(Math.random() * topPool.length)];
+      return {
+        x: picked.x,
+        y: picked.y,
+        waterX: picked.waterX,
+        waterY: picked.waterY,
+        source: picked.source,
+      };
+    }
+
+    /** Tìm điểm trên dải cát ven biển (0.87..0.92 bán kính đảo) để Sói bới kho báu bờ cát */
+    getBeachSandSpot(fromX = this.centerX, fromY = this.centerY) {
+      const angles = [0.42, 0.72, 1.05, 1.92, 2.24, 2.52];
+      const candidates = [];
+      for (const ang of angles) {
+        const wave = this.getCoastWave(ang);
+        const s = wave * (0.88 + Math.random() * 0.03);
+        const x = Math.round(this.centerX + Math.cos(ang) * this.radiusX * s);
+        const y = Math.round(this.centerY + Math.sin(ang) * this.radiusY * s);
+        if (this.isOnLand(x, y)) {
+          candidates.push({ x, y, dist: Math.hypot(x - fromX, y - fromY) });
+        }
+      }
+      if (candidates.length === 0) return null;
+      candidates.sort((a, b) => a.dist - b.dist);
+      const pick = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))];
+      return { x: pick.x, y: pick.y };
+    }
+
     isWalkable(x, y, buildings = [], altar = null) {
       if (this.getIslandField(x, y) > 0.89) return false;
       const st = this.getStreamInfo(x, y);
@@ -1492,15 +1598,24 @@
         }
       }
 
-      const nightBoost = sunState ? sunState.nightFactor * 7 : 0;
-      if (alignment >= 10 && particles.ambient.length < 64) {
-        const rate = 3.5 + (alignment / 100) * 8.0 + nightBoost;
+      const nightF = sunState ? sunState.nightFactor : 0;
+      // Ban ngày tắt hoàn toàn đom đóm; ban đêm chỉ giữ tối đa 14 đốm dịu gần rừng & suối
+      if (nightF >= 0.25 && alignment >= -10 && particles.ambient.length < 14) {
+        const rate = 0.8 + nightF * 1.8;
         if (Math.random() < dt * rate) {
-          const pt = this.getRandomWalkablePoint();
-          particles.spawnAmbient("firefly", pt.x, pt.y - 12 - Math.random() * 68);
+          const preferForest = Math.random() < 0.7;
+          const pt = preferForest
+            ? {
+                x: this.centerX - 240 - Math.random() * 340,
+                y: this.centerY - 190 + Math.random() * 360,
+              }
+            : this.getRandomWalkablePoint();
+          if (this.isOnLand(pt.x, pt.y)) {
+            particles.spawnAmbient("firefly", pt.x, pt.y - 12 - Math.random() * 44);
+          }
         }
-      } else if (alignment <= -15 && particles.ambient.length < 66) {
-        const rate = 4.5 + (Math.abs(alignment) / 100) * 11;
+      } else if (alignment <= -40 && particles.ambient.length < 14) {
+        const rate = 1.2 + (Math.abs(alignment) / 100) * 2.2;
         if (Math.random() < dt * rate) {
           const pt = this.getRandomWalkablePoint();
           particles.spawnAmbient("ember", pt.x, pt.y + 8);
@@ -1778,22 +1893,23 @@
         }
       }
 
-      // Nấm linh khí phát sáng dịu trong Khu Rừng Tây (lung linh vào ban đêm!)
+      // Nấm linh khí trong Khu Rừng Tây (ban ngày không phát sáng; ban đêm chỉ 1/3 cụm lấp lánh rất dịu)
       if (evilRatio < 0.55) {
-        for (const m of this.spiritMushrooms) {
+        for (let idx = 0; idx < this.spiritMushrooms.length; idx++) {
+          const m = this.spiritMushrooms[idx];
           const mx = Math.round(m.x);
           const my = Math.round(m.y);
-          const glow = 0.55 + Math.sin(time * 3.4 + m.phase) * 0.3;
+          const glow = 0.55 + Math.sin(time * 2.8 + m.phase) * 0.25;
           ctx.fillStyle = "#d8f2e8";
           ctx.fillRect(mx - 1, my - 3, 2, 3);
           ctx.fillStyle = "#6bf2d6";
           ctx.fillRect(mx - 3, my - 5, 6, 3);
-          if (nightF > 0.15) {
+          if (nightF > 0.28 && idx % 3 === 0) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
-            ctx.fillStyle = `rgba(104, 245, 224, ${(nightF * glow * 0.35).toFixed(2)})`;
+            ctx.fillStyle = `rgba(104, 245, 224, ${(nightF * glow * 0.18).toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(mx, my - 4, 12, 0, Math.PI * 2);
+            ctx.arc(mx, my - 4, 7, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
@@ -1836,15 +1952,15 @@
       ctx.fillStyle = "#ffe58a";
       ctx.fillRect(pierX + 16, pierY + 39, 4, 6);
 
-      if (nightF > 0.1) {
+      if (nightF > 0.22) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const lg = ctx.createRadialGradient(pierX + 18, pierY + 42, 2, pierX + 18, pierY + 42, 34);
-        lg.addColorStop(0, `rgba(255, 212, 108, ${(0.3 + nightF * 0.55).toFixed(2)})`);
+        const lg = ctx.createRadialGradient(pierX + 18, pierY + 42, 2, pierX + 18, pierY + 42, 22);
+        lg.addColorStop(0, `rgba(255, 212, 108, ${(nightF * 0.38).toFixed(2)})`);
         lg.addColorStop(1, "rgba(255, 165, 48, 0)");
         ctx.fillStyle = lg;
         ctx.beginPath();
-        ctx.arc(pierX + 18, pierY + 42, 34, 0, Math.PI * 2);
+        ctx.arc(pierX + 18, pierY + 42, 22, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -1984,18 +2100,18 @@
         ctx.restore();
       }
 
-      // 3. Ánh sáng cộng rực rỡ (Vòng ảnh hưởng, Đuốc, Cửa sổ nhà ban đêm, Đèn hầm mỏ, Tinh thể Đền Thờ)
+      // 3. Vòng ảnh hưởng gọn gàng & ánh đèn đuốc/hầm mỏ CHỈ bật vào ban đêm (loại bỏ đốm sáng ban ngày & hào quang trùng lặp)
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
       const ringPalette = {
-        good: { outer: "rgba(92, 232, 248, 0.22)", inner: "rgba(186, 250, 255, 0.65)", spark: "#aefaff" },
-        neutral: { outer: "rgba(242, 207, 104, 0.20)", inner: "rgba(255, 232, 150, 0.60)", spark: "#ffe799" },
-        evil: { outer: "rgba(255, 76, 42, 0.24)", inner: "rgba(255, 138, 72, 0.66)", spark: "#ff8c52" },
+        good: { outer: "rgba(92, 232, 248, 0.12)", inner: "rgba(186, 250, 255, 0.38)" },
+        neutral: { outer: "rgba(242, 207, 104, 0.10)", inner: "rgba(255, 232, 150, 0.34)" },
+        evil: { outer: "rgba(255, 76, 42, 0.14)", inner: "rgba(255, 138, 72, 0.40)" },
       }[alignmentZone];
 
       const segments = 112;
-      const ringPulse = 1 + Math.sin(time * 2.2) * 0.01;
+      const ringPulse = 1 + Math.sin(time * 2.2) * 0.008;
       const scale = influenceScale * ringPulse;
 
       ctx.beginPath();
@@ -2010,107 +2126,43 @@
       ctx.closePath();
 
       ctx.strokeStyle = ringPalette.outer;
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 8;
       ctx.stroke();
 
       ctx.strokeStyle = ringPalette.inner;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([16, 10]);
-      ctx.lineDashOffset = -time * 26;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([16, 12]);
+      ctx.lineDashOffset = -time * 22;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      for (let k = 0; k < 8; k++) {
-        const ang = time * 0.4 + (Math.PI * 2 * k) / 8;
-        const wave = this.getCoastWave(ang) * scale;
-        const sx = Math.round(this.centerX + Math.cos(ang) * this.radiusX * wave);
-        const sy = Math.round(this.centerY + Math.sin(ang) * this.radiusY * wave + (Math.sin(ang) > 0 ? 14 : 0));
-        const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 22);
-        sg.addColorStop(0, ringPalette.inner);
-        sg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.arc(sx, sy, 22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = ringPalette.spark;
-        ctx.fillRect(sx - 3, sy - 3, 6, 6);
-      }
-
-      if (altar) {
-        const rad = 96 + nightF * 48;
-        const ag = ctx.createRadialGradient(altar.x, altar.y - 60, 6, altar.x, altar.y - 60, rad);
-        ag.addColorStop(0, alignmentZone === "evil" ? `rgba(255, 92, 42, ${(0.32 + nightF * 0.25).toFixed(2)})` : `rgba(122, 240, 255, ${(0.32 + nightF * 0.25).toFixed(2)})`);
-        ag.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = ag;
-        ctx.beginPath();
-        ctx.arc(altar.x, altar.y - 60, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      for (const lm of this.landmarks) {
-        if (lm.type === "torch") {
-          const tp = 1 + Math.sin(time * 10 + lm.phase) * 0.08;
-          const gx = Math.round(lm.x);
-          const gy = Math.round(lm.y - 30);
-          const r = Math.round((58 + nightF * 38) * tp);
-          const g = ctx.createRadialGradient(gx, gy, 3, gx, gy, r);
-          g.addColorStop(0, `rgba(255, 172, 72, ${(0.30 + nightF * 0.34).toFixed(2)})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(gx, gy, r, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (lm.type === "mine_tunnel") {
-          const gx = Math.round(lm.x + 16);
-          const gy = Math.round(lm.y - 34);
-          const r = Math.round(42 + nightF * 32);
-          const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
-          g.addColorStop(0, `rgba(255, 206, 98, ${(0.24 + nightF * 0.38).toFixed(2)})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(gx, gy, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      for (const b of buildings) {
-        if (!b.alive || !b.built) continue;
-        if (b.type === "wonder") {
-          const wr = 78 + nightF * 32;
-          const wg = ctx.createRadialGradient(b.x, b.y - 68, 6, b.x, b.y - 68, wr);
-          wg.addColorStop(0, `rgba(255, 232, 138, ${(0.18 + nightF * 0.22).toFixed(2)})`);
-          wg.addColorStop(0.55, "rgba(114, 232, 247, 0.10)");
-          wg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = wg;
-          ctx.beginPath();
-          ctx.arc(b.x, b.y - 68, wr, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (b.type === "shrine") {
-          const sg = ctx.createRadialGradient(b.x, b.y - 58, 6, b.x, b.y - 58, 92 + nightF * 34);
-          sg.addColorStop(0, `rgba(144, 240, 255, ${(0.34 + nightF * 0.26).toFixed(2)})`);
-          sg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = sg;
-          ctx.beginPath();
-          ctx.arc(b.x, b.y - 58, 92 + nightF * 34, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (b.type === "tower") {
-          const tg = ctx.createRadialGradient(b.x, b.y - 108, 3, b.x, b.y - 108, 48 + nightF * 30);
-          tg.addColorStop(0, `rgba(124, 245, 255, ${(0.34 + nightF * 0.3).toFixed(2)})`);
-          tg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = tg;
-          ctx.beginPath();
-          ctx.arc(b.x, b.y - 108, 48 + nightF * 30, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          const r = 48 + nightF * 36;
-          const hg = ctx.createRadialGradient(b.x, b.y - 28, 4, b.x, b.y - 28, r);
-          hg.addColorStop(0, `rgba(255, 206, 108, ${(0.16 + nightF * 0.34).toFixed(2)})`);
-          hg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = hg;
-          ctx.beginPath();
-          ctx.arc(b.x, b.y - 28, r, 0, Math.PI * 2);
-          ctx.fill();
+      // Chỉ bật ánh đèn đuốc & đèn hầm mỏ khi trời tối (ban ngày tắt hẳn để bản đồ trong trẻo)
+      if (nightF > 0.22) {
+        for (const lm of this.landmarks) {
+          if (lm.type === "torch") {
+            const tp = 1 + Math.sin(time * 8 + lm.phase) * 0.06;
+            const gx = Math.round(lm.x);
+            const gy = Math.round(lm.y - 30);
+            const r = Math.round((24 + nightF * 18) * tp);
+            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
+            g.addColorStop(0, `rgba(255, 178, 82, ${(nightF * 0.34).toFixed(2)})`);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(gx, gy, r, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (lm.type === "mine_tunnel") {
+            const gx = Math.round(lm.x + 16);
+            const gy = Math.round(lm.y - 34);
+            const r = Math.round(18 + nightF * 12);
+            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
+            g.addColorStop(0, `rgba(255, 206, 98, ${(nightF * 0.30).toFixed(2)})`);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(gx, gy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
 
@@ -5100,7 +5152,14 @@
       this.statWoodEl.textContent = String(Math.floor(this.village.wood));
       if (this.statStoneEl) this.statStoneEl.textContent = String(Math.floor(this.village.stone));
       this.statGrainEl.textContent = String(Math.floor(this.village.grain));
+      if (typeof this.village.recalculateMaxMana === "function") {
+        this.village.recalculateMaxMana(c);
+      }
       this.statManaEl.textContent = `${Math.floor(this.village.mana)}/${this.village.maxMana}`;
+      if (this.chipMana && typeof this.village.getMaxManaBreakdown === "function") {
+        const mb = this.village.getMaxManaBreakdown(c);
+        this.chipMana.title = `Tinh Thần Lực / Niềm Tin (${Math.floor(this.village.mana)}/${mb.total}) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus} · Đột Phá: +${mb.apexBonus}`;
+      }
       if (this.statDiamondEl && c.equipment) {
         this.statDiamondEl.textContent = String(Math.floor(c.equipment.essence || 0));
       }
@@ -5417,15 +5476,16 @@
       }
 
       const curMana = Math.floor(this.village.mana || 0);
+      const maxMana = Math.floor(this.village.maxMana || 250);
       const curDiamond = Math.floor((c.equipment && c.equipment.essence) || 0);
-      if (this.apexManaVal) this.apexManaVal.textContent = String(curMana);
+      if (this.apexManaVal) this.apexManaVal.textContent = `${curMana}/${maxMana}`;
       if (this.apexDiamondVal) this.apexDiamondVal.textContent = String(curDiamond);
 
       if (!this.apexUpgradeList) return;
       const defs = c.getApexUpgradeDefs();
       const up = c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
       const bonuses = c.getApexBonuses();
-      const sig = `${curMana}|${curDiamond}|${up.hp}|${up.atk}|${up.speed}|${up.magic}`;
+      const sig = `${curMana}|${maxMana}|${curDiamond}|${up.hp}|${up.atk}|${up.speed}|${up.magic}`;
       if (this._lastApexSig === sig) return;
       this._lastApexSig = sig;
 
@@ -6019,7 +6079,12 @@
           if (Number.isFinite(data.village.wood)) this.village.wood = data.village.wood;
           if (Number.isFinite(data.village.stone)) this.village.stone = data.village.stone;
           if (Number.isFinite(data.village.grain)) this.village.grain = data.village.grain;
-          if (Number.isFinite(data.village.mana)) this.village.mana = data.village.mana;
+          if (typeof this.village.recalculateMaxMana === "function") {
+            this.village.recalculateMaxMana(c);
+          }
+          if (Number.isFinite(data.village.mana)) {
+            this.village.mana = Math.min(this.village.maxMana, Math.max(0, data.village.mana));
+          }
         }
         if (data.waves) {
           if (Number.isFinite(data.waves.waveNumber)) this.waves.waveNumber = data.waves.waveNumber;
@@ -6082,7 +6147,7 @@
       const evilRatio = this.creature.getEvilTerrainRatio();
       const sunState = this.island.computeSunState(this.dayClock, this.timeMode);
       this.island.update(dt, this.creature.alignment, this.particles, sunState);
-      this.village.update(dt, this.particles);
+      this.village.update(dt, this.particles, this.creature);
       this.hand.update(dt, this.camera);
       this.tools.update(dt);
 
@@ -6357,7 +6422,7 @@
         this.updateBuildingUpgradePopupPosition();
       }
 
-      this.particles.update(dt);
+      this.particles.update(dt, sunState.nightFactor);
       const waitingDecreeNow = Boolean(this.creature.aiState === "WAITING_DECREE" && this.creature.pendingQuestion);
       this.hudSyncTimer += dt;
       if (this.hudSyncTimer >= 0.12 || waitingDecreeNow !== this._lastWaitingDecree) {
@@ -6549,7 +6614,7 @@
       }
 
       if (this.ready) this.creature.renderAdditiveGlow(ctx);
-      this.particles.renderAmbientAdditive(ctx);
+      this.particles.renderAmbientAdditive(ctx, sunState.nightFactor);
       this.island.renderZoneLabels(ctx, this.camera.zoom);
 
       // Tâm điểm rơi vật phẩm, bóng ma bản thiết kế & đường vẽ phép thuật trong thế giới
