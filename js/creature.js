@@ -5324,34 +5324,29 @@
         const pickBiped = (preferred, fallback) =>
           assets && assets.get(preferred) ? preferred : fallback;
         allowFlipX = true;
-        if (baseKey === "wolf_attack_bite") {
-          const isHeavy = Boolean(this.actionAnim && this.actionAnim.heavySlam);
-          baseKey = isHeavy
-            ? pickBiped("wolf_biped_heavy_slam", "wolf_biped_attack")
-            : "wolf_biped_attack";
-        } else if (baseKey === "wolf_attack_lightning") {
-          baseKey = "wolf_biped_lightning";
-        } else if (baseKey === "wolf_cast_rain") {
-          baseKey = "wolf_biped_rain";
-        } else if (baseKey === "wolf_roar_howl") {
-          baseKey = "wolf_biped_roar";
+        if (
+          baseKey === "wolf_attack_bite" ||
+          baseKey === "wolf_attack_lightning" ||
+          baseKey === "wolf_cast_rain" ||
+          baseKey === "wolf_roar_howl" ||
+          baseKey === "wolf_fish_pounce"
+        ) {
+          baseKey = "wolf_biped_attack";
         } else if (baseKey === "wolf_run_sprint") {
-          // Loại bỏ biped_03_sprint bị cố định 1 chân: dùng bước chạy 2 chân luân phiên (wolf_biped_walk) + nghiêng người lao tới & dư ảnh!
           baseKey = "wolf_biped_walk";
         } else if (baseKey === "wolf_walk_down") {
-          baseKey = "wolf_biped_walk_down";
-          allowFlipX = false; // Đi thẳng về phía trước: không lật ngang giật cục
+          baseKey = "wolf_biped_idle";
+          allowFlipX = false; // Đi thẳng về phía trước: chính diện, không lật ngang
         } else if (baseKey === "wolf_walk_down_diag") {
-          baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk_down");
+          baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_idle");
         } else if (baseKey === "wolf_walk_up") {
           baseKey = pickBiped("wolf_biped_walk_up", "wolf_biped_walk");
-          allowFlipX = false; // Đi thẳng quay lưng: không lật ngang giật cục
+          allowFlipX = false; // Đi thẳng quay lưng: không lật ngang
         } else if (baseKey === "wolf_walk_up_diag") {
-          baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk");
+          baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk_up");
         } else if (baseKey === "wolf_carry_work") {
-          // Loại bỏ biped_13_carry_work bị cố định 1 chân & dính giáp vai cũ: dùng dáng đi 2 chân luân phiên chuẩn theo hướng + Ấn Huy Hiệu Tài Nguyên
           if (this.moveDir === "down") {
-            baseKey = "wolf_biped_walk_down";
+            baseKey = "wolf_biped_idle";
             allowFlipX = false;
           } else if (this.moveDir === "up") {
             baseKey = pickBiped("wolf_biped_walk_up", "wolf_biped_walk");
@@ -5359,65 +5354,34 @@
           } else if (this.moveDir === "down_diag") {
             baseKey = pickBiped("wolf_biped_walk_down_diag", "wolf_biped_walk");
           } else if (this.moveDir === "up_diag") {
-            baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk");
+            baseKey = pickBiped("wolf_biped_walk_up_diag", "wolf_biped_walk_up");
           } else {
             baseKey = "wolf_biped_walk";
           }
-        } else if (baseKey === "wolf_fish_pounce") {
-          baseKey = pickBiped("wolf_biped_gather_hunt", "wolf_biped_attack");
-        } else if (baseKey === "wolf_eat") {
-          baseKey = pickBiped("wolf_biped_feast_absorb", "wolf_biped_praise_hurt");
-        } else if (baseKey === "wolf_yawn_stretch") {
-          baseKey = pickBiped("wolf_biped_meditate", "wolf_biped_roar");
-          if (baseKey === "wolf_biped_meditate") {
-            rangeMin = 0.0;
-            rangeMax = 0.625; // Khung 0..4 bao gồm đỉnh lơ lửng phát sáng f4 đã đồng bộ thiết kế
-          }
         } else if (baseKey.startsWith("wolf_walk_")) {
           baseKey = "wolf_biped_walk";
-        } else if (baseKey === "wolf_happy_pet") {
-          baseKey = "wolf_biped_praise_hurt";
-          rangeMin = 0.0;
-          rangeMax = 0.5;
-          if (!isActionMode) {
-            mode = "range";
-            speed = 2.4;
-          }
-        } else if (baseKey === "wolf_sleep" && assets && assets.get("wolf_biped_meditate")) {
-          baseKey = "wolf_biped_meditate";
-          // Ping-pong khung 0..4 (lên đỉnh lơ lửng phát sáng f4 rồi hạ nhịp thở êm ái)
-          mode = "range";
-          rangeMin = 0.0;
-          rangeMax = 0.625;
-          speed = 1.5;
-        } else if (baseKey === "wolf_hurt_shame" || baseKey === "wolf_sleep") {
-          const isSleep = baseKey === "wolf_sleep";
-          baseKey = "wolf_biped_praise_hurt";
-          rangeMin = 0.5;
-          rangeMax = 1.0;
-          if (!isActionMode) {
-            mode = "range";
-            speed = isSleep ? 1.2 : 2.0;
-          }
+        } else if (
+          baseKey === "wolf_eat" ||
+          baseKey === "wolf_yawn_stretch" ||
+          baseKey === "wolf_happy_pet" ||
+          baseKey === "wolf_hurt_shame" ||
+          baseKey === "wolf_sleep"
+        ) {
+          baseKey = "wolf_biped_idle";
+          allowFlipX = false;
         } else {
           const inCombatReady =
             (this.aiState === "COMBAT" || (this.combatStanceBlend || 0) > 0.35) &&
             !this.isStunned() &&
             this.aiState !== "SLEEPING";
           if (inCombatReady && assets && assets.get("wolf_biped_attack")) {
-            // Thế Thủ Chiến Đấu Hướng Ngang (Combat Ready Stance): dao động mượt khung f0 ↔ f1 hướng thẳng Hải Quái!
             baseKey = "wolf_biped_attack";
-            mode = "range";
-            rangeMin = 0.0;
-            rangeMax = 0.25;
-            speed = 2.8;
             allowFlipX = true;
           } else {
             mode = "pingpong";
             rangeMin = 0;
             rangeMax = 1;
             speed = 2.0 * this.getStageTempo();
-            // Chuẩn hóa đồng nhất Mức 7–10 dùng chung tạo hình đứng Dạng 7 (biped_01_idle.png)
             baseKey = "wolf_biped_idle";
             allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
           }

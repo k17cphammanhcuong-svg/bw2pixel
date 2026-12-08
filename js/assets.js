@@ -31,25 +31,11 @@
     wolf_yawn_stretch: "assets/wolf_anim/18_yawn_stretch.png",
     wolf_fish_pounce: "assets/wolf_anim/20_fish_pounce.png",
     wolf_biped_idle: "assets/wolf_biped/biped_01_idle.png",
-    wolf_biped_idle_lv8: "assets/wolf_biped/biped_01_idle_lv8.png",
-    wolf_biped_idle_lv9: "assets/wolf_biped/biped_01_idle_lv9.png",
-    wolf_biped_idle_lv10: "assets/wolf_biped/biped_01_idle_lv10.png",
     wolf_biped_walk: "assets/wolf_biped/biped_02_walk.png",
-    wolf_biped_sprint: "assets/wolf_biped/biped_03_sprint.png",
     wolf_biped_attack: "assets/wolf_biped/biped_04_attack_claw.png",
-    wolf_biped_lightning: "assets/wolf_biped/biped_05_cast_lightning.png",
-    wolf_biped_rain: "assets/wolf_biped/biped_06_cast_rain.png",
-    wolf_biped_roar: "assets/wolf_biped/biped_07_roar.png",
-    wolf_biped_praise_hurt: "assets/wolf_biped/biped_08_praise_hurt.png",
-    wolf_biped_walk_down: "assets/wolf_biped/biped_09_walk_down.png",
     wolf_biped_walk_up: "assets/wolf_biped/biped_10_walk_up.png",
     wolf_biped_walk_down_diag: "assets/wolf_biped/biped_11_walk_down_diag.png",
     wolf_biped_walk_up_diag: "assets/wolf_biped/biped_12_walk_up_diag.png",
-    wolf_biped_carry_work: "assets/wolf_biped/biped_13_carry_work.png",
-    wolf_biped_meditate: "assets/wolf_biped/biped_14_meditate.png",
-    wolf_biped_heavy_slam: "assets/wolf_biped/biped_15_heavy_slam.png",
-    wolf_biped_gather_hunt: "assets/wolf_biped/biped_16_gather_hunt.png",
-    wolf_biped_feast_absorb: "assets/wolf_biped/biped_17_feast_absorb.png",
     villager_male: "assets/villager_male.png",
     villager_female: "assets/villager_female.png",
     island_altar: "assets/island/altar.png",
@@ -97,25 +83,11 @@
     "wolf_yawn_stretch",
     "wolf_fish_pounce",
     "wolf_biped_idle",
-    "wolf_biped_idle_lv8",
-    "wolf_biped_idle_lv9",
-    "wolf_biped_idle_lv10",
     "wolf_biped_walk",
-    "wolf_biped_sprint",
     "wolf_biped_attack",
-    "wolf_biped_lightning",
-    "wolf_biped_rain",
-    "wolf_biped_roar",
-    "wolf_biped_praise_hurt",
-    "wolf_biped_walk_down",
     "wolf_biped_walk_up",
     "wolf_biped_walk_down_diag",
     "wolf_biped_walk_up_diag",
-    "wolf_biped_carry_work",
-    "wolf_biped_meditate",
-    "wolf_biped_heavy_slam",
-    "wolf_biped_gather_hunt",
-    "wolf_biped_feast_absorb",
   ];
 
   function createOffscreen(width, height) {
@@ -597,7 +569,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/")
-              ? `${src}?v=20261208i`
+              ? `${src}?v=20261208j`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
