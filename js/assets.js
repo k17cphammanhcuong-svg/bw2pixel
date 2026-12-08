@@ -458,10 +458,11 @@
         return !isVfx && !isWood;
       };
 
+      const yScanStart = fh > 260 ? Math.floor(fh * 0.36) : 0;
       for (let f = 0; f < fc; f++) {
         const x0 = f * fw;
         let topY = null;
-        for (let y = 0; y < fh - 28; y++) {
+        for (let y = yScanStart; y < fh - 28; y++) {
           let bestRun = 0;
           let run = 0;
           const rowBase = y * width * 4;
@@ -596,7 +597,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/")
-              ? `${src}?v=20261208g`
+              ? `${src}?v=20261208h`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
@@ -672,7 +673,14 @@
     prewarmEvilWolfSheets(preferBiped = false) {
       if (this._evilPrewarmStarted) return;
       this._evilPrewarmStarted = true;
-      const ordered = WOLF_ANIM_KEYS.slice().sort((a, b) => {
+      const skipUnused = new Set([
+        "wolf_biped_idle_lv8",
+        "wolf_biped_idle_lv9",
+        "wolf_biped_idle_lv10",
+        "wolf_biped_sprint",
+        "wolf_biped_carry_work",
+      ]);
+      const ordered = WOLF_ANIM_KEYS.filter((k) => !skipUnused.has(k)).sort((a, b) => {
         const aBiped = a.startsWith("wolf_biped_");
         const bBiped = b.startsWith("wolf_biped_");
         if (aBiped !== bBiped) return aBiped === preferBiped ? -1 : 1;

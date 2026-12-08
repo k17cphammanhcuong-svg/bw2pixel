@@ -418,7 +418,7 @@
         );
         ctx.fillStyle = "#ffdf6b";
         ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 2), 4, 4);
-        ctx.font = '14px "VT323", monospace';
+        ctx.font = '600 11px "JetBrains Mono", "Be Vietnam Pro", monospace';
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffffff";
         ctx.fillText(`y:${Math.round(this.y)}`, Math.round(this.x), Math.round(this.y + 13));
@@ -1038,7 +1038,7 @@
         ctx.strokeStyle = "#ffe27a";
         ctx.lineWidth = 1;
         ctx.strokeRect(cx - 7, cy - 6, 14, 12);
-        ctx.font = '12px "VT323", monospace';
+        ctx.font = '700 10px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#ffe27a";
@@ -1080,7 +1080,7 @@
         ctx.strokeStyle = this.emote.color;
         ctx.lineWidth = 1;
         ctx.strokeRect(ex - 9, ey - 8, 18, 15);
-        ctx.font = '14px "VT323", monospace';
+        ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = this.emote.color;

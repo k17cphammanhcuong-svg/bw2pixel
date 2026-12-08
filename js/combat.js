@@ -655,7 +655,7 @@
       // Biểu tượng choáng
       if (this.stunTimer > 0) {
         ctx.save();
-        ctx.font = 'bold 20px "VT323", monospace';
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffe880";
         ctx.fillText("✦ CHOÁNG", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 16));
@@ -1040,16 +1040,16 @@
       ctx.restore();
 
       const label = `⚠ ĐỢT ${this.waveNumber} ĐỔ BỘ: ${Math.ceil(this.warningTimer)}s`;
-      ctx.font = 'bold 24px "VT323", monospace';
+      ctx.font = '700 15px "Be Vietnam Pro", sans-serif';
       ctx.textAlign = "center";
-      const tw = Math.ceil(ctx.measureText(label).width) + 18;
-      ctx.fillStyle = "rgba(18, 10, 14, 0.88)";
+      const tw = Math.ceil(ctx.measureText(label).width) + 20;
+      ctx.fillStyle = "rgba(18, 10, 14, 0.90)";
       ctx.fillRect(Math.round(b.spawnX - tw / 2), Math.round(b.spawnY - 52), tw, 28);
       ctx.strokeStyle = "#ff5938";
       ctx.lineWidth = 2;
       ctx.strokeRect(Math.round(b.spawnX - tw / 2), Math.round(b.spawnY - 52), tw, 28);
       ctx.fillStyle = "#ffe082";
-      ctx.fillText(label, Math.round(b.spawnX), Math.round(b.spawnY - 31));
+      ctx.fillText(label, Math.round(b.spawnX), Math.round(b.spawnY - 33));
       ctx.restore();
     }
   }

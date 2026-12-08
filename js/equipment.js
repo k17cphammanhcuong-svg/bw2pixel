@@ -293,14 +293,14 @@
       if (this.item.rarity !== "common" || this.isHeld) {
         const slotMeta = EQUIP_SLOTS[this.item.slot];
         const tag = `${slotMeta.icon} ${r.name}`;
-        ctx.font = '15px "VT323", monospace';
+        ctx.font = '600 12px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
-        const tw = Math.ceil(ctx.measureText(tag).width) + 10;
-        ctx.fillStyle = "rgba(12, 18, 22, 0.85)";
-        ctx.fillRect(drawX - tw / 2, drawY - 46, tw, 17);
+        const tw = Math.ceil(ctx.measureText(tag).width) + 12;
+        ctx.fillStyle = "rgba(12, 18, 22, 0.88)";
+        ctx.fillRect(drawX - tw / 2, drawY - 46, tw, 18);
         ctx.strokeStyle = r.border;
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(drawX - tw / 2, drawY - 46, tw, 17);
+        ctx.strokeRect(drawX - tw / 2, drawY - 46, tw, 18);
         ctx.fillStyle = r.color;
         ctx.fillText(tag, drawX, drawY - 33);
       }

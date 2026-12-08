@@ -5208,6 +5208,7 @@
       let rangeMin = 0;
       let rangeMax = 1;
       let isFastAction = false;
+      let isSprintAnim = false;
 
       if (this.actionAnim) {
         baseKey = this.actionAnim.key;
@@ -5247,6 +5248,7 @@
           baseKey = "wolf_run_sprint";
           allowFlipX = true;
           isFastAction = true;
+          isSprintAnim = true;
         } else if (this.moveDir === "down") {
           baseKey = "wolf_walk_down";
           allowFlipX = false;
@@ -5295,10 +5297,25 @@
         speed = 2.8;
         allowFlipX = true;
       } else {
-        baseKey = "wolf_idle_sit";
-        mode = "pingpong";
-        speed = 2.1 * this.getStageTempo();
-        allowFlipX = true;
+        const inCombatReadyQuad =
+          !this.isBiped() &&
+          (this.aiState === "COMBAT" || (this.combatStanceBlend || 0) > 0.35) &&
+          !this.isStunned() &&
+          this.aiState !== "SLEEPING";
+        if (inCombatReadyQuad && assets && assets.get("wolf_attack_bite")) {
+          // Thế thủ chiến đấu 4 chân: cúi thấp gầm gừ hướng mặt về Hải Quái thay vì ngồi yên thụ động
+          baseKey = "wolf_attack_bite";
+          mode = "range";
+          rangeMin = 0.0;
+          rangeMax = 0.125;
+          speed = 2.4;
+          allowFlipX = true;
+        } else {
+          baseKey = "wolf_idle_sit";
+          mode = "pingpong";
+          speed = 2.1 * this.getStageTempo();
+          allowFlipX = true;
+        }
       }
 
       // Từ Mức 7 (60%+) trở lên: chuyển toàn bộ hoạt ảnh sang bộ Chiến Thần Sói 2 Chân (8 khung)!
@@ -5388,20 +5405,19 @@
             !this.isStunned() &&
             this.aiState !== "SLEEPING";
           if (inCombatReady && assets && assets.get("wolf_biped_attack")) {
-            // Thế Thủ Chiến Đấu Hướng Ngang (Combat Ready Stance): luôn xoay mặt nhìn thẳng Hải Quái thay vì nhìn camera chính diện!
+            // Thế Thủ Chiến Đấu Hướng Ngang (Combat Ready Stance): dao động mượt khung f0 ↔ f1 hướng thẳng Hải Quái!
             baseKey = "wolf_biped_attack";
             mode = "range";
-            rangeMin = 0.875;
-            rangeMax = 1.0;
-            speed = 2.4;
+            rangeMin = 0.0;
+            rangeMax = 0.25;
+            speed = 2.8;
             allowFlipX = true;
           } else {
             mode = "pingpong";
             rangeMin = 0;
             rangeMax = 1;
             speed = 2.0 * this.getStageTempo();
-            // Mức B: Tạm chuẩn hóa toàn bộ Mức 7–10 dùng chung tạo hình đứng Dạng 7 (biped_01_idle.png),
-            // giữ lại bộ sheet _lv8/_lv9/_lv10 trong assets để bật lại sau khi hoàn thiện trọn bộ hành động.
+            // Chuẩn hóa đồng nhất Mức 7–10 dùng chung tạo hình đứng Dạng 7 (biped_01_idle.png)
             baseKey = "wolf_biped_idle";
             allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
           }
@@ -5425,7 +5441,7 @@
 
       let frameIdx = 0;
       let nextIdx = 0;
-      let subBlend = 0;
+      const subBlend = 0; // Pixel Art luôn sắc nét 100%, không chồng bóng ma trên cả sheet 4 khung lẫn 8 khung
 
       if (mode === "action") {
         const rawT = Math.min(0.999, Math.max(0, this.actionAnim.timer / Math.max(0.05, this.actionAnim.duration)));
@@ -5434,31 +5450,23 @@
         const localIdx = Math.min(subLen - 1, Math.floor(fPos));
         frameIdx = iMin + localIdx;
         nextIdx = Math.min(iMax, frameIdx + 1);
-        // Giữ 100% sắc nét cho sheet 8 khung & đòn đánh (chỉ hòa rất nhẹ cho sheet 4 khung chậm)
-        if (fc <= 4 && !isFastAction) {
-          const frac = fPos - localIdx;
-          subBlend = frac > 0.65 ? ((frac - 0.65) / 0.35) * 0.24 : 0;
-        }
       } else if (mode === "loop") {
         // Nhịp chạy/đi đã chuẩn hóa hoàn toàn trong moveToward -> không nhân lại mult gây lệch tốc độ ở Mức 7–10
         const fPos = ((this.walkCycle * fc) % fc + fc) % fc;
         frameIdx = Math.floor(fPos) % fc;
         nextIdx = (frameIdx + 1) % fc;
-        subBlend = 0; // Pixel Art di chuyển sắc nét, không tạo bóng ma
       } else if (mode === "range") {
         const pp = this.getPingPongFrame(this.animTime * speed, subLen);
         frameIdx = iMin + pp.idxA;
         nextIdx = iMin + pp.idxB;
-        subBlend = fc <= 4 && pp.frac > 0.65 ? ((pp.frac - 0.65) / 0.35) * 0.24 : 0;
       } else {
         // Ping-Pong mượt cho trạng thái tĩnh / ngủ / cảm xúc
         const pp = this.getPingPongFrame(this.animTime * speed, fc);
         frameIdx = pp.idxA;
         nextIdx = pp.idxB;
-        subBlend = fc <= 4 && pp.frac > 0.65 ? ((pp.frac - 0.65) / 0.35) * 0.24 : 0;
       }
 
-      return { goodSheet, evilSheet: evilSheet || goodSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction };
+      return { goodSheet, evilSheet: evilSheet || goodSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction, isSprintAnim };
     }
 
     /** Vẽ 1 khung sprite với hỗ trợ chuyển sắc mượt Bạch Lang <-> Hỏa Lang */
@@ -5489,7 +5497,7 @@
         return;
       }
 
-      const { goodSheet, evilSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction } = anim;
+      const { goodSheet, evilSheet, frameIdx, nextIdx, subBlend, allowFlipX, baseKey, isFastAction, isSprintAnim } = anim;
       const evilBlend = this.getEvilVisualBlend();
       const fw = goodSheet.frameWidth;
       const fh = goodSheet.frameHeight || goodSheet.height;
@@ -5553,12 +5561,15 @@
       const flipX = allowFlipX && this.facing === -1 ? -1 : 1;
       const biped = this.isBiped();
 
-      // Chuyển tiếp giữa 2 trạng thái: hủy bóng mờ nếu vừa lật hướng (tránh lỗi sói 2 đầu), thêm nén nhẹ 85ms!
+      // Chuyển tiếp giữa 2 trạng thái: hủy bóng mờ nếu vừa lật hướng (tránh lỗi sói 2 đầu); bỏ qua nhịp đổi wolf_walk_right <-> alt để không khựng khi đi ngang
       if (this.lastAnimSnap) {
+        const isSameWalkPair =
+          (this.lastAnimSnap.baseKey === "wolf_walk_right" && baseKey === "wolf_walk_right_alt") ||
+          (this.lastAnimSnap.baseKey === "wolf_walk_right_alt" && baseKey === "wolf_walk_right");
         if (this.lastAnimSnap.flipX !== flipX) {
           this.prevAnimBlend = null;
           this.transitionSquash = -0.025;
-        } else if (this.lastAnimSnap.baseKey !== baseKey) {
+        } else if (this.lastAnimSnap.baseKey !== baseKey && !isSameWalkPair) {
           this.prevAnimBlend = {
             ...this.lastAnimSnap,
             timer: 0.065,
@@ -5668,6 +5679,7 @@
       } else if (this.isBiped() && this.isMoving && !this.actionAnim) {
         // Động học di chuyển 2 chân rõ rệt: lắc vai luân phiên Trái <-> Phải + nghiêng người lao tới + cua mượt!
         const isSprintBiped =
+          isSprintAnim ||
           baseKey === "wolf_biped_sprint" ||
           (isFastAction && this.aiState === "COMBAT" && !this.carryingType);
         const cycleRad = this.walkCycle * Math.PI * 2;
@@ -5684,20 +5696,20 @@
         !this.isMoving &&
         !this.actionAnim &&
         !isThinkingSpell &&
-        this.isBiped() &&
         (this.combatStanceBlend || 0) > 0.35 &&
         !this.isStunned()
       ) {
-        // Thế thủ chiến đấu hướng ngang: hơi nghiêng vai săn mồi theo nhịp thở dồn dập
+        // Thế thủ chiến đấu hướng ngang (cả 4 chân & 2 chân): hơi nghiêng vai săn mồi theo nhịp thở dồn dập
         const st = this.combatStanceBlend || 0;
-        bodyTilt = this.facing * (0.026 * st + Math.sin(this.animTime * (3.2 + st * 1.8)) * 0.014 * st);
+        const baseLean = this.isBiped() ? 0.026 : 0.02;
+        bodyTilt = this.facing * (baseLean * st + Math.sin(this.animTime * (3.2 + st * 1.8)) * 0.014 * st);
       }
 
       const totalAir = slamArc + castLift;
       const drawX = this.x + this.lungeX + strideSurgeX + tremorX;
       const drawY = this.y + this.lungeY - totalAir + tremorY;
       if (isFastAction && this.afterimageTimer <= 0 && this.hitStopTimer <= 0) {
-        const isSprint = baseKey === "wolf_run_sprint" || baseKey === "wolf_biped_sprint";
+        const isSprint = isSprintAnim || baseKey === "wolf_run_sprint" || baseKey === "wolf_biped_sprint";
         this.afterimageTimer = isSprint ? 0.085 : 0.06;
         this.afterimages.push({
           x: drawX,
@@ -6690,9 +6702,9 @@
 
       if (this.isStunned()) {
         ctx.save();
-        ctx.font = 'bold 20px "VT323", monospace';
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
         const txt = `💫 Đang hồi sức (${Math.ceil(this.stunnedTimer)}s)`;
-        const tw = ctx.measureText(txt).width + 16;
+        const tw = Math.ceil(ctx.measureText(txt).width) + 18;
         ctx.fillStyle = "rgba(16, 14, 22, 0.9)";
         ctx.fillRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
         ctx.strokeStyle = "#ff8c52";
@@ -6700,13 +6712,13 @@
         ctx.strokeRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
         ctx.fillStyle = "#ffbe82";
         ctx.textAlign = "center";
-        ctx.fillText(txt, Math.round(this.x), topAnchorY);
+        ctx.fillText(txt, Math.round(this.x), topAnchorY - 1);
         ctx.restore();
       } else if (this.handFeedReady) {
         ctx.save();
-        ctx.font = '22px "VT323", monospace';
+        ctx.font = '700 13.5px "Be Vietnam Pro", sans-serif';
         const txt = "Thả ra để đút ăn!";
-        const tw = ctx.measureText(txt).width + 18;
+        const tw = Math.ceil(ctx.measureText(txt).width) + 18;
         ctx.fillStyle = "rgba(12, 22, 26, 0.9)";
         ctx.fillRect(Math.round(this.x - tw / 2), topAnchorY - 18, tw, 24);
         ctx.strokeStyle = "#ffe27a";
@@ -6714,15 +6726,16 @@
         ctx.strokeRect(Math.round(this.x - tw / 2), topAnchorY - 18, tw, 24);
         ctx.fillStyle = "#ffe27a";
         ctx.textAlign = "center";
-        ctx.fillText(txt, Math.round(this.x), topAnchorY);
+        ctx.fillText(txt, Math.round(this.x), topAnchorY - 1);
         ctx.restore();
       } else if (this.aiState === "WAITING_DECREE" && this.pendingQuestion) {
-        const bw = 152;
-        const bx = Math.round(this.x - bw / 2);
         const by = topAnchorY - 10;
         const pulse = 0.8 + 0.2 * Math.sin(this.animTime * 6);
+        const decreeText = "❓ THỈNH Ý THẦN LINH";
         ctx.save();
-        ctx.font = '18px "VT323", monospace';
+        ctx.font = '700 12.5px "Be Vietnam Pro", sans-serif';
+        const bw = Math.max(156, Math.ceil(ctx.measureText(decreeText).width) + 18);
+        const bx = Math.round(this.x - bw / 2);
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(14, 22, 28, 0.92)";
         ctx.fillRect(bx - 4, by - 21, bw + 8, 26);
@@ -6730,7 +6743,7 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(bx - 4, by - 21, bw + 8, 26);
         ctx.fillStyle = "#ffe27a";
-        ctx.fillText("❓ THỈNH Ý THẦN LINH", Math.round(this.x), by - 3);
+        ctx.fillText(decreeText, Math.round(this.x), by - 4);
         ctx.restore();
       } else if (
         !showThoughtBubble &&
@@ -6778,17 +6791,17 @@
             ? "#ff7052"
             : "#ffe27a";
           ctx.save();
-          ctx.font = '20px "VT323", monospace';
-          const tw = ctx.measureText(label).width + 16;
+          ctx.font = '600 13px "Be Vietnam Pro", sans-serif';
+          const tw = Math.ceil(ctx.measureText(label).width) + 18;
           const bx = Math.round(this.x - tw / 2);
-          ctx.fillStyle = "rgba(12, 20, 24, 0.86)";
+          ctx.fillStyle = "rgba(12, 20, 24, 0.88)";
           ctx.fillRect(bx, topAnchorY - 16, tw, 22);
           ctx.strokeStyle = color;
           ctx.lineWidth = 1.5;
           ctx.strokeRect(bx, topAnchorY - 16, tw, 22);
           ctx.fillStyle = color;
           ctx.textAlign = "center";
-          ctx.fillText(label, Math.round(this.x), topAnchorY);
+          ctx.fillText(label, Math.round(this.x), topAnchorY - 1);
           ctx.restore();
         }
       }
@@ -7009,11 +7022,11 @@
       this.drawThoughtIcon(ctx, b.spellKey, bx + 40, by + 15);
 
       // Chữ "+34%" hoặc "100% ★" bên phải
-      ctx.font = 'bold 20px "VT323", monospace';
+      ctx.font = '700 13px "JetBrains Mono", "Be Vietnam Pro", monospace';
       ctx.textAlign = "left";
       ctx.fillStyle = b.mastered ? "#72f09c" : accent;
       const txt = b.mastered ? "100% ★" : b.gained > 0 ? `+${b.gained}%` : `${b.pct}%`;
-      ctx.fillText(txt, bx + 56, by + 21);
+      ctx.fillText(txt, bx + 56, by + 20);
 
       // Thanh tiến độ học phép mini ở đáy bong bóng
       const barX = bx + 8;

@@ -18,8 +18,9 @@
   --evil-deep: #8c281c;
   --emerald-build: #78e3a2;
   --spirit-violet: #c89eff;
-  --font-display: "Cinzel", Georgia, serif;
-  --font-pixel: "VT323", monospace;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-num: "JetBrains Mono", "Be Vietnam Pro", monospace;
+  --font-pixel: var(--font-num);
   --font-ui: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --ease-ui: cubic-bezier(0.16, 1, 0.3, 1);
   --radius-panel: 3px;
@@ -66,9 +67,9 @@ button:focus-visible {
 
 /* ==================== FULL-VIEWPORT GAME STAGE ==================== */
 .game-viewport {
-  --hud-top-h: 64px;
-  --hud-bottom-h: 72px;
-  --wf-h: 46px;
+  --hud-top-h: 56px;
+  --hud-bottom-h: 70px;
+  --wf-h: 44px;
   position: relative;
   width: 100vw;
   height: 100dvh;
@@ -157,22 +158,22 @@ button:focus-visible {
 /* ==================== TOP FLOATING HUD ==================== */
 .hud-top-bar {
   position: absolute;
-  top: 10px;
+  top: 8px;
   left: 12px;
   right: 12px;
   z-index: 20;
-  min-height: 52px;
-  padding: 6px 14px;
+  min-height: 46px;
+  padding: 5px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 10px;
 }
 
 .hud-zone {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -183,13 +184,13 @@ button:focus-visible {
 .brand-mark {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .brand-crest {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   background: linear-gradient(135deg, var(--good-cyan) 0%, #3a8da3 48%, var(--evil-ember) 100%);
   border: 1.5px solid var(--bronze-bright);
@@ -200,9 +201,9 @@ button:focus-visible {
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.96rem;
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--ink-parchment);
   white-space: nowrap;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
@@ -210,90 +211,19 @@ button:focus-visible {
 
 .hud-divider {
   width: 1px;
-  height: 26px;
+  height: 24px;
   background: var(--bronze-hairline);
   flex-shrink: 0;
 }
 
-/* Thanh Thiện / Ác */
-.alignment-panel {
-  width: 188px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.alignment-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 0.7rem;
-  line-height: 1;
-}
-
-.tag-evil {
-  font-weight: 700;
-  color: #ff9475;
-}
-
-.tag-good {
-  font-weight: 700;
-  color: var(--good-cyan);
-}
-
-.alignment-title {
-  font-family: var(--font-pixel);
-  font-size: 1.08rem;
-  font-weight: 400;
-  color: var(--imperial-gold);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.alignment-title.is-evil {
-  color: #ff8c66;
-}
-
-.alignment-track {
-  position: relative;
-  height: 8px;
-  background: linear-gradient(90deg, var(--evil-deep) 0%, var(--evil-ember) 36%, #3f4f56 50%, #3597aa 66%, var(--good-cyan) 100%);
-  border: 1.5px solid var(--bronze-dark);
-  border-radius: 1px;
-}
-
-.alignment-center-tick {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  margin-left: -1px;
-  background: rgba(255, 255, 255, 0.65);
-}
-
-.alignment-marker {
-  position: absolute;
-  top: -4px;
-  width: 8px;
-  height: 13px;
-  margin-left: -4px;
-  background: var(--ink-parchment);
-  border: 1.5px solid var(--border-ink);
-  box-shadow: 0 0 0 1px var(--bronze-bright);
-  transition: left 150ms var(--ease-ui);
-}
-
-/* Dải 6 tài nguyên Đế chế (Clean Tabular Strip — Zero Pill Boxes) */
+/* Dải 7 tài nguyên Đế chế (Clean Tabular Strip — Zero Pill Boxes) */
 .empire-strip {
   flex: 1 1 auto;
   justify-content: center;
   gap: 0;
-  padding: 2px 6px;
-  background: rgba(9, 16, 20, 0.56);
-  border: 1px solid rgba(226, 197, 138, 0.16);
+  padding: 2px 4px;
+  background: rgba(9, 16, 20, 0.58);
+  border: 1px solid rgba(226, 197, 138, 0.18);
   border-radius: var(--radius-control);
 }
 
@@ -301,7 +231,7 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 3px 8px;
   border-left: 1px solid rgba(226, 197, 138, 0.14);
   white-space: nowrap;
   transition: background-color 140ms ease;
@@ -325,15 +255,15 @@ button:focus-visible {
 .res-imp { color: #f5cf6e; }
 
 .res-label {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
 }
 
 .res-val {
-  font-family: var(--font-pixel);
-  font-size: 1.32rem;
-  font-weight: 400;
+  font-family: var(--font-num);
+  font-size: 0.92rem;
+  font-weight: 700;
   line-height: 1;
   color: var(--ink-parchment);
   font-variant-numeric: tabular-nums;
@@ -357,29 +287,29 @@ button:focus-visible {
 /* Cụm phải: Chỉ số Sói nhanh + Nút ngăn kéo + Menu Cài đặt */
 .hud-zone-actions {
   flex: 0 0 auto;
-  gap: 10px;
+  gap: 8px;
 }
 
 .wolf-vitals-mini {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 10px;
-  background: rgba(9, 16, 20, 0.52);
-  border: 1px solid rgba(226, 197, 138, 0.16);
+  gap: 8px;
+  padding: 3px 8px;
+  background: rgba(9, 16, 20, 0.54);
+  border: 1px solid rgba(226, 197, 138, 0.18);
   border-radius: var(--radius-control);
 }
 
 .mini-meter {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .mini-label {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
 }
 
 .mini-label-gold {
@@ -388,7 +318,7 @@ button:focus-visible {
 
 .mini-bar {
   position: relative;
-  width: 48px;
+  width: 44px;
   height: 8px;
   background: #081014;
   border: 1px solid var(--bronze-dark);
@@ -396,7 +326,7 @@ button:focus-visible {
 }
 
 .mini-bar-growth {
-  width: 64px;
+  width: 58px;
 }
 
 .mini-bar-fill {
@@ -410,9 +340,10 @@ button:focus-visible {
 }
 
 .mini-val {
-  font-family: var(--font-pixel);
-  font-size: 1.12rem;
-  min-width: 28px;
+  font-family: var(--font-num);
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-width: 30px;
   color: var(--ink-parchment);
   font-variant-numeric: tabular-nums;
 }
@@ -444,10 +375,10 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 34px;
+  padding: 5px 11px;
   font-family: var(--font-ui);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ink-parchment);
   white-space: nowrap;
@@ -464,9 +395,10 @@ button:focus-visible {
 }
 
 .mythic-btn small {
-  font-size: 0.7rem;
-  font-weight: 500;
-  color: rgba(244, 234, 210, 0.82);
+  font-family: var(--font-num);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(244, 234, 210, 0.86);
   font-variant-numeric: tabular-nums;
 }
 
@@ -797,25 +729,32 @@ button:focus-visible {
   flex-wrap: wrap;
   gap: 6px;
   max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right)));
-  padding: 5px 10px;
+  padding: 4px 8px;
   transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui);
 }
 
 .workforce-toggle-btn {
-  display: none;
+  display: inline-flex;
   appearance: none;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: 30px;
+  padding: 3px 8px;
   font-family: var(--font-ui);
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--imperial-gold);
-  background: transparent;
-  border: none;
+  background: rgba(14, 24, 30, 0.72);
+  border: 1px solid rgba(226, 197, 138, 0.28);
+  border-radius: var(--radius-control);
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.workforce-toggle-btn:hover {
+  background: rgba(34, 52, 62, 0.92);
+  border-color: var(--bronze-bright);
 }
 
 .wf-alert-dot {
@@ -828,7 +767,7 @@ button:focus-visible {
 }
 
 .wf-toggle-caret {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: var(--bronze-bright);
   transition: transform 160ms var(--ease-ui);
 }
@@ -837,17 +776,21 @@ button:focus-visible {
   transform: rotate(180deg);
 }
 
+.workforce-rail.is-collapsed {
+  padding: 3px 5px;
+  gap: 0;
+}
+
+.workforce-rail.is-collapsed .workforce-items {
+  display: none;
+}
+
 .workforce-items {
   display: contents;
 }
 
 .workforce-label {
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--imperial-gold);
-  padding-right: 4px;
+  display: none;
 }
 
 .role-stepper {
@@ -869,10 +812,10 @@ button:focus-visible {
 .role-step-mid {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 2px 7px;
   font-family: var(--font-ui);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink-parchment);
   white-space: nowrap;
@@ -921,9 +864,9 @@ button:focus-visible {
 }
 
 .role-cnt {
-  font-family: var(--font-pixel);
-  font-size: 1.15rem;
-  font-weight: 400;
+  font-family: var(--font-num);
+  font-size: 0.88rem;
+  font-weight: 700;
   line-height: 1;
   color: var(--good-cyan);
   font-variant-numeric: tabular-nums;
@@ -935,7 +878,7 @@ button:focus-visible {
   gap: 4px;
   padding-left: 6px;
   border-left: 1px solid var(--bronze-hairline);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   color: var(--imperial-gold);
   white-space: nowrap;
 }
@@ -945,7 +888,7 @@ button:focus-visible {
 }
 
 .role-alert {
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: #ffba75;
   padding-left: 4px;
@@ -1014,11 +957,11 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   min-height: 36px;
   padding: 4px 6px;
   font-family: var(--font-ui);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--ink-muted);
   background: rgba(18, 28, 34, 0.8);
@@ -1042,8 +985,9 @@ button:focus-visible {
 }
 
 .tab-count {
-  font-family: var(--font-pixel);
-  font-size: 1.05rem;
+  font-family: var(--font-num);
+  font-size: 0.82rem;
+  font-weight: 700;
   color: var(--imperial-gold);
   font-variant-numeric: tabular-nums;
 }
@@ -1092,8 +1036,8 @@ button:focus-visible {
 
 .apex-lock-desc {
   margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.5;
+  font-size: 0.82rem;
+  line-height: 1.52;
   color: #cfe0e6;
 }
 
@@ -1122,7 +1066,7 @@ button:focus-visible {
 }
 
 .apex-curr-item {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--ink-secondary);
   display: flex;
   align-items: center;
@@ -1131,16 +1075,17 @@ button:focus-visible {
 }
 
 .apex-curr-item strong {
-  font-family: var(--font-pixel);
-  font-size: 1.24rem;
+  font-family: var(--font-num);
+  font-size: 0.94rem;
+  font-weight: 700;
   color: var(--imperial-gold);
   font-variant-numeric: tabular-nums;
 }
 
 .apex-intro {
   margin: 0;
-  font-size: 0.76rem;
-  line-height: 1.42;
+  font-size: 0.82rem;
+  line-height: 1.46;
   color: #c7dce3;
 }
 
@@ -1168,30 +1113,31 @@ button:focus-visible {
 }
 
 .apex-card-name {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--ink-parchment);
 }
 
 .apex-card-lv {
-  font-family: var(--font-pixel);
-  font-size: 1.12rem;
+  font-family: var(--font-num);
+  font-size: 0.82rem;
+  font-weight: 700;
   color: var(--imperial-gold);
   background: rgba(58, 45, 22, 0.75);
   border: 1px solid rgba(243, 207, 114, 0.42);
-  padding: 1px 7px;
+  padding: 2px 7px;
   border-radius: 2px;
 }
 
 .apex-card-bonus {
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   color: #9be8d8;
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
 .apex-card-next {
-  font-size: 0.72rem;
-  color: var(--ink-muted);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
 }
 
 .apex-card-btn {
@@ -1254,21 +1200,22 @@ button:focus-visible {
 }
 
 .quest-prog {
-  font-family: var(--font-pixel);
-  font-size: 1.15rem;
+  font-family: var(--font-num);
+  font-size: 0.86rem;
+  font-weight: 700;
   color: var(--emerald-build);
   font-variant-numeric: tabular-nums;
 }
 
 .quest-desc {
   margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.45;
+  font-size: 0.84rem;
+  line-height: 1.48;
   color: #e4f0f4;
 }
 
 .quest-reward {
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   color: var(--good-cyan);
 }
 
@@ -1280,9 +1227,9 @@ button:focus-visible {
 }
 
 .section-kicker {
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--ink-secondary);
 }
 
@@ -1291,15 +1238,15 @@ button:focus-visible {
 .kicker-gold { color: var(--imperial-gold); }
 
 .stage-name {
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--ink-parchment);
 }
 
 .growth-pct {
-  font-family: var(--font-pixel);
-  font-size: 1.32rem;
-  font-weight: 400;
+  font-family: var(--font-num);
+  font-size: 0.96rem;
+  font-weight: 700;
   color: var(--imperial-gold);
   font-variant-numeric: tabular-nums;
 }
@@ -1388,15 +1335,15 @@ button:focus-visible {
 }
 
 .combat-lbl {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 600;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
 }
 
 .combat-stat strong {
-  font-family: var(--font-pixel);
-  font-size: 1.24rem;
-  font-weight: 400;
+  font-family: var(--font-num);
+  font-size: 0.94rem;
+  font-weight: 700;
   color: var(--imperial-gold);
   font-variant-numeric: tabular-nums;
 }
@@ -1559,8 +1506,8 @@ button:focus-visible {
 .mind-log {
   margin: 0;
   padding: 0 0 0 16px;
-  font-size: 0.76rem;
-  line-height: 1.45;
+  font-size: 0.8rem;
+  line-height: 1.48;
   color: var(--ink-secondary);
   display: flex;
   flex-direction: column;
@@ -1580,14 +1527,14 @@ button:focus-visible {
 }
 
 .essence-label {
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   color: #a4ebff;
 }
 
 .essence-label strong {
-  font-family: var(--font-pixel);
-  font-size: 1.28rem;
-  font-weight: 400;
+  font-family: var(--font-num);
+  font-size: 0.96rem;
+  font-weight: 700;
   color: var(--ink-parchment);
   font-variant-numeric: tabular-nums;
 }
@@ -1692,8 +1639,9 @@ button:focus-visible {
 }
 
 .equip-inv-cell .eq-cell-lv {
-  font-family: var(--font-pixel);
-  font-size: 0.92rem;
+  font-family: var(--font-num);
+  font-size: 0.74rem;
+  font-weight: 700;
   color: var(--imperial-gold);
   line-height: 1;
 }
@@ -1872,9 +1820,10 @@ button:focus-visible {
 }
 
 .wp-title {
-  font-family: var(--font-pixel);
-  font-size: 1.24rem;
-  letter-spacing: 0.04em;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   color: var(--imperial-gold);
 }
 
@@ -2039,12 +1988,13 @@ button:focus-visible {
 
 .guide-badge {
   flex: 0 0 auto;
-  padding: 2px 8px;
+  padding: 3px 8px;
   background: #174454;
   border: 1px solid var(--good-cyan);
   color: var(--imperial-gold);
-  font-family: var(--font-pixel);
-  font-size: 1.06rem;
+  font-family: var(--font-num);
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
 .guide-highlight {
@@ -2138,9 +2088,10 @@ button:focus-visible {
 
 .victory-rank {
   align-self: center;
-  padding: 4px 18px;
-  font-family: var(--font-pixel);
-  font-size: 2.2rem;
+  padding: 5px 18px;
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 700;
   color: #16140c;
   background: linear-gradient(180deg, #fff0a6 0%, #e0ab38 100%);
   border: 2px solid #fff8d4;
@@ -2185,11 +2136,8 @@ button:focus-visible {
   .hud-divider {
     display: none;
   }
-  .alignment-panel {
-    width: 158px;
-  }
   .res-metric {
-    padding: 3px 7px;
+    padding: 3px 6px;
   }
   .res-label {
     display: none;
@@ -2228,14 +2176,6 @@ button:focus-visible {
     display: none;
   }
 
-  .alignment-panel {
-    width: 146px;
-  }
-
-  .alignment-title {
-    font-size: 0.98rem;
-  }
-
   .hud-zone-actions {
     order: 2;
     margin-left: auto;
@@ -2249,7 +2189,7 @@ button:focus-visible {
   .hud-action-btns .mythic-btn {
     min-height: 40px;
     padding: 5px 9px;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
   }
 
   .btn-settings-gear {
@@ -2280,7 +2220,7 @@ button:focus-visible {
   }
 
   .res-val {
-    font-size: 1.24rem;
+    font-size: 0.9rem;
   }
 
   .keycap {
@@ -2534,13 +2474,9 @@ button:focus-visible {
 
 /* Màn hình iPhone Portrait hẹp (375px - 430px): tinh chỉnh độ nén hàng ngón cái để không bao giờ tràn ngang */
 @media (max-width: 460px) {
-  .alignment-panel {
-    width: 126px;
-  }
-
   .hud-action-btns .mythic-btn {
     padding: 5px 7px;
-    font-size: 0.73rem;
+    font-size: 0.74rem;
   }
 
   .command-dock {
@@ -2589,18 +2525,6 @@ button:focus-visible {
     display: none;
   }
 
-  .alignment-panel {
-    width: 118px;
-  }
-
-  .alignment-top {
-    font-size: 0.65rem;
-  }
-
-  .alignment-title {
-    font-size: 0.92rem;
-  }
-
   .empire-strip {
     order: 2;
     width: auto;
@@ -2620,7 +2544,7 @@ button:focus-visible {
   }
 
   .res-val {
-    font-size: 1.16rem;
+    font-size: 0.86rem;
   }
 
   .hud-zone-actions {

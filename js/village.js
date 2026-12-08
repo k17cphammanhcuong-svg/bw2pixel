@@ -774,7 +774,7 @@
         ctx.fillStyle = "#72e8f7";
         ctx.fillRect(bx, by, Math.round(bw * this.progress), 6);
 
-        ctx.font = '18px "VT323", monospace';
+        ctx.font = '600 13px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
         ctx.fillStyle = "#c9f7ff";
         ctx.fillText(this.name, Math.round(this.x), by - 5);
@@ -856,7 +856,7 @@
         // Huy hiệu sao vàng cho công trình đã nâng cấp (Cấp 2 -> ★★, Cấp 3 -> ★★★)
         if (this.level > 1) {
           ctx.save();
-          ctx.font = 'bold 14px "VT323", monospace';
+          ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
           ctx.textAlign = "center";
           ctx.fillStyle = "#ffe27a";
           ctx.strokeStyle = "#16100a";
