@@ -5369,17 +5369,35 @@
             speed = isSleep ? 1.2 : 2.0;
           }
         } else {
-          const lv = this.getStageLevel();
-          if (lv >= 10) {
-            baseKey = pickBiped("wolf_biped_idle_lv10", "wolf_biped_idle");
-          } else if (lv >= 9) {
-            baseKey = pickBiped("wolf_biped_idle_lv9", "wolf_biped_idle");
-          } else if (lv >= 8) {
-            baseKey = pickBiped("wolf_biped_idle_lv8", "wolf_biped_idle");
+          const inCombatReady =
+            (this.aiState === "COMBAT" || (this.combatStanceBlend || 0) > 0.35) &&
+            !this.isStunned() &&
+            this.aiState !== "SLEEPING";
+          if (inCombatReady && assets && assets.get("wolf_biped_attack")) {
+            // Thế Thủ Chiến Đấu Hướng Ngang (Combat Ready Stance): luôn xoay mặt nhìn thẳng Hải Quái thay vì nhìn camera chính diện!
+            baseKey = "wolf_biped_attack";
+            mode = "range";
+            rangeMin = 0.875;
+            rangeMax = 1.0;
+            speed = 2.4;
+            allowFlipX = true;
           } else {
-            baseKey = "wolf_biped_idle";
+            mode = "pingpong";
+            rangeMin = 0;
+            rangeMax = 1;
+            speed = 2.0 * this.getStageTempo();
+            const lv = this.getStageLevel();
+            if (lv >= 10) {
+              baseKey = pickBiped("wolf_biped_idle_lv10", "wolf_biped_idle");
+            } else if (lv >= 9) {
+              baseKey = pickBiped("wolf_biped_idle_lv9", "wolf_biped_idle");
+            } else if (lv >= 8) {
+              baseKey = pickBiped("wolf_biped_idle_lv8", "wolf_biped_idle");
+            } else {
+              baseKey = "wolf_biped_idle";
+            }
+            allowFlipX = false; // Các bộ IDLE Mức 7–10 khi đảo bình yên đứng chính diện uy nghiêm, không lật trái/phải
           }
-          allowFlipX = false; // Các bộ IDLE Mức 7–10 đứng chính diện uy nghiêm, không lật trái/phải
         }
       }
 
@@ -5470,11 +5488,14 @@
       const fh = goodSheet.frameHeight || goodSheet.height;
       const feetY = goodSheet.feetY || (fh > 260 ? 344 : fh >= 230 ? 231 : 196);
 
-      // Chuẩn hóa tỉ lệ giải phẫu 1:1 không bóp méo — toàn bộ 17 sheet Sói 2 chân đã đồng nhất cơ bắp & vạch chân
+      // Chuẩn hóa tỉ lệ giải phẫu 1:1 không bóp méo — toàn bộ sheet Sói 2 chân Mức 7–10 đồng nhất cơ bắp & vạch chân
       const POSE_SCALE = {
-        // 2 chân (Biped) — giữ nguyên tỷ lệ 1:1 chuẩn giải phẫu, đồng bộ đầu & vai giữa dáng ngồi thiền và dáng đứng
+        // 2 chân (Biped) — giữ nguyên tỷ lệ 1:1 chuẩn giải phẫu, đồng bộ đầu & vai giữa dáng ngồi thiền, đứng Mức 7–10 và tung đòn
         wolf_biped_meditate: { sx: 0.96, sy: 0.96 },
         wolf_biped_idle: { sx: 1.24, sy: 1.24 },
+        wolf_biped_idle_lv8: { sx: 1.24, sy: 1.24 },
+        wolf_biped_idle_lv9: { sx: 1.24, sy: 1.24 },
+        wolf_biped_idle_lv10: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_down: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_up: { sx: 1.24, sy: 1.24 },
@@ -5650,6 +5671,17 @@
       } else if (this.isMoving && !this.actionAnim) {
         // Động học di chuyển 4 chân mượt: nghiêng thân nhẹ khi cua hướng / chạy nước rút
         bodyTilt = (this.turnLean || 0) * 0.85;
+      } else if (
+        !this.isMoving &&
+        !this.actionAnim &&
+        !isThinkingSpell &&
+        this.isBiped() &&
+        (this.combatStanceBlend || 0) > 0.35 &&
+        !this.isStunned()
+      ) {
+        // Thế thủ chiến đấu hướng ngang: hơi nghiêng vai săn mồi theo nhịp thở dồn dập
+        const st = this.combatStanceBlend || 0;
+        bodyTilt = this.facing * (0.026 * st + Math.sin(this.animTime * (3.2 + st * 1.8)) * 0.014 * st);
       }
 
       const totalAir = slamArc + castLift;
@@ -5695,6 +5727,25 @@
         scaleY *= 1 + squashTotal;
         scaleX *= 1 - squashTotal * 0.65;
       }
+
+      const dx = Math.round(-destW / 2);
+      const dy = Math.round(-destH + feetPad);
+      const pivotY = drawY - this.z;
+      const cosTilt = Math.cos(bodyTilt);
+      const sinTilt = Math.sin(bodyTilt);
+      const sock =
+        (goodSheet.frameSockets && (goodSheet.frameSockets[frameIdx] || goodSheet.frameSockets[0])) ||
+        null;
+      const toWorldSocket = (px, py) => {
+        const uX = dx + (px / fw) * destW;
+        const uY = dy + (py / fh) * destH;
+        const sX = uX * flipX * scaleX;
+        const sY = uY * scaleY;
+        return {
+          x: drawX + sX * cosTilt - sY * sinTilt,
+          y: pivotY + sX * sinTilt + sY * cosTilt,
+        };
+      };
 
       // 0b. Vết nứt chấn địa dưới mặt đất từ đòn Heavy Slam / Chí Mạng
       if (this.groundCracks.length > 0) {
@@ -5742,7 +5793,61 @@
       ctx.restore();
 
       // 1b. Vòng Trận Địa Thế Chiến Đấu & Khí Chất Hóa Hình Thiện / Ác (lớp hậu cảnh phía SAU Sói Thần!)
-      this.renderAlignmentAndStanceAura(ctx, drawX, drawY - this.z, visW, visH, biped, stance, evilBlend);
+      this.renderAlignmentAndStanceAura(ctx, drawX, pivotY, visW, visH, biped, stance, evilBlend);
+
+      // 1c. Trận Đồ Cổ Ngữ Mức 10 dưới chân & Vầng Hào Quang Cổ Ngữ Mức 9+ phía SAU lưng/bờm Sói (bám Socket từng frame!)
+      const stageLv = this.getStageLevel();
+      if (!this.isStunned() && stageLv >= 9) {
+        const isEv = this.isEvil();
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        if (stageLv >= 10) {
+          const sealRx = Math.round(visW * 0.45);
+          const sealRy = Math.round(sealRx * 0.35);
+          const gx = Math.round(this.x + this.lungeX * 0.65);
+          const gy = Math.round(this.y + this.lungeY * 0.65 - 1);
+          ctx.strokeStyle = isEv ? "#ff5c2b" : "#ffe27a";
+          ctx.globalAlpha = 0.52;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([12, 6]);
+          ctx.lineDashOffset = this.animTime * 26;
+          ctx.beginPath();
+          ctx.ellipse(gx, gy, sealRx, sealRy, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = isEv ? "#ff9442" : "#7cf5ff";
+          ctx.globalAlpha = 0.36;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 8]);
+          ctx.lineDashOffset = -this.animTime * 18;
+          ctx.beginPath();
+          ctx.ellipse(gx, gy, Math.round(sealRx * 0.72), Math.round(sealRy * 0.72), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        // Bỏ vẽ trùng trên sheet biped_01_idle_lv9 vốn đã có sẵn vòng hào quang cổ ngữ sau lưng
+        if (baseKey !== "wolf_biped_idle_lv9") {
+          const hp = sock
+            ? toWorldSocket(sock.haloX, sock.haloY)
+            : { x: drawX, y: pivotY - visH * 0.76 };
+          const haloR = Math.round(visH * (stageLv >= 10 ? 0.25 : 0.23));
+          ctx.strokeStyle = isEv ? "#ff6b38" : "#7cf5ff";
+          ctx.globalAlpha = stageLv >= 10 ? 0.50 : 0.44;
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([10, 6]);
+          ctx.lineDashOffset = -this.animTime * 24;
+          ctx.beginPath();
+          ctx.arc(Math.round(hp.x), Math.round(hp.y), haloR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = isEv ? "#ffb347" : "#d8fcff";
+          ctx.globalAlpha = 0.24;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(Math.round(hp.x), Math.round(hp.y), Math.max(8, haloR - 5), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // 2. Dư ảnh chuyển động mờ dần (Afterimages) phía sau Sói khi tung đòn / chạy nhanh
       if (this.afterimages.length > 0) {
@@ -5763,14 +5868,11 @@
       }
 
       // 2b. Quỹ đạo 3D phía SAU Sói Thần (các Ấn Ký đang xoay ra sau lưng: sin < 0)
-      this.renderOrbitingSigils(ctx, "back", drawX, drawY - this.z, visW, visH, biped, baseKey);
-
-      const dx = Math.round(-destW / 2);
-      const dy = Math.round(-destH + feetPad);
+      this.renderOrbitingSigils(ctx, "back", drawX, pivotY, visW, visH, biped, baseKey);
 
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.translate(Math.round(drawX), Math.round(drawY - this.z));
+      ctx.translate(Math.round(drawX), Math.round(pivotY));
       if (Math.abs(bodyTilt) > 0.001) {
         ctx.rotate(bodyTilt);
       }
@@ -5999,11 +6101,24 @@
         const isFacingAway = this.moveDir === "up" && this.isMoving && !this.actionAnim;
         const isFacingFront = this.moveDir === "down" && this.isMoving && !this.actionAnim;
         const isDynamicAction = Boolean(this.actionAnim);
+        const hasBakedLv8PlusIdle =
+          baseKey === "wolf_biped_idle_lv8" ||
+          baseKey === "wolf_biped_idle_lv9" ||
+          baseKey === "wolf_biped_idle_lv10";
+        const hasBakedCrownIdle =
+          baseKey === "wolf_biped_idle_lv9" ||
+          baseKey === "wolf_biped_idle_lv10";
 
-        // Mức 3+ (Thiếu Niên trở lên): Ấn ký trán phát sáng (ẩn khi ngủ, quay lưng hoặc đang tung đòn cúi/nhảy)
-        if (lv >= 3 && !isSleepingPose && !isFacingAway && !isDynamicAction) {
-          const fx = Math.round(drawX + (isFacingFront ? 0 : this.facing * visW * (biped ? 0.1 : 0.22)));
-          const fy = Math.round(drawY - visH * (biped ? 0.91 : 0.78));
+        // Mức 3+ (Thiếu Niên trở lên): Ấn ký trán phát sáng bám chặt Socket Đầu từng frame
+        if (lv >= 3 && !isSleepingPose && !isFacingAway && !hasBakedCrownIdle) {
+          const fp = sock
+            ? toWorldSocket(sock.headX + (allowFlipX ? 3 : 0), sock.foreheadY)
+            : {
+                x: drawX + (isFacingFront ? 0 : this.facing * visW * (biped ? 0.1 : 0.22)),
+                y: pivotY - visH * (biped ? 0.91 : 0.78),
+              };
+          const fx = Math.round(fp.x);
+          const fy = Math.round(fp.y);
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
           ctx.globalAlpha = 0.54 + Math.sin(this.animTime * 3.0) * 0.14;
@@ -6022,133 +6137,152 @@
           ctx.strokeStyle = evil ? "#ff6838" : "#7cf5ff";
           ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.moveTo(Math.round(drawX - this.facing * visW * 0.34), Math.round(drawY - visH * 0.44));
+          ctx.moveTo(Math.round(drawX - this.facing * visW * 0.34), Math.round(pivotY - visH * 0.44));
           ctx.quadraticCurveTo(
             Math.round(drawX),
-            Math.round(drawY - visH * 0.58),
+            Math.round(pivotY - visH * 0.58),
             Math.round(drawX + this.facing * visW * 0.22),
-            Math.round(drawY - visH * 0.64)
+            Math.round(pivotY - visH * 0.64)
           );
           ctx.stroke();
           ctx.restore();
         }
 
-        // Mức 6+ (Cự Lang & Chiến Thần 2 Chân): Hào quang bờm / vai & hạt linh khí
+        // Mức 6+ (Cự Lang & Chiến Thần 2 Chân): Hào quang bờm / vai & hạt linh khí bám Socket Vai
         if (lv >= 6) {
-          const auraYMult = isSleepingPose ? (biped ? 0.56 : 0.38) : biped ? 0.72 : 0.62;
+          const ap = sock
+            ? toWorldSocket(sock.haloX, sock.shY)
+            : { x: drawX, y: pivotY - visH * (isSleepingPose ? (biped ? 0.56 : 0.38) : biped ? 0.72 : 0.62) };
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = 0.28 + Math.sin(this.animTime * 2.4) * 0.06;
+          ctx.globalAlpha = 0.26 + Math.sin(this.animTime * 2.4) * 0.06;
           ctx.strokeStyle = evil ? "#ff7a38" : "#8ef7ff";
-          ctx.lineWidth = lv >= 8 ? 2.4 : 2;
+          ctx.lineWidth = lv >= 8 ? 2.2 : 1.8;
           ctx.beginPath();
           ctx.ellipse(
-            Math.round(drawX),
-            Math.round(drawY - visH * auraYMult),
-            Math.round(visW * (biped ? 0.28 : 0.34)),
-            Math.round(visH * (biped ? 0.11 : 0.14)),
-            0,
+            Math.round(ap.x),
+            Math.round(ap.y),
+            Math.round(visW * (biped ? 0.26 : 0.34)),
+            Math.round(visH * (biped ? 0.095 : 0.14)),
+            bodyTilt,
             Math.PI * 1.08,
             Math.PI * 1.92
           );
           ctx.stroke();
           for (let k = 0; k < 3; k++) {
             const ang = this.animTime * 1.4 + (Math.PI * 2 * k) / 3;
-            const px = Math.round(drawX + Math.cos(ang) * visW * (biped ? 0.28 : 0.36));
-            const py = Math.round(drawY - visH * (auraYMult - 0.1) - ((this.animTime * 18 + k * 24) % 48));
+            const px = Math.round(ap.x + Math.cos(ang) * visW * (biped ? 0.26 : 0.36));
+            const py = Math.round(ap.y + visH * 0.08 - ((this.animTime * 18 + k * 24) % 46));
             ctx.fillStyle = k === 0 ? "#ffe58a" : evil ? "#ff6838" : "#9ef7ff";
-            ctx.globalAlpha = 0.46;
-            ctx.fillRect(px - 2, py - 2, 3, 3);
+            ctx.globalAlpha = 0.48;
+            ctx.fillRect(px - 1, py - 1, 3, 3);
           }
           ctx.restore();
         }
 
-        const hasBakedLv8PlusIdle =
-          baseKey === "wolf_biped_idle_lv8" ||
-          baseKey === "wolf_biped_idle_lv9" ||
-          baseKey === "wolf_biped_idle_lv10";
-
-        // Mức 8+ (Chiến Lang Thần Tướng 2 Chân): Cổ ngữ phát sáng trên 2 bắp tay & vai cơ bắp (ẩn khi đang tung đòn mạnh hoặc dùng sheet Lv10 đã vẽ sẵn)
-        if (lv >= 8 && biped && !isDynamicAction && baseKey !== "wolf_biped_idle_lv10") {
-          const armYMult = isSleepingPose ? 0.46 : 0.62;
+        // Mức 8+ (Chiến Lang Thần Tướng -> Thượng Cổ Chiến Thần): Cổ ngữ phát sáng khóa chặt vào 2 Socket Bả Vai / Bắp Tay từng frame!
+        // Giữ nguyên tiến hóa khi Sói Mức 8–10 chuyển sang Đi bộ, Chạy nước rút, Thế thủ chiến đấu, Cào, Đập đất, Gầm, Niệm phép!
+        if (lv >= 8 && biped && !hasBakedLv8PlusIdle) {
+          const shPoints = sock
+            ? [toWorldSocket(sock.shLeftX, sock.shY), toWorldSocket(sock.shRightX, sock.shY)]
+            : [
+                { x: drawX - visW * 0.19, y: pivotY - visH * (isSleepingPose ? 0.48 : 0.64) },
+                { x: drawX + visW * 0.19, y: pivotY - visH * (isSleepingPose ? 0.48 : 0.64) },
+              ];
+          const pulse = 0.62 + Math.sin(this.animTime * 3.2) * 0.16;
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.strokeStyle = evil ? "#ff7b3b" : "#8ef7ff";
-          ctx.globalAlpha = 0.54 + Math.sin(this.animTime * 3.0) * 0.14;
-          ctx.lineWidth = 2;
-          for (const side of [-1, 1]) {
-            const ax = Math.round(drawX + side * visW * 0.20);
-            const ay = Math.round(drawY - visH * armYMult);
+          for (let sIdx = 0; sIdx < shPoints.length; sIdx++) {
+            const sp = shPoints[sIdx];
+            const dir = sIdx === 0 ? -1 : 1;
+            ctx.save();
+            ctx.translate(Math.round(sp.x), Math.round(sp.y));
+            ctx.rotate(bodyTilt);
+            ctx.strokeStyle = evil ? "#ff6e30" : "#7cf5ff";
+            ctx.globalAlpha = pulse;
+            ctx.lineWidth = lv >= 10 ? 2.4 : 2.0;
             ctx.beginPath();
-            ctx.moveTo(ax - 3, ay - 6);
-            ctx.lineTo(ax + 3, ay);
-            ctx.lineTo(ax - 2, ay + 7);
+            ctx.moveTo(dir * -2, -7);
+            ctx.lineTo(dir * 4, -1);
+            ctx.lineTo(dir * -1, 6);
             ctx.stroke();
+            if (lv >= 9) {
+              ctx.fillStyle = lv >= 10 ? "#ffe58a" : evil ? "#ffb347" : "#d8fcff";
+              ctx.globalAlpha = Math.min(0.95, pulse + 0.15);
+              ctx.fillRect(dir * 1 - 1, -2, 3, 3);
+            }
+            ctx.restore();
           }
           ctx.restore();
         }
 
-        // Mức 9+ (Hộ Quốc Lang Vương & Thượng Cổ Chiến Thần): Vầng Hào Quang Cổ Ngữ sau lưng (bỏ vẽ trùng trên idle Lv9 đã có hào quang)
-        if (lv >= 9 && baseKey !== "wolf_biped_idle_lv9") {
-          const haloX = Math.round(drawX - (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.03));
-          const haloY = Math.round(drawY - visH * (isSleepingPose ? 0.60 : 0.78));
-          const haloR = Math.round(visH * 0.23);
+        // Mức 9 & Mức 10: Ấn Miện / Vương Miện Cổ Ngữ Pixel-Art bám chặt Socket Đỉnh Đầu từng frame (không bao giờ tuột khỏi đầu khi chạy/nhảy/nghiêng mình!)
+        if (lv >= 9 && biped && !hasBakedCrownIdle) {
+          const cp = sock
+            ? toWorldSocket(sock.headX, sock.crownY)
+            : {
+                x: drawX + (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.05),
+                y: pivotY - visH * (isSleepingPose ? 0.86 : 1.01),
+              };
+          const floatBob = Math.sin(this.animTime * 2.8) * 2.0;
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.strokeStyle = evil ? "#ff6b38" : "#7cf5ff";
-          ctx.globalAlpha = 0.44;
-          ctx.lineWidth = 2.2;
-          ctx.setLineDash([10, 7]);
-          ctx.lineDashOffset = -this.animTime * 22;
-          ctx.beginPath();
-          ctx.arc(haloX, haloY, haloR, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+          ctx.translate(Math.round(cp.x), Math.round(cp.y - 3 + floatBob));
+          ctx.rotate(bodyTilt);
 
-        // Mức 10 (Thượng Cổ Chiến Thần Lang 90–100%): Vương miện Cổ Ngữ + Trận Đồ Cổ Ngữ dưới chân (TUYỆT ĐỐI KHÔNG CÁNH!)
-        if (lv >= 10) {
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          // 1. Trận đồ cổ ngữ xoay chậm dưới chân
-          const sealRx = Math.round(visW * 0.44);
-          const sealRy = Math.round(sealRx * 0.36);
-          ctx.strokeStyle = evil ? "#ff5c2b" : "#ffe27a";
-          ctx.globalAlpha = 0.48;
-          ctx.lineWidth = 2;
-          ctx.setLineDash([12, 6]);
-          ctx.lineDashOffset = this.animTime * 26;
-          ctx.beginPath();
-          ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), sealRx, sealRy, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // 2. Vương miện Cổ Ngữ lơ lửng trên đỉnh đầu sói (tự hạ thấp khi ngồi thiền, không vẽ đè trên sheet đã có vương miện/cổ ngữ)
-          if (!hasBakedLv8PlusIdle) {
-            const crownX = Math.round(drawX + (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.05));
-            const crownY = Math.round(drawY - visH * (isSleepingPose ? 0.86 : 1.03) + Math.sin(this.animTime * 2.6) * 3);
-            ctx.strokeStyle = "#ffe58a";
-            ctx.globalAlpha = 0.86;
-            ctx.lineWidth = 2.4;
+          if (lv === 9) {
+            // Mức 9 (Hộ Quốc Lang Vương): Ấn miện thoi ngọc cổ ngữ + 2 mảnh tinh thể hộ vệ hai bên (đồng bộ thiết kế 9.png)
+            ctx.fillStyle = evil ? "#ff7a38" : "#7cf5ff";
+            ctx.globalAlpha = 0.85;
             ctx.beginPath();
-            ctx.ellipse(crownX, crownY, Math.round(visW * 0.095), Math.round(visH * 0.032), 0, 0, Math.PI * 2);
+            ctx.moveTo(0, -7);
+            ctx.lineTo(5, -2);
+            ctx.lineTo(0, 3);
+            ctx.lineTo(-5, -2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#fff4c2";
+            ctx.fillRect(-1, -3, 3, 3);
+            ctx.fillStyle = evil ? "#ffb347" : "#9ef7ff";
+            ctx.fillRect(-10, -2, 3, 3);
+            ctx.fillRect(8, -2, 3, 3);
+          } else {
+            // Mức 10 (Thượng Cổ Chiến Thần Lang): Vương miện Chiến Thần 3 đỉnh sắc nét + Ngọc lõi thần lực (đồng bộ thiết kế 10.png, KHÔNG CÁNH!)
+            ctx.fillStyle = "#ffe27a";
+            ctx.globalAlpha = 0.92;
+            ctx.beginPath();
+            ctx.moveTo(-11, 2);
+            ctx.lineTo(-12, -5);
+            ctx.lineTo(-5, -1);
+            ctx.lineTo(0, -10);
+            ctx.lineTo(5, -1);
+            ctx.lineTo(12, -5);
+            ctx.lineTo(11, 2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = evil ? "#ff6830" : "#7cf5ff";
+            ctx.lineWidth = 1.4;
             ctx.stroke();
-            ctx.fillStyle = evil ? "#ff6838" : "#9ef7ff";
-            ctx.fillRect(crownX - 2, crownY - 6, 4, 4);
+
+            // Ngọc lõi trung tâm vương miện
+            ctx.fillStyle = evil ? "#ff5c28" : "#8ef7ff";
+            ctx.fillRect(-2, -4, 4, 4);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-1, -3, 2, 2);
           }
           ctx.restore();
         }
       }
 
-      // 6a2. Thiền Định 2 Chân (Ngủ / Hồi phục) & Đạo cụ Vác Tài Nguyên (không vẽ đè khúc gỗ thứ 2 lên biped_13_carry_work!)
+      // 6a2. Thiền Định 2 Chân (Ngủ / Hồi phục) & Huy Hiệu Vác Tài Nguyên Tinh Gọn (đã xóa bỏ hoàn toàn hộp fillRect thô!)
       if (biped && (this.aiState === "SLEEPING" || this.isStunned())) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         for (let b = 0; b < 4; b++) {
           const ang = this.animTime * 1.6 + (Math.PI * 2 * b) / 4;
           const bx = Math.round(drawX + Math.cos(ang) * this.drawHeight * 0.32);
-          const by = Math.round(drawY - this.drawHeight * 0.35 + Math.sin(ang) * this.drawHeight * 0.11);
+          const by = Math.round(pivotY - this.drawHeight * 0.35 + Math.sin(ang) * this.drawHeight * 0.11);
           ctx.fillStyle = b % 2 === 0 ? "#8ef7ff" : "#ffe27a";
           ctx.globalAlpha = 0.72;
           ctx.fillRect(bx - 2, by - 2, 5, 5);
@@ -6157,71 +6291,65 @@
       }
       if (biped && this.carryingType) {
         const hasBakedCarryLog = baseKey === "wolf_biped_carry_work";
-        if (!hasBakedCarryLog) {
-          // Chỉ vẽ đạo cụ thủ công khi fallback về sheet walk thường
-          const shX = Math.round(drawX - this.facing * this.drawHeight * 0.12);
-          const shY = Math.round(drawY - this.drawHeight * 0.74);
+        // Nếu đang dùng biped_13_carry_work và vác Gỗ thì sprite đã có sẵn khúc gỗ Pixel-Art trên vai -> không vẽ thêm.
+        // Các trường hợp còn lại (Đá, Lúa, hoặc fallback sang walk): hiển thị Ấn Huy Hiệu Tài Nguyên lơ lửng tinh gọn cạnh vai (0% hộp chữ nhật thô!).
+        if (!(hasBakedCarryLog && this.carryingType === "wood")) {
+          const anchor = sock
+            ? toWorldSocket(sock.headX, sock.shY)
+            : { x: drawX, y: pivotY - visH * 0.72 };
+          const bx = Math.round(anchor.x + this.facing * 26);
+          const by = Math.round(anchor.y - 16 + Math.sin(this.animTime * 4) * 2.5);
+          const isGrain = this.carryingType === "grain";
+          const isWood = this.carryingType === "wood";
+          const rimCol = isGrain ? "#ffe27a" : isWood ? "#d99b56" : "#9fd8f0";
+          const coreCol = isGrain ? "#f2c94c" : isWood ? "#b5763c" : "#b8d0de";
           ctx.save();
-          ctx.translate(shX, shY);
-          ctx.rotate(this.facing * -0.18);
-          if (this.carryingType === "wood") {
-            ctx.fillStyle = "#2b190f";
-            ctx.fillRect(-34, -8, 68, 16);
-            ctx.fillStyle = "#8a5632";
-            ctx.fillRect(-32, -6, 64, 12);
-            ctx.fillStyle = "#b57a4a";
-            ctx.fillRect(-30, -4, 60, 4);
-          } else if (this.carryingType === "stone" || this.carryingType === "rock") {
-            ctx.fillStyle = "#1e262e";
-            ctx.fillRect(-16, -14, 32, 24);
-            ctx.fillStyle = "#8e9eab";
-            ctx.fillRect(-14, -12, 28, 20);
-            ctx.fillStyle = "#cbd6df";
-            ctx.fillRect(-10, -10, 14, 7);
-          } else {
-            ctx.fillStyle = "#4d3512";
-            ctx.fillRect(-18, -10, 36, 18);
-            ctx.fillStyle = "#f2c94c";
-            ctx.fillRect(-16, -8, 32, 14);
-          }
-          ctx.restore();
-        } else if (this.carryingType !== "wood") {
-          // Sprite biped_13_carry_work đã có sẵn khúc gỗ trên vai -> hiện huy hiệu tinh thể Đá/Lúa tinh gọn bên cạnh thay vì chồng khối hộp!
-          const bx = Math.round(drawX + this.facing * this.drawHeight * 0.24);
-          const by = Math.round(drawY - this.drawHeight * 0.90 + Math.sin(this.animTime * 4) * 2.5);
-          ctx.save();
-          ctx.fillStyle = "rgba(14, 20, 28, 0.85)";
+          ctx.fillStyle = "rgba(12, 18, 26, 0.88)";
           ctx.beginPath();
           ctx.arc(bx, by, 10, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = this.carryingType === "grain" ? "#ffe27a" : "#9fd8f0";
+          ctx.strokeStyle = rimCol;
           ctx.lineWidth = 1.8;
           ctx.stroke();
-          ctx.fillStyle = this.carryingType === "grain" ? "#f2c94c" : "#b8d0de";
-          ctx.fillRect(bx - 4, by - 4, 8, 8);
+          ctx.fillStyle = coreCol;
+          ctx.beginPath();
+          ctx.moveTo(bx, by - 5);
+          ctx.lineTo(bx + 5, by);
+          ctx.lineTo(bx, by + 5);
+          ctx.lineTo(bx - 5, by);
+          ctx.closePath();
+          ctx.fill();
           ctx.fillStyle = "#ffffff";
-          ctx.fillRect(bx - 2, by - 2, 3, 3);
+          ctx.fillRect(bx - 1, by - 2, 2, 2);
           ctx.restore();
         }
       }
 
-      // Điểm sáng ánh mắt Thiện / Ác (khi vào Thế Chiến Đấu: rực sáng sắc bén, KHÔNG chớp mắt!)
+      // Điểm sáng ánh mắt Thiện / Ác bám chính xác vào Socket Mắt từng frame (khi vào Thế Chiến Đấu: rực sáng sắc bén, KHÔNG chớp mắt!)
       if (
         !this.isStunned() &&
         this.aiState !== "SLEEPING" &&
+        baseKey !== "wolf_biped_meditate" &&
         !this.actionAnim &&
         this.moveDir !== "up" &&
         (this.aiState === "IDLE" || this.aiState === "COMBAT" || stance > 0.35)
       ) {
         const lockedOn = stance > 0.35;
         const blink = lockedOn ? 0.95 : Math.sin(this.animTime * 2.2);
-        if (blink > -0.78) {
+        const canShowEye = !biped || !sock || sock.hasEye || lockedOn;
+        if (blink > -0.78 && canShowEye) {
           const isFront = this.moveDir === "down" && this.isMoving;
-          const eyeX = Math.round(drawX + (isFront ? 0 : this.facing * visW * (biped ? 0.12 : 0.24)));
-          const eyeY = Math.round(drawY - visH * (biped ? 0.87 : 0.72));
+          const ep = sock
+            ? toWorldSocket(sock.eyeX, sock.eyeY)
+            : {
+                x: drawX + (isFront ? 0 : this.facing * visW * (biped ? 0.12 : 0.24)),
+                y: pivotY - visH * (biped ? 0.87 : 0.72),
+              };
+          const eyeX = Math.round(ep.x);
+          const eyeY = Math.round(ep.y);
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = lockedOn ? 0.88 : 0.36 + (blink + 0.78) * 0.22;
+          ctx.globalAlpha = lockedOn ? 0.88 : 0.34 + (blink + 0.78) * 0.20;
           ctx.fillStyle = this.isEvil() ? "#ff5c28" : "#7cf5ff";
           ctx.fillRect(eyeX - (lockedOn ? 2 : 1), eyeY - 1, lockedOn ? 5 : 3, lockedOn ? 3 : 2);
           if (lockedOn) {
@@ -6233,7 +6361,7 @@
       }
 
       // 6b. Quỹ đạo 3D phía TRƯỚC Sói Thần (4 Ấn Ký Trang Bị xoay nghiêng theo phẩm chất, có chiều sâu trước/sau!)
-      this.renderOrbitingSigils(ctx, "front", drawX, drawY - this.z, visW, visH, biped, baseKey);
+      this.renderOrbitingSigils(ctx, "front", drawX, pivotY, visW, visH, biped, baseKey);
 
       // 6c. Lóe sáng va chạm 4 cánh (Impact Flash Star) đúng khoảnh khắc trúng đòn
       if (this.impactFlashes.length > 0) {

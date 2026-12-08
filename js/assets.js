@@ -304,7 +304,17 @@
       // Fallback giữ nguyên nếu canvas bị taint
     }
 
-    return { canvas: out, width, height, bbox, frameCount, frameWidth, frameHeight, feetY };
+    return {
+      canvas: out,
+      width,
+      height,
+      bbox,
+      frameCount,
+      frameWidth,
+      frameHeight,
+      feetY,
+      frameSockets: sprite.frameSockets,
+    };
   }
 
   /**
@@ -393,6 +403,161 @@
     return fallbackY;
   }
 
+  /**
+   * Đo tọa độ Socket Đầu / Vương Miện / Hào Quang / Vai / Mắt cho TỪNG KHUNG HÌNH (0..fc-1) của Sói Thần:
+   * - Bỏ qua tia chém cyan, giọt nước phép, hạt lửa nhỏ và khúc gỗ vác vai để khóa chính xác vào bờm/đầu/vai thực sự.
+   * - Giúp Vương miện Mức 10, Hào quang Cổ ngữ Mức 9, Cổ ngữ Vai/Tay Mức 8 và Ánh mắt bám dính 100% theo từng nhịp thở, chạy, bật nhảy, đập đất!
+   */
+  function measureWolfSheetSockets(canvas, fc, fw, fh, feetY, key = "") {
+    const isBiped = key.startsWith("wolf_biped_");
+    const isSym =
+      key.includes("idle") && isBiped ||
+      key.endsWith("_walk_down") ||
+      key.endsWith("_walk_up");
+    const fallbackSockets = [];
+    for (let f = 0; f < fc; f++) {
+      const defTop = Math.round(fh * (isBiped ? 0.11 : 0.24));
+      const defBodyH = Math.max(48, feetY - defTop);
+      const defHx = Math.round(fw * (isSym ? 0.54 : isBiped ? 0.58 : 0.64));
+      const defShY = Math.min(feetY - 18, defTop + Math.round(defBodyH * 0.29));
+      fallbackSockets.push({
+        topY: defTop,
+        headX: defHx,
+        foreheadY: defTop + Math.round(defBodyH * 0.08),
+        crownY: Math.max(4, defTop - 4),
+        haloX: defHx - (isSym ? 0 : 4),
+        haloY: defTop + Math.round(defBodyH * 0.22),
+        shY: defShY,
+        shLeftX: defHx - 28,
+        shRightX: defHx + 28,
+        eyeX: defHx + (isSym ? 0 : 12),
+        eyeY: defTop + 18,
+        hasEye: false,
+      });
+    }
+
+    try {
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return fallbackSockets;
+      const width = canvas.width;
+      const data = ctx.getImageData(0, 0, width, fh).data;
+      const xScanMin = Math.round(fw * (isSym ? 0.22 : 0.34));
+      const xScanMax = Math.round(fw * (isSym ? 0.80 : 0.86));
+      const minRun = Math.max(14, Math.round(fw * (isBiped ? 0.085 : 0.07)));
+      const out = [];
+
+      const isBodyPixel = (idx) => {
+        const a = data[idx + 3];
+        if (a <= 90) return false;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        // Loại trừ vệt chém sáng rực / giọt phép cyan thuần và khúc gỗ nâu vác trên vai
+        const isVfx = ((g - r) > 42 && (b - r) > 42 && g > 165) || (r > 218 && g > 246 && b > 246);
+        const isWood = (r - b) > 22 && r > 65 && b < 135;
+        return !isVfx && !isWood;
+      };
+
+      for (let f = 0; f < fc; f++) {
+        const x0 = f * fw;
+        let topY = null;
+        for (let y = 0; y < fh - 28; y++) {
+          let bestRun = 0;
+          let run = 0;
+          const rowBase = y * width * 4;
+          for (let lx = xScanMin; lx < xScanMax; lx++) {
+            if (isBodyPixel(rowBase + (x0 + lx) * 4)) {
+              run++;
+              if (run > bestRun) bestRun = run;
+            } else {
+              run = 0;
+            }
+          }
+          if (bestRun >= minRun) {
+            topY = y;
+            break;
+          }
+        }
+        if (topY === null) {
+          out.push(fallbackSockets[f]);
+          continue;
+        }
+
+        // Trọng tâm đầu & phát hiện pixel mắt phát sáng thật trên khung hình
+        let sumHx = 0;
+        let cntH = 0;
+        let sumEx = 0;
+        let sumEy = 0;
+        let cntE = 0;
+        const hEnd = Math.min(fh, topY + 38);
+        for (let y = Math.min(fh - 1, topY + 4); y < hEnd; y++) {
+          const rowBase = y * width * 4;
+          for (let lx = xScanMin; lx < xScanMax; lx += 2) {
+            const idx = rowBase + (x0 + lx) * 4;
+            const a = data[idx + 3];
+            if (a <= 95) continue;
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
+            if (y >= topY + 8 && g > 175 && (g - r) > 46 && (b - r) > 38) {
+              sumEx += lx;
+              sumEy += y;
+              cntE++;
+            }
+            if (y <= topY + 32 && isBodyPixel(idx)) {
+              sumHx += lx;
+              cntH++;
+            }
+          }
+        }
+
+        const headX = cntH > 0 ? Math.round(sumHx / cntH) : fallbackSockets[f].headX;
+        const bodyH = Math.max(52, feetY - topY);
+        const shY = Math.min(feetY - 20, topY + Math.round(bodyH * 0.29));
+
+        // Quét bề rộng 2 bờ vai/bắp tay quanh shY (kẹp biên hợp lý quanh thân trên để tay vung chém xa không kéo lệch cổ ngữ vai)
+        let rawL = fw;
+        let rawR = 0;
+        const shMinX = Math.max(16, headX - Math.round(fw * 0.28));
+        const shMaxX = Math.min(fw - 16, headX + Math.round(fw * 0.25));
+        for (let y = Math.max(0, shY - 5); y <= Math.min(fh - 1, shY + 5); y += 2) {
+          const rowBase = y * width * 4;
+          for (let lx = shMinX; lx <= shMaxX; lx += 2) {
+            if (isBodyPixel(rowBase + (x0 + lx) * 4)) {
+              if (lx < rawL) rawL = lx;
+              if (lx > rawR) rawR = lx;
+            }
+          }
+        }
+        if (rawL > rawR) {
+          rawL = headX - 34;
+          rawR = headX + 34;
+        }
+        const torsoX = Math.round((rawL + rawR + headX) / 3);
+        const shLeftX = Math.max(torsoX - 44, Math.min(torsoX - 15, rawL + 10));
+        const shRightX = Math.min(torsoX + 44, Math.max(torsoX + 15, rawR - 10));
+
+        out.push({
+          topY,
+          headX,
+          foreheadY: topY + Math.round(Math.max(10, bodyH * 0.075)),
+          crownY: Math.max(4, topY - 4),
+          haloX: torsoX,
+          haloY: topY + Math.round(bodyH * 0.21),
+          shY,
+          shLeftX,
+          shRightX,
+          eyeX: cntE >= 2 ? Math.round(sumEx / cntE) : headX + (isSym ? 0 : 12),
+          eyeY: cntE >= 2 ? Math.round(sumEy / cntE) : topY + 18,
+          hasEye: cntE >= 2,
+        });
+      }
+      return out;
+    } catch (_err) {
+      return fallbackSockets;
+    }
+  }
+
   class AssetManager {
     constructor(manifest = ASSET_MANIFEST) {
       this.manifest = manifest;
@@ -431,7 +596,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/")
-              ? `${src}?v=20261208d`
+              ? `${src}?v=20261208e`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
@@ -477,6 +642,14 @@
             processed.frameHeight = processed.height;
             const fallbackFeetY = processed.height > 260 ? 344 : processed.height >= 230 ? 231 : 196;
             processed.feetY = measureSheetFeetY(processed.canvas, processed.width, processed.height, fallbackFeetY);
+            processed.frameSockets = measureWolfSheetSockets(
+              processed.canvas,
+              fc,
+              processed.frameWidth,
+              processed.frameHeight,
+              processed.feetY,
+              key
+            );
           } else if (islandEvilSet.has(key)) {
             this.sprites[`${key}_evil`] = createEvilIslandSprite(processed, key);
           }
