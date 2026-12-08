@@ -31,6 +31,9 @@
     wolf_yawn_stretch: "assets/wolf_anim/18_yawn_stretch.png",
     wolf_fish_pounce: "assets/wolf_anim/20_fish_pounce.png",
     wolf_biped_idle: "assets/wolf_biped/biped_01_idle.png",
+    wolf_biped_idle_lv8: "assets/wolf_biped/biped_01_idle_lv8.png",
+    wolf_biped_idle_lv9: "assets/wolf_biped/biped_01_idle_lv9.png",
+    wolf_biped_idle_lv10: "assets/wolf_biped/biped_01_idle_lv10.png",
     wolf_biped_walk: "assets/wolf_biped/biped_02_walk.png",
     wolf_biped_sprint: "assets/wolf_biped/biped_03_sprint.png",
     wolf_biped_attack: "assets/wolf_biped/biped_04_attack_claw.png",
@@ -94,6 +97,9 @@
     "wolf_yawn_stretch",
     "wolf_fish_pounce",
     "wolf_biped_idle",
+    "wolf_biped_idle_lv8",
+    "wolf_biped_idle_lv9",
+    "wolf_biped_idle_lv10",
     "wolf_biped_walk",
     "wolf_biped_sprint",
     "wolf_biped_attack",
@@ -425,7 +431,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/")
-              ? `${src}?v=20261208c`
+              ? `${src}?v=20261208d`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;

@@ -5369,7 +5369,17 @@
             speed = isSleep ? 1.2 : 2.0;
           }
         } else {
-          baseKey = "wolf_biped_idle";
+          const lv = this.getStageLevel();
+          if (lv >= 10) {
+            baseKey = pickBiped("wolf_biped_idle_lv10", "wolf_biped_idle");
+          } else if (lv >= 9) {
+            baseKey = pickBiped("wolf_biped_idle_lv9", "wolf_biped_idle");
+          } else if (lv >= 8) {
+            baseKey = pickBiped("wolf_biped_idle_lv8", "wolf_biped_idle");
+          } else {
+            baseKey = "wolf_biped_idle";
+          }
+          allowFlipX = false; // Các bộ IDLE Mức 7–10 đứng chính diện uy nghiêm, không lật trái/phải
         }
       }
 
@@ -6053,8 +6063,13 @@
           ctx.restore();
         }
 
-        // Mức 8+ (Chiến Lang Thần Tướng 2 Chân): Cổ ngữ phát sáng trên 2 bắp tay & vai cơ bắp (ẩn khi đang tung đòn mạnh)
-        if (lv >= 8 && biped && !isDynamicAction) {
+        const hasBakedLv8PlusIdle =
+          baseKey === "wolf_biped_idle_lv8" ||
+          baseKey === "wolf_biped_idle_lv9" ||
+          baseKey === "wolf_biped_idle_lv10";
+
+        // Mức 8+ (Chiến Lang Thần Tướng 2 Chân): Cổ ngữ phát sáng trên 2 bắp tay & vai cơ bắp (ẩn khi đang tung đòn mạnh hoặc dùng sheet Lv10 đã vẽ sẵn)
+        if (lv >= 8 && biped && !isDynamicAction && baseKey !== "wolf_biped_idle_lv10") {
           const armYMult = isSleepingPose ? 0.46 : 0.62;
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
@@ -6073,8 +6088,8 @@
           ctx.restore();
         }
 
-        // Mức 9+ (Hộ Quốc Lang Vương & Thượng Cổ Chiến Thần): Vầng Hào Quang Cổ Ngữ sau lưng (Halo)
-        if (lv >= 9) {
+        // Mức 9+ (Hộ Quốc Lang Vương & Thượng Cổ Chiến Thần): Vầng Hào Quang Cổ Ngữ sau lưng (bỏ vẽ trùng trên idle Lv9 đã có hào quang)
+        if (lv >= 9 && baseKey !== "wolf_biped_idle_lv9") {
           const haloX = Math.round(drawX - (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.03));
           const haloY = Math.round(drawY - visH * (isSleepingPose ? 0.60 : 0.78));
           const haloR = Math.round(visH * 0.23);
@@ -6109,17 +6124,19 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // 2. Vương miện Cổ Ngữ lơ lửng trên đỉnh đầu sói (tự hạ thấp khi ngồi thiền)
-          const crownX = Math.round(drawX + (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.05));
-          const crownY = Math.round(drawY - visH * (isSleepingPose ? 0.86 : 1.03) + Math.sin(this.animTime * 2.6) * 3);
-          ctx.strokeStyle = "#ffe58a";
-          ctx.globalAlpha = 0.86;
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.ellipse(crownX, crownY, Math.round(visW * 0.095), Math.round(visH * 0.032), 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = evil ? "#ff6838" : "#9ef7ff";
-          ctx.fillRect(crownX - 2, crownY - 6, 4, 4);
+          // 2. Vương miện Cổ Ngữ lơ lửng trên đỉnh đầu sói (tự hạ thấp khi ngồi thiền, không vẽ đè trên sheet đã có vương miện/cổ ngữ)
+          if (!hasBakedLv8PlusIdle) {
+            const crownX = Math.round(drawX + (isFacingFront || isFacingAway ? 0 : this.facing * visW * 0.05));
+            const crownY = Math.round(drawY - visH * (isSleepingPose ? 0.86 : 1.03) + Math.sin(this.animTime * 2.6) * 3);
+            ctx.strokeStyle = "#ffe58a";
+            ctx.globalAlpha = 0.86;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(crownX, crownY, Math.round(visW * 0.095), Math.round(visH * 0.032), 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = evil ? "#ff6838" : "#9ef7ff";
+            ctx.fillRect(crownX - 2, crownY - 6, 4, 4);
+          }
           ctx.restore();
         }
       }
