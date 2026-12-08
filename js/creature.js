@@ -5331,7 +5331,8 @@
           baseKey === "wolf_roar_howl" ||
           baseKey === "wolf_fish_pounce"
         ) {
-          baseKey = "wolf_biped_attack";
+          baseKey = "wolf_biped_idle";
+          allowFlipX = false;
         } else if (baseKey === "wolf_run_sprint") {
           baseKey = "wolf_biped_walk";
         } else if (baseKey === "wolf_walk_down") {
@@ -5370,21 +5371,12 @@
           baseKey = "wolf_biped_idle";
           allowFlipX = false;
         } else {
-          const inCombatReady =
-            (this.aiState === "COMBAT" || (this.combatStanceBlend || 0) > 0.35) &&
-            !this.isStunned() &&
-            this.aiState !== "SLEEPING";
-          if (inCombatReady && assets && assets.get("wolf_biped_attack")) {
-            baseKey = "wolf_biped_attack";
-            allowFlipX = true;
-          } else {
             mode = "pingpong";
             rangeMin = 0;
             rangeMax = 1;
             speed = 2.0 * this.getStageTempo();
             baseKey = "wolf_biped_idle";
             allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
-          }
         }
       }
 
