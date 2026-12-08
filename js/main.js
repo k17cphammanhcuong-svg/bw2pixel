@@ -205,6 +205,24 @@
       });
     }
 
+    spawnBurst(x, y, count = 10, colors = ["#ffe28a"], speed = 70) {
+      const palette = Array.isArray(colors) && colors.length > 0 ? colors : [colors || "#ffe28a"];
+      const n = Math.max(1, Math.min(32, Math.round(count || 10)));
+      const baseSpeed = Math.max(12, Number(speed) || 70);
+      for (let i = 0; i < n; i++) {
+        const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.45;
+        const spd = baseSpeed * (0.45 + Math.random() * 0.7);
+        this.spawn(x, y, {
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd * 0.72 - baseSpeed * 0.25,
+          size: 2.5 + Math.random() * 2.5,
+          color: palette[i % palette.length],
+          life: 0.35 + Math.random() * 0.35,
+          gravity: 85,
+        });
+      }
+    }
+
     spawnAmbient(kind, x, y) {
       if (this.ambient.length >= 80) this.ambient.shift();
       if (kind === "firefly") {
@@ -2813,8 +2831,9 @@
 
     syncDrawerButtons() {
       const open = Boolean(this.mindPanel && !this.mindPanel.classList.contains("hidden"));
-      if (this.btnMind) this.btnMind.classList.toggle("is-active", open && this.activeMindTab !== "equip");
-      if (this.btnEquipQuick) this.btnEquipQuick.classList.toggle("is-active", open && this.activeMindTab === "equip");
+      if (this.btnMind) this.btnMind.classList.toggle("is-active", open);
+      const vp = this.mindPanel ? this.mindPanel.closest(".game-viewport") : null;
+      if (vp) vp.classList.toggle("drawer-open", open);
     }
 
     setDockTab(tabName) {
@@ -4778,14 +4797,9 @@
       }
 
       const toggleMind = () => {
-        const isOpen = !this.mindPanel.classList.contains("hidden");
-        if (isOpen && this.activeMindTab === "equip") {
+        this.mindPanel.classList.toggle("hidden");
+        if (!this.mindPanel.classList.contains("hidden") && !this.activeMindTab) {
           this.setMindTab("mind");
-        } else {
-          this.mindPanel.classList.toggle("hidden");
-          if (!this.mindPanel.classList.contains("hidden")) {
-            this.setMindTab("mind");
-          }
         }
         this.syncDrawerButtons();
         if (this.tools.popupOpen) this.updateToolPopupPosition();
@@ -5263,15 +5277,20 @@
           this.workforceAlertDot.classList.toggle("hidden", !hasUrgentRole);
         }
         if (missing.length > 0) {
-          this.roleAlertText.textContent = `⚠ Thiếu: ${missing.join(", ")} (Bấm [+] / [−])`;
+          this.roleAlertText.textContent = `⚠ Thiếu: ${missing.join(", ")}`;
+          this.roleAlertText.title = `Thiếu: ${missing.join(", ")} (Bấm [+] / [−] để phân công)`;
         } else if (roleCounts.idle > 0) {
-          this.roleAlertText.textContent = `ℹ Có ${roleCounts.idle} dân rảnh — bấm [+] phân nghề`;
+          this.roleAlertText.textContent = `ℹ ${roleCounts.idle} dân rảnh`;
+          this.roleAlertText.title = `Có ${roleCounts.idle} dân rảnh — bấm [+] để phân nghề`;
         } else if (alivePop < this.village.getMaxPop() && this.village.grain >= 35) {
-          this.roleAlertText.textContent = "♥ Đủ Lúa & Nhà — dân làng đang sinh con!";
+          this.roleAlertText.textContent = "♥ Đang sinh con";
+          this.roleAlertText.title = "Đủ Lúa & Nhà — dân làng đang sinh con!";
         } else if (alivePop >= this.village.getMaxPop()) {
-          this.roleAlertText.textContent = "🏠 Đầy nhà! Xây thêm Nhà Dân để sinh con";
+          this.roleAlertText.textContent = "🏠 Đầy nhà";
+          this.roleAlertText.title = "Đầy nhà! Xây thêm Nhà Dân để sinh con";
         } else {
-          this.roleAlertText.textContent = "✓ Nhân lực cân bằng";
+          this.roleAlertText.textContent = "✓ Cân bằng";
+          this.roleAlertText.title = "Nhân lực cân bằng";
         }
       }
 
@@ -5408,9 +5427,13 @@
       // Hiển thị Bảng Thỉnh Ý Thần Linh khi Sói Thần dừng lại chờ Thánh Chỉ (KHÔNG bao giờ hiện khi đang có đợt quái!)
       const waitingDecree = Boolean(!c.waveCombatLock && c.aiState === "WAITING_DECREE" && c.pendingQuestion);
       if (this.oracleModal) {
+        const wasHidden = this.oracleModal.classList.contains("hidden");
         this.oracleModal.classList.toggle("hidden", !waitingDecree);
         if (waitingDecree && this.oracleQuestion) {
           this.oracleQuestion.textContent = c.pendingQuestion.questionText || c.pendingQuestion.text || "";
+        }
+        if (wasHidden !== !waitingDecree) {
+          this.syncGuideUI();
         }
       }
 
@@ -5812,7 +5835,8 @@
       if (this.btnAssignLumberjack) this.btnAssignLumberjack.classList.toggle("guide-highlight", step === 1);
       if (this.btnBuildTower) this.btnBuildTower.classList.toggle("guide-highlight", step === 3);
       if (!this.guideBanner) return;
-      if (step === 0) {
+      const oracleOpen = Boolean(this.oracleModal && !this.oracleModal.classList.contains("hidden"));
+      if (step === 0 || oracleOpen) {
         this.guideBanner.classList.add("hidden");
         return;
       }

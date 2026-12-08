@@ -161,7 +161,7 @@ button:focus-visible {
   top: 8px;
   left: 12px;
   right: 12px;
-  z-index: 20;
+  z-index: 32;
   min-height: 46px;
   padding: 5px 12px;
   display: flex;
@@ -689,6 +689,10 @@ button:focus-visible {
   transition: background-color 130ms ease, border-color 130ms ease;
 }
 
+.settings-item-mobile-zoom {
+  display: none;
+}
+
 .settings-item:hover {
   background: var(--stone-hover);
   border-color: var(--bronze-bright);
@@ -731,6 +735,10 @@ button:focus-visible {
   max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right)));
   padding: 4px 8px;
   transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui);
+}
+
+.game-viewport.drawer-open .workforce-rail {
+  max-width: calc(100vw - 404px);
 }
 
 .workforce-toggle-btn {
@@ -2168,18 +2176,14 @@ button:focus-visible {
   }
 
   .hud-zone-brand {
-    order: 1;
-    gap: 6px;
-  }
-
-  .brand-mark {
     display: none;
   }
 
   .hud-zone-actions {
-    order: 2;
-    margin-left: auto;
-    gap: 5px;
+    order: 1;
+    width: 100%;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
   .hud-action-btns {
@@ -2187,21 +2191,22 @@ button:focus-visible {
   }
 
   .hud-action-btns .mythic-btn {
-    min-height: 40px;
+    min-height: 38px;
     padding: 5px 9px;
     font-size: 0.78rem;
   }
 
   .btn-settings-gear {
-    min-width: 40px;
+    min-width: 38px;
   }
 
   .wolf-vitals-mini {
-    display: none;
+    display: flex;
+    margin-right: auto;
   }
 
   .empire-strip {
-    order: 3;
+    order: 2;
     width: 100%;
     justify-content: space-between;
     padding: 2px 4px;
@@ -2269,8 +2274,8 @@ button:focus-visible {
   }
 
   .role-stepper {
-    min-height: 44px;
-    flex: 1 1 46%;
+    min-height: 38px;
+    flex: 1 1 30%;
     justify-content: space-between;
   }
 
@@ -2296,13 +2301,13 @@ button:focus-visible {
     font-size: 0.74rem;
   }
 
-  /* Ngăn kéo Tâm Trí & Kho Đồ khớp vùng an toàn iPhone */
+  /* Ngăn kéo Tâm Trí & Kho Đồ khớp vùng an toàn giữa thanh trên và thanh dưới */
   .mind-drawer {
-    top: max(6px, env(safe-area-inset-top));
+    top: calc(var(--hud-top-h) + 6px);
     right: max(6px, env(safe-area-inset-right));
-    bottom: max(6px, env(safe-area-inset-bottom));
+    bottom: calc(var(--hud-bottom-h) + 6px);
     width: min(372px, calc(100vw - max(12px, env(safe-area-inset-left) + env(safe-area-inset-right))));
-    z-index: 35;
+    z-index: 28;
   }
 
   .drawer-header .icon-close-btn {
@@ -2412,6 +2417,10 @@ button:focus-visible {
     display: none;
   }
 
+  .settings-item-mobile-zoom {
+    display: flex;
+  }
+
   .lbl-full {
     display: none;
   }
@@ -2438,6 +2447,10 @@ button:focus-visible {
     right: max(8px, env(safe-area-inset-right));
     transform: none;
     max-width: none;
+  }
+
+  .game-viewport.drawer-open .guide-banner {
+    display: none;
   }
 
   .btn-cancel-bp {
@@ -2681,6 +2694,10 @@ button:focus-visible {
     display: none;
   }
 
+  .settings-item-mobile-zoom {
+    display: flex;
+  }
+
   .lbl-full {
     display: none;
   }
@@ -2690,11 +2707,11 @@ button:focus-visible {
   }
 
   .mind-drawer {
-    top: max(4px, env(safe-area-inset-top));
+    top: calc(var(--hud-top-h) + 6px);
     right: max(10px, env(safe-area-inset-right));
-    bottom: max(4px, env(safe-area-inset-bottom));
+    bottom: calc(var(--hud-bottom-h) + 6px);
     width: min(368px, 54vw);
-    z-index: 35;
+    z-index: 28;
   }
 
   .oracle-modal {

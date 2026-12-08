@@ -5268,8 +5268,8 @@
       } else if (this.handCue === "punish") {
         baseKey = "wolf_hurt_shame";
         mode = "range";
-        rangeMin = 0.0;
-        rangeMax = 0.5;
+        rangeMin = 0.25;
+        rangeMax = 0.75;
         speed = 2.2;
         allowFlipX = true;
       } else if (this.handCue === "reward") {
