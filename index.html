@@ -24,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261208t" />
+  <link rel="stylesheet" href="style.css?v=20261208u" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -53,6 +53,47 @@
           <strong id="islandEventTitle">SỰ KIỆN ĐẢO</strong>
           <span id="islandEventDesc">...</span>
         </div>
+
+        <!-- Sự Kiện Đảo Tương Tác Chọn Thiện / Ác -->
+        <div id="moralEventModal" class="moral-event-card hidden" role="dialog" aria-live="polite" aria-label="Sự kiện chọn Thiện hoặc Ác">
+          <div class="moral-head">
+            <span id="moralEventTitle" class="moral-title">⚖ SỰ KIỆN ĐẢO THẦN THOẠI</span>
+            <span id="moralEventTimer" class="moral-timer">18s</span>
+          </div>
+          <p id="moralEventDesc" class="moral-desc">Một sự kiện đặc biệt vừa xảy ra trên hòn đảo...</p>
+          <div class="moral-actions">
+            <button id="btnMoralGood" class="mythic-btn moral-btn moral-good" type="button">
+              <strong id="moralGoodTitle">✨ Cứu giúp</strong>
+              <small id="moralGoodSub">+Thiện</small>
+            </button>
+            <button id="btnMoralEvil" class="mythic-btn moral-btn moral-evil" type="button">
+              <strong id="moralEvilTitle">🔥 Chiếm đoạt</strong>
+              <small id="moralEvilSub">+Ác</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lớp Mũi Tên Cảnh Báo Viền Màn Hình (Quái / Boss / Rương ngoài khung nhìn) -->
+        <div id="edgeAlertsLayer" class="edge-alerts-layer" aria-label="Cảnh báo ngoài màn hình"></div>
+
+        <!-- Thẻ Sói Thần Nổi Mini (Chạm: lia camera tới Sói · Chạm giữ/Đúp: mở Tâm Trí) -->
+        <button
+          id="wolfQuickTag"
+          class="wolf-quick-tag"
+          type="button"
+          title="Chạm: lia camera về Sói Thần · Giữ / Nhấn đúp: mở Tâm Trí Sói"
+          aria-label="Theo dõi nhanh Sói Thần"
+        >
+          <span class="wqt-avatar" aria-hidden="true">🐺</span>
+          <span class="wqt-bars">
+            <span class="wqt-top-row">
+              <strong id="wqtStatus">Sói</strong>
+              <span id="wqtUltText" class="wqt-ult-txt">35%</span>
+            </span>
+            <span class="wqt-bar"><span id="wqtHpFill" class="wqt-hp-fill" style="width: 100%"></span></span>
+            <span class="wqt-bar wqt-bar-ult"><span id="wqtUltFill" class="wqt-ult-fill" style="width: 35%"></span></span>
+          </span>
+        </button>
 
         <!-- Popup Nâng Cấp Công Trình (Cấp 1 -> Cấp 3) -->
         <div id="buildingUpgradePopup" class="world-popup hidden" role="dialog" aria-label="Nâng cấp công trình">
@@ -693,13 +734,13 @@
     </footer>
   </main>
 
-  <script src="js/assets.js?v=20261208t"></script>
-  <script src="js/village.js?v=20261208t"></script>
-  <script src="js/tools.js?v=20261208t"></script>
-  <script src="js/entities.js?v=20261208t"></script>
-  <script src="js/equipment.js?v=20261208t"></script>
-  <script src="js/combat.js?v=20261208t"></script>
-  <script src="js/creature.js?v=20261208t"></script>
-  <script src="js/main.js?v=20261208t"></script>
+  <script src="js/assets.js?v=20261208u"></script>
+  <script src="js/village.js?v=20261208u"></script>
+  <script src="js/tools.js?v=20261208u"></script>
+  <script src="js/entities.js?v=20261208u"></script>
+  <script src="js/equipment.js?v=20261208u"></script>
+  <script src="js/combat.js?v=20261208u"></script>
+  <script src="js/creature.js?v=20261208u"></script>
+  <script src="js/main.js?v=20261208u"></script>
 </body>
 </html>

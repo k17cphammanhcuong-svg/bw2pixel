@@ -461,7 +461,7 @@
       this.villageSprites = opts.villageSprites || null;
 
       this.isChild = isChild;
-      this.childAgeTimer = isChild ? 25.0 : 0;
+      this.childAgeTimer = isChild ? (Number.isFinite(opts.childAgeTimer) ? Math.max(0.5, opts.childAgeTimer) : 25.0) : 0;
       this.breedCooldown = isChild ? 25.0 : (opts.breedCooldown ?? (12 + Math.random() * 12));
       this.workBoostTimer = 0;
       this.workBoostKind = null; // "cheer" (Thiện 1.35x) | "fear" (Ác 1.5x)
@@ -479,7 +479,7 @@
       this.emote = null;
       this.emoteTimer = 0;
       this.maxHp = isChild ? 26 : 38;
-      this.hp = this.maxHp;
+      this.hp = Number.isFinite(opts.hp) ? Math.max(1, Math.min(this.maxHp, opts.hp)) : this.maxHp;
 
       // Cơ chế vào Nhà Dân sinh sản & hệ số tốc độ từ Trường Học
       this.inHouse = false;

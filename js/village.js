@@ -640,11 +640,15 @@
       this.sprites = opts.sprites;
 
       this.built = Boolean(opts.built);
-      this.progress = this.built ? 1 : 0.08;
-      this.level = opts.level || 1;
+      this.progress = Number.isFinite(opts.progress) ? Math.max(0.08, Math.min(1, opts.progress)) : this.built ? 1 : 0.08;
+      this.level = Math.max(1, Math.min(3, Math.floor(opts.level || 1)));
       this.maxLevel = 3;
-      this.maxHp = def.maxHp || 120;
-      this.hp = this.maxHp;
+      let scaledMaxHp = def.maxHp || 120;
+      for (let lv = 1; lv < this.level; lv++) {
+        scaledMaxHp = Math.round(scaledMaxHp * 1.45);
+      }
+      this.maxHp = scaledMaxHp;
+      this.hp = Number.isFinite(opts.hp) ? Math.max(1, Math.min(this.maxHp, opts.hp)) : this.maxHp;
       this.fireCooldown = 0;
       this.alive = true;
       this.smokeTimer = Math.random() * 1.2;

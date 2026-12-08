@@ -296,9 +296,53 @@
 
       this.hitFlash = 0;
       this.stunTimer = 0;
+      this.slowTimer = 0;
       this.aggroWolfTimer = 0;
       this.knockVx = 0;
       this.knockVy = 0;
+
+      // Kỹ năng cổ ngữ có tín hiệu báo trước cho Boss Hải Quái
+      this.bossSkillCooldown = def.kind === "boss" ? 7.2 : 999;
+      this.bossCastState = null; // null | "tidal_slam" | "tide_call"
+      this.bossCastTimer = 0;
+      this.bossCastDuration = 2.15;
+      this.bossSkillToggle = 0;
+      this.bossShieldTimer = 0;
+    }
+
+    interruptBossCast(ctx = {}) {
+      if (this.kind !== "boss" || !this.bossCastState || !this.alive) return false;
+      const { particles, sfx, village } = ctx;
+      this.bossCastState = null;
+      this.bossCastTimer = 0;
+      this.bossSkillCooldown = 9.5;
+      this.stunTimer = Math.max(this.stunTimer, 2.2);
+      const bonusDmg = Math.max(25, Math.round(this.maxHp * 0.08));
+      this.hp = Math.max(1, this.hp - bonusDmg);
+      if (village) village.addMana(18);
+      if (sfx) sfx.growUp();
+      if (particles) {
+        if (typeof particles.spawnRuneCircle === "function") {
+          particles.spawnRuneCircle(this.x, this.y - 6, {
+            radius: 145,
+            color: "#ffe27a",
+            secondary: "#7cf5ff",
+            duration: 1.8,
+            glyphs: 12,
+            starPoints: 8,
+            speed: 1.6,
+          });
+        }
+        particles.spawnRing(this.x, this.y - 14, 155, "#ffe27a");
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 28,
+          `⚡ NGẮT CHIÊU BOSS! (-${bonusDmg} · +18 Mana)`,
+          "#ffe880",
+          25
+        );
+      }
+      return true;
     }
 
     takeDamage(amount, opts = {}) {
@@ -309,12 +353,24 @@
         knockVx = 0,
         knockVy = 0,
         stunDuration = 0,
+        slowDuration = 0,
         source = "wolf",
         village = null,
         onKilled = null,
       } = opts;
 
-      this.hp = Math.max(0, this.hp - Math.round(amount));
+      // Ngắt chiêu Boss nếu trúng Sét, Thiên Thạch, Combo hoặc Tuyệt Kỹ trong lúc tụ lực cổ ngữ
+      if (
+        this.kind === "boss" &&
+        this.bossCastState &&
+        (source === "lightning" || source === "meteor" || source === "combo" || source === "wolf_ult" || stunDuration >= 1.2)
+      ) {
+        this.interruptBossCast({ particles, sfx, village, source });
+      }
+
+      const shieldMult = this.kind === "boss" && this.bossShieldTimer > 0 ? 0.75 : 1;
+      const effAmount = Math.max(1, Math.round(amount * shieldMult));
+      this.hp = Math.max(0, this.hp - effAmount);
       this.hitFlash = 0.22;
       this.shakeTimer = 0.18;
 
@@ -323,7 +379,7 @@
         this.phase2Triggered = true;
         this.atk = Math.round(this.atk * 1.2);
         this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.1));
-        this.pendingSummons = 3;
+        this.pendingSummons += 3;
         if (sfx) sfx.warHorn();
         if (particles) {
           particles.spawnRing(this.x, this.y - 18, 175, "#38d8ff");
@@ -334,7 +390,10 @@
         const resist = this.kind === "boss" ? 0.45 : 1;
         this.stunTimer = Math.max(this.stunTimer, stunDuration * resist);
       }
-      if (source === "wolf") {
+      if (slowDuration > 0) {
+        this.slowTimer = Math.max(this.slowTimer, slowDuration);
+      }
+      if (source === "wolf" || source === "combo" || source === "wolf_ult") {
         this.aggroWolfTimer = 6.5;
       }
 
@@ -490,6 +549,8 @@
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       if (this.aggroWolfTimer > 0) this.aggroWolfTimer = Math.max(0, this.aggroWolfTimer - dt);
+      if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+      if (this.bossShieldTimer > 0) this.bossShieldTimer = Math.max(0, this.bossShieldTimer - dt);
 
       // Vật lý trục Z (cho phép Bàn Tay Thần nhặt & ném Yêu Tinh Hải Tặc xuống biển!)
       if (this.updateZPhysics(dt, island, particles, sfx, onSplashInSea)) {
@@ -539,23 +600,112 @@
         }
       }
 
-      // Pha 2: Truy tìm mục tiêu & Tấn công
+      // Pha 2: Truy tìm mục tiêu & Tấn công (kèm kỹ năng cổ ngữ có báo trước cho Boss)
       const chosen = this.findTarget(creature, villagers, village, resources);
       if (!chosen || !chosen.target) {
         this.isMoving = false;
         return;
       }
 
+      // Boss Hải Quái: Tụ lực kỹ năng cổ ngữ báo trước 2.15s -> Thủy Triều Chấn / Triệu Hồi Hải Tặc
+      if (this.kind === "boss" && this.hasLanded) {
+        if (this.bossCastState) {
+          this.isMoving = false;
+          this.bossCastTimer -= dt;
+          if (this.bossCastTimer <= 0) {
+            const castKind = this.bossCastState;
+            this.bossCastState = null;
+            this.bossSkillCooldown = 8.8 + Math.random() * 2.2;
+            if (castKind === "tidal_slam") {
+              const slamRadius = 215;
+              if (triggerShake) triggerShake(15, 0.38);
+              if (sfx) sfx.thunder();
+              if (particles) {
+                if (typeof particles.spawnRuneCircle === "function") {
+                  particles.spawnRuneCircle(this.x, this.y - 6, {
+                    radius: slamRadius,
+                    color: "#ff3b6b",
+                    secondary: "#b85cff",
+                    duration: 1.9,
+                    glyphs: 12,
+                    starPoints: 8,
+                    speed: 1.45,
+                  });
+                }
+                particles.spawnRing(this.x, this.y - 10, slamRadius, "#ff4275");
+                particles.spawnText(this.x, this.y - this.drawHeight - 22, "🌊 THỦY TRIỀU CHẤN!", "#ff6b94", 28);
+              }
+              if (village && village.buildings) {
+                for (const b of village.buildings) {
+                  if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= slamRadius) {
+                    b.takeDamage(Math.round(this.atk * 0.85), particles, null);
+                  }
+                }
+              }
+              if (creature && !creature.isStunned() && Math.hypot(creature.x - this.x, creature.y - this.y) <= slamRadius + 18) {
+                creature.takeDamage(Math.round(this.atk * 0.8), {
+                  particles,
+                  sfx: null,
+                  triggerShake: null,
+                  attacker: this,
+                });
+              }
+            } else {
+              this.pendingSummons += 2;
+              this.bossShieldTimer = 5.2;
+              if (sfx) sfx.warHorn();
+              if (particles) {
+                if (typeof particles.spawnRuneCircle === "function") {
+                  particles.spawnRuneCircle(this.x, this.y - 6, {
+                    radius: 145,
+                    color: "#b85cff",
+                    secondary: "#66e8ff",
+                    duration: 2.0,
+                    glyphs: 10,
+                    starPoints: 6,
+                  });
+                }
+                particles.spawnRing(this.x, this.y - 10, 150, "#c79eff");
+                particles.spawnText(this.x, this.y - this.drawHeight - 22, "🔱 TRIỆU HỒI HẢI TẶC · +GIÁP VỎ!", "#c79eff", 25);
+              }
+            }
+          }
+          return;
+        }
+        this.bossSkillCooldown -= dt;
+        if (this.bossSkillCooldown <= 0 && chosen.dist <= 340) {
+          this.bossSkillToggle = (this.bossSkillToggle + 1) % 2;
+          this.bossCastState = this.bossSkillToggle === 1 ? "tidal_slam" : "tide_call";
+          this.bossCastDuration = 2.15;
+          this.bossCastTimer = this.bossCastDuration;
+          this.isMoving = false;
+          if (sfx) sfx.warHorn();
+          if (particles) {
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 26,
+              this.bossCastState === "tidal_slam"
+                ? "⚠ BOSS TỤ LỰC THỦY TRIỀU! (Sét/Thiên Thạch để ngắt)"
+                : "⚠ BOSS MỞ CỔ NGỮ TRIỆU HỒI! (Sét/Thiên Thạch để ngắt)",
+              "#ff9bb8",
+              21
+            );
+          }
+          return;
+        }
+      }
+
       const t = chosen.target;
       const extraRadius = chosen.kind === "building" ? (t.solidRadius || 28) * 0.75 : chosen.kind === "wolf" ? 44 : 10;
       const reach = this.attackRange + extraRadius;
+      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1);
 
       if (chosen.dist > reach) {
         const dx = t.x - this.x;
         const dy = t.y - this.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const nx = this.x + (dx / dist) * this.speed * dt;
-        const ny = this.y + (dy / dist) * this.speed * dt;
+        const nx = this.x + (dx / dist) * effSpeed * dt;
+        const ny = this.y + (dy / dist) * effSpeed * dt;
         if (island.isOnLand(nx, ny)) {
           this.x = nx;
           this.y = ny;
@@ -566,8 +716,8 @@
           const cx = island.centerX - this.x;
           const cy = island.centerY - this.y;
           const cd = Math.hypot(cx, cy) || 1;
-          this.x += (cx / cd) * this.speed * dt;
-          this.y += (cy / cd) * this.speed * dt;
+          this.x += (cx / cd) * effSpeed * dt;
+          this.y += (cy / cd) * effSpeed * dt;
           this.isMoving = true;
           this.updateFacing(cx);
         }
@@ -612,8 +762,33 @@
     render(ctx, assets, showDebug = false) {
       if (!this.alive) return;
 
-      // Hào quang bóng tối dưới chân Boss Hải Quái
+      // Hào quang bóng tối & Vòng Cổ Ngữ Tụ Lực Báo Trước dưới chân Boss Hải Quái
       if (this.kind === "boss") {
+        if (this.bossCastState) {
+          const prog = Math.max(0, Math.min(1, 1 - this.bossCastTimer / Math.max(0.1, this.bossCastDuration)));
+          const maxR = this.bossCastState === "tidal_slam" ? 215 : 145;
+          const col = this.bossCastState === "tidal_slam" ? "#ff3b6b" : "#b85cff";
+          const sec = this.bossCastState === "tidal_slam" ? "#ffe27a" : "#66e8ff";
+          if (global.BW2 && typeof global.BW2.drawArcaneRuneCircle === "function") {
+            global.BW2.drawArcaneRuneCircle(ctx, this.x, this.y - 4, maxR, this.animTime * 2.2, {
+              alpha: 0.72 + prog * 0.25,
+              color: col,
+              secondary: sec,
+              glyphs: 12,
+              starPoints: 8,
+              speed: 1.5,
+            });
+          }
+          ctx.save();
+          ctx.fillStyle = this.bossCastState === "tidal_slam"
+            ? `rgba(255, 59, 107, ${(0.12 + prog * 0.22).toFixed(2)})`
+            : `rgba(184, 92, 255, ${(0.12 + prog * 0.22).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(Math.round(this.x), Math.round(this.y - 4), Math.round(maxR * prog), Math.round(maxR * prog * 0.54), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         const pulse = 1 + Math.sin(this.animTime * 3.6) * 0.08;
         const r = Math.round(92 * pulse);
         ctx.save();
@@ -652,13 +827,42 @@
         ctx.restore();
       }
 
-      // Biểu tượng choáng
-      if (this.stunTimer > 0) {
+      // Vòng giáp vỏ Boss khi kích hoạt Triệu Hồi Hải Tặc
+      if (this.kind === "boss" && this.bossShieldTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(176, 148, 255, 0.85)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(Math.round(this.x), Math.round(this.y - this.drawHeight * 0.48), 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Nhãn tụ lực Boss hoặc Choáng / Làm chậm
+      if (this.kind === "boss" && this.bossCastState) {
+        ctx.save();
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff9bb8";
+        const castLbl =
+          this.bossCastState === "tidal_slam"
+            ? `⚠ TỤ LỰC THỦY TRIỀU (${this.bossCastTimer.toFixed(1)}s)`
+            : `⚠ TỤ LỰC TRIỆU HỒI (${this.bossCastTimer.toFixed(1)}s)`;
+        ctx.fillText(castLbl, Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 22));
+        ctx.restore();
+      } else if (this.stunTimer > 0) {
         ctx.save();
         ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffe880";
         ctx.fillText("✦ CHOÁNG", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 16));
+        ctx.restore();
+      } else if (this.slowTimer > 0) {
+        ctx.save();
+        ctx.font = '600 12px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#9be8ff";
+        ctx.fillText("☁ CHẬM", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 14));
         ctx.restore();
       }
     }

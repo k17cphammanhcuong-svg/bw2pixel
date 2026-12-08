@@ -2883,6 +2883,301 @@ button:focus-visible {
   }
 }
 
+/* ==================== THẺ SÓI NỔI, CẢNH BÁO VIỀN & SỰ KIỆN THIỆN/ÁC ==================== */
+.wolf-quick-tag {
+  position: absolute;
+  right: 14px;
+  bottom: calc(var(--hud-bottom-h) + 12px);
+  z-index: 23;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 112px;
+  padding: 6px 10px;
+  background: rgba(11, 20, 26, 0.92);
+  border: 1.5px solid var(--bronze-base);
+  border-radius: var(--radius-panel);
+  color: var(--ink-parchment);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.56);
+  transition: transform 140ms var(--ease-ui), border-color 140ms ease, opacity 140ms ease;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.wolf-quick-tag:hover {
+  border-color: var(--imperial-gold);
+}
+
+.wolf-quick-tag:active {
+  transform: scale(0.96);
+}
+
+.wolf-quick-tag.is-ult-ready {
+  border-color: var(--imperial-gold);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6), 0 0 14px rgba(243, 207, 114, 0.45);
+}
+
+.wolf-quick-tag.is-alert {
+  border-color: #ff7c52;
+}
+
+.game-viewport.hud-hidden .wolf-quick-tag,
+.game-viewport.drawer-open .wolf-quick-tag,
+.game-viewport.hud-hidden .edge-alerts-layer {
+  display: none;
+}
+
+.wqt-avatar {
+  font-size: 1.12rem;
+  line-height: 1;
+}
+
+.wqt-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 72px;
+  text-align: left;
+}
+
+.wqt-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.wqt-top-row strong {
+  font-weight: 700;
+  color: var(--ink-parchment);
+  white-space: nowrap;
+}
+
+.wqt-ult-txt {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  color: var(--imperial-gold);
+}
+
+.wqt-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  background: rgba(6, 12, 16, 0.9);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.wqt-hp-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #43d695, #8ef7c8);
+  transition: width 160ms linear;
+}
+
+.wolf-quick-tag.is-low-hp .wqt-hp-fill {
+  background: linear-gradient(90deg, #ff4b3a, #ff8f5c);
+}
+
+.wqt-bar-ult {
+  height: 3px;
+}
+
+.wqt-ult-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #5fd8ff, #ffe27a);
+  transition: width 160ms linear;
+}
+
+/* Mũi tên cảnh báo viền màn hình */
+.edge-alerts-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 22;
+  overflow: hidden;
+}
+
+.edge-alert-btn {
+  position: absolute;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 5px 10px;
+  background: rgba(14, 18, 24, 0.92);
+  border: 1.5px solid #ff6b4a;
+  border-radius: var(--radius-panel);
+  color: #ffe8d6;
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.62);
+  transform: translate(-50%, -50%);
+  transition: transform 140ms var(--ease-ui), border-color 140ms ease;
+}
+
+.edge-alert-btn:active {
+  transform: translate(-50%, -50%) scale(0.95);
+}
+
+.edge-alert-btn.is-boss {
+  border-color: #ff3b6b;
+  background: rgba(34, 10, 22, 0.94);
+  color: #ffb8cd;
+}
+
+.edge-alert-btn.is-loot {
+  border-color: var(--imperial-gold);
+  background: rgba(24, 20, 10, 0.94);
+  color: #fff0b3;
+}
+
+.edge-alert-arrow {
+  display: inline-block;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+/* Thẻ Sự Kiện Đảo Chọn Thiện / Ác */
+.moral-event-card {
+  position: absolute;
+  top: calc(var(--hud-top-h) + var(--wf-h) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 24px));
+  z-index: 27;
+  padding: 12px 14px;
+  background: rgba(12, 20, 27, 0.96);
+  border: 1.5px solid var(--imperial-gold);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.moral-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.moral-title {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--imperial-gold);
+  letter-spacing: 0.03em;
+}
+
+.moral-timer {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  color: #9be8ff;
+}
+
+.moral-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: #e2f2f7;
+}
+
+.moral-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.moral-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 7px 10px;
+  text-align: left;
+  white-space: normal;
+}
+
+.moral-btn strong {
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.moral-btn small {
+  font-size: 0.68rem;
+  opacity: 0.9;
+  line-height: 1.2;
+}
+
+.moral-good {
+  background: linear-gradient(180deg, #1b5748 0%, #11382f 100%);
+  border-color: #79f2b8;
+  color: #e8fff5;
+}
+
+.moral-evil {
+  background: linear-gradient(180deg, #68251e 0%, #421512 100%);
+  border-color: #ff8c70;
+  color: #ffece6;
+}
+
+@media (max-width: 920px) {
+  .wolf-quick-tag {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(var(--hud-bottom-h) + 10px);
+    padding: 5px 9px;
+    min-width: 102px;
+  }
+
+  .game-viewport.tray-open .wolf-quick-tag {
+    bottom: calc(var(--hud-bottom-h) + 74px);
+  }
+
+  .moral-event-card {
+    top: calc(var(--hud-top-h) + 56px);
+    width: calc(100vw - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+    padding: 10px 12px;
+  }
+}
+
+@media (max-height: 540px) and (max-width: 980px) and (orientation: landscape) {
+  .wolf-quick-tag {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(116px, calc(env(safe-area-inset-bottom) + 112px));
+    min-width: 96px;
+    padding: 5px 8px;
+  }
+
+  .moral-event-card {
+    top: calc(var(--hud-top-h) + 6px);
+    width: min(420px, calc(100vw - 180px));
+    padding: 8px 11px;
+    gap: 6px;
+  }
+
+  .moral-btn {
+    min-height: 44px;
+    padding: 5px 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
