@@ -5386,17 +5386,10 @@
             rangeMin = 0;
             rangeMax = 1;
             speed = 2.0 * this.getStageTempo();
-            const lv = this.getStageLevel();
-            if (lv >= 10) {
-              baseKey = pickBiped("wolf_biped_idle_lv10", "wolf_biped_idle");
-            } else if (lv >= 9) {
-              baseKey = pickBiped("wolf_biped_idle_lv9", "wolf_biped_idle");
-            } else if (lv >= 8) {
-              baseKey = pickBiped("wolf_biped_idle_lv8", "wolf_biped_idle");
-            } else {
-              baseKey = "wolf_biped_idle";
-            }
-            allowFlipX = false; // Các bộ IDLE Mức 7–10 khi đảo bình yên đứng chính diện uy nghiêm, không lật trái/phải
+            // Mức B: Tạm chuẩn hóa toàn bộ Mức 7–10 dùng chung tạo hình đứng Dạng 7 (biped_01_idle.png),
+            // giữ lại bộ sheet _lv8/_lv9/_lv10 trong assets để bật lại sau khi hoàn thiện trọn bộ hành động.
+            baseKey = "wolf_biped_idle";
+            allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
           }
         }
       }
@@ -7021,7 +7014,7 @@
 
     /**
      * Vẽ Vòng Trận Địa Thế Chiến Đấu & Khí Chất Hóa Hình Thiện / Ác (lớp hậu cảnh phía sau thân Sói).
-     * Giúp người chơi nhận diện trực quan tức thì Sói đang hóa Thiện (Thánh Lang lam-vàng + cánh linh khí)
+     * Giúp người chơi nhận diện trực quan tức thì Sói đang hóa Thiện (Thánh Lang lam-vàng + hạt quang năng)
      * hay hóa Ác (Hỏa Lang đỏ-than + ngọn lửa & tàn tro) ngay cả khi thanh Thiện/Ác đã ẩn.
      */
     renderAlignmentAndStanceAura(ctx, anchorX, anchorY, visW, visH, biped, stance, evilBlend) {
@@ -7069,52 +7062,24 @@
         ctx.restore();
       }
 
-      // 2. Khí Chất Hóa Thiện (Thánh Lang): Cánh ánh sáng linh khí lam-vàng + hạt quang năng bay lên
+      // 2. Khí Chất Hóa Thiện (Thánh Lang): Vầng sáng lam-vàng + hạt quang năng bay lên (KHÔNG VẼ CÁNH)
       if (goodIntensity > 0.12) {
         const gPow = Math.min(1, goodIntensity + stance * 0.25);
         const shoulderY = Math.round(cy - visH * (biped ? 0.66 : 0.56));
-        const wingSpan = Math.round(visW * (biped ? 0.58 : 0.48) * (0.72 + gPow * 0.34));
-        const wingH = Math.round(visH * (biped ? 0.36 : 0.26) * (0.75 + gPow * 0.3));
-        const flap = Math.sin(t * (2.8 + stance * 2.4)) * 0.09;
+        const auraR = Math.round(visW * (biped ? 0.48 : 0.40) * (0.75 + gPow * 0.28));
 
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
 
         // Vầng sáng lam-vàng dịu sau vai
-        const grad = ctx.createRadialGradient(cx, shoulderY, 4, cx, shoulderY, wingSpan * 0.85);
+        const grad = ctx.createRadialGradient(cx, shoulderY, 4, cx, shoulderY, auraR);
         grad.addColorStop(0, `rgba(255, 240, 178, ${(0.22 * gPow).toFixed(2)})`);
         grad.addColorStop(0.55, `rgba(116, 242, 255, ${(0.16 * gPow).toFixed(2)})`);
         grad.addColorStop(1, "rgba(116, 242, 255, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(cx, shoulderY, wingSpan * 0.85, 0, Math.PI * 2);
+        ctx.arc(cx, shoulderY, auraR, 0, Math.PI * 2);
         ctx.fill();
-
-        // Đôi cánh linh khí mảnh (rõ hơn khi hóa Thiện sâu hoặc vào chiến đấu)
-        if (goodIntensity > 0.28 || stance > 0.35) {
-          for (const side of [-1, 1]) {
-            ctx.save();
-            ctx.translate(cx + side * Math.round(visW * 0.1), shoulderY);
-            ctx.rotate(side * (-0.18 + flap));
-            for (let feather = 0; feather < 3; feather++) {
-              const fScale = 1 - feather * 0.2;
-              const fY = feather * 9;
-              ctx.strokeStyle = feather === 0 ? "#ffe896" : "#7cf5ff";
-              ctx.globalAlpha = (0.34 - feather * 0.07) * gPow;
-              ctx.lineWidth = Math.max(1.6, 3.2 - feather * 0.7);
-              ctx.beginPath();
-              ctx.moveTo(0, fY);
-              ctx.quadraticCurveTo(
-                side * wingSpan * 0.56 * fScale,
-                fY - wingH * 0.62 * fScale,
-                side * wingSpan * fScale,
-                fY - wingH * 0.22 * fScale
-              );
-              ctx.stroke();
-            }
-            ctx.restore();
-          }
-        }
 
         // Hạt quang năng bay nhẹ lên
         const moteCount = stance > 0.3 ? 5 : 3;
