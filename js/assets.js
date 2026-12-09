@@ -14,8 +14,6 @@
     wolf_walk_right: "assets/wolf_anim/01_walk_right.png",
     wolf_walk_down: "assets/wolf_anim/02_walk_down_front.png",
     wolf_walk_up: "assets/wolf_anim/03_walk_up_back.png",
-    wolf_walk_up_diag: "assets/wolf_anim/04_walk_up_diagonal.png",
-    wolf_walk_right_alt: "assets/wolf_anim/05_walk_right_alt.png",
     wolf_attack_lightning: "assets/wolf_anim/06_attack_lightning.png",
     wolf_attack_bite: "assets/wolf_anim/07_attack_bite.png",
     wolf_idle_sit: "assets/wolf_anim/08_idle_sit_curious.png",
@@ -25,7 +23,6 @@
     wolf_eat: "assets/wolf_anim/12_eat_feed.png",
     wolf_cast_rain: "assets/wolf_anim/13_cast_rain_bless.png",
     wolf_carry_work: "assets/wolf_anim/14_carry_work.png",
-    wolf_walk_down_diag: "assets/wolf_anim/15_walk_down_diagonal.png",
     wolf_run_sprint: "assets/wolf_anim/16_run_sprint.png",
     wolf_roar_howl: "assets/wolf_anim/17_roar_howl.png",
     wolf_yawn_stretch: "assets/wolf_anim/18_yawn_stretch.png",
@@ -71,8 +68,6 @@
     "wolf_walk_right",
     "wolf_walk_down",
     "wolf_walk_up",
-    "wolf_walk_up_diag",
-    "wolf_walk_right_alt",
     "wolf_attack_lightning",
     "wolf_attack_bite",
     "wolf_idle_sit",
@@ -82,7 +77,6 @@
     "wolf_eat",
     "wolf_cast_rain",
     "wolf_carry_work",
-    "wolf_walk_down_diag",
     "wolf_run_sprint",
     "wolf_roar_howl",
     "wolf_yawn_stretch",
@@ -98,7 +92,7 @@
 
   const WOLF_SHEET_FRAME_COUNTS = {
     wolf_biped_attack: 7,
-    wolf_biped_cast: 12,
+    wolf_biped_cast: 8,
   };
 
   function createOffscreen(width, height) {
@@ -582,7 +576,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/") || src.includes("island/")
-              ? `${src}?v=20261209g`
+              ? `${src}?v=20261209h`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;

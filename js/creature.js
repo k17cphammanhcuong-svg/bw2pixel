@@ -449,10 +449,9 @@
       this.miracleCooldown = 18;
       this.sleepZTimer = 0;
 
-      // Bộ điều khiển hoạt ảnh cử động 8 hướng & đòn đánh (19 sprite sheet 4–8 khung x2 Thiện/Ác = 38 sheet)
-      this.moveDir = "right"; // "right" | "down" | "up" | "up_diag" | "down_diag"
+      // Bộ điều khiển hoạt ảnh cử động 4 hướng & đòn đánh (16 sheet 4 chân + 7 sheet 2 chân = 23 sheet)
+      this.moveDir = "right"; // "right" | "down" | "up"
       this.walkCycle = 0; // Chuẩn hóa: 1.0 = 1 chu kỳ bước chân trọn vẹn (tự khớp 4 hoặc 8 khung!)
-      this.walkVariant = 0;
       this.actionAnim = null; // { key, timer, duration, heavySlam }
       this.pendingStrike = null; // Tách pha Lấy đà -> Frame va chạm (Anticipation -> Impact Frame)
       this.pendingSpell = null; // Tách pha Tụ khí -> Frame phóng phép (Rain Pillar / Lightning Beam)
@@ -1612,10 +1611,6 @@
         this.moveDir = "down";
       } else if (dy < -6 && ady > adx * 1.15) {
         this.moveDir = "up";
-      } else if (dy < -4 && ady > adx * 0.36) {
-        this.moveDir = "up_diag";
-      } else if (dy > 4 && ady > adx * 0.36) {
-        this.moveDir = "down_diag";
       } else {
         this.moveDir = "right";
       }
@@ -5261,7 +5256,6 @@
         }
 
         // Chu kỳ bước chân chuẩn hóa: chạy nước rút luôn nhanh hơn đi bộ ở mọi cấp (1–10) & khớp tuyệt đối âm dậm chân!
-        const prevCycle = Math.floor(this.walkCycle);
         const prevHalf = Math.floor(this.walkCycle * 2);
         const isSprinting = isCombat && this.moveDir !== "up" && this.moveDir !== "down" && !this.carryingType;
         const strideMult = this.isBiped()
@@ -5272,11 +5266,7 @@
           ? 2.02
           : 1.54;
         this.walkCycle += (effSpd / 138) * strideMult * this.getStageTempo() * dt;
-        const nextCycle = Math.floor(this.walkCycle);
         const nextHalf = Math.floor(this.walkCycle * 2);
-        if (nextCycle !== prevCycle) {
-          this.walkVariant = (this.walkVariant + 1) % 2;
-        }
         // Đồng bộ tiếng bước chân trầm + độ lún trọng lượng bám đất luân phiên chân Trái <-> Phải!
         if (nextHalf !== prevHalf) {
           const lv = this.getStageLevel();
@@ -5652,14 +5642,8 @@
         } else if (this.moveDir === "up") {
           baseKey = "wolf_walk_up";
           allowFlipX = false;
-        } else if (this.moveDir === "up_diag") {
-          baseKey = "wolf_walk_up_diag";
-          allowFlipX = true;
-        } else if (this.moveDir === "down_diag") {
-          baseKey = "wolf_walk_down_diag";
-          allowFlipX = true;
         } else {
-          baseKey = this.walkVariant === 1 ? "wolf_walk_right" : "wolf_walk_right_alt";
+          baseKey = "wolf_walk_right";
           allowFlipX = true;
         }
       } else if (this.handCue === "punish") {
@@ -5735,14 +5719,14 @@
           baseKey === "wolf_attack_lightning" ||
           baseKey === "wolf_roar_howl"
         ) {
-          // Niệm phép Mưa / Phóng Sét / Gầm tụ linh cầu: dùng bộ niệm phép 12 khung tụ cầu năng lượng & bùng sét!
+          // Niệm phép Mưa / Phóng Sét / Gầm tụ linh cầu: dùng bộ niệm phép 8 khung tụ cầu năng lượng & bùng sét!
           baseKey = pickBiped("wolf_biped_cast", "wolf_biped_idle");
           allowFlipX = false;
           if (mode === "range") {
-            // Pha tụ khí 2s trước khi bung phép: tụ và phóng lớn quả cầu năng lượng giữa 2 bàn tay (khung 1..6)
-            rangeMin = 0.08;
-            rangeMax = 0.58;
-            speed = 4.2;
+            // Pha tụ khí 2s trước khi bung phép: tụ và xoáy quả cầu năng lượng giữa 2 bàn tay (khung 2..5)
+            rangeMin = 0.14;
+            rangeMax = 0.56;
+            speed = 3.8;
           }
         } else if (baseKey === "wolf_run_sprint") {
           if (this.moveDir === "down") {
@@ -5926,7 +5910,6 @@
         // 4 chân (Quadruped) — cân bằng chiều cao thân giữa tư thế chạy cúi, đi thẳng & đứng
         wolf_walk_down: { sx: 1.08, sy: 1.03 },
         wolf_walk_up: { sx: 1.07, sy: 1.02 },
-        wolf_walk_up_diag: { sx: 1.05, sy: 1.04 },
         wolf_run_sprint: { sx: 1.09, sy: 1.12 },
         wolf_carry_work: { sx: 1.08, sy: 1.10 },
         wolf_eat: { sx: 1.08, sy: 1.08 },
@@ -5958,15 +5941,12 @@
       const flipX = allowFlipX && this.facing === -1 ? -1 : 1;
       const biped = this.isBiped();
 
-      // Chuyển tiếp giữa 2 trạng thái: hủy bóng mờ nếu vừa lật hướng (tránh lỗi sói 2 đầu); bỏ qua nhịp đổi wolf_walk_right <-> alt để không khựng khi đi ngang
+      // Chuyển tiếp giữa 2 trạng thái: hủy bóng mờ nếu vừa lật hướng (tránh lỗi sói 2 đầu)
       if (this.lastAnimSnap) {
-        const isSameWalkPair =
-          (this.lastAnimSnap.baseKey === "wolf_walk_right" && baseKey === "wolf_walk_right_alt") ||
-          (this.lastAnimSnap.baseKey === "wolf_walk_right_alt" && baseKey === "wolf_walk_right");
         if (this.lastAnimSnap.flipX !== flipX) {
           this.prevAnimBlend = null;
           this.transitionSquash = -0.025;
-        } else if (this.lastAnimSnap.baseKey !== baseKey && !isSameWalkPair) {
+        } else if (this.lastAnimSnap.baseKey !== baseKey) {
           this.prevAnimBlend = {
             ...this.lastAnimSnap,
             timer: 0.065,
