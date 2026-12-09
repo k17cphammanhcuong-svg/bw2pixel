@@ -5413,10 +5413,16 @@
           }
         } else if (baseKey.startsWith("wolf_walk_")) {
           baseKey = "wolf_biped_walk";
+        } else if (baseKey === "wolf_happy_pet") {
+          baseKey = pickBiped("wolf_biped_idle_tail", "wolf_biped_idle");
+          allowFlipX = false;
+          usedFallbackAnim = true;
+        } else if (baseKey === "wolf_yawn_stretch") {
+          baseKey = pickBiped("wolf_biped_idle_look", "wolf_biped_idle");
+          allowFlipX = false;
+          usedFallbackAnim = true;
         } else if (
           baseKey === "wolf_eat" ||
-          baseKey === "wolf_yawn_stretch" ||
-          baseKey === "wolf_happy_pet" ||
           baseKey === "wolf_hurt_shame" ||
           baseKey === "wolf_sleep"
         ) {
@@ -5441,7 +5447,14 @@
             rangeMin = 0;
             rangeMax = 1;
             speed = 2.0 * this.getStageTempo();
-            baseKey = "wolf_biped_idle";
+            const idlePhase = Math.floor((this.animTime || 0) / 4.5) % 3;
+            if (idlePhase === 1 && assets && assets.get("wolf_biped_idle_tail")) {
+              baseKey = "wolf_biped_idle_tail";
+            } else if (idlePhase === 2 && assets && assets.get("wolf_biped_idle_look")) {
+              baseKey = "wolf_biped_idle_look";
+            } else {
+              baseKey = "wolf_biped_idle";
+            }
             allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
           }
         }
@@ -5549,6 +5562,8 @@
       const POSE_SCALE = {
         // 2 chân (Biped) — đồng nhất tuyệt đối 1.24× cho toàn bộ 6 sheet đang dùng
         wolf_biped_idle: { sx: 1.24, sy: 1.24 },
+        wolf_biped_idle_tail: { sx: 1.24, sy: 1.24 },
+        wolf_biped_idle_look: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_down: { sx: 1.24, sy: 1.24 },
         wolf_biped_walk_up: { sx: 1.24, sy: 1.24 },
