@@ -31,13 +31,12 @@
     wolf_yawn_stretch: "assets/wolf_anim/18_yawn_stretch.png",
     wolf_fish_pounce: "assets/wolf_anim/20_fish_pounce.png",
     wolf_biped_idle: "assets/wolf_biped/biped_01_idle.png",
-    wolf_biped_idle_tail: "assets/wolf_biped/biped_07_idle_tail.png",
     wolf_biped_idle_look: "assets/wolf_biped/biped_08_idle_look.png",
     wolf_biped_walk: "assets/wolf_biped/biped_02_walk.png",
+    wolf_biped_attack: "assets/wolf_biped/biped_03_attack.png",
+    wolf_biped_cast: "assets/wolf_biped/biped_06_cast.png",
     wolf_biped_walk_down: "assets/wolf_biped/biped_09_walk_down.png",
     wolf_biped_walk_up: "assets/wolf_biped/biped_10_walk_up.png",
-    wolf_biped_walk_down_diag: "assets/wolf_biped/biped_11_walk_down_diag.png",
-    wolf_biped_walk_up_diag: "assets/wolf_biped/biped_12_walk_up_diag.png",
     villager_male: "assets/villager_male.png",
     villager_female: "assets/villager_female.png",
     island_altar: "assets/island/altar.png",
@@ -89,14 +88,18 @@
     "wolf_yawn_stretch",
     "wolf_fish_pounce",
     "wolf_biped_idle",
-    "wolf_biped_idle_tail",
     "wolf_biped_idle_look",
     "wolf_biped_walk",
+    "wolf_biped_attack",
+    "wolf_biped_cast",
     "wolf_biped_walk_down",
     "wolf_biped_walk_up",
-    "wolf_biped_walk_down_diag",
-    "wolf_biped_walk_up_diag",
   ];
+
+  const WOLF_SHEET_FRAME_COUNTS = {
+    wolf_biped_attack: 7,
+    wolf_biped_cast: 12,
+  };
 
   function createOffscreen(width, height) {
     if (typeof OffscreenCanvas !== "undefined") {
@@ -391,7 +394,9 @@
   function measureWolfSheetSockets(canvas, fc, fw, fh, feetY, key = "") {
     const isBiped = key.startsWith("wolf_biped_");
     const isSym =
-      key.includes("idle") && isBiped ||
+      (key.includes("idle") && isBiped) ||
+      key === "wolf_biped_attack" ||
+      key === "wolf_biped_cast" ||
       key.endsWith("_walk_down") ||
       key.endsWith("_walk_up");
     const fallbackSockets = [];
@@ -577,7 +582,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/") || src.includes("island/")
-              ? `${src}?v=20261209a`
+              ? `${src}?v=20261209g`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
@@ -617,7 +622,7 @@
         const processed = img ? removeBackground(img, tolerance, isWolfAnim) : null;
         if (processed && isDrawableReady(processed.canvas)) {
           if (isWolfAnim) {
-            const fc = Math.max(1, Math.round(processed.width / 256));
+            const fc = WOLF_SHEET_FRAME_COUNTS[key] || Math.max(1, Math.round(processed.width / 256));
             processed.frameCount = fc;
             processed.frameWidth = Math.floor(processed.width / fc);
             processed.frameHeight = processed.height;

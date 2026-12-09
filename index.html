@@ -24,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Philosopher:wght@700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261208x" />
+  <link rel="stylesheet" href="style.css?v=20261209c" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -303,7 +303,11 @@
                 <kbd class="keycap">F3</kbd>
               </button>
               <div class="settings-divider" role="separator"></div>
-              <button id="btnResetSave" class="settings-item settings-item-danger" type="button" role="menuitem" title="Xóa bản lưu tự động & chơi lại từ đầu">
+              <button id="btnManualSave" class="settings-item" type="button" role="menuitem" title="Lưu toàn bộ tiến trình hòn đảo ngay lập tức">
+                <span class="settings-item-label">💾 Lưu ngay</span>
+                <span id="saveTimeMeta" class="settings-item-meta">Chưa lưu</span>
+              </button>
+              <button id="btnResetSave" class="settings-item settings-item-danger" type="button" role="menuitem" title="Mở xác nhận xóa bản lưu và chơi lại từ đầu">
                 <span class="settings-item-label">🔄 Chơi lại từ đầu</span>
               </button>
             </div>
@@ -756,15 +760,73 @@
         </div>
       </div>
     </footer>
+    <!-- ==================== BẢNG CHỌN TIẾP TỤC / CHƠI MỚI KHI MỞ GAME ==================== -->
+    <div id="saveChoiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="saveChoiceTitle">
+      <div class="save-choice-card">
+        <span class="loading-crest" aria-hidden="true"></span>
+        <h2 id="saveChoiceTitle" class="modal-ancient-title">Hành Trình Đảo Thần Thoại</h2>
+        <p class="modal-ancient-sub">Tìm thấy bản lưu trước đó trên thiết bị này.</p>
+
+        <div id="saveChoiceSummary" class="save-summary-box" aria-label="Tóm tắt bản lưu">
+          <div class="save-summary-row">
+            <span class="save-summary-label">Thần Thú</span>
+            <strong id="scWolfMeta" class="save-summary-val">Ấu Lang · 0%</strong>
+          </div>
+          <div class="save-summary-row">
+            <span class="save-summary-label">Bộ tộc &amp; Làng</span>
+            <strong id="scVillageMeta" class="save-summary-val">4 dân · 1 công trình</strong>
+          </div>
+          <div class="save-summary-row">
+            <span class="save-summary-label">Chiến tích</span>
+            <strong id="scWaveMeta" class="save-summary-val">Đợt 0 · Nhiệm vụ 1/10</strong>
+          </div>
+          <div class="save-summary-row">
+            <span class="save-summary-label">Lưu gần nhất</span>
+            <strong id="scSavedAtMeta" class="save-summary-val">Vừa xong</strong>
+          </div>
+        </div>
+
+        <div id="saveChoiceActions" class="modal-ancient-actions">
+          <button id="btnChoiceContinue" class="mythic-btn btn-gold modal-btn-primary" type="button">
+            Tiếp tục hành trình
+          </button>
+          <button id="btnChoiceNewGame" class="mythic-btn modal-btn-secondary" type="button">
+            Bắt đầu đảo mới
+          </button>
+        </div>
+
+        <div id="saveChoiceNewConfirm" class="modal-inline-confirm hidden" role="region" aria-label="Xác nhận tạo đảo mới">
+          <p class="modal-warning-text">Bản lưu hiện tại sẽ bị xóa vĩnh viễn để bắt đầu lại hòn đảo mới. Bạn chắc chắn chứ?</p>
+          <div class="modal-confirm-row">
+            <button id="btnChoiceCancelNew" class="mythic-btn modal-btn-secondary" type="button">Quay lại</button>
+            <button id="btnChoiceConfirmNew" class="mythic-btn modal-btn-danger" type="button">Xóa &amp; Chơi mới</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== HỘP XÁC NHẬN CHƠI LẠI TỪ ĐẦU (RESET TRỰC TIẾP) ==================== -->
+    <div id="resetConfirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resetConfirmTitle">
+      <div class="reset-confirm-card">
+        <h2 id="resetConfirmTitle" class="modal-ancient-title">Xác nhận chơi lại từ đầu</h2>
+        <p class="modal-warning-text">
+          Toàn bộ công trình, dân làng, trang bị và quá trình trưởng thành của Thần Thú sẽ bị xóa sạch để khởi tạo lại đảo ngay lập tức.
+        </p>
+        <div class="modal-confirm-row">
+          <button id="btnCancelResetModal" class="mythic-btn modal-btn-secondary" type="button">Hủy</button>
+          <button id="btnConfirmResetModal" class="mythic-btn modal-btn-danger" type="button">Xóa &amp; Chơi lại</button>
+        </div>
+      </div>
+    </div>
   </main>
 
-  <script src="js/assets.js?v=20261209a"></script>
+  <script src="js/assets.js?v=20261209g"></script>
   <script src="js/village.js?v=20261208x"></script>
   <script src="js/tools.js?v=20261208x"></script>
   <script src="js/entities.js?v=20261208x"></script>
   <script src="js/equipment.js?v=20261208x"></script>
   <script src="js/combat.js?v=20261208x"></script>
-  <script src="js/creature.js?v=20261208x"></script>
-  <script src="js/main.js?v=20261208x"></script>
+  <script src="js/creature.js?v=20261209g"></script>
+  <script src="js/main.js?v=20261209b"></script>
 </body>
 </html>

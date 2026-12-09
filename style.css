@@ -154,7 +154,9 @@ button:focus-visible {
 .guide-banner,
 .event-banner,
 .victory-card,
-.loading-card {
+.loading-card,
+.save-choice-card,
+.reset-confirm-card {
   background-color: var(--stone-surface);
   background-image:
     var(--stone-grain),
@@ -176,7 +178,9 @@ button:focus-visible {
 .oracle-modal::before,
 .moral-event-card::before,
 .victory-card::before,
-.loading-card::before {
+.loading-card::before,
+.save-choice-card::before,
+.reset-confirm-card::before {
   content: "";
   position: absolute;
   inset: 3px;
@@ -901,6 +905,25 @@ button:focus-visible {
   height: 1px;
   margin: 3px 0;
   background: var(--bronze-hairline);
+}
+
+.settings-item-meta {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.settings-item.is-saved-flash {
+  background: rgba(34, 72, 48, 0.85);
+  border-color: #7ee3a2;
+  color: #e9fff1;
+}
+
+.settings-item.is-saved-flash .settings-item-meta {
+  color: #a9f5c4;
 }
 
 .settings-item-danger {
@@ -1988,39 +2011,39 @@ button:focus-visible {
 /* ==================== BOTTOM TABBED COMMAND DOCK ==================== */
 .command-dock {
   position: absolute;
-  bottom: 12px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
   max-width: calc(100vw - 24px);
-  padding: 7px 12px;
+  padding: 5px 9px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
 }
 
 .dock-fixed-left,
 .dock-fixed-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .dock-fixed-left {
-  padding-right: 10px;
+  padding-right: 8px;
   border-right: 1px solid var(--bronze-hairline);
 }
 
 .dock-fixed-right {
-  padding-left: 10px;
+  padding-left: 8px;
   border-left: 1px solid var(--bronze-hairline);
 }
 
 .dock-tabbed-core {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -2028,7 +2051,7 @@ button:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   background: var(--stone-recess);
   border: 1px solid rgba(227, 193, 122, 0.28);
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
@@ -2038,10 +2061,10 @@ button:focus-visible {
 
 .dock-tab-btn {
   appearance: none;
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 26px;
+  padding: 3px 8px;
   font-family: var(--font-ui);
-  font-size: 0.74rem;
+  font-size: 0.71rem;
   font-weight: 600;
   color: var(--ink-muted);
   background: transparent;
@@ -2072,7 +2095,13 @@ button:focus-visible {
 .dock-panel {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+}
+
+.command-dock .mythic-btn {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
 }
 
 .zoom-cluster {
@@ -2357,29 +2386,44 @@ button:focus-visible {
 /* Guide Banner & Event Banner */
 .guide-banner {
   position: absolute;
-  bottom: calc(var(--hud-bottom-h) + 12px);
+  bottom: calc(var(--hud-bottom-h) + 8px);
   left: 50%;
   transform: translateX(-50%);
-  max-width: min(500px, calc(100vw - 32px));
+  max-width: min(390px, calc(100vw - 28px));
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: 7px;
+  padding: 5px 9px;
   border-color: var(--good-cyan);
   z-index: 23;
-  font-size: 0.8rem;
+  font-size: 0.73rem;
+  line-height: 1.32;
   color: #eaf8fc;
+  transition: opacity 150ms var(--ease-ui), transform 150ms var(--ease-ui);
+}
+
+.game-viewport.tray-open .guide-banner {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 6px);
 }
 
 .guide-badge {
   flex: 0 0 auto;
-  padding: 3px 8px;
+  padding: 2px 6px;
   background: #174454;
   border: 1px solid var(--good-cyan);
   color: var(--imperial-gold);
   font-family: var(--font-num);
-  font-size: 0.78rem;
+  font-size: 0.69rem;
   font-weight: 700;
+}
+
+.guide-banner .icon-close-btn {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  font-size: 0.85rem;
 }
 
 .guide-highlight {
@@ -2511,6 +2555,200 @@ button:focus-visible {
 .victory-btn {
   min-height: 42px;
   font-size: 0.88rem;
+}
+
+/* Startup Continue / New Game & Reset Confirmation Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(7, 13, 18, 0.78);
+  backdrop-filter: blur(5px);
+  animation: modalFadeIn 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.save-choice-card,
+.reset-confirm-card {
+  position: relative;
+  width: min(440px, 100%);
+  padding: 24px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  text-align: center;
+  border-color: var(--bronze-bright);
+  animation: modalCardRise 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modalCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.save-choice-card .loading-crest {
+  align-self: center;
+  width: 24px;
+  height: 24px;
+}
+
+.modal-ancient-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--imperial-gold);
+  text-wrap: balance;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.modal-ancient-sub {
+  margin: -6px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.save-summary-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 4px 2px;
+  border-top: 1px solid var(--bronze-hairline);
+  border-bottom: 1px solid var(--bronze-hairline);
+  text-align: left;
+}
+
+.save-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(227, 193, 122, 0.1);
+}
+
+.save-summary-row:last-child {
+  border-bottom: none;
+}
+
+.save-summary-label {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.save-summary-val {
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-parchment);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.modal-ancient-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.modal-btn-primary {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 18px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.modal-btn-secondary {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 16px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  justify-content: center;
+  white-space: nowrap;
+  color: var(--ink-parchment);
+  background: var(--stone-recess);
+  border-color: rgba(227, 193, 122, 0.32);
+}
+
+.modal-btn-secondary:hover {
+  background: var(--stone-hover);
+  border-color: var(--bronze-bright);
+}
+
+.modal-btn-danger {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 16px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  justify-content: center;
+  white-space: nowrap;
+  color: #fff3f0;
+  background: linear-gradient(180deg, #9d2c22 0%, #6d1b15 100%);
+  border: 1px solid #f08a7a;
+}
+
+.modal-btn-danger:hover {
+  background: linear-gradient(180deg, #b6362b 0%, #83221a 100%);
+  border-color: #ffb2a6;
+}
+
+.modal-inline-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(232, 98, 64, 0.35);
+}
+
+.modal-warning-text {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: #f4d8ce;
+}
+
+.modal-confirm-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .save-choice-card,
+  .reset-confirm-card {
+    animation: none;
+  }
 }
 
 /* ==================== RESPONSIVE BREAKPOINTS ==================== */
@@ -2713,44 +2951,45 @@ button:focus-visible {
 
   .workforce-toggle-btn {
     display: inline-flex;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 5px 11px;
+    min-height: 36px;
+    min-width: 38px;
+    padding: 4px 8px;
+    font-size: 0.74rem;
   }
 
   .workforce-items {
     display: none;
     width: 100%;
-    padding: 8px 2px 4px;
+    padding: 6px 2px 2px;
     border-top: 1px solid var(--bronze-hairline);
   }
 
   .workforce-rail.is-expanded {
     right: max(8px, env(safe-area-inset-right));
-    padding: 6px 10px 10px;
+    padding: 5px 7px 7px;
   }
 
   .workforce-rail.is-expanded .workforce-items {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
+    gap: 5px;
     align-items: stretch;
   }
 
   .role-stepper {
-    min-height: 44px;
+    min-height: 36px;
     width: 100%;
     min-width: 0;
     justify-content: space-between;
   }
 
   .role-step-btn {
-    width: 38px;
-    min-width: 38px;
-    min-height: 42px;
+    width: 32px;
+    min-width: 32px;
+    min-height: 34px;
     padding: 0;
-    font-size: 1.12rem;
-    flex: 0 0 38px;
+    font-size: 0.98rem;
+    flex: 0 0 32px;
   }
 
   .role-step-mid {
@@ -2821,44 +3060,44 @@ button:focus-visible {
     height: 54px;
   }
 
-  /* Thanh thẻ chức năng nổi ở vùng ngón cái dưới (thu gọn 1 hàng <= 12% chiều cao màn hình; chạm thẻ sẽ bật khay trượt lên!) */
+  /* Thanh thẻ chức năng nổi thu gọn ~28% ở vùng ngón cái dưới; chạm thẻ sẽ bật khay trượt gọn lên */
   .command-dock {
-    bottom: max(8px, env(safe-area-inset-bottom));
-    left: max(8px, env(safe-area-inset-left));
-    right: max(8px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
     transform: none;
     max-width: none;
     border-radius: var(--radius-panel);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 5px;
-    padding: 5px 6px;
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.62);
+    gap: 4px;
+    padding: 3px 5px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.58);
   }
 
   .dock-tabbed-core {
     display: contents;
   }
 
-  /* Khay nút chức năng ẩn mặc định -> bật nổi phía trên thanh thẻ khi .is-tray-open */
+  /* Khay nút chức năng ẩn mặc định -> bật nổi gọn sát phía trên thanh thẻ khi .is-tray-open */
   .dock-tab-panels {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(100% + 8px);
-    padding: 6px;
+    bottom: calc(100% + 5px);
+    padding: 4px 5px;
     background: linear-gradient(180deg, rgba(40, 33, 24, 0.97) 0%, rgba(20, 16, 12, 0.97) 100%);
     border: 1.5px solid var(--bronze-bright);
     border-radius: var(--radius-panel);
-    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.18), 0 10px 28px rgba(0, 0, 0, 0.72);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.18), 0 8px 22px rgba(0, 0, 0, 0.68);
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
     pointer-events: none;
-    transition: opacity 160ms var(--ease-ui), transform 160ms var(--ease-ui);
+    transition: opacity 150ms var(--ease-ui), transform 150ms var(--ease-ui);
     z-index: 25;
   }
 
@@ -2874,7 +3113,7 @@ button:focus-visible {
 
   .dock-panel {
     width: max-content;
-    gap: 6px;
+    gap: 4px;
   }
 
   .dock-fixed-left {
@@ -2887,15 +3126,15 @@ button:focus-visible {
     flex: 1 1 auto;
     justify-content: space-between;
     padding: 2px;
-    gap: 3px;
+    gap: 2px;
   }
 
   .dock-tab-btn {
     flex: 1 1 0;
-    min-height: 44px;
-    min-width: 44px;
-    padding: 4px 5px;
-    font-size: 0.78rem;
+    min-height: 36px;
+    min-width: 36px;
+    padding: 3px 4px;
+    font-size: 0.72rem;
   }
 
   .dock-tab-btn[aria-expanded="true"] {
@@ -2906,15 +3145,15 @@ button:focus-visible {
   .dock-fixed-right {
     border: none;
     padding: 0;
-    gap: 4px;
+    gap: 3px;
     flex-shrink: 0;
   }
 
   .command-dock .mythic-btn {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 6px 9px;
-    font-size: 0.76rem;
+    min-height: 36px;
+    min-width: 36px;
+    padding: 4px 7px;
+    font-size: 0.7rem;
   }
 
   .zoom-cluster {
@@ -2936,20 +3175,28 @@ button:focus-visible {
   .oracle-modal {
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));
-    bottom: calc(var(--hud-bottom-h) + 12px);
+    bottom: calc(var(--hud-bottom-h) + 8px);
     width: auto;
   }
 
   .oracle-btn {
-    min-height: 44px;
+    min-height: 40px;
   }
 
   .guide-banner {
-    bottom: calc(var(--hud-bottom-h) + 12px);
+    bottom: calc(var(--hud-bottom-h) + 6px);
     left: max(8px, env(safe-area-inset-left));
     right: max(8px, env(safe-area-inset-right));
     transform: none;
     max-width: none;
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 0.7rem;
+    line-height: 1.28;
+  }
+
+  .game-viewport.tray-open .guide-banner {
+    display: none;
   }
 
   .game-viewport.drawer-open .guide-banner {
@@ -3196,8 +3443,8 @@ button:focus-visible {
 
   .dock-fixed-left {
     position: absolute;
-    left: max(10px, env(safe-area-inset-left));
-    bottom: max(154px, calc(env(safe-area-inset-bottom) + 148px));
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(120px, calc(env(safe-area-inset-bottom) + 116px));
     border: none;
     padding: 0;
     pointer-events: auto;
@@ -3205,68 +3452,68 @@ button:focus-visible {
 
   .dock-tab-switcher {
     position: absolute;
-    left: max(10px, env(safe-area-inset-left));
-    bottom: max(8px, env(safe-area-inset-bottom));
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(6px, env(safe-area-inset-bottom));
     flex-direction: column;
     width: auto;
-    padding: 3px;
-    gap: 3px;
+    padding: 2px;
+    gap: 2px;
     background: linear-gradient(180deg, rgba(40, 33, 24, 0.95) 0%, rgba(20, 16, 12, 0.95) 100%);
     border: 1.5px solid var(--bronze-base);
     border-radius: var(--radius-panel);
-    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 6px 20px rgba(0, 0, 0, 0.62);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 6px 18px rgba(0, 0, 0, 0.58);
     pointer-events: auto;
   }
 
   .dock-tab-btn {
-    min-height: 44px;
-    min-width: 56px;
-    padding: 4px 8px;
-    font-size: 0.74rem;
+    min-height: 34px;
+    min-width: 44px;
+    padding: 3px 6px;
+    font-size: 0.68rem;
   }
 
   .dock-fixed-right {
     position: absolute;
-    right: max(10px, env(safe-area-inset-right));
-    bottom: max(8px, env(safe-area-inset-bottom));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
     flex-direction: column;
     align-items: stretch;
     border: none;
-    padding: 3px;
-    gap: 4px;
+    padding: 2px;
+    gap: 3px;
     background: linear-gradient(180deg, rgba(40, 33, 24, 0.95) 0%, rgba(20, 16, 12, 0.95) 100%);
     border: 1.5px solid var(--bronze-base);
     border-radius: var(--radius-panel);
-    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 6px 20px rgba(0, 0, 0, 0.62);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 6px 18px rgba(0, 0, 0, 0.58);
     pointer-events: auto;
   }
 
   .command-dock .mythic-btn {
-    min-height: 44px;
-    min-width: 56px;
-    padding: 5px 9px;
-    font-size: 0.73rem;
+    min-height: 34px;
+    min-width: 44px;
+    padding: 3px 6px;
+    font-size: 0.68rem;
   }
 
-  /* Khay thẻ chức năng nổi chính giữa cạnh dưới khi người chơi mở 1 thẻ bên sườn trái */
+  /* Khay thẻ chức năng nổi gọn giữa cạnh dưới khi người chơi mở 1 thẻ bên sườn trái */
   .dock-tab-panels {
     position: absolute;
     left: 50%;
     right: auto;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    max-width: calc(100vw - 190px);
-    padding: 5px 7px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: calc(100vw - 140px);
+    padding: 3px 5px;
     background: linear-gradient(180deg, rgba(40, 33, 24, 0.97) 0%, rgba(20, 16, 12, 0.97) 100%);
     border: 1.5px solid var(--bronze-bright);
     border-radius: var(--radius-panel);
-    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.18), 0 10px 26px rgba(0, 0, 0, 0.72);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.18), 0 8px 22px rgba(0, 0, 0, 0.68);
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     opacity: 0;
-    transform: translate(-50%, 10px);
+    transform: translate(-50%, 8px);
     pointer-events: none;
-    transition: opacity 160ms var(--ease-ui), transform 160ms var(--ease-ui);
+    transition: opacity 150ms var(--ease-ui), transform 150ms var(--ease-ui);
     z-index: 26;
   }
 
@@ -3282,7 +3529,7 @@ button:focus-visible {
 
   .dock-panel {
     width: max-content;
-    gap: 6px;
+    gap: 4px;
   }
 
   .zoom-cluster {
@@ -3319,14 +3566,25 @@ button:focus-visible {
     gap: 6px;
   }
 
-  .guide-banner,
+  .guide-banner {
+    bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
+    max-width: min(350px, calc(100vw - 140px));
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 0.68rem;
+  }
+
+  .game-viewport.tray-open .guide-banner {
+    display: none;
+  }
+
   .btn-cancel-bp,
   .touch-mode-chip {
-    bottom: max(10px, calc(var(--hud-bottom-h) + 6px));
+    bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
   }
 
   .btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
-    bottom: max(60px, calc(var(--hud-bottom-h) + 56px));
+    bottom: max(54px, calc(var(--hud-bottom-h) + 50px));
   }
 
   .event-banner {
