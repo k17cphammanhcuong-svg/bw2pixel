@@ -820,6 +820,17 @@
     </div>
   </main>
 
+  <!-- Thư viện bổ trợ (PathFinding, Bump, Proton, ZzFX) -->
+  <script src="libs/pathfinding-browser.min.js"></script>
+  <script src="libs/bump.js"></script>
+  <script src="libs/proton.min.js"></script>
+  <script type="module">
+    import { zzfx, ZZFX, ZZFXSound } from "./libs/ZzFX.js";
+    window.zzfx = zzfx;
+    window.ZZFX = ZZFX;
+    window.ZZFXSound = ZZFXSound;
+  </script>
+
   <script src="js/assets.js?v=20261209h"></script>
   <script src="js/village.js?v=20261208x"></script>
   <script src="js/tools.js?v=20261208x"></script>
