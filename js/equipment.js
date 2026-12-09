@@ -285,8 +285,9 @@
         ctx.globalCompositeOperation = "source-over";
       }
 
-      // Hòm báu pixel
-      ctx.imageSmoothingEnabled = false;
+      // Hòm báu HD
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(this.sprite.canvas, drawX - 15, drawY - 28, 30, 30);
 
       // Nhãn phẩm chất nhỏ phía trên khi hiếm+ hoặc đang cầm
@@ -428,16 +429,52 @@
       };
     }
 
+    /** Tạo Ấn Ký Độc Quyền từ Thần Thú Địch (Hổ Lửa Vô Diện / Gấu Băng Bắc Cực) */
+    createRivalArtifact(rivalKind = "rival_tiger") {
+      const isTiger = rivalKind === "rival_tiger";
+      const isMythic = Math.random() < 0.42;
+      const rarity = isMythic ? "mythic" : "epic";
+      const slot = isTiger ? "claw" : "armor";
+      const item = this.createItem({
+        slot,
+        rarity,
+        element: isTiger ? "flame" : "sea",
+        setId: isTiger ? "war_wolf" : "ocean_god",
+      });
+      if (isTiger) {
+        item.baseGood = isMythic ? "🔥 Trảo Hổ Lửa Vô Diện" : "🔥 Nanh Hổ Lửa Cổ Đại";
+        item.baseEvil = isMythic ? "🔥 Ma Trảo Hổ Lửa Đế Vương" : "🔥 Huyết Trảo Hổ Lửa";
+        item.stats.atk = Math.round((item.stats.atk || 10) * 1.24 + 4);
+        item.stats.critChance = Math.min(40, (item.stats.critChance || 12) + 6);
+        item.affix = {
+          id: "lifesteal",
+          label: "Hổ Diệm Độc Quyền: Đòn cắn thiêu đốt & hút 10% sinh lực",
+        };
+      } else {
+        item.baseGood = isMythic ? "❄️ Thánh Giáp Gấu Băng Vương" : "❄️ Giáp Gấu Băng Bắc Cực";
+        item.baseEvil = isMythic ? "❄️ Băng Giáp Cự Thú Thâm Uyên" : "❄️ Giáp Băng Giá Cổ Thần";
+        item.stats.maxHp = Math.round((item.stats.maxHp || 65) * 1.28 + 30);
+        item.stats.damageReduce = Math.min(30, Math.round(((item.stats.damageReduce || 8) + 3.5) * 10) / 10);
+        item.affix = {
+          id: "thorns",
+          label: "Băng Cốt Độc Quyền: Phản 14% sát thương & làm chậm địch",
+        };
+      }
+      return item;
+    }
+
     /**
-     * Bảng tỷ lệ rơi hiếm hơn từ Quái Vật Biển:
+     * Bảng tỷ lệ rơi hiếm hơn từ Quái Vật Biển & Thần Thú Địch:
      * - raider: 4.5% (75% Thường, 22% Hiếm, 3% Sử Thi, 0% Thần Thoại)
      * - brute:  16%   (40% Thường, 44% Hiếm, 14.5% Sử Thi, 1.5% Thần Thoại)
-     * - boss:   100% món 1 (0% Thường, 52% Hiếm, 38% Sử Thi, 10% Thần Thoại) + 25% rơi món 2
-     * Kèm cộng dồn theo đợt (+0.6% mỗi đợt, tối đa +10%) & Bảo hiểm (Pity).
+     * - boss:   100% món 1 + 25% món 2
+     * - rival_tiger / rival_bear: 100% Ấn Ký Độc Quyền Sử Thi/Thần Thoại + 35% món 2
+     * - bloodMoon: +50% tỷ lệ rơi đồ
      */
-    rollDropForEnemy(enemy, waveNumber = 1) {
+    rollDropForEnemy(enemy, waveNumber = 1, opts = {}) {
       if (!enemy) return [];
       const kind = enemy.kind || "raider";
+      const bloodMoonMult = opts && opts.bloodMoon ? 1.5 : 1.0;
       const waveBonus = Math.min(0.1, Math.max(0, (waveNumber - 1) * 0.006));
       const dropped = [];
 
@@ -451,6 +488,14 @@
         return weights[0][0];
       };
 
+      if (kind === "rival_tiger" || kind === "rival_bear") {
+        dropped.push(this.createRivalArtifact(kind));
+        if (Math.random() < 0.35 * bloodMoonMult) {
+          dropped.push(this.createItem({ rarity: Math.random() < 0.4 ? "epic" : "rare" }));
+        }
+        return dropped;
+      }
+
       if (kind === "boss") {
         let r1;
         if (!this.firstBossDropped) {
@@ -459,7 +504,7 @@
         } else if (this.bossDryMythic >= 5) {
           r1 = "mythic";
         } else {
-          const mythicW = Math.min(0.2, 0.1 + waveBonus * 0.5);
+          const mythicW = Math.min(0.22, (0.1 + waveBonus * 0.5) * bloodMoonMult);
           const epicW = 0.38 + waveBonus * 0.5;
           const rareW = Math.max(0.25, 1 - mythicW - epicW);
           r1 = rollRarity([
@@ -473,15 +518,15 @@
 
         dropped.push(this.createItem({ rarity: r1 }));
 
-        // 25% cơ hội rơi món thứ 2 từ Boss
-        if (Math.random() < 0.25) {
+        // 25% cơ hội rơi món thứ 2 từ Boss (tăng khi Huyết Nguyệt)
+        if (Math.random() < 0.25 * bloodMoonMult) {
           const r2 = Math.random() < 0.32 ? "epic" : "rare";
           dropped.push(this.createItem({ rarity: r2 }));
         }
         return dropped;
       }
 
-      const baseDropChance = kind === "brute" ? 0.16 : 0.045;
+      const baseDropChance = (kind === "brute" ? 0.16 : 0.045) * bloodMoonMult;
       const pityTriggered = this.nonBossDryKills >= 22;
       if (pityTriggered || Math.random() < baseDropChance + waveBonus * 0.25) {
         this.nonBossDryKills = 0;

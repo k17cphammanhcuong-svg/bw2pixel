@@ -295,6 +295,7 @@
     throwWithVelocity(vx, vy, vz) {
       this.isHeld = false;
       this.isAirborne = true;
+      this.handDroppedAt = performance.now();
       this.vx = vx;
       this.vy = vy;
       this.vz = vz;
@@ -453,7 +454,8 @@
 
       // 2. Vẽ sprite tại độ cao Z
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.translate(Math.round(this.x + shakeX), Math.round(this.y - this.z - hopOffset));
 
       const flipDir = this.facing * this.defaultFacing;
@@ -1236,7 +1238,8 @@
           const iy = Math.round(this.y - this.z - this.drawHeight - 10 + bob);
 
           ctx.save();
-          ctx.imageSmoothingEnabled = false;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
           ctx.fillStyle = "rgba(10, 18, 22, 0.85)";
           ctx.fillRect(ix - 7, iy - 7, 14, 14);
           ctx.strokeStyle = info.color;
@@ -1361,7 +1364,8 @@
             ctx.beginPath();
             ctx.ellipse(Math.round(this.x + 3), Math.round(this.y), Math.round(drawW * 0.44), 4, 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.imageSmoothingEnabled = false;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
             ctx.translate(Math.round(this.x), Math.round(this.y - this.z));
             ctx.rotate(sway);
             ctx.drawImage(canvas, bbox.x, bbox.y, bbox.w, bbox.h, Math.round(-drawW / 2), -drawH, drawW, drawH);
@@ -1445,7 +1449,8 @@
       else if (this.kind === "tree") sway = Math.sin(this.animTime * 1.9 + this.x * 0.025 + this.windPhase) * 0.026;
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.translate(Math.round(this.x + shakeX), Math.round(this.y - this.z));
       if (sway !== 0) ctx.rotate(sway);
 

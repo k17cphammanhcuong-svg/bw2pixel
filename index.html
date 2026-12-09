@@ -24,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Philosopher:wght@700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261209c" />
+  <link rel="stylesheet" href="style.css?v=20261209n" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -58,6 +58,20 @@
         <div id="islandEventBanner" class="event-banner hidden" role="status" aria-live="polite">
           <strong id="islandEventTitle">SỰ KIỆN ĐẢO</strong>
           <span id="islandEventDesc">...</span>
+        </div>
+
+        <!-- Bảng Thỉnh Cầu Trực Tiếp Từ Dân Làng -->
+        <div id="petitionBanner" class="petition-banner hidden" role="region" aria-live="polite" aria-label="Thỉnh cầu từ dân làng">
+          <div class="petition-head">
+            <span id="petitionTitle" class="petition-title">📜 THỈNH CẦU DÂN LÀNG</span>
+            <span id="petitionTimer" class="petition-timer">45s</span>
+          </div>
+          <p id="petitionDesc" class="petition-desc">Một người dân đang cần sự trợ giúp của Thần Linh...</p>
+          <div class="petition-actions">
+            <button id="btnPetitionFocus" class="mythic-btn btn-sm" type="button" title="Lia camera tới dân làng đang thỉnh cầu">🎯 Tìm dân</button>
+            <button id="btnPetitionAction" class="mythic-btn btn-gold btn-sm hidden" type="button">✨ Trợ giúp</button>
+            <button id="btnPetitionEvil" class="mythic-btn btn-sm petition-evil-btn hidden" type="button">🔥 Cưỡng thu</button>
+          </div>
         </div>
 
         <!-- Sự Kiện Đảo Tương Tác Chọn Thiện / Ác -->
@@ -226,6 +240,10 @@
           <span class="res-label">Tráng lệ</span>
           <strong id="statImp" class="res-val">48</strong>
         </div>
+        <button id="weatherChip" class="res-metric weather-chip is-sunny" type="button" title="Chuỗi Thời Tiết &amp; Mùa Vụ — bấm để xem hiệu ứng đang hoạt động">
+          <span id="weatherIcon" class="res-glyph" aria-hidden="true">☀</span>
+          <strong id="weatherLabel" class="res-val">Quang</strong>
+        </button>
       </div>
 
       <!-- Cụm 3: Tag Thần Thú Hợp Nhất (Máu · Nộ · Đói + Tìm Sói) + Ẩn HUD + Menu Cài đặt -->
@@ -381,6 +399,16 @@
             <strong id="cntWorshipper" class="role-cnt">0</strong>
           </span>
           <button class="role-step-btn is-plus" type="button" data-role-job="worshipper" data-role-delta="1" aria-label="Tăng 1 Tín Đồ">+</button>
+        </div>
+
+        <div id="militiaStepper" class="role-stepper is-militia" title="Dân Quân tuần tra quanh Tháp Canh &amp; Đền Thờ (mở khi tổng dân &gt; 20 · mỗi 2 dân hậu phương tuyển 1 lính, tối đa 6). Sói Thiện: Khiên Quang Minh · Sói Ác: Tiên Phong Cuồng Nộ">
+          <button id="btnMilitiaMinus" class="role-step-btn is-minus" type="button" data-militia-delta="-1" aria-label="Giảm 1 Dân Quân">−</button>
+          <span class="role-step-mid">
+            <span class="role-ico" aria-hidden="true">🛡</span>
+            <span class="role-name">Quân</span>
+            <strong id="cntMilitia" class="role-cnt">0/0</strong>
+          </span>
+          <button id="btnMilitiaPlus" class="role-step-btn is-plus" type="button" data-militia-delta="1" aria-label="Tuyển 1 Dân Quân">+</button>
         </div>
 
         <div class="workforce-meta-group">
@@ -738,6 +766,15 @@
             <button id="btnFestival" class="mythic-btn btn-festival" type="button" title="Phúc Lành Lễ Hội Làng: đạt 100% sẽ tự mở Lễ Hội 22 giây (x2 Niềm Tin, dâng Kim Cương & Mâm Lễ cho Sói). Bấm khi đầy để kích hoạt hoặc xem Đền Thờ!">
               🏮 Lễ Hội <small id="festivalPctText">0%</small>
             </button>
+            <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 15 Dân · 75M): Giáng 7 tia sét thần phạt toàn đảo lên Hải Quái &amp; Thần Thú Địch!">
+              ⚡ Bão Sét <small id="miracleStormMeta">🔒15D</small>
+            </button>
+            <button id="btnMiracleGoldRain" class="mythic-btn btn-miracle-gold is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 25 Dân · 95M): Mưa Vàng toàn đảo hồi đầy HP công trình, dân &amp; Sói, xóa Mùa Hạn, +15💎!">
+              🌧 Mưa Vàng <small id="miracleGoldMeta">🔒25D</small>
+            </button>
+            <button id="btnMiracleTitan" class="mythic-btn btn-miracle-titan is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 35 Dân · 115M): Hóa Khổng Lồ Sói Thần 18 giây (1.42x lớn, +80% ATK, +50% tốc đánh, miễn kiệt sức)!">
+              🐺 Khổng Lồ <small id="miracleTitanMeta">🔒35D</small>
+            </button>
             <button id="btnMakeHungry" class="mythic-btn btn-accent debug-only hidden" type="button" title="Chỉ hiện khi bật Debug: tăng độ đói để test AI">
               Sói Đói (Debug)
             </button>
@@ -820,24 +857,13 @@
     </div>
   </main>
 
-  <!-- Thư viện bổ trợ (PathFinding, Bump, Proton, ZzFX) -->
-  <script src="libs/pathfinding-browser.min.js"></script>
-  <script src="libs/bump.js"></script>
-  <script src="libs/proton.min.js"></script>
-  <script type="module">
-    import { zzfx, ZZFX, ZZFXSound } from "./libs/ZzFX.js";
-    window.zzfx = zzfx;
-    window.ZZFX = ZZFX;
-    window.ZZFXSound = ZZFXSound;
-  </script>
-
-  <script src="js/assets.js?v=20261209h"></script>
-  <script src="js/village.js?v=20261208x"></script>
-  <script src="js/tools.js?v=20261208x"></script>
-  <script src="js/entities.js?v=20261208x"></script>
-  <script src="js/equipment.js?v=20261208x"></script>
-  <script src="js/combat.js?v=20261208x"></script>
-  <script src="js/creature.js?v=20261209h"></script>
-  <script src="js/main.js?v=20261209b"></script>
+  <script src="js/assets.js?v=20261209l"></script>
+  <script src="js/village.js?v=20261209n"></script>
+  <script src="js/tools.js?v=20261209j"></script>
+  <script src="js/entities.js?v=20261209n"></script>
+  <script src="js/equipment.js?v=20261209n"></script>
+  <script src="js/combat.js?v=20261209n"></script>
+  <script src="js/creature.js?v=20261209n"></script>
+  <script src="js/main.js?v=20261209n"></script>
 </body>
 </html>

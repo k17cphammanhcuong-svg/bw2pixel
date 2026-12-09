@@ -634,7 +634,8 @@
       ctx.ellipse(Math.round(this.x + shDx * 0.65), Math.round(this.y - 2 + shDy * 0.45), 68, 22, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       const goodHi = assets && assets.get("island_altar");
       const evilHi = assets && assets.get("island_altar_evil");
       const blend = Math.max(0, Math.min(1, evilRatio > 0 ? evilRatio : isEvil ? 1 : 0));
@@ -935,8 +936,13 @@
         if (this.marketTimer <= 0) {
           const lv = Math.max(1, Math.floor(this.level || 1));
           this.marketTimer = lv === 1 ? 22 : lv === 2 ? 18 : 15;
-          const alivePop = villagers ? villagers.filter((v) => v && v.alive).length : 4;
-          const popBonus = Math.min(4, Math.floor(alivePop / 5));
+          const alivePop =
+            village && typeof village.getTotalPop === "function"
+              ? village.getTotalPop(villagers)
+              : villagers
+                ? villagers.filter((v) => v && v.alive).length
+                : 4;
+          const popBonus = Math.min(10, Math.floor(alivePop / 5));
           const diamonds = (lv === 1 ? 4 : lv === 2 ? 7 : 11) + popBonus;
           if (creature && creature.equipment) {
             creature.equipment.essence = (creature.equipment.essence || 0) + diamonds;
@@ -952,25 +958,29 @@
         }
       }
 
-      // Bến Thuyền Đánh Cá: thuyền tự ra khơi đánh cá & giao Lương Thực đều đặn (tăng mạnh theo Cấp 1-3)
+      // Bến Thuyền Đánh Cá: thuyền tự ra khơi đánh cá & giao Lương Thực đều đặn (tạm nghỉ khi có Bão Biển!)
       if (this.built && this.type === "dock") {
-        const { village, sfx } = ctxObj;
-        this.boatPhase = (this.boatPhase || 0) + dt * (0.72 + (this.level || 1) * 0.14);
-        this.dockTimer -= dt;
-        if (this.dockTimer <= 0) {
-          const lv = Math.max(1, Math.floor(this.level || 1));
-          this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
-          const fishYield = lv === 1 ? 16 : lv === 2 ? 25 : 36;
-          if (village) {
-            village.addGrain(fishYield);
-            if (typeof village.addFestivalBlessing === "function") {
-              village.addFestivalBlessing(3.5, ctxObj);
+        const { village, sfx, weatherKind } = ctxObj;
+        const isStorm = weatherKind === "storm";
+        this.stormPaused = isStorm;
+        this.boatPhase = (this.boatPhase || 0) + dt * (isStorm ? 0.18 : 0.72 + (this.level || 1) * 0.14);
+        if (!isStorm) {
+          this.dockTimer -= dt;
+          if (this.dockTimer <= 0) {
+            const lv = Math.max(1, Math.floor(this.level || 1));
+            this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
+            const fishYield = lv === 1 ? 16 : lv === 2 ? 25 : 36;
+            if (village) {
+              village.addGrain(fishYield);
+              if (typeof village.addFestivalBlessing === "function") {
+                village.addFestivalBlessing(3.5, ctxObj);
+              }
             }
-          }
-          if (sfx) sfx.pickup();
-          if (particles) {
-            particles.spawnBurst(this.x, this.y - 26, 7, ["#66e8ff", "#ffe27a", "#ffffff"], 50);
-            particles.spawnText(this.x, this.y - this.h - 6, `🐟 +${fishYield} Cá · Bến Thuyền`, "#8ceeff", 19);
+            if (sfx) sfx.pickup();
+            if (particles) {
+              particles.spawnBurst(this.x, this.y - 26, 7, ["#66e8ff", "#ffe27a", "#ffffff"], 50);
+              particles.spawnText(this.x, this.y - this.h - 6, `🐟 +${fishYield} Cá · Bến Thuyền`, "#8ceeff", 19);
+            }
           }
         }
       }
@@ -999,7 +1009,8 @@
       );
       ctx.fill();
 
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       if (!this.built) {
         ctx.strokeStyle = "rgba(114, 232, 247, 0.85)";
@@ -1201,7 +1212,9 @@
       this.baseMaxMana = 250;
       this.maxMana = 250;
       this.basePop = 6;
+      this.reservePop = 0; // Dân hậu phương khi tổng dân vượt quá giới hạn hiển thị 20 người trên đảo
       this.baseImpressiveness = 30;
+      this.petitionImpressivenessBonus = 0; // Thưởng Tráng Lệ vĩnh viễn từ Thỉnh Cầu Dân Làng & Thần Thú Địch
 
       // Hệ thống Lễ Hội Làng & Cống Phẩm Đền Thờ
       this.festivalBlessing = 18; // 0..100 -> đạt 100 tự mở Lễ Hội 22 giây!
@@ -1349,6 +1362,15 @@
       return cap;
     }
 
+    /** Tổng dân số thực tế của làng = dân đang hiển thị trên đảo + dân hậu phương */
+    getTotalPop(villagers = []) {
+      const visibleAlive = Array.isArray(villagers)
+        ? villagers.filter((v) => v && v.alive).length
+        : 0;
+      const reserve = Math.max(0, Math.floor(this.reservePop || 0));
+      return visibleAlive + reserve;
+    }
+
     /** Hệ số nhân tốc độ/sản lượng lúa từ các Kho lương thực (tăng theo cấp 1-3) */
     getGrainMultiplier() {
       let bonus = 0;
@@ -1387,7 +1409,7 @@
 
     /** Tổng Độ tráng lệ (Impressiveness) của đế chế */
     getImpressiveness() {
-      let score = this.baseImpressiveness;
+      let score = this.baseImpressiveness + Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0));
       for (const b of this.buildings) {
         if (b.alive && b.built) {
           const lvl = b.level || 1;
@@ -1481,7 +1503,7 @@
       this.mana = Math.min(this.maxMana, this.mana + amount);
     }
 
-    update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null) {
+    update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny") {
       if (creature) this.recalculateMaxMana(creature);
       // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần, Sói Mức 10 & x2 trong Lễ Hội!)
       let wonderRate = 0;
@@ -1496,7 +1518,7 @@
       const festMult = this.festivalTimer > 0 ? 2.0 : 1.0;
       this.addMana((1.2 + wonderRate + shrineRate + apexRegen) * festMult * dt);
 
-      const bCtx = { creature, villagers, sfx, village: this, particles, onSpawnFeast };
+      const bCtx = { creature, villagers, sfx, village: this, particles, onSpawnFeast, weatherKind };
 
       // Cập nhật Lễ Hội Làng & tích lũy Phúc Lành khi làng no ấm
       if (this.altar) {
@@ -1532,10 +1554,10 @@
           particles.spawnText(this.altar.x, this.altar.y - 96, "✨ Lễ Hội Làng khép lại trong hân hoan!", "#9ef5c8", 21);
         }
       } else {
-        const alivePop = villagers ? villagers.filter((v) => v && v.alive).length : 0;
+        const alivePop = this.getTotalPop(villagers);
         if (alivePop >= 3 && this.grain >= 20) {
-          // Tích lũy Phúc Lành thụ động khi làng an bình & đủ lương thực
-          this.addFestivalBlessing((0.45 + Math.min(0.65, alivePop * 0.04)) * dt, bCtx);
+          // Tích lũy Phúc Lành thụ động khi làng an bình & đủ lương thực (tính cả dân hậu phương)
+          this.addFestivalBlessing((0.45 + Math.min(1.1, alivePop * 0.04)) * dt, bCtx);
         }
       }
 

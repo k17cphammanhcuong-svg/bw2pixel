@@ -11,15 +11,10 @@
   const ASSET_MANIFEST = {
     wolf_good: "assets/wolf_good.png",
     wolf_evil: "assets/wolf_evil.png",
-    wolf_walk_right: "assets/wolf_anim/01_walk_right.png",
-    wolf_walk_down: "assets/wolf_anim/02_walk_down_front.png",
-    wolf_walk_up: "assets/wolf_anim/03_walk_up_back.png",
     wolf_attack_lightning: "assets/wolf_anim/06_attack_lightning.png",
     wolf_attack_bite: "assets/wolf_anim/07_attack_bite.png",
-    wolf_idle_sit: "assets/wolf_anim/08_idle_sit_curious.png",
     wolf_sleep: "assets/wolf_anim/09_sleep_curl.png",
     wolf_happy_pet: "assets/wolf_anim/10_happy_pet.png",
-    wolf_hurt_shame: "assets/wolf_anim/11_hurt_shame.png",
     wolf_eat: "assets/wolf_anim/12_eat_feed.png",
     wolf_cast_rain: "assets/wolf_anim/13_cast_rain_bless.png",
     wolf_carry_work: "assets/wolf_anim/14_carry_work.png",
@@ -27,7 +22,6 @@
     wolf_roar_howl: "assets/wolf_anim/17_roar_howl.png",
     wolf_yawn_stretch: "assets/wolf_anim/18_yawn_stretch.png",
     wolf_fish_pounce: "assets/wolf_anim/20_fish_pounce.png",
-    wolf_biped_idle: "assets/wolf_biped/biped_01_idle.png",
     wolf_biped_idle_look: "assets/wolf_biped/biped_08_idle_look.png",
     wolf_biped_walk: "assets/wolf_biped/biped_02_walk.png",
     wolf_biped_attack: "assets/wolf_biped/biped_03_attack.png",
@@ -65,15 +59,10 @@
   ];
 
   const WOLF_ANIM_KEYS = [
-    "wolf_walk_right",
-    "wolf_walk_down",
-    "wolf_walk_up",
     "wolf_attack_lightning",
     "wolf_attack_bite",
-    "wolf_idle_sit",
     "wolf_sleep",
     "wolf_happy_pet",
-    "wolf_hurt_shame",
     "wolf_eat",
     "wolf_cast_rain",
     "wolf_carry_work",
@@ -81,7 +70,6 @@
     "wolf_roar_howl",
     "wolf_yawn_stretch",
     "wolf_fish_pounce",
-    "wolf_biped_idle",
     "wolf_biped_idle_look",
     "wolf_biped_walk",
     "wolf_biped_attack",
@@ -90,9 +78,18 @@
     "wolf_biped_walk_up",
   ];
 
+  const WOLF_ANIM_ALIASES = {
+    wolf_walk_right: "wolf_run_sprint",
+    wolf_walk_down: "wolf_run_sprint",
+    wolf_walk_up: "wolf_run_sprint",
+    wolf_idle_sit: "wolf_happy_pet",
+    wolf_hurt_shame: "wolf_sleep",
+    wolf_biped_idle: "wolf_biped_idle_look",
+  };
+
   const WOLF_SHEET_FRAME_COUNTS = {
-    wolf_biped_attack: 7,
-    wolf_biped_cast: 8,
+    wolf_biped_attack: 5,
+    wolf_biped_cast: 5,
   };
 
   function createOffscreen(width, height) {
@@ -576,7 +573,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/") || src.includes("island/")
-              ? `${src}?v=20261209h`
+              ? `${src}?v=20261209l`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
@@ -681,17 +678,22 @@
     }
 
     get(key) {
-      const cached = this.sprites[key];
+      if (typeof key !== "string") return null;
+      const isEvil = key.endsWith("_evil");
+      const rawBase = isEvil ? key.slice(0, -5) : key;
+      const resolvedBase = WOLF_ANIM_ALIASES[rawBase] || rawBase;
+      const resolvedKey = isEvil ? `${resolvedBase}_evil` : resolvedBase;
+
+      const cached = this.sprites[resolvedKey];
       if (cached) {
         return isDrawableReady(cached.canvas) ? cached : null;
       }
       // Tạo bản Hỏa Lang Ác theo nhu cầu (lazy) lần đầu tiên được gọi -> tăng tốc khởi động gấp 3 lần!
-      if (typeof key === "string" && key.endsWith("_evil")) {
-        const baseKey = key.slice(0, -5);
-        const baseSprite = this.sprites[baseKey];
-        if (baseSprite && isDrawableReady(baseSprite.canvas) && WOLF_ANIM_KEYS.includes(baseKey)) {
-          const evilSheet = createEvilWolfSheet(baseSprite, baseKey);
-          this.sprites[key] = evilSheet;
+      if (isEvil) {
+        const baseSprite = this.sprites[resolvedBase];
+        if (baseSprite && isDrawableReady(baseSprite.canvas) && WOLF_ANIM_KEYS.includes(resolvedBase)) {
+          const evilSheet = createEvilWolfSheet(baseSprite, resolvedBase);
+          this.sprites[resolvedKey] = evilSheet;
           return isDrawableReady(evilSheet.canvas) ? evilSheet : null;
         }
       }

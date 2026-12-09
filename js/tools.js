@@ -165,7 +165,8 @@
       ctx.restore();
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(sprite, hx - 18, hy - 18, 40, 44);
       ctx.restore();
       return true;

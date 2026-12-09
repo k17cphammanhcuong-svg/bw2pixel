@@ -135,10 +135,7 @@ button:focus-visible {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  image-rendering: -moz-crisp-edges;
-  image-rendering: -webkit-crisp-edges;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 /* ==================== CARVED ANCIENT STONE & BRONZE PANEL BASE ==================== */
@@ -3765,6 +3762,131 @@ button:focus-visible {
   .moral-btn {
     min-height: 44px;
     padding: 5px 8px;
+  }
+}
+
+/* ==================== THỜI TIẾT, DÂN QUÂN, ĐẠI LỄ KÌ TÍCH & THỈNH CẦU ==================== */
+.weather-chip {
+  cursor: pointer;
+  border: 1px solid rgba(227, 193, 122, 0.35);
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: rgba(24, 28, 36, 0.72);
+  color: var(--ink-parchment);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.weather-chip:hover {
+  border-color: var(--imperial-gold);
+}
+
+.weather-chip.is-drought {
+  background: rgba(112, 62, 18, 0.78);
+  border-color: #ffb84d;
+  color: #ffe7b0;
+}
+
+.weather-chip.is-storm {
+  background: rgba(20, 54, 82, 0.82);
+  border-color: #6ce8ff;
+  color: #d6fbff;
+}
+
+.weather-chip.is-bloodmoon {
+  background: rgba(98, 18, 32, 0.86);
+  border-color: #ff5268;
+  color: #ffd4dc;
+}
+
+.role-stepper.is-militia {
+  border-color: rgba(124, 245, 255, 0.42);
+}
+
+.role-stepper.is-militia.is-locked {
+  opacity: 0.62;
+}
+
+.btn-miracle-storm {
+  border-color: #6ce8ff;
+  background: linear-gradient(180deg, #1b4b6b 0%, #102a40 100%);
+  color: #d6fbff;
+}
+
+.btn-miracle-gold {
+  border-color: #ffd764;
+  background: linear-gradient(180deg, #695018 0%, #3d2c0b 100%);
+  color: #fff3c2;
+}
+
+.btn-miracle-titan {
+  border-color: #ff8c52;
+  background: linear-gradient(180deg, #6c281c 0%, #3d140e 100%);
+  color: #ffe6dc;
+}
+
+.petition-banner {
+  position: absolute;
+  top: calc(var(--hud-top-h) + 54px);
+  left: 14px;
+  z-index: 26;
+  width: min(310px, calc(100vw - 28px));
+  padding: 9px 12px;
+  background: linear-gradient(180deg, rgba(28, 22, 16, 0.94) 0%, rgba(18, 14, 10, 0.96) 100%);
+  border: 1px solid rgba(235, 198, 118, 0.68);
+  border-radius: 5px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.petition-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.petition-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ffe27a;
+  letter-spacing: 0.02em;
+}
+
+.petition-timer {
+  font-family: var(--font-num);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #9be8ff;
+}
+
+.petition-desc {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.38;
+  color: #f0e4cc;
+}
+
+.petition-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.petition-evil-btn {
+  border-color: #ff7a61;
+  background: linear-gradient(180deg, #5e201a 0%, #3a120e 100%);
+  color: #ffe4dc;
+}
+
+@media (max-width: 920px) {
+  .petition-banner {
+    top: calc(var(--hud-top-h) + 56px);
+    left: 10px;
+    width: min(285px, calc(100vw - 20px));
+    padding: 8px 10px;
   }
 }
 

@@ -432,6 +432,7 @@
       this.islandActionCooldowns = {};
       this.nightAtkBuffTimer = 0;
       this.tauntShieldTimer = 0;
+      this.titanTimer = 0; // Đại Lễ Kì Tích: Hóa Khổng Lồ (18s: 1.42x lớn, +80% ATK, +50% tốc đánh, miễn choáng)
       this.ultCharge = 35; // Nộ / Linh Khí Tuyệt Kỹ Chủ Động (0..100%)
 
       // Cơ chế chờ Khen/Phạt đã loại bỏ hoàn toàn (thay bằng Thỉnh Ý Thần Linh 1 lần)
@@ -560,7 +561,7 @@
     /** Tốc độ đi bộ uy nghiêm thường ngày (chỉ COMBAT mới chạy nước rút!) */
     getRegalWalkSpeed(mult = 1.0) {
       const base = this.speed || 138;
-      const bipedDrag = this.isBiped() ? 0.66 : 0.72;
+      const bipedDrag = this.isBiped() ? 0.56 : 0.68;
       return base * bipedDrag * mult;
     }
 
@@ -607,7 +608,8 @@
       const localT = stage.level === 10
         ? Math.min(1, (this.growth - 90) / 10)
         : Math.min(1, (this.growth - stage.minGrowth) / 10);
-      this.drawHeight = Math.max(92, Math.min(268, Math.round(stage.minH + localT * (stage.maxH - stage.minH))));
+      const baseH = Math.max(92, Math.min(268, Math.round(stage.minH + localT * (stage.maxH - stage.minH))));
+      this.drawHeight = this.titanTimer > 0 ? Math.min(355, Math.round(baseH * 1.42)) : baseH;
       this.hopHeight = stage.biped ? 5 : 6 + (this.growth / 100) * 6;
 
       const nowMs = performance.now();
@@ -812,7 +814,8 @@
       const evilAtkMult = this.isEvil() ? 1.25 : 1.0;
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
-      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + apex.atkBonus) * evilAtkMult * feralAtkMult * nightBuffMult;
+      const titanAtkMult = this.titanTimer > 0 ? 1.8 : 1.0;
+      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + apex.atkBonus) * evilAtkMult * feralAtkMult * nightBuffMult * titanAtkMult;
       this.atk = Math.round(baseAtk * (eq.atkPctMult || 1));
       this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100));
     }
@@ -889,6 +892,15 @@
       }
 
       if (this.hp <= 0) {
+        if (this.titanTimer > 0) {
+          // Hóa Khổng Lồ: Miễn kiệt sức & giữ lại 10% HP chiến đấu tiếp!
+          this.hp = Math.max(10, Math.round(this.maxHp * 0.1));
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 16, 120, "#ffe880");
+            particles.spawnText(this.x, this.y - this.drawHeight - 16, "⚡ BẤT KHUẤT KHỔNG LỒ!", "#ffe880", 24);
+          }
+          return false;
+        }
         // Không bao giờ chết vĩnh viễn -> Kiệt sức 12s hồi phục cạnh Đền thờ rồi hồi sinh 55% HP!
         this.stunnedTimer = 12.0;
         this.aiState = "IDLE";
@@ -1729,8 +1741,20 @@
         const totalCritPct = (this.creativity >= 30 ? (this.creativity / 150) * 100 : 0) + (eq.critChance || 0) + feralCrit;
         const isCrit = freeSpark || Math.random() * 100 < totalCritPct;
         const slamBonusMult = st.isHeavySlam ? 1.18 : 1.0;
+        const isRivalDuel = target.kind === "rival_tiger" || target.kind === "rival_bear";
+        if (isRivalDuel) {
+          this.addUltCharge(6);
+          if (particles) {
+            particles.spawnRing(
+              (this.x + target.x) * 0.5,
+              (this.y + target.y) * 0.5 - 32,
+              74,
+              target.kind === "rival_tiger" ? "#ff9248" : "#8cf4ff"
+            );
+          }
+        }
         const dmg = Math.round(
-          (isCrit ? this.atk * (freeSpark ? 1.85 : 1.55) : this.atk) * slamBonusMult
+          (isCrit ? this.atk * (freeSpark ? 1.85 : 1.55) : this.atk) * slamBonusMult * (isRivalDuel ? 1.12 : 1.0)
         );
         const ang = Math.atan2(target.y - this.y, target.x - this.x);
         const hasHeavyKnock = eq.affixes && eq.affixes.has("heavy_knock");
@@ -4430,6 +4454,17 @@
         // Giảm dần hồi chiêu các tương tác đảo, buff tạm thời & hồi Nộ Tuyệt Kỹ
         if (this.nightAtkBuffTimer > 0) this.nightAtkBuffTimer = Math.max(0, this.nightAtkBuffTimer - dt);
         if (this.tauntShieldTimer > 0) this.tauntShieldTimer = Math.max(0, this.tauntShieldTimer - dt);
+        if (this.titanTimer > 0) {
+          this.titanTimer = Math.max(0, this.titanTimer - dt);
+          this.stunnedTimer = 0;
+          if (this.titanTimer <= 0) {
+            this.updateGrowthScale(false);
+            this.syncCombatStats(village);
+            if (particles) {
+              particles.spawnText(this.x, this.y - this.drawHeight - 16, "✨ Kết thúc Hóa Khổng Lồ", "#ffe27a", 20);
+            }
+          }
+        }
         this.addUltCharge((combatLocked ? 2.6 : 1.8) * dt);
         for (const k of Object.keys(this.islandActionCooldowns)) {
           this.islandActionCooldowns[k] -= dt;
@@ -4645,8 +4680,8 @@
                 const hasSwift = eq.affixes && eq.affixes.has("swift_hunt");
                 const anim = this.playActionAnim("wolf_attack_bite", 0.6);
                 const isHeavySlam = Boolean(anim && anim.heavySlam);
-                const baseCd = hasSwift ? 0.72 : 0.82;
-                this.attackCooldown = isHeavySlam ? Math.max(baseCd, anim.duration + 0.1) : baseCd;
+                const baseCd = (hasSwift ? 0.72 : 0.82) * (this.titanTimer > 0 ? 0.67 : 1.0);
+                this.attackCooldown = isHeavySlam ? Math.max(baseCd, anim.duration * (this.titanTimer > 0 ? 0.72 : 1) + 0.08) : baseCd;
                 // Đồng bộ va chạm đúng frame vung vuốt (36%) hoặc frame đập đất (60% với Heavy Slam)
                 this.pendingStrike = {
                   kind: "combat",
@@ -5255,22 +5290,24 @@
           }
         }
 
-        // Chu kỳ bước chân chuẩn hóa: chạy nước rút luôn nhanh hơn đi bộ ở mọi cấp (1–10) & khớp tuyệt đối âm dậm chân!
+        // Chu kỳ bước chân chuẩn hóa: giảm ~30% nhịp cho 2 chân để sải bước đầm chắc, hãm tốc khi mặc đồ cộng tốc độ
         const prevHalf = Math.floor(this.walkCycle * 2);
         const isSprinting = isCombat && this.moveDir !== "up" && this.moveDir !== "down" && !this.carryingType;
         const strideMult = this.isBiped()
           ? isSprinting
-            ? 1.92
-            : 1.36
+            ? 1.38
+            : 0.94
           : isSprinting
-          ? 2.02
-          : 1.54;
-        this.walkCycle += (effSpd / 138) * strideMult * this.getStageTempo() * dt;
+          ? 1.76
+          : 1.26;
+        const speedFactor = Math.pow(Math.max(0.25, effSpd / 138), this.isBiped() ? 0.72 : 0.85);
+        const dirCadence = this.isBiped() && this.moveDir === "down" ? 0.78 : 1.0;
+        this.walkCycle += speedFactor * strideMult * dirCadence * this.getStageTempo() * dt;
         const nextHalf = Math.floor(this.walkCycle * 2);
-        // Đồng bộ tiếng bước chân trầm + độ lún trọng lượng bám đất luân phiên chân Trái <-> Phải!
+        // Đồng bộ tiếng bước chân trầm + độ lún bám đất tinh tế (không nhún lố gây mất trụ)
         if (nextHalf !== prevHalf) {
           const lv = this.getStageLevel();
-          this.stepSquash = lv >= 9 ? -0.062 : lv >= 7 ? -0.05 : -0.024;
+          this.stepSquash = lv >= 9 ? -0.022 : lv >= 7 ? -0.018 : -0.014;
           if (lv >= 7) {
             const arch = this.getArchetype();
             const stepCol = arch.id !== "origin" ? arch.color : this.isEvil() ? "#ff773d" : "#b8e9ef";
@@ -5719,14 +5756,14 @@
           baseKey === "wolf_attack_lightning" ||
           baseKey === "wolf_roar_howl"
         ) {
-          // Niệm phép Mưa / Phóng Sét / Gầm tụ linh cầu: dùng bộ niệm phép 8 khung tụ cầu năng lượng & bùng sét!
-          baseKey = pickBiped("wolf_biped_cast", "wolf_biped_idle");
+          // Niệm phép Mưa / Phóng Sét / Gầm tụ linh cầu: dùng bộ niệm phép 5 khung gọn nhẹ tụ cầu & bùng sét!
+          baseKey = pickBiped("wolf_biped_cast", "wolf_biped_idle_look");
           allowFlipX = false;
           if (mode === "range") {
-            // Pha tụ khí 2s trước khi bung phép: tụ và xoáy quả cầu năng lượng giữa 2 bàn tay (khung 2..5)
-            rangeMin = 0.14;
-            rangeMax = 0.56;
-            speed = 3.8;
+            // Pha tụ khí 2s trước khi bung phép: lặp mượt khung tụ cầu năng lượng (khung 1..2 trên 5 khung)
+            rangeMin = 0.20;
+            rangeMax = 0.60;
+            speed = 2.8;
           }
         } else if (baseKey === "wolf_run_sprint") {
           if (this.moveDir === "down") {
@@ -5795,13 +5832,8 @@
             mode = "pingpong";
             rangeMin = 0;
             rangeMax = 1;
-            speed = 2.0 * this.getStageTempo();
-            const idlePhase = Math.floor((this.animTime || 0) / 5.0) % 2;
-            if (idlePhase === 1 && assets && assets.get("wolf_biped_idle_look")) {
-              baseKey = "wolf_biped_idle_look";
-            } else {
-              baseKey = "wolf_biped_idle";
-            }
+            speed = 1.6 * this.getStageTempo();
+            baseKey = pickBiped("wolf_biped_idle_look", "wolf_biped_idle");
             allowFlipX = false; // Đứng chính diện uy nghiêm, không lật trái/phải
           }
         }
@@ -6146,20 +6178,12 @@
         castScaleX = 1 + Math.abs(heave) * 0.035;
         bodyTilt = this.facing * heave * 0.06;
       } else if (this.isBiped() && this.isMoving && !this.actionAnim) {
-        // Động học di chuyển 2 chân rõ rệt: lắc vai luân phiên Trái <-> Phải + nghiêng người lao tới + cua mượt!
-        const isSprintBiped =
-          isSprintAnim ||
-          (isFastAction && this.aiState === "COMBAT" && !this.carryingType);
-        const cycleRad = this.walkCycle * Math.PI * 2;
-        const walkRoll = Math.sin(cycleRad) * (isSprintBiped ? 0.062 : allowFlipX ? 0.038 : 0.048);
-        const forwardLean = allowFlipX ? this.facing * (isSprintBiped ? 0.135 : 0.045) : 0;
-        bodyTilt = forwardLean + walkRoll + (this.turnLean || 0) * 0.65;
-        if (allowFlipX) {
-          strideSurgeX = Math.sin(cycleRad * 2) * (isSprintBiped ? 4.2 : 2.0) * this.facing;
-        }
+        // Dáng đi Thần Thú 2 chân vững chãi: giữ trục thân thẳng tuyệt đối, không xoay lắc vai hay giật ngang nhân tạo
+        bodyTilt = 0;
+        strideSurgeX = 0;
       } else if (this.isMoving && !this.actionAnim) {
-        // Động học di chuyển 4 chân mượt: nghiêng thân nhẹ khi cua hướng / chạy nước rút
-        bodyTilt = (this.turnLean || 0) * 0.85;
+        // Động học di chuyển 4 chân dịu nhẹ: nghiêng cua rất nhỏ để giữ độ bám trụ chắc chắn
+        bodyTilt = (this.turnLean || 0) * 0.35;
       } else if (
         !this.isMoving &&
         !this.actionAnim &&
@@ -6323,7 +6347,8 @@
       // 2. Dư ảnh chuyển động mờ dần (Afterimages) phía sau Sói khi tung đòn / chạy nhanh
       if (this.afterimages.length > 0) {
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.globalCompositeOperation = "lighter";
         for (const af of this.afterimages) {
           const a = Math.max(0, af.life / af.maxLife) * 0.32;
@@ -6342,7 +6367,8 @@
       this.renderOrbitingSigils(ctx, "back", drawX, pivotY, visW, visH, biped, baseKey);
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.translate(Math.round(drawX), Math.round(pivotY));
       if (Math.abs(bodyTilt) > 0.001) {
         ctx.rotate(bodyTilt);
@@ -6955,7 +6981,11 @@
         Math.round(this.y - 10),
         baseR
       );
-      if (wa) {
+      if (this.titanTimer > 0) {
+        grad.addColorStop(0, "rgba(255, 224, 102, 0.52)");
+        grad.addColorStop(0.55, evil ? "rgba(255, 92, 42, 0.28)" : "rgba(114, 240, 255, 0.28)");
+        grad.addColorStop(1, "rgba(255, 224, 102, 0)");
+      } else if (wa) {
         grad.addColorStop(0, wa.rgba0);
         grad.addColorStop(0.65, wa.rgba1);
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
@@ -7251,7 +7281,8 @@
         ["EAT_VILLAGER", "SMASH_BUILDING", "CAST_LIGHTNING"].includes(this.thinking.action);
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       // Hai chấm mây suy nghĩ pixel nối từ đầu Sói lên bong bóng
       const dotCol = fbKind === "approve" ? "#e6ffef" : fbKind === "reject" ? "#ffeae8" : "#faf5e6";
@@ -7352,7 +7383,8 @@
       const accent = isRain ? "#7cf5ff" : "#ffe054";
 
       ctx.save();
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       // Khung thẻ Pixel Art tối màu viền sáng
       ctx.fillStyle = accent;
