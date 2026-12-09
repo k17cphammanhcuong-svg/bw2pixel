@@ -577,7 +577,7 @@
           };
           const baseUrl =
             src.includes("wolf_biped/") || src.includes("wolf_anim/") || src.includes("island/")
-              ? `${src}?v=20261208z`
+              ? `${src}?v=20261209a`
               : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
