@@ -4886,8 +4886,8 @@
         if (this.creature && this.creature.equipment) {
           this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 18;
         }
-        if (this.creature && typeof this.creature.gainGrowth === "function") {
-          this.creature.gainGrowth(3.0, this.particles, this.sfx, this.village);
+        if (this.creature && typeof this.creature.addGrowth === "function") {
+          this.creature.addGrowth(3.0, this.particles, this.sfx, { raw: true });
         }
         this.particles.spawnText(
           this.altar.x,
@@ -9205,8 +9205,8 @@
         },
         {
           id: "biped_form",
-          title: "📜 Chương 2 (9/10) · Thức Tỉnh Chiến Lang 2 Chân",
-          desc: "Nuôi dưỡng Sói Thần đạt mốc 60% Trưởng Thành để hóa hình đứng 2 chân.",
+          title: "📜 Chương 2 (9/10) · Thức Tỉnh Chiến Lang",
+          desc: "Nuôi dưỡng Sói Thần đạt mốc 60% Trưởng Thành để thức tỉnh Mức 7.",
           goal: 1,
           progress: 0,
           rewardText: "Thưởng: +75 Niềm Tin · +55 Kim Cương · 1 Rương Sử Thi",

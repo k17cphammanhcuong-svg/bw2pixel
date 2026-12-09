@@ -11,23 +11,6 @@
   const ASSET_MANIFEST = {
     wolf_good: "assets/wolf_good.png",
     wolf_evil: "assets/wolf_evil.png",
-    wolf_attack_lightning: "assets/wolf_anim/06_attack_lightning.png",
-    wolf_attack_bite: "assets/wolf_anim/07_attack_bite.png",
-    wolf_sleep: "assets/wolf_anim/09_sleep_curl.png",
-    wolf_happy_pet: "assets/wolf_anim/10_happy_pet.png",
-    wolf_eat: "assets/wolf_anim/12_eat_feed.png",
-    wolf_cast_rain: "assets/wolf_anim/13_cast_rain_bless.png",
-    wolf_carry_work: "assets/wolf_anim/14_carry_work.png",
-    wolf_run_sprint: "assets/wolf_anim/16_run_sprint.png",
-    wolf_roar_howl: "assets/wolf_anim/17_roar_howl.png",
-    wolf_yawn_stretch: "assets/wolf_anim/18_yawn_stretch.png",
-    wolf_fish_pounce: "assets/wolf_anim/20_fish_pounce.png",
-    wolf_biped_idle_look: "assets/wolf_biped/biped_08_idle_look.png",
-    wolf_biped_walk: "assets/wolf_biped/biped_02_walk.png",
-    wolf_biped_attack: "assets/wolf_biped/biped_03_attack.png",
-    wolf_biped_cast: "assets/wolf_biped/biped_06_cast.png",
-    wolf_biped_walk_down: "assets/wolf_biped/biped_09_walk_down.png",
-    wolf_biped_walk_up: "assets/wolf_biped/biped_10_walk_up.png",
     villager_male: "assets/villager_male.png",
     villager_female: "assets/villager_female.png",
     island_altar: "assets/island/altar.png",
@@ -57,40 +40,6 @@
     "island_tree_pine",
     "island_ore_crystal",
   ];
-
-  const WOLF_ANIM_KEYS = [
-    "wolf_attack_lightning",
-    "wolf_attack_bite",
-    "wolf_sleep",
-    "wolf_happy_pet",
-    "wolf_eat",
-    "wolf_cast_rain",
-    "wolf_carry_work",
-    "wolf_run_sprint",
-    "wolf_roar_howl",
-    "wolf_yawn_stretch",
-    "wolf_fish_pounce",
-    "wolf_biped_idle_look",
-    "wolf_biped_walk",
-    "wolf_biped_attack",
-    "wolf_biped_cast",
-    "wolf_biped_walk_down",
-    "wolf_biped_walk_up",
-  ];
-
-  const WOLF_ANIM_ALIASES = {
-    wolf_walk_right: "wolf_run_sprint",
-    wolf_walk_down: "wolf_run_sprint",
-    wolf_walk_up: "wolf_run_sprint",
-    wolf_idle_sit: "wolf_happy_pet",
-    wolf_hurt_shame: "wolf_sleep",
-    wolf_biped_idle: "wolf_biped_idle_look",
-  };
-
-  const WOLF_SHEET_FRAME_COUNTS = {
-    wolf_biped_attack: 5,
-    wolf_biped_cast: 5,
-  };
 
   function createOffscreen(width, height) {
     if (typeof OffscreenCanvas !== "undefined") {
@@ -218,78 +167,7 @@
     }
   }
 
-  /**
-   * Tạo biến thể Hỏa Lang Bóng Tối (Evil Shadow-Fire Wolf) đồng bộ chuẩn bảng màu với assets/wolf_evil.png mới:
-   * - Lông trắng xanh -> Hắc diện thạch than sẫm (#191b22 .. #4e505e) giữ nguyên chi tiết bím lông Bạch Lang
-   * - Mắt xanh lam rực & sóng phép/tia sét -> Lửa dung nham đỏ cam / vàng rực (#ff4c1a .. #ffca3a)
-   * - Dải khí vàng & hoa văn sáng -> Tàn lửa đỏ cam rực cháy (#ff561c)
-   */
-  function createEvilWolfSheet(sprite, baseKey = "") {
-    const { canvas: srcCanvas, width, height, bbox, frameCount, frameWidth, frameHeight, feetY } = sprite;
-    const out = createOffscreen(width, height);
-    const ctx = out.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(srcCanvas, 0, 0);
 
-    const isCarrySheet = baseKey === "wolf_carry_work";
-
-    try {
-      const imgData = ctx.getImageData(0, 0, width, height);
-      const d = imgData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const a = d[i + 3];
-        if (a === 0) continue;
-        const r = d[i];
-        const g = d[i + 1];
-        const b = d[i + 2];
-
-        // Chỉ bắt đúng vùng phát sáng xanh lam bão hòa (mắt, tia sét, sóng gầm, vòng nước) — không làm cam hóa lông trắng!
-        const isBrightCyanGlow = (g - r) > 54 && (b - r) > 56 && g > 155 && b > 165;
-        // Trên sheet mang vác (gỗ/lúa), tách vật mang màu nâu đất sang gỗ cháy sẫm thay vì phát sáng dung nham rực
-        const isCarryWoodOrHay = isCarrySheet && (r - b) > 22 && r > 70 && g > 40 && b < 140;
-        const isWarmGoldWisp = !isCarryWoodOrHay && (r - b) > 34 && (g - b) > 12 && r > 125;
-
-        if (isBrightCyanGlow) {
-          const core = g > 225 && b > 225;
-          d[i] = 255;
-          d[i + 1] = core ? 185 : Math.min(160, Math.round(g * 0.45 + 24));
-          d[i + 2] = core ? 46 : 18;
-        } else if (isCarryWoodOrHay) {
-          // Gỗ / bó lúa vác trên vai Hỏa Lang -> sắc gỗ cháy than ấm, tự nhiên
-          d[i] = Math.min(255, Math.round(r * 0.62 + 12));
-          d[i + 1] = Math.round(g * 0.44 + 6);
-          d[i + 2] = Math.round(b * 0.36 + 6);
-        } else if (isWarmGoldWisp) {
-          // Dải khí vàng & hoa văn sáng -> ngọn lửa cam đỏ dung nham
-          d[i] = Math.min(255, Math.round(r * 1.18 + 38));
-          d[i + 1] = Math.min(185, Math.round(g * 0.44 + 8));
-          d[i + 2] = Math.max(10, Math.round(b * 0.16));
-        } else {
-          // Lông trắng / lam băng -> Hắc diện thạch than sẫm đúng chuẩn wolf_evil.png mới
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          const dark = Math.pow(lum / 255, 1.38);
-          d[i] = Math.min(255, Math.round(14 + dark * 68));
-          d[i + 1] = Math.min(255, Math.round(14 + dark * 65));
-          d[i + 2] = Math.min(255, Math.round(18 + dark * 78));
-        }
-      }
-      ctx.putImageData(imgData, 0, 0);
-    } catch (_err) {
-      // Fallback giữ nguyên nếu canvas bị taint
-    }
-
-    return {
-      canvas: out,
-      width,
-      height,
-      bbox,
-      frameCount,
-      frameWidth,
-      frameHeight,
-      feetY,
-      frameSockets: sprite.frameSockets,
-    };
-  }
 
   /**
    * Tạo biến thể Bóng Tối / Hắc Diện Thạch cho công trình & cây cối khi hòn đảo chuyển sang Ác:
@@ -346,194 +224,7 @@
     return { canvas: out, width, height, bbox };
   }
 
-  /**
-   * Đo nhanh dòng pixel đục thấp nhất (feetY) của sprite sheet từ dưới lên trên
-   * để mọi tư thế Sói (kể cả biped_06_cast_rain hay 16_run_sprint) đều bám sát bóng đất không bị lơ lửng.
-   */
-  function measureSheetFeetY(canvas, width, height, fallbackY) {
-    try {
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return fallbackY;
-      // Quét từ đáy lên trên theo bước ngang 2px, chỉ cần quét vùng đáy (tối đa 48px) là đủ cực nhanh (<0.5ms)
-      const scanDepth = Math.min(height, 64);
-      const startY = Math.max(0, height - scanDepth);
-      const imgData = ctx.getImageData(0, startY, width, height - startY).data;
-      const rows = height - startY;
-      for (let ry = rows - 1; ry >= 0; ry--) {
-        let opaqueCount = 0;
-        const rowOffset = ry * width * 4;
-        for (let x = 0; x < width; x += 2) {
-          if (imgData[rowOffset + x * 4 + 3] > 28) {
-            opaqueCount++;
-            if (opaqueCount >= 3) {
-              return startY + ry + 1;
-            }
-          }
-        }
-      }
-    } catch (_err) {
-      // Fallback nếu canvas bị taint
-    }
-    return fallbackY;
-  }
 
-  /**
-   * Đo tọa độ Socket Đầu / Vương Miện / Hào Quang / Vai / Mắt cho TỪNG KHUNG HÌNH (0..fc-1) của Sói Thần:
-   * - Bỏ qua tia chém cyan, giọt nước phép, hạt lửa nhỏ và khúc gỗ vác vai để khóa chính xác vào bờm/đầu/vai thực sự.
-   * - Giúp Vương miện Mức 10, Hào quang Cổ ngữ Mức 9, Cổ ngữ Vai/Tay Mức 8 và Ánh mắt bám dính 100% theo từng nhịp thở, chạy, bật nhảy, đập đất!
-   */
-  function measureWolfSheetSockets(canvas, fc, fw, fh, feetY, key = "") {
-    const isBiped = key.startsWith("wolf_biped_");
-    const isSym =
-      (key.includes("idle") && isBiped) ||
-      key === "wolf_biped_attack" ||
-      key === "wolf_biped_cast" ||
-      key.endsWith("_walk_down") ||
-      key.endsWith("_walk_up");
-    const fallbackSockets = [];
-    for (let f = 0; f < fc; f++) {
-      const defTop = Math.round(fh * (isBiped ? 0.11 : 0.24));
-      const defBodyH = Math.max(48, feetY - defTop);
-      const defHx = Math.round(fw * (isSym ? 0.54 : isBiped ? 0.58 : 0.64));
-      const defShY = Math.min(feetY - 18, defTop + Math.round(defBodyH * 0.29));
-      fallbackSockets.push({
-        topY: defTop,
-        headX: defHx,
-        foreheadY: defTop + Math.round(defBodyH * 0.08),
-        crownY: Math.max(4, defTop - 4),
-        haloX: defHx - (isSym ? 0 : 4),
-        haloY: defTop + Math.round(defBodyH * 0.22),
-        shY: defShY,
-        shLeftX: defHx - 28,
-        shRightX: defHx + 28,
-        eyeX: defHx + (isSym ? 0 : 12),
-        eyeY: defTop + 18,
-        hasEye: false,
-      });
-    }
-
-    try {
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return fallbackSockets;
-      const width = canvas.width;
-      const data = ctx.getImageData(0, 0, width, fh).data;
-      const xScanMin = Math.round(fw * (isSym ? 0.22 : 0.34));
-      const xScanMax = Math.round(fw * (isSym ? 0.80 : 0.86));
-      const minRun = Math.max(14, Math.round(fw * (isBiped ? 0.085 : 0.07)));
-      const out = [];
-
-      const isBodyPixel = (idx) => {
-        const a = data[idx + 3];
-        if (a <= 90) return false;
-        const r = data[idx];
-        const g = data[idx + 1];
-        const b = data[idx + 2];
-        // Loại trừ vệt chém sáng rực / giọt phép cyan thuần và khúc gỗ nâu vác trên vai
-        const isVfx = ((g - r) > 42 && (b - r) > 42 && g > 165) || (r > 218 && g > 246 && b > 246);
-        const isWood = (r - b) > 22 && r > 65 && b < 135;
-        return !isVfx && !isWood;
-      };
-
-      const yScanStart = fh > 260 ? Math.floor(fh * 0.36) : 0;
-      for (let f = 0; f < fc; f++) {
-        const x0 = f * fw;
-        let topY = null;
-        for (let y = yScanStart; y < fh - 28; y++) {
-          let bestRun = 0;
-          let run = 0;
-          const rowBase = y * width * 4;
-          for (let lx = xScanMin; lx < xScanMax; lx++) {
-            if (isBodyPixel(rowBase + (x0 + lx) * 4)) {
-              run++;
-              if (run > bestRun) bestRun = run;
-            } else {
-              run = 0;
-            }
-          }
-          if (bestRun >= minRun) {
-            topY = y;
-            break;
-          }
-        }
-        if (topY === null) {
-          out.push(fallbackSockets[f]);
-          continue;
-        }
-
-        // Trọng tâm đầu & phát hiện pixel mắt phát sáng thật trên khung hình
-        let sumHx = 0;
-        let cntH = 0;
-        let sumEx = 0;
-        let sumEy = 0;
-        let cntE = 0;
-        const hEnd = Math.min(fh, topY + 38);
-        for (let y = Math.min(fh - 1, topY + 4); y < hEnd; y++) {
-          const rowBase = y * width * 4;
-          for (let lx = xScanMin; lx < xScanMax; lx += 2) {
-            const idx = rowBase + (x0 + lx) * 4;
-            const a = data[idx + 3];
-            if (a <= 95) continue;
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-            if (y >= topY + 8 && g > 175 && (g - r) > 46 && (b - r) > 38) {
-              sumEx += lx;
-              sumEy += y;
-              cntE++;
-            }
-            if (y <= topY + 32 && isBodyPixel(idx)) {
-              sumHx += lx;
-              cntH++;
-            }
-          }
-        }
-
-        const headX = cntH > 0 ? Math.round(sumHx / cntH) : fallbackSockets[f].headX;
-        const bodyH = Math.max(52, feetY - topY);
-        const shY = Math.min(feetY - 20, topY + Math.round(bodyH * 0.29));
-
-        // Quét bề rộng 2 bờ vai/bắp tay quanh shY (kẹp biên hợp lý quanh thân trên để tay vung chém xa không kéo lệch cổ ngữ vai)
-        let rawL = fw;
-        let rawR = 0;
-        const shMinX = Math.max(16, headX - Math.round(fw * 0.28));
-        const shMaxX = Math.min(fw - 16, headX + Math.round(fw * 0.25));
-        for (let y = Math.max(0, shY - 5); y <= Math.min(fh - 1, shY + 5); y += 2) {
-          const rowBase = y * width * 4;
-          for (let lx = shMinX; lx <= shMaxX; lx += 2) {
-            if (isBodyPixel(rowBase + (x0 + lx) * 4)) {
-              if (lx < rawL) rawL = lx;
-              if (lx > rawR) rawR = lx;
-            }
-          }
-        }
-        if (rawL > rawR) {
-          rawL = headX - 34;
-          rawR = headX + 34;
-        }
-        const torsoX = Math.round((rawL + rawR + headX) / 3);
-        const shLeftX = Math.max(torsoX - 44, Math.min(torsoX - 15, rawL + 10));
-        const shRightX = Math.min(torsoX + 44, Math.max(torsoX + 15, rawR - 10));
-
-        out.push({
-          topY,
-          headX,
-          foreheadY: topY + Math.round(Math.max(10, bodyH * 0.075)),
-          crownY: Math.max(4, topY - 4),
-          haloX: torsoX,
-          haloY: topY + Math.round(bodyH * 0.21),
-          shY,
-          shLeftX,
-          shRightX,
-          eyeX: cntE >= 2 ? Math.round(sumEx / cntE) : headX + (isSym ? 0 : 12),
-          eyeY: cntE >= 2 ? Math.round(sumEy / cntE) : topY + 18,
-          hasEye: cntE >= 2,
-        });
-      }
-      return out;
-    } catch (_err) {
-      return fallbackSockets;
-    }
-  }
 
   class AssetManager {
     constructor(manifest = ASSET_MANIFEST) {
@@ -543,7 +234,7 @@
       this.totalCount = Object.keys(manifest).length;
     }
 
-    loadImage(src, retries = 2) {
+    loadImage(src, retries = 3) {
       const attempt = (left) =>
         new Promise((resolve, reject) => {
           const img = new Image();
@@ -571,24 +262,31 @@
               reject(new Error(`Không thể tải ảnh: ${src}`));
             }
           };
-          const baseUrl =
-            src.includes("wolf_biped/") || src.includes("wolf_anim/") || src.includes("island/")
-              ? `${src}?v=20261209l`
-              : src;
+          const baseUrl = src.includes("island/") ? `${src}?v=20261209p` : src;
           const retryTag = left < retries ? `${baseUrl.includes("?") ? "&" : "?"}r=${retries - left}` : "";
           img.src = `${baseUrl}${retryTag}`;
         });
       return attempt(retries);
     }
 
+    _processLoadedSprite(key, img, tolerance = 30) {
+      if (!img) return null;
+      const isIslandEvil = ISLAND_EVIL_KEYS.includes(key);
+      const processed = removeBackground(img, tolerance, false);
+      if (!processed || !isDrawableReady(processed.canvas)) return null;
+
+      if (isIslandEvil) {
+        this.sprites[`${key}_evil`] = createEvilIslandSprite(processed, key);
+      }
+      this.sprites[key] = processed;
+      return processed;
+    }
+
     async loadAll(onProgress, tolerance = 30) {
       const entries = Object.entries(this.manifest);
       this.loadedCount = 0;
       this.totalCount = entries.length;
-      const wolfAnimSet = new Set(WOLF_ANIM_KEYS);
-      const islandEvilSet = new Set(ISLAND_EVIL_KEYS);
 
-      // Tải theo đợt 8 ảnh song song để tránh nghẽn giải mã trình duyệt/proxy gây broken HTMLImageElement
       const loadedImgs = [];
       const BATCH_SIZE = 8;
       for (let start = 0; start < entries.length; start += BATCH_SIZE) {
@@ -596,7 +294,7 @@
         const batchResults = await Promise.all(
           slice.map(async ([key, src]) => {
             try {
-              const img = await this.loadImage(src, 2);
+              const img = await this.loadImage(src, 3);
               return [key, img];
             } catch (err) {
               console.warn(`[Assets] Bỏ qua sprite lỗi (${key}):`, err.message);
@@ -609,29 +307,7 @@
 
       for (let i = 0; i < loadedImgs.length; i++) {
         const [key, img] = loadedImgs[i];
-        const isWolfAnim = wolfAnimSet.has(key);
-        const processed = img ? removeBackground(img, tolerance, isWolfAnim) : null;
-        if (processed && isDrawableReady(processed.canvas)) {
-          if (isWolfAnim) {
-            const fc = WOLF_SHEET_FRAME_COUNTS[key] || Math.max(1, Math.round(processed.width / 256));
-            processed.frameCount = fc;
-            processed.frameWidth = Math.floor(processed.width / fc);
-            processed.frameHeight = processed.height;
-            const fallbackFeetY = processed.height > 260 ? 344 : processed.height >= 230 ? 231 : 196;
-            processed.feetY = measureSheetFeetY(processed.canvas, processed.width, processed.height, fallbackFeetY);
-            processed.frameSockets = measureWolfSheetSockets(
-              processed.canvas,
-              fc,
-              processed.frameWidth,
-              processed.frameHeight,
-              processed.feetY,
-              key
-            );
-          } else if (islandEvilSet.has(key)) {
-            this.sprites[`${key}_evil`] = createEvilIslandSprite(processed, key);
-          }
-          this.sprites[key] = processed;
-        }
+        this._processLoadedSprite(key, img, tolerance);
         this.loadedCount += 1;
         if (onProgress) onProgress(this.loadedCount, this.totalCount, key);
         if (i % 6 === 5) {
@@ -642,62 +318,12 @@
       return this.sprites;
     }
 
-    /**
-     * Tiền xử lý từng sheet Hỏa Lang Ác theo nhịp rảnh (idle slice) để tránh khựng khung hình
-     * ngay khoảnh khắc Sói chuyển sang Ác hoặc lần đầu tung đòn/chạy nước rút.
-     */
-    prewarmEvilWolfSheets(preferBiped = false) {
-      if (this._evilPrewarmStarted) return;
-      this._evilPrewarmStarted = true;
-      const ordered = [...WOLF_ANIM_KEYS].sort((a, b) => {
-        const aBiped = a.startsWith("wolf_biped_");
-        const bBiped = b.startsWith("wolf_biped_");
-        if (aBiped !== bBiped) return aBiped === preferBiped ? -1 : 1;
-        return 0;
-      });
-      let idx = 0;
-      const schedule =
-        typeof global.requestIdleCallback === "function"
-          ? (fn) => global.requestIdleCallback(fn, { timeout: 120 })
-          : (fn) => setTimeout(fn, 28);
-
-      const step = () => {
-        while (idx < ordered.length) {
-          const baseKey = ordered[idx++];
-          const evilKey = `${baseKey}_evil`;
-          if (!this.sprites[evilKey] && this.sprites[baseKey] && isDrawableReady(this.sprites[baseKey].canvas)) {
-            this.sprites[evilKey] = createEvilWolfSheet(this.sprites[baseKey], baseKey);
-            break; // Mỗi nhịp rảnh chỉ xử lý tối đa 1 sheet để giữ 60fps mượt
-          }
-        }
-        if (idx < ordered.length) {
-          schedule(step);
-        }
-      };
-      schedule(step);
-    }
+    prewarmEvilWolfSheets() {}
 
     get(key) {
       if (typeof key !== "string") return null;
-      const isEvil = key.endsWith("_evil");
-      const rawBase = isEvil ? key.slice(0, -5) : key;
-      const resolvedBase = WOLF_ANIM_ALIASES[rawBase] || rawBase;
-      const resolvedKey = isEvil ? `${resolvedBase}_evil` : resolvedBase;
-
-      const cached = this.sprites[resolvedKey];
-      if (cached) {
-        return isDrawableReady(cached.canvas) ? cached : null;
-      }
-      // Tạo bản Hỏa Lang Ác theo nhu cầu (lazy) lần đầu tiên được gọi -> tăng tốc khởi động gấp 3 lần!
-      if (isEvil) {
-        const baseSprite = this.sprites[resolvedBase];
-        if (baseSprite && isDrawableReady(baseSprite.canvas) && WOLF_ANIM_KEYS.includes(resolvedBase)) {
-          const evilSheet = createEvilWolfSheet(baseSprite, resolvedBase);
-          this.sprites[resolvedKey] = evilSheet;
-          return isDrawableReady(evilSheet.canvas) ? evilSheet : null;
-        }
-      }
-      return null;
+      const cached = this.sprites[key];
+      return cached && isDrawableReady(cached.canvas) ? cached : null;
     }
   }
 
