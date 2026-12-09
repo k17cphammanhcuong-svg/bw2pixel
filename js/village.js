@@ -124,6 +124,21 @@
       buildSteps: 6,
       maxHp: 160,
     },
+    dock: {
+      type: "dock",
+      name: "Bến Thuyền Đánh Cá",
+      woodCost: 50,
+      stoneCost: 15,
+      manaCost: 0,
+      popBonus: 0,
+      impressiveness: 34,
+      w: 96,
+      h: 82,
+      solidRadius: 34,
+      buildSteps: 5,
+      maxHp: 140,
+      coastalOnly: true,
+    },
   };
 
   const PROFESSION_INFO = {
@@ -477,6 +492,62 @@
       ctx.fillRect(25, 7, 4, 5);
     });
 
+    // 8. Bến Thuyền Đánh Cá (60x52 -> đặt ven bãi cát, cầu gỗ cọc tre + chòi lưới + thuyền buồm)
+    s.dock = makeSprite(60, 52, (ctx) => {
+      // Bọt sóng & mặt nước nông dưới cọc cầu gỗ
+      ctx.fillStyle = "#2b7fa3";
+      ctx.fillRect(26, 36, 32, 13);
+      ctx.fillStyle = "#5fc7de";
+      ctx.fillRect(28, 38, 28, 4);
+      ctx.fillStyle = "#d9fbff";
+      ctx.fillRect(30, 44, 10, 2);
+      ctx.fillRect(46, 46, 8, 2);
+      // Cọc gỗ cắm xuống cát & nước
+      ctx.fillStyle = "#4d3019";
+      [8, 18, 28, 38, 48].forEach((px) => {
+        ctx.fillRect(px, 34, 4, 14);
+      });
+      // Mặt sàn cầu tàu gỗ vươn ra biển
+      ctx.fillStyle = "#6b4322";
+      ctx.fillRect(6, 30, 48, 6);
+      ctx.fillStyle = "#9e6b3b";
+      ctx.fillRect(7, 30, 46, 3);
+      ctx.fillStyle = "#543318";
+      for (let x = 10; x < 52; x += 6) {
+        ctx.fillRect(x, 30, 1, 6);
+      }
+      // Chòi lưới cá trên bãi cát bên trái
+      ctx.fillStyle = "#59371d";
+      ctx.fillRect(8, 17, 19, 14);
+      ctx.fillStyle = "#8a5a32";
+      ctx.fillRect(10, 18, 15, 12);
+      ctx.fillStyle = "#362011";
+      ctx.fillRect(15, 22, 6, 8);
+      // Mái tranh ấm áp
+      ctx.fillStyle = "#c99a3e";
+      ctx.fillRect(5, 13, 25, 5);
+      ctx.fillStyle = "#e8c468";
+      ctx.fillRect(7, 10, 21, 4);
+      ctx.fillStyle = "#f7df94";
+      ctx.fillRect(10, 8, 15, 2);
+      // Đèn bão treo trước cầu tàu
+      ctx.fillStyle = "#402814";
+      ctx.fillRect(29, 18, 2, 12);
+      ctx.fillStyle = "#ffe57a";
+      ctx.fillRect(28, 20, 4, 4);
+      // Thuyền gỗ buồm trắng neo cạnh cầu tàu
+      ctx.fillStyle = "#6e3d1e";
+      ctx.fillRect(36, 26, 18, 5);
+      ctx.fillStyle = "#9c5c2e";
+      ctx.fillRect(38, 25, 14, 3);
+      ctx.fillStyle = "#4a2c16";
+      ctx.fillRect(44, 12, 2, 14);
+      ctx.fillStyle = "#f5efe0";
+      ctx.fillRect(46, 13, 8, 9);
+      ctx.fillStyle = "#d94b38";
+      ctx.fillRect(46, 12, 6, 2);
+    });
+
     // Biểu tượng nghề nghiệp Pixel Art 10x10 (vẽ trên đầu dân làng)
     // 1) Rìu - Thợ chặt gỗ
     s.icon_lumberjack = makeSprite(10, 10, (ctx) => {
@@ -618,6 +689,31 @@
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 72 + bob), 4, 5);
       }
+      // Hào quang Lễ Hội Làng & vòng cổ ngữ vàng quanh Đền Thờ khi Lễ Hội đang diễn ra!
+      if (this.festivalActive) {
+        ctx.save();
+        if (global.BW2 && typeof global.BW2.drawArcaneRuneCircle === "function") {
+          global.BW2.drawArcaneRuneCircle(ctx, this.x, this.y + 4, 132, time * 0.9, {
+            alpha: 0.72,
+            color: "#ffe27a",
+            secondary: "#ff8c52",
+            glyphs: 12,
+            starPoints: 8,
+            speed: 0.85,
+          });
+        }
+        ctx.globalCompositeOperation = "lighter";
+        const festPulse = 0.28 + Math.sin(time * 4.5) * 0.08;
+        const fg = ctx.createRadialGradient(Math.round(this.x), Math.round(this.y - 34), 10, Math.round(this.x), Math.round(this.y - 34), 120);
+        fg.addColorStop(0, `rgba(255, 224, 118, ${festPulse.toFixed(2)})`);
+        fg.addColorStop(0.6, `rgba(255, 140, 72, ${(festPulse * 0.45).toFixed(2)})`);
+        fg.addColorStop(1, "rgba(255, 120, 48, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(Math.round(this.x), Math.round(this.y - 34), 120, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
     }
   }
@@ -654,6 +750,8 @@
       this.smokeTimer = Math.random() * 1.2;
       this.shakeTimer = 0;
       this.marketTimer = 14 + Math.random() * 6;
+      this.dockTimer = 10 + Math.random() * 4;
+      this.boatPhase = Math.random() * Math.PI * 2;
       this.breedingTimer = 0;
       this.breedingHeartTimer = 0;
       this._breedingCouple = null;
@@ -853,6 +951,29 @@
           }
         }
       }
+
+      // Bến Thuyền Đánh Cá: thuyền tự ra khơi đánh cá & giao Lương Thực đều đặn (tăng mạnh theo Cấp 1-3)
+      if (this.built && this.type === "dock") {
+        const { village, sfx } = ctxObj;
+        this.boatPhase = (this.boatPhase || 0) + dt * (0.72 + (this.level || 1) * 0.14);
+        this.dockTimer -= dt;
+        if (this.dockTimer <= 0) {
+          const lv = Math.max(1, Math.floor(this.level || 1));
+          this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
+          const fishYield = lv === 1 ? 16 : lv === 2 ? 25 : 36;
+          if (village) {
+            village.addGrain(fishYield);
+            if (typeof village.addFestivalBlessing === "function") {
+              village.addFestivalBlessing(3.5, ctxObj);
+            }
+          }
+          if (sfx) sfx.pickup();
+          if (particles) {
+            particles.spawnBurst(this.x, this.y - 26, 7, ["#66e8ff", "#ffe27a", "#ffffff"], 50);
+            particles.spawnText(this.x, this.y - this.h - 6, `🐟 +${fishYield} Cá · Bến Thuyền`, "#8ceeff", 19);
+          }
+        }
+      }
     }
 
     render(ctx, time, assets = null, sunState = null, evilRatio = 0) {
@@ -1004,6 +1125,35 @@
           );
         }
 
+        // Thuyền đánh cá mini tự lượn vòng ngoài khơi cạnh Bến Thuyền
+        if (this.type === "dock") {
+          const bp = this.boatPhase || time * 0.8;
+          const outAng = Math.atan2(this.y - 864, this.x - 1440);
+          const bx = this.x + Math.cos(outAng) * (54 + Math.sin(bp) * 30) + Math.cos(outAng + Math.PI / 2) * Math.cos(bp) * 34;
+          const by = this.y + Math.sin(outAng) * (42 + Math.sin(bp) * 22) + Math.sin(outAng + Math.PI / 2) * Math.cos(bp) * 22;
+          const bob = Math.sin(time * 4.2 + this.x) * 2;
+          ctx.save();
+          // Bọt sóng nhỏ quanh mạn thuyền
+          ctx.strokeStyle = "rgba(204, 248, 255, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.ellipse(Math.round(bx), Math.round(by + 3), 13, 5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          // Thân thuyền gỗ
+          ctx.fillStyle = "#6e3d1e";
+          ctx.fillRect(Math.round(bx - 10), Math.round(by - 2 + bob), 20, 5);
+          ctx.fillStyle = "#a36333";
+          ctx.fillRect(Math.round(bx - 8), Math.round(by - 3 + bob), 16, 3);
+          // Cột buồm & cánh buồm trắng căng gió
+          ctx.fillStyle = "#472914";
+          ctx.fillRect(Math.round(bx - 1), Math.round(by - 15 + bob), 2, 12);
+          ctx.fillStyle = "#fff8e8";
+          ctx.fillRect(Math.round(bx + 1), Math.round(by - 14 + bob), 8, 9);
+          ctx.fillStyle = "#d94c38";
+          ctx.fillRect(Math.round(bx + 1), Math.round(by - 15 + bob), 5, 2);
+          ctx.restore();
+        }
+
         // Huy hiệu sao vàng cho công trình đã nâng cấp (Cấp 2 -> ★★, Cấp 3 -> ★★★)
         if (this.level > 1) {
           ctx.save();
@@ -1052,6 +1202,70 @@
       this.maxMana = 250;
       this.basePop = 6;
       this.baseImpressiveness = 30;
+
+      // Hệ thống Lễ Hội Làng & Cống Phẩm Đền Thờ
+      this.festivalBlessing = 18; // 0..100 -> đạt 100 tự mở Lễ Hội 22 giây!
+      this.festivalTimer = 0;
+      this.festivalOfferingTick = 0;
+      this.festivalLanternTick = 0;
+      this.festivalsHeld = 0;
+    }
+
+    /** Cộng/trừ điểm Phúc Lành Lễ Hội (đạt 100% sẽ tự mở Lễ Hội Làng quanh Đền Thờ!) */
+    addFestivalBlessing(amount, ctx = {}) {
+      if (this.festivalTimer > 0 && amount > 0) return false;
+      this.festivalBlessing = Math.max(0, Math.min(100, (this.festivalBlessing || 0) + amount));
+      if (this.festivalBlessing >= 100 && this.festivalTimer <= 0) {
+        this.startFestival(ctx);
+        return true;
+      }
+      return false;
+    }
+
+    /** Kích hoạt Lễ Hội Làng 22 giây quanh Đền Thờ: x2 Niềm Tin, dâng Kim Cương & Mâm Lễ Vật cho Sói! */
+    startFestival(ctx = {}) {
+      const { creature, particles, sfx, onSpawnFeast } = ctx;
+      this.festivalTimer = 22.0;
+      this.festivalBlessing = 0;
+      this.festivalOfferingTick = 4.2;
+      this.festivalLanternTick = 0.15;
+      this.festivalsHeld = (this.festivalsHeld || 0) + 1;
+
+      this.addMana(18);
+      if (creature && creature.equipment) {
+        creature.equipment.essence = (creature.equipment.essence || 0) + 8;
+      }
+      if (creature) {
+        creature.addGrowth(1.5, particles, null);
+        if (typeof creature.pushLog === "function") {
+          creature.pushLog("🏮 Lễ Hội Làng bùng nổ quanh Đền Thờ! Dân dâng Niềm Tin, Kim Cương & Mâm Lễ Vật.");
+        }
+      }
+      if (sfx) sfx.victory();
+      if (particles && this.altar) {
+        if (typeof particles.spawnRuneCircle === "function") {
+          particles.spawnRuneCircle(this.altar.x, this.altar.y + 4, {
+            radius: 155,
+            color: "#ffe27a",
+            secondary: "#ff8c52",
+            duration: 2.6,
+            glyphs: 12,
+            starPoints: 8,
+            speed: 1.1,
+          });
+        }
+        particles.spawnRing(this.altar.x, this.altar.y - 16, 175, "#ffe27a");
+        particles.spawnText(
+          this.altar.x,
+          this.altar.y - 116,
+          "🏮 LỄ HỘI LÀNG TẠ ƠN! (x2 NIỀM TIN · +8💎 · MÂM LỄ VẬT)",
+          "#ffe880",
+          27
+        );
+      }
+      if (typeof onSpawnFeast === "function" && this.altar) {
+        onSpawnFeast(this.altar.x + (Math.random() < 0.5 ? -56 : 56), this.altar.y + 52);
+      }
     }
 
     /** Tính chi tiết trần Tinh Thần Lực (Niềm Tin) động theo Đền, Đài Thần, Kỳ Quan và Cấp Sói */
@@ -1267,9 +1481,9 @@
       this.mana = Math.min(this.maxMana, this.mana + amount);
     }
 
-    update(dt, particles, creature = null, villagers = [], sfx = null) {
+    update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null) {
       if (creature) this.recalculateMaxMana(creature);
-      // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần & Sói Mức 10)
+      // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần, Sói Mức 10 & x2 trong Lễ Hội!)
       let wonderRate = 0;
       let shrineRate = 0;
       for (const b of this.buildings) {
@@ -1279,9 +1493,52 @@
         else if (b.type === "shrine") shrineRate += 0.8 + (lv - 1) * 0.4;
       }
       const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
-      this.addMana((1.2 + wonderRate + shrineRate + apexRegen) * dt);
+      const festMult = this.festivalTimer > 0 ? 2.0 : 1.0;
+      this.addMana((1.2 + wonderRate + shrineRate + apexRegen) * festMult * dt);
 
-      const bCtx = { creature, villagers, sfx, village: this };
+      const bCtx = { creature, villagers, sfx, village: this, particles, onSpawnFeast };
+
+      // Cập nhật Lễ Hội Làng & tích lũy Phúc Lành khi làng no ấm
+      if (this.altar) {
+        this.altar.festivalActive = this.festivalTimer > 0;
+      }
+      if (this.festivalTimer > 0) {
+        this.festivalTimer = Math.max(0, this.festivalTimer - dt);
+        this.festivalLanternTick -= dt;
+        if (this.festivalLanternTick <= 0 && particles && this.altar) {
+          this.festivalLanternTick = 0.34;
+          particles.spawn(this.altar.x + (Math.random() - 0.5) * 140, this.altar.y - 10 + (Math.random() - 0.5) * 32, {
+            vx: (Math.random() - 0.5) * 18,
+            vy: -38 - Math.random() * 24,
+            size: 4.5,
+            color: Math.random() < 0.55 ? "#ffe27a" : "#ff7b52",
+            life: 1.6,
+            gravity: -6,
+          });
+        }
+        this.festivalOfferingTick -= dt;
+        if (this.festivalOfferingTick <= 0 && this.altar) {
+          this.festivalOfferingTick = 4.6;
+          this.addMana(10);
+          if (creature && creature.equipment) {
+            creature.equipment.essence = (creature.equipment.essence || 0) + 4;
+          }
+          if (particles) {
+            particles.spawnRing(this.altar.x, this.altar.y - 10, 96, "#ffe27a");
+            particles.spawnText(this.altar.x, this.altar.y - 98, "🏮 Cống phẩm Lễ Hội: +10 Niềm Tin · +4💎", "#ffe27a", 21);
+          }
+        }
+        if (this.festivalTimer <= 0 && particles && this.altar) {
+          particles.spawnText(this.altar.x, this.altar.y - 96, "✨ Lễ Hội Làng khép lại trong hân hoan!", "#9ef5c8", 21);
+        }
+      } else {
+        const alivePop = villagers ? villagers.filter((v) => v && v.alive).length : 0;
+        if (alivePop >= 3 && this.grain >= 20) {
+          // Tích lũy Phúc Lành thụ động khi làng an bình & đủ lương thực
+          this.addFestivalBlessing((0.45 + Math.min(0.65, alivePop * 0.04)) * dt, bCtx);
+        }
+      }
+
       for (const b of this.buildings) {
         if (b.alive) b.update(dt, particles, bCtx);
       }

@@ -157,6 +157,73 @@
       ctx.fillRect(15, 17, 2, 2);
     });
 
+    // Thịt Hải Quái (Rơi khi hạ Hải Quái Ăn Thịt — Sói ăn giảm mạnh Đói & +Lớn!)
+    sprites.sea_meat = makePixelSprite(22, 18, (ctx) => {
+      // Xương trắng hai đầu
+      ctx.fillStyle = "#f2ead8";
+      ctx.fillRect(1, 7, 4, 4);
+      ctx.fillRect(17, 7, 4, 4);
+      ctx.fillStyle = "#d4c7b0";
+      ctx.fillRect(2, 10, 3, 2);
+      ctx.fillRect(17, 10, 3, 2);
+      // Miếng thịt săn đỏ sẫm viền xanh biển
+      ctx.fillStyle = "#7a1f28";
+      ctx.fillRect(4, 4, 14, 10);
+      ctx.fillStyle = "#c93842";
+      ctx.fillRect(5, 5, 12, 8);
+      ctx.fillStyle = "#ff7866";
+      ctx.fillRect(7, 6, 7, 4);
+      ctx.fillStyle = "#ffe6cc";
+      ctx.fillRect(8, 7, 3, 2);
+      ctx.fillRect(13, 9, 2, 2);
+    });
+
+    // Mâm Lễ Vật Đền Thờ (Lễ Hội Làng dâng cho Sói Thần)
+    sprites.feast = makePixelSprite(24, 20, (ctx) => {
+      // Mâm đồng vàng cổ đại
+      ctx.fillStyle = "#8a6022";
+      ctx.fillRect(2, 13, 20, 5);
+      ctx.fillStyle = "#e6b84c";
+      ctx.fillRect(3, 12, 18, 4);
+      ctx.fillStyle = "#ffe999";
+      ctx.fillRect(5, 12, 14, 1);
+      // Đùi thịt nướng vàng ruộm + trái cây lễ hội
+      ctx.fillStyle = "#8f371e";
+      ctx.fillRect(5, 6, 10, 7);
+      ctx.fillStyle = "#cf5c2c";
+      ctx.fillRect(6, 7, 8, 5);
+      ctx.fillStyle = "#f79c4c";
+      ctx.fillRect(7, 7, 5, 2);
+      ctx.fillStyle = "#f2ead8";
+      ctx.fillRect(14, 9, 4, 2);
+      // Trái cây & ánh lễ hội
+      ctx.fillStyle = "#48b864";
+      ctx.fillRect(16, 8, 4, 4);
+      ctx.fillStyle = "#ffd952";
+      ctx.fillRect(17, 6, 3, 3);
+    });
+
+    // Rương Kho Báu Trôi Dạt trên bãi cát
+    sprites.treasure = makePixelSprite(26, 22, (ctx) => {
+      // Bóng đáy cát
+      ctx.fillStyle = "#3b2314";
+      ctx.fillRect(3, 8, 20, 12);
+      // Thân rương gỗ cổ biển sâu
+      ctx.fillStyle = "#6e3d1e";
+      ctx.fillRect(4, 9, 18, 10);
+      ctx.fillStyle = "#8f5228";
+      ctx.fillRect(5, 6, 16, 5);
+      // Đai vàng đồng & khóa bảo vật
+      ctx.fillStyle = "#d4a23b";
+      ctx.fillRect(4, 11, 18, 2);
+      ctx.fillRect(7, 6, 2, 13);
+      ctx.fillRect(17, 6, 2, 13);
+      ctx.fillStyle = "#ffe985";
+      ctx.fillRect(11, 10, 4, 4);
+      ctx.fillStyle = "#66f2ff";
+      ctx.fillRect(12, 11, 2, 2);
+    });
+
     return sprites;
   }
 
@@ -749,14 +816,15 @@
         }
       }
 
-      // Phản ứng hoảng sợ bỏ chạy khi quái vật xâm lăng lại gần
+      // Phản ứng hoảng sợ bỏ chạy khi quái vật xâm lăng / Hải Quái Ăn Thịt lại gần
       if (enemies.length > 0) {
         let threat = null;
-        let threatDist = 135;
+        let threatDist = 155;
         for (const e of enemies) {
           if (!e.alive || e.isHeld || e.isAirborne) continue;
           const d = Math.hypot(e.x - this.x, e.y - this.y);
-          if (d < threatDist) {
+          const senseR = e.kind === "devourer" ? 155 : 135;
+          if (d < senseR && d < threatDist) {
             threatDist = d;
             threat = e;
           }
@@ -777,6 +845,39 @@
           if (!this.emote && Math.random() < dt * 2.5) this.showEmote("!", "#ff5c47", 1.1);
           return;
         }
+      }
+
+      // Lễ Hội Làng: dân rảnh hoặc tín đồ tụ tập nhảy múa hân hoan quanh Đền Thờ sinh thêm Niềm Tin!
+      if (!this.isChild && village && village.festivalTimer > 0 && village.altar && (!this.profession || this.profession === "worshipper")) {
+        const altar = village.altar;
+        const distA = Math.hypot(altar.x - this.x, altar.y + 18 - this.y);
+        if (distA > 138) {
+          this.moveStep(altar.x + (Math.random() - 0.5) * 40, altar.y + 24, this.speed * 1.15, dt, island);
+          return;
+        }
+        const orbitAng = Math.atan2(this.y - (altar.y + 14), this.x - altar.x) + dt * 1.15;
+        const seed = (this.id.charCodeAt(this.id.length - 1) || 7) % 36;
+        const orbitR = 72 + seed;
+        const tx = altar.x + Math.cos(orbitAng) * orbitR;
+        const ty = altar.y + 14 + Math.sin(orbitAng) * orbitR * 0.62;
+        this.moveStep(tx, ty, this.speed * 0.92, dt, island);
+        this.workTick += dt;
+        if (this.workTick >= 2.5) {
+          this.workTick = 0;
+          village.addMana(4);
+          this.showEmote("🏮", "#ffe27a", 1.3);
+          if (particles) {
+            particles.spawn(this.x, this.y - 18, {
+              vx: (Math.random() - 0.5) * 18,
+              vy: -32 - Math.random() * 18,
+              size: 3.5,
+              color: Math.random() < 0.5 ? "#ffe27a" : "#ff8f52",
+              life: 0.9,
+              gravity: -10,
+            });
+          }
+        }
+        return;
       }
 
       // Phản ứng bỏ chạy nếu bị Sói săn
@@ -1177,6 +1278,9 @@
     rock: { name: "Đá cuội", drawHeight: 16, pickRadius: 18, pickable: true, restitution: 0.55, shadowScale: 0.48 },
     tree: { name: "Cây cổ thụ", drawHeight: 60, pickRadius: 26, pickable: true, restitution: 0.35, shadowScale: 0.38 },
     ore: { name: "Vỉa Quặng Đá", drawHeight: 44, pickRadius: 26, pickable: false, restitution: 0.3, shadowScale: 0.48 },
+    sea_meat: { name: "Thịt Hải Quái", drawHeight: 22, pickRadius: 20, pickable: true, restitution: 0.42, shadowScale: 0.48 },
+    feast: { name: "Mâm Lễ Vật", drawHeight: 24, pickRadius: 22, pickable: true, restitution: 0.35, shadowScale: 0.5 },
+    treasure: { name: "Rương Kho Báu Biển", drawHeight: 28, pickRadius: 28, pickable: false, restitution: 0.3, shadowScale: 0.52 },
   };
 
   class Resource extends Entity {
@@ -1265,7 +1369,46 @@
             return;
           }
         }
+        // Rương Kho Báu & Mâm Lễ Vật: thêm hào quang vàng / lam lấp lánh để dễ nhận biết trên cát
+        if (this.kind === "treasure" || this.kind === "feast" || this.kind === "sea_meat") {
+          const pulse = 0.5 + Math.sin(this.animTime * 4.5 + this.windPhase) * 0.5;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const auraR = this.kind === "treasure" ? 30 + pulse * 8 : 22 + pulse * 5;
+          const g = ctx.createRadialGradient(
+            Math.round(this.x),
+            Math.round(this.y - this.z - 10),
+            3,
+            Math.round(this.x),
+            Math.round(this.y - this.z - 10),
+            auraR
+          );
+          if (this.kind === "treasure") {
+            g.addColorStop(0, `rgba(255, 232, 122, ${(0.45 + pulse * 0.25).toFixed(2)})`);
+            g.addColorStop(0.6, `rgba(102, 242, 255, ${(0.22 + pulse * 0.14).toFixed(2)})`);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+          } else if (this.kind === "feast") {
+            g.addColorStop(0, `rgba(255, 214, 102, ${(0.42 + pulse * 0.2).toFixed(2)})`);
+            g.addColorStop(1, "rgba(255, 160, 64, 0)");
+          } else {
+            g.addColorStop(0, `rgba(255, 118, 98, ${(0.3 + pulse * 0.15).toFixed(2)})`);
+            g.addColorStop(1, "rgba(255, 70, 58, 0)");
+          }
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(Math.round(this.x), Math.round(this.y - this.z - 10), auraR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         super.render(ctx, assets, showDebug);
+        if (this.kind === "treasure") {
+          ctx.save();
+          ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#ffe885";
+          ctx.fillText("💎 RƯƠNG BIỂN", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
+          ctx.restore();
+        }
         return;
       }
 

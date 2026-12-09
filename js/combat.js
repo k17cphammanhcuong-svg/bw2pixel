@@ -201,6 +201,58 @@
       ctx.fillRect(60, 48, 4, 7);
     });
 
+    // 4. Hải Quái Hàm Sắt / Quái Biển Ăn Thịt (32x28 -> vẽ 38px)
+    s.devourer = makePixelSprite(32, 28, (ctx) => {
+      // Đuôi cá sấu biển vảy xanh đậm
+      ctx.fillStyle = "#102833";
+      ctx.fillRect(1, 16, 8, 6);
+      ctx.fillRect(0, 13, 4, 5);
+      ctx.fillStyle = "#1d4d5e";
+      ctx.fillRect(2, 17, 6, 3);
+      // Thân dài vảy biển sâu & bụng sáng
+      ctx.fillStyle = "#112f3d";
+      ctx.fillRect(7, 11, 17, 11);
+      ctx.fillStyle = "#1e5669";
+      ctx.fillRect(9, 12, 13, 7);
+      ctx.fillStyle = "#4d8a8f";
+      ctx.fillRect(10, 18, 11, 3);
+      // Gai lưng đỏ rực báo nguy hiểm
+      ctx.fillStyle = "#b52838";
+      ctx.fillRect(8, 7, 4, 5);
+      ctx.fillRect(14, 6, 4, 6);
+      ctx.fillRect(20, 8, 3, 4);
+      ctx.fillStyle = "#ff5e5e";
+      ctx.fillRect(9, 6, 2, 3);
+      ctx.fillRect(15, 5, 2, 3);
+      // Chân có màng bám cát
+      ctx.fillStyle = "#0e242e";
+      ctx.fillRect(9, 21, 4, 6);
+      ctx.fillRect(18, 21, 4, 6);
+      ctx.fillStyle = "#e6dcc8";
+      ctx.fillRect(8, 25, 2, 2);
+      ctx.fillRect(21, 25, 2, 2);
+      // Đầu cá sấu biển há hàm sắc nhọn
+      ctx.fillStyle = "#153d4d";
+      ctx.fillRect(20, 8, 11, 7);
+      ctx.fillRect(21, 16, 10, 5);
+      ctx.fillStyle = "#26687d";
+      ctx.fillRect(22, 9, 8, 4);
+      // Khoang miệng đỏ thẫm & răng nanh trắng sắc
+      ctx.fillStyle = "#7a1420";
+      ctx.fillRect(23, 14, 8, 3);
+      ctx.fillStyle = "#fff8eb";
+      ctx.fillRect(24, 14, 2, 2);
+      ctx.fillRect(27, 14, 2, 2);
+      ctx.fillRect(29, 14, 2, 2);
+      ctx.fillRect(25, 16, 2, 1);
+      ctx.fillRect(28, 16, 2, 1);
+      // Mắt vàng săn mồi
+      ctx.fillStyle = "#ffea52";
+      ctx.fillRect(23, 10, 3, 2);
+      ctx.fillStyle = "#d92626";
+      ctx.fillRect(24, 10, 1, 2);
+    });
+
     return s;
   }
 
@@ -249,6 +301,20 @@
       pickRadius: 68,
       manaReward: 48,
       shadowScale: 0.44,
+    },
+    devourer: {
+      kind: "devourer",
+      name: "Hải Quái Ăn Thịt",
+      drawHeight: 38,
+      maxHp: 98,
+      atk: 14,
+      speed: 58,
+      attackRange: 30,
+      attackCadence: 1.05,
+      pickable: false,
+      pickRadius: 30,
+      manaReward: 22,
+      shadowScale: 0.48,
     },
   };
 
@@ -308,6 +374,13 @@
       this.bossCastDuration = 2.15;
       this.bossSkillToggle = 0;
       this.bossShieldTimer = 0;
+
+      // Cơ chế Hải Quái Ăn Thịt (devourer): ngoạm & ăn thịt người dân tại chỗ sau 1.8 giây nếu không chặn kịp
+      this.isSeaPredator = Boolean(opts.isSeaPredator || def.kind === "devourer");
+      this.devourTarget = null;
+      this.devourTimer = 0;
+      this.devourDuration = 1.8;
+      this.devouredCount = 0;
     }
 
     interruptBossCast(ctx = {}) {
@@ -366,6 +439,29 @@
         (source === "lightning" || source === "meteor" || source === "combo" || source === "wolf_ult" || stunDuration >= 1.2)
       ) {
         this.interruptBossCast({ particles, sfx, village, source });
+      }
+
+      // Ngắt pha ngoạm ăn thịt dân của Hải Quái Ăn Thịt nếu trúng Sét, Thiên Thạch, Đẩy Lùi hoặc Sói/Tháp Canh đánh mạnh
+      if (
+        this.kind === "devourer" &&
+        this.devourTarget &&
+        (source === "lightning" ||
+          source === "meteor" ||
+          source === "wolf" ||
+          source === "wolf_ult" ||
+          source === "combo" ||
+          source === "rock" ||
+          stunDuration > 0 ||
+          Math.hypot(knockVx, knockVy) > 25)
+      ) {
+        const saved = this.devourTarget;
+        this.devourTarget = null;
+        this.devourTimer = 0;
+        this.aggroWolfTimer = Math.max(this.aggroWolfTimer, 3.5);
+        if (particles && saved && saved.alive) {
+          particles.spawnRing(saved.x, saved.y - 6, 46, "#79f2b8");
+          particles.spawnText(saved.x, saved.y - 34, "✨ CỨU KỊP DÂN!", "#8ef7c8", 19);
+        }
       }
 
       const shieldMult = this.kind === "boss" && this.bossShieldTimer > 0 ? 0.75 : 1;
@@ -461,6 +557,27 @@
     }
 
     findTarget(creature, villagers, village, resources) {
+      // 0. Hải Quái Ăn Thịt chuyên săn người dân trên khắp đảo (chỉ quay sang cắn Sói nếu Sói vừa đánh sát bên)
+      if (this.kind === "devourer") {
+        if (creature && !creature.isStunned() && this.aggroWolfTimer > 0) {
+          const distW = Math.hypot(creature.x - this.x, creature.y - this.y);
+          if (distW <= 145) {
+            return { kind: "wolf", target: creature, dist: distW };
+          }
+        }
+        let bestV = null;
+        let bestVD = Infinity;
+        for (const v of villagers) {
+          if (!v.alive || v.isHeld || v.isAirborne || v.inHouse) continue;
+          const d = Math.hypot(v.x - this.x, v.y - this.y);
+          if (d < bestVD) {
+            bestVD = d;
+            bestV = v;
+          }
+        }
+        if (bestV) return { kind: "villager", target: bestV, dist: bestVD };
+      }
+
       // 1. Ưu tiên giao chiến với Sói Thần nếu Sói đang sống, không bị choáng và ở gần hoặc vừa đánh
       if (creature && !creature.isStunned()) {
         const distW = Math.hypot(creature.x - this.x, creature.y - this.y);
@@ -600,6 +717,68 @@
         }
       }
 
+      // Pha 1.5: Nếu Hải Quái Ăn Thịt đang ngoạm dân (1.8 giây cảnh báo -> ăn thịt ngay tại chỗ!)
+      if (this.kind === "devourer" && this.devourTarget) {
+        const victim = this.devourTarget;
+        const stillValid =
+          victim &&
+          victim.alive &&
+          !victim.isHeld &&
+          !victim.isAirborne &&
+          !victim.inHouse &&
+          Math.hypot(victim.x - this.x, victim.y - this.y) <= 64;
+        if (!stillValid) {
+          this.devourTarget = null;
+          this.devourTimer = 0;
+        } else {
+          this.isMoving = false;
+          this.updateFacing(victim.x - this.x);
+          // Kéo nhẹ nạn nhân sát vào hàm để người chơi dễ nhìn thấy & nhấc cứu kịp
+          victim.x += (this.x + this.facing * 12 - victim.x) * Math.min(1, dt * 4.5);
+          victim.y += (this.y + 2 - victim.y) * Math.min(1, dt * 4.5);
+          this.devourTimer -= dt;
+          if (this.devourTimer <= 0) {
+            // ĂN THỊT NGƯỜI DÂN NGAY TẠI CHỖ!
+            victim.alive = false;
+            victim.hp = 0;
+            this.devourTarget = null;
+            this.devourTimer = 0;
+            this.devouredCount += 1;
+            const healAmt = Math.round(this.maxHp * 0.25);
+            this.hp = Math.min(this.maxHp, this.hp + healAmt);
+            this.speed = Math.min(82, this.speed + 5);
+            if (village) village.mana = Math.max(0, village.mana - 12);
+            if (triggerShake) triggerShake(10, 0.28);
+            if (sfx) sfx.hit();
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 8, 72, "#ff3344");
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 20,
+                `🩸 HẢI QUÁI ĂN THỊT ${victim.name || "DÂN LÀNG"}! (-12 Niềm Tin)`,
+                "#ff5c6c",
+                22
+              );
+              for (let i = 0; i < 16; i++) {
+                const ang = (Math.PI * 2 * i) / 16;
+                particles.spawn(this.x, this.y - 12, {
+                  vx: Math.cos(ang) * (45 + Math.random() * 80),
+                  vy: Math.sin(ang) * (35 + Math.random() * 60) - 20,
+                  size: 4,
+                  color: i % 2 === 0 ? "#ff3847" : "#ff9470",
+                  life: 0.6,
+                  gravity: 190,
+                });
+              }
+            }
+            if (typeof ctxObj.onVillagerDevoured === "function") {
+              ctxObj.onVillagerDevoured(this, victim);
+            }
+          }
+          return;
+        }
+      }
+
       // Pha 2: Truy tìm mục tiêu & Tấn công (kèm kỹ năng cổ ngữ có báo trước cho Boss)
       const chosen = this.findTarget(creature, villagers, village, resources);
       if (!chosen || !chosen.target) {
@@ -731,7 +910,17 @@
           if (chosen.kind === "wolf") {
             creature.takeDamage(this.atk, { particles, sfx, triggerShake, attacker: this });
           } else if (chosen.kind === "villager") {
-            t.takeDamage(this.atk, particles, sfx);
+            if (this.kind === "devourer" && !this.devourTarget && t.alive && !t.isHeld && !t.isAirborne) {
+              this.devourTarget = t;
+              this.devourTimer = this.devourDuration;
+              if (sfx) sfx.warHorn();
+              if (particles) {
+                particles.spawnRing(t.x, t.y - 6, 52, "#ff3b4e");
+                particles.spawnText(t.x, t.y - 36, "⚠ CỨU DÂN! HẢI QUÁI ĐANG NGOẠM!", "#ff7582", 20);
+              }
+            } else {
+              t.takeDamage(this.atk, particles, sfx);
+            }
           } else if (chosen.kind === "building") {
             t.takeDamage(this.atk, particles, sfx);
           } else if (chosen.kind === "altar" && village) {
@@ -811,9 +1000,37 @@
       super.render(ctx, assets, showDebug);
       ctx.restore();
 
-      // Thanh HP trên đầu quái (luôn hiện cho Boss hoặc khi bị mất máu)
-      if (this.hp < this.maxHp || this.kind === "boss") {
-        const bw = this.kind === "boss" ? 110 : this.kind === "brute" ? 42 : 28;
+      // Vòng cảnh báo đỏ dưới chân Hải Quái Ăn Thịt khi đang ngoạm dân
+      if (this.kind === "devourer" && this.devourTarget) {
+        const prog = Math.max(0, Math.min(1, 1 - this.devourTimer / Math.max(0.1, this.devourDuration)));
+        const rr = Math.round(34 + Math.sin(this.animTime * 16) * 5);
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 56, 78, 0.92)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), rr, Math.round(rr * 0.55), 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Thanh tiến trình ngoạm ăn thịt trên đầu
+        const bw = 64;
+        const bh = 7;
+        const bx = Math.round(this.x - bw / 2);
+        const by = Math.round(this.y - this.z - this.drawHeight - 24);
+        ctx.fillStyle = "rgba(18, 6, 10, 0.92)";
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = "#ff2e4c";
+        ctx.fillRect(bx, by, Math.round(bw * prog), bh);
+
+        ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff8f9b";
+        ctx.fillText(`🩸 NGOẠM DÂN (${this.devourTimer.toFixed(1)}s)`, Math.round(this.x), by - 5);
+        ctx.restore();
+      }
+
+      // Thanh HP trên đầu quái (luôn hiện cho Boss, Hải Quái Ăn Thịt hoặc khi bị mất máu)
+      if (this.hp < this.maxHp || this.kind === "boss" || this.kind === "devourer") {
+        const bw = this.kind === "boss" ? 110 : this.kind === "brute" ? 42 : this.kind === "devourer" ? 44 : 28;
         const bh = this.kind === "boss" ? 8 : 5;
         const bx = Math.round(this.x - bw / 2);
         const by = Math.round(this.y - this.z - this.drawHeight - (this.kind === "boss" ? 14 : 9));
@@ -822,7 +1039,7 @@
         ctx.save();
         ctx.fillStyle = "rgba(10, 12, 18, 0.9)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-        ctx.fillStyle = this.kind === "boss" ? "#ff4275" : "#ff5938";
+        ctx.fillStyle = this.kind === "boss" ? "#ff4275" : this.kind === "devourer" ? "#ff3b5c" : "#ff5938";
         ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
         ctx.restore();
       }
@@ -947,6 +1164,8 @@
       this.island = island;
       this.sprites = createEnemySprites();
       this.enemies = [];
+      this.seaPredators = []; // Quái Biển Ăn Thịt nổi lên ngẫu nhiên ngoài đợt sóng chính
+      this.predatorTimer = 54.0; // Thời gian khởi đầu an toàn trước lần đầu Hải Quái rình bờ
 
       this.waveNumber = 0;
       this.wavesCleared = 0;
@@ -988,11 +1207,34 @@
           inlandX: cx + rx * 0.44,
           inlandY: cy + ry * 0.45,
         },
+        {
+          id: "nw_beach",
+          name: "Bờ Tây Bắc",
+          spawnX: cx - rx * 0.72,
+          spawnY: cy - ry * 0.62,
+          inlandX: cx - rx * 0.44,
+          inlandY: cy - ry * 0.36,
+        },
+        {
+          id: "ne_beach",
+          name: "Bờ Đông Bắc",
+          spawnX: cx + rx * 0.72,
+          spawnY: cy - ry * 0.62,
+          inlandX: cx + rx * 0.44,
+          inlandY: cy - ry * 0.36,
+        },
       ];
     }
 
     getAliveEnemies() {
-      return this.enemies.filter((e) => e.alive);
+      const alive = [];
+      for (const e of this.enemies) if (e.alive) alive.push(e);
+      for (const p of this.seaPredators) if (p.alive) alive.push(p);
+      return alive;
+    }
+
+    getAliveSeaPredators() {
+      return this.seaPredators.filter((p) => p.alive);
     }
 
     getActiveBoss() {
@@ -1000,7 +1242,64 @@
     }
 
     pickBeach() {
-      return this.beaches[this.waveNumber % this.beaches.length];
+      return this.beaches[this.waveNumber % 3];
+    }
+
+    /** Thả ngẫu nhiên 1 Hải Quái Ăn Thịt trồi lên từ đại dương (ưu tiên gần Bến Thuyền nếu có!) */
+    spawnSeaPredator(ctxObj = {}) {
+      const { village, particles, sfx } = ctxObj;
+      const docks = village
+        ? village.buildings.filter((b) => b.alive && b.built && b.type === "dock")
+        : [];
+      let spawnX;
+      let spawnY;
+      let inlandX;
+      let inlandY;
+      let spotLabel = "Bãi Biển";
+
+      if (docks.length > 0 && Math.random() < 0.58) {
+        const dock = docks[Math.floor(Math.random() * docks.length)];
+        const ang = Math.atan2(dock.y - this.island.centerY, dock.x - this.island.centerX);
+        spawnX = this.island.centerX + Math.cos(ang) * this.island.radiusX * 1.03;
+        spawnY = this.island.centerY + Math.sin(ang) * this.island.radiusY * 1.03;
+        inlandX = dock.x - Math.cos(ang) * 45;
+        inlandY = dock.y - Math.sin(ang) * 35;
+        spotLabel = "Gần Bến Thuyền";
+      } else {
+        const beach = this.beaches[Math.floor(Math.random() * this.beaches.length)];
+        const ang = Math.atan2(beach.spawnY - this.island.centerY, beach.spawnX - this.island.centerX) + (Math.random() - 0.5) * 0.35;
+        spawnX = this.island.centerX + Math.cos(ang) * this.island.radiusX * 1.02;
+        spawnY = this.island.centerY + Math.sin(ang) * this.island.radiusY * 1.02;
+        inlandX = this.island.centerX + Math.cos(ang) * this.island.radiusX * 0.72;
+        inlandY = this.island.centerY + Math.sin(ang) * this.island.radiusY * 0.72;
+        spotLabel = beach.name;
+      }
+
+      const hpScale = 1 + Math.max(0, this.waveNumber) * 0.1;
+      const predator = new Enemy({
+        kind: "devourer",
+        isSeaPredator: true,
+        x: spawnX,
+        y: spawnY,
+        hpScale,
+        atkScale: 1 + Math.max(0, this.waveNumber) * 0.06,
+        sprites: this.sprites,
+        landingTarget: { x: inlandX, y: inlandY },
+      });
+      this.seaPredators.push(predator);
+
+      if (sfx) sfx.warHorn();
+      if (particles) {
+        particles.spawnRing(spawnX, spawnY, 95, "#ff3b5c");
+        particles.spawnText(
+          inlandX,
+          inlandY - 46,
+          `🦈 HẢI QUÁI ĂN THỊT LÊN BỜ (${spotLabel.toUpperCase()})!`,
+          "#ff6b7c",
+          25
+        );
+      }
+      return predator;
     }
 
     /** Gọi đợt xâm lăng sớm để thử thách hoặc nhận thưởng +15 Mana */
@@ -1114,7 +1413,31 @@
     }
 
     update(dt, ctxObj) {
-      const { village, creature, particles, sfx, onWaveCleared } = ctxObj;
+      const { village, creature, villagers, particles, sfx, onWaveCleared } = ctxObj;
+
+      // Cập nhật Hải Quái Ăn Thịt ngẫu nhiên ven biển (độc lập với đợt sóng chính)
+      for (const p of this.seaPredators) {
+        if (p.alive) p.update(dt, ctxObj);
+      }
+      const prevPredLen = this.seaPredators.length;
+      this.seaPredators = this.seaPredators.filter((p) => p.alive);
+      if (this.seaPredators.length < prevPredLen) {
+        this.totalKilled += prevPredLen - this.seaPredators.length;
+      }
+
+      // Sinh Hải Quái Ăn Thịt ngẫu nhiên khi không có Boss đang hoạt động và có đủ dân làng
+      const hasActiveBoss = Boolean(this.getActiveBoss());
+      const aliveVillagers = villagers ? villagers.filter((v) => v.alive && !v.inHouse).length : 0;
+      const dockCount = village ? village.buildings.filter((b) => b.alive && b.built && b.type === "dock").length : 0;
+      if (!hasActiveBoss && aliveVillagers >= 2 && this.seaPredators.length < (dockCount >= 2 ? 2 : 1)) {
+        // Bến Thuyền tạo mùi cá nên rút ngắn nhẹ chu kỳ Hải Quái rình bờ
+        const rateMult = 1 + Math.min(0.45, dockCount * 0.16);
+        this.predatorTimer -= dt * rateMult;
+        if (this.predatorTimer <= 0) {
+          this.spawnSeaPredator(ctxObj);
+          this.predatorTimer = 50 + Math.random() * 28;
+        }
+      }
 
       if (this.state === "COUNTDOWN") {
         this.countdown -= dt;

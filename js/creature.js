@@ -418,7 +418,7 @@
       this.forbiddenTimers = {};
       this.habitDecrees = {}; // { [action]: "allow" | "forbid" | "free" }
       this.pendingQuestion = null; // { plan, action, questionText }
-      this.oracleCooldown = 18.0; // Để AI Sói Thần tự sinh hoạt, khám phá đảo trước khi hỏi Thỉnh Ý lần đầu
+      this.oracleCooldown = 12.0; // Để AI Sói Thần tự sinh hoạt, khám phá đảo trước khi hỏi Thỉnh Ý lần đầu
       this.personality = {
         kindness: 50, // Nhân Từ (100) <-> Hung Hãn (0)
         diligence: 50, // Cần Mẫn (100) <-> Hoang Dã (0)
@@ -947,6 +947,29 @@
       };
     }
 
+    /** Tọa độ neo ngay phía trên đầu Sói Thần để hiện nút nổi Chỉ Định */
+    getHeadAnchorWorld() {
+      const vh = this.getVisualHeight();
+      const vw = this.drawHeight * this.getVisualWidthScale();
+      if (this.isBiped()) {
+        return { x: this.x + this.facing * vw * 0.08, y: this.y - vh * 0.94 };
+      }
+      return { x: this.x + this.facing * vw * 0.2, y: this.y - vh * 0.78 };
+    }
+
+    /** Hitbox vùng đầu Sói Thần (rộng rãi để bấm dễ trên cả chuột lẫn ngón tay iPhone) */
+    hitTestHead(mx, my) {
+      const vh = this.getVisualHeight();
+      const vw = this.drawHeight * this.getVisualWidthScale();
+      const hx = this.isBiped() ? this.x + this.facing * vw * 0.08 : this.x + this.facing * vw * 0.22;
+      const hy = this.isBiped() ? this.y - vh * 0.8 : this.y - vh * 0.65;
+      const rx = Math.max(44, vw * 0.36);
+      const ry = Math.max(42, vh * 0.34);
+      const nx = (mx - hx) / rx;
+      const ny = (my - hy) / ry;
+      return nx * nx + ny * ny <= 1;
+    }
+
     shiftAlignment(delta, particles, sfx) {
       const wasEvil = this.isEvil();
       this.alignment = Math.max(-100, Math.min(100, this.alignment + delta));
@@ -1038,6 +1061,80 @@
         }
       }
       return ARCHETYPES[bestId] || ARCHETYPES.origin;
+    }
+
+    /** Trả về tiến độ (0..100%) hướng tới ngưỡng thức tỉnh cho từng Hình Thái để hiển thị rõ trên HUD */
+    getArchetypeProgress() {
+      const p = this.personality || { kindness: 50, diligence: 50, autonomy: 50, spirituality: 50 };
+      const rawScores = {
+        guardian:
+          Math.max(0, p.kindness - 50) * 1.15 +
+          Math.max(0, p.diligence - 48) * 0.85 +
+          (this.alignment >= 22 ? 4 : 0),
+        feral:
+          Math.max(0, 50 - p.kindness) * 1.1 +
+          Math.max(0, 52 - p.diligence) * 0.9,
+        free_spirit:
+          Math.max(0, p.autonomy - 50) * 1.35 +
+          (this.creativity >= 32 ? 6 : 0),
+        tyrant:
+          this.alignment <= -10 || p.kindness <= 36
+            ? (this.alignment <= -15 ? 9 : 0) +
+              Math.max(0, 50 - p.kindness) * 1.1 +
+              Math.max(0, p.diligence - 44) * 0.75 +
+              (this.alignment < 0 ? Math.abs(this.alignment) * 0.22 : 0)
+            : 0,
+        mystic: Math.max(0, p.spirituality - 50) * 1.35,
+      };
+      const activeId = this.getArchetype().id;
+      const order = [
+        { id: "guardian", short: "Hộ Vệ" },
+        { id: "feral", short: "Chiến Lang" },
+        { id: "free_spirit", short: "Tự Do" },
+        { id: "tyrant", short: "Bạo Chúa" },
+        { id: "mystic", short: "Ẩn Sĩ" },
+      ];
+      return order.map(({ id, short }) => {
+        const meta = ARCHETYPES[id];
+        const score = rawScores[id] || 0;
+        const pct = Math.max(0, Math.min(100, Math.round((score / 12) * 100)));
+        return {
+          id,
+          short,
+          icon: meta.icon,
+          name: meta.name,
+          color: meta.color,
+          pct,
+          active: activeId === id,
+        };
+      });
+    }
+
+    /** Gợi ý ngắn tác động lên 4 trục tính cách khi Thỉnh Thiên Ý */
+    getOracleHintText(act) {
+      const meta = ISLAND_INTERACTIONS[act];
+      const isGoodAct = meta
+        ? Boolean(meta.good)
+        : ["EAT_GRAIN", "HELP_VILLAGE", "ENTERTAIN_VILLAGERS", "DEFEND_VILLAGE", "CAST_RAIN"].includes(act);
+      const axisNames = {
+        kindness: "Nhân Từ",
+        diligence: "Cần Mẫn",
+        autonomy: "Tự Chủ",
+        spirituality: "Tâm Linh",
+      };
+      const allowTraits = [];
+      if (meta && meta.traits) {
+        for (const [k, v] of Object.entries(meta.traits)) {
+          if (v > 0 && axisNames[k]) allowTraits.push(`+${axisNames[k]}`);
+          else if (v < 0 && k === "kindness") allowTraits.push("+Hung Hãn");
+          else if (v < 0 && k === "diligence") allowTraits.push("+Hoang Dã");
+        }
+      }
+      if (allowTraits.length === 0) {
+        allowTraits.push(isGoodAct ? "+Nhân Từ" : "+Hung Hãn / Ác");
+      }
+      const forbidTrait = isGoodAct ? "-Nhân Từ" : "+Nhân Từ";
+      return `✅ Đồng ý: ${allowTraits.slice(0, 2).join(", ")} · ❌ Cấm: ${forbidTrait} · ⚖ Tùy Sói: +Tự Chủ`;
     }
 
     checkArchetypeAwakening(particles = null, sfx = null) {
@@ -1995,8 +2092,8 @@
       const act = q.action;
       const plan = q.plan || {};
       this.pendingQuestion = null;
-      // Sau mỗi lần Thỉnh Ý, để AI Sói Thần tự hoạt động 38–52 giây rồi mới hỏi ý kiến mới!
-      this.oracleCooldown = 38 + Math.random() * 14;
+      // Sau mỗi lần Thỉnh Ý, để AI Sói Thần tự hoạt động 24–36 giây rồi mới hỏi ý kiến mới!
+      this.oracleCooldown = 24 + Math.random() * 12;
 
       const meta = ISLAND_INTERACTIONS[act];
       const isGoodAct = meta
@@ -2852,8 +2949,10 @@
     feedFromHand(entity, particles, sfx, onVillagerEaten) {
       if (!entity || !entity.alive) return false;
       const isGrain = entity.entityType === "resource" && entity.kind === "grain";
+      const isSeaMeat = entity.entityType === "resource" && entity.kind === "sea_meat";
+      const isFeast = entity.entityType === "resource" && entity.kind === "feast";
       const isVillager = entity.entityType === "villager";
-      if (!isGrain && !isVillager) return false;
+      if (!isGrain && !isSeaMeat && !isFeast && !isVillager) return false;
 
       if (this.aiState === "SLEEPING") {
         this.aiState = "IDLE";
@@ -2861,11 +2960,13 @@
 
       entity.alive = false;
       this.playActionAnim("wolf_eat", 0.78);
-      this.hunger = Math.max(0, this.hunger - (isVillager ? 58 : 48));
-      this.mood = Math.min(100, this.mood + 14);
-      this.bond = Math.min(100, this.bond + 9);
-      this.happyTimer = 0.55;
-      this.addGrowth(isVillager ? 2.0 : 1.6, particles, sfx);
+      const hungerDrop = isFeast ? 68 : isSeaMeat ? 58 : isVillager ? 58 : 48;
+      const growthGain = isFeast ? 4.2 : isSeaMeat ? 3.4 : isVillager ? 2.0 : 1.6;
+      this.hunger = Math.max(0, this.hunger - hungerDrop);
+      this.mood = Math.min(100, this.mood + (isFeast ? 22 : 14));
+      this.bond = Math.min(100, this.bond + (isFeast ? 14 : 9));
+      this.happyTimer = 0.6;
+      this.addGrowth(growthGain, particles, sfx);
 
       const action = isVillager ? "EAT_VILLAGER" : "EAT_GRAIN";
       this.weights[action] = Math.min(3.0, Number((this.weights[action] + 0.25).toFixed(2)));
@@ -2879,6 +2980,23 @@
         }
         this.pushLog("Được đút ăn Dân làng -> +Ác & +Thích ăn dân.");
         if (onVillagerEaten) onVillagerEaten(entity);
+      } else if (isFeast) {
+        this.shiftAlignment(+8, particles, sfx);
+        this.shiftPersonality({ kindness: +3 }, particles, null);
+        this.currentThought = "Mâm Lễ Vật Lễ Hội ngon tuyệt! Tạ ơn Thần & Dân làng!";
+        if (particles) {
+          this.spawnNoblePraiseVfx(particles);
+          particles.spawnText(this.x, this.y - this.drawHeight - 12, "🏮 Ăn Mâm Lễ Vật (+4.2% Lớn)", "#ffe880", 24);
+        }
+        this.pushLog("Thưởng thức Mâm Lễ Vật Lễ Hội (+4.2% Lớn, +8 Thiện).");
+      } else if (isSeaMeat) {
+        this.shiftAlignment(+4, particles, sfx);
+        this.currentThought = "Thịt Hải Quái săn chắc quá! Sức mạnh dâng trào!";
+        if (particles) {
+          this.spawnNoblePraiseVfx(particles);
+          particles.spawnText(this.x, this.y - this.drawHeight - 12, "🍖 Thịt Hải Quái (+3.4% Lớn)", "#ff9c7a", 24);
+        }
+        this.pushLog("Ăn Thịt Hải Quái săn được (+3.4% Lớn).");
       } else {
         this.shiftAlignment(+6, particles, sfx);
         this.currentThought = "Ngon miệng! Cảm ơn Thần đã ban Ngũ cốc.";
@@ -3283,6 +3401,195 @@
       this.commandMoveTo(this.homeX, this.homeY, particles);
     }
 
+    /**
+     * Chỉ Định Thần Thú (Direct Suggestion):
+     * Thần linh chỉ vào mục tiêu (Rừng, Mỏ, Ruộng, Công trình, Quái, Dân, Kho báu hay vị trí trên đảo).
+     * Sói Thần TỰ QUYẾT ĐỊNH có làm theo hay từ chối dựa trên Gắn Kết, Tự Chủ, Tâm Trạng, Thể Lực & Thánh Chỉ!
+     */
+    receiveGodSuggestion(suggestion, ctxObj = {}) {
+      if (!suggestion || this.isStunned()) return { accepted: false, reason: "busy" };
+      const { particles, sfx, village, island, onCollectTreasure } = ctxObj;
+      const kind = suggestion.kind || "move";
+      const target = suggestion.target || null;
+      const point = suggestion.point || (target ? { x: target.x, y: target.y } : null);
+      const label = suggestion.label || "khám phá vị trí đó";
+
+      const p = this.personality || { kindness: 50, diligence: 50, autonomy: 50, spirituality: 50 };
+      const arch = this.getArchetype();
+      const decreeMap = {
+        wood: "HELP_VILLAGE",
+        stone: "HELP_VILLAGE",
+        farm: "HELP_VILLAGE",
+        build: "HELP_VILLAGE",
+        entertain: "ENTERTAIN_VILLAGERS",
+        combat: "DEFEND_VILLAGE",
+      };
+      const actKey = decreeMap[kind] || null;
+
+      // 1. Các lý do từ chối rõ ràng theo bản năng & luật đảo
+      let refuseMsg = null;
+      let refuseFloat = "🐾 Sói từ chối!";
+      if (this.waveCombatLock && kind !== "combat") {
+        refuseMsg = "Đang có Hải Quái xâm lăng! Con phải chiến đấu bảo vệ đảo trước!";
+        refuseFloat = "⚔ Đang chiến đấu!";
+      } else if (actKey && this.habitDecrees[actKey] === "forbid") {
+        refuseMsg = "Ngài từng ban Thánh Chỉ cấm việc này rồi mà!";
+        refuseFloat = "🚫 Bị Thánh Chỉ cấm!";
+      } else if (this.energy < 16 && kind !== "combat") {
+        refuseMsg = "Con mệt lả rồi... để con chợp mắt một chút đã!";
+        refuseFloat = "💤 Sói quá mệt, từ chối!";
+      } else if (this.hunger > 84 && kind !== "farm" && kind !== "combat") {
+        refuseMsg = "Bụng con đói cồn cào quá, con phải tìm đồ ăn trước!";
+        refuseFloat = "🍖 Sói đang đói, từ chối!";
+      }
+
+      // 2. Nếu không vướng ràng buộc cứng -> tính xác suất Sói tự nguyện nghe lời
+      if (!refuseMsg) {
+        let chance = 0.56;
+        chance += (this.bond / 100) * 0.24; // Gắn kết cao -> dễ nghe lời
+        chance += ((this.mood - 50) / 50) * 0.14; // Vui vẻ -> hợp tác hơn
+        chance -= ((p.autonomy - 50) / 50) * 0.24; // Tự Chủ cao -> hay tự quyết trái ý
+        if (["wood", "stone", "farm", "build"].includes(kind)) {
+          chance += ((p.diligence - 50) / 50) * 0.18;
+        } else if (kind === "combat") {
+          chance += this.isEvil() || arch.id === "feral" ? 0.22 : 0.14;
+        } else if (kind === "bless_building" || kind === "entertain") {
+          chance += ((p.kindness - 50) / 50) * 0.2;
+        } else if (kind === "move" || kind === "treasure") {
+          chance += 0.1;
+        }
+        if (actKey && this.habitDecrees[actKey] === "allow") chance += 0.16;
+        if (arch.id === "free_spirit") chance -= 0.08;
+        chance = Math.max(0.18, Math.min(0.9, chance));
+
+        if (Math.random() >= chance) {
+          const stubbornLines =
+            p.autonomy >= 60
+              ? [
+                  "Hừm... con muốn tự làm theo ý mình hơn!",
+                  "Để sau đi Thần ơi, con thích tự do dạo đảo!",
+                  "Con không hứng thú với việc đó lúc này đâu!",
+                ]
+              : this.bond < 0
+              ? [
+                  "Gừ... con không muốn nghe lời lúc này!",
+                  "Con chưa tin tưởng để làm theo lệnh đó...",
+                ]
+              : [
+                  "Con lắc đầu nhé — giờ con đang bận ngắm đảo!",
+                  "Hôm nay con hơi lười, để con tự tính vậy!",
+                ];
+          refuseMsg = stubbornLines[Math.floor(Math.random() * stubbornLines.length)];
+          refuseFloat = "🐾 Sói lắc đầu từ chối!";
+        }
+      }
+
+      // Trường hợp TỪ CHỐI: thể hiện cá tính rõ ràng, không ép buộc
+      if (refuseMsg) {
+        this.currentThought = refuseMsg;
+        this.playActionAnim(this.isEvil() ? "wolf_roar_howl" : "wolf_idle_sit", 0.9);
+        this.shiftPersonality({ autonomy: +2 }, particles, sfx);
+        if (sfx) sfx.learn(false);
+        if (particles) {
+          if (point) particles.spawnRing(point.x, point.y, 40, "#ff9d76");
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, refuseFloat, "#ffb286", 22);
+        }
+        this.pushLog(`🐾 Từ chối chỉ định "${label}": ${refuseMsg}`);
+        return { accepted: false, reason: refuseMsg };
+      }
+
+      // Trường hợp ĐỒNG Ý: thực thi mục tiêu được chỉ định!
+      this.pendingQuestion = null;
+      this.learningWindow = null;
+      this.pendingDirectArrival = null;
+      this.carryingType = null;
+      this.bond = Math.min(100, this.bond + 2);
+      this.mood = Math.min(100, this.mood + 3);
+      if (["wood", "stone", "farm", "build"].includes(kind)) {
+        this.shiftPersonality({ diligence: +2 }, particles, sfx);
+      } else if (kind === "bless_building" || kind === "entertain") {
+        this.shiftPersonality({ kindness: +2, spirituality: +1 }, particles, sfx);
+      }
+
+      if (kind === "combat" && target && target.alive) {
+        this.targetEntity = target;
+        this.targetPoint = null;
+        this.aiState = "COMBAT";
+        this.currentThought = `Gầm vang! Lao tới tiêu diệt ${target.name || "Hải Quái"}!`;
+        this.playActionAnim("wolf_roar_howl", 0.7);
+      } else if (["build", "wood", "stone", "farm"].includes(kind) && target && target.alive) {
+        this.targetEntity = target;
+        this.targetPoint = null;
+        if (kind === "build") {
+          this.aiState = "HELP_BUILD";
+          this.setWorkAura("build", 13.0);
+        } else if (kind === "wood") {
+          this.aiState = "HELP_WOOD";
+          this.setWorkAura("wood", 13.0);
+        } else if (kind === "stone") {
+          this.aiState = "HELP_STONE";
+          this.setWorkAura("stone", 13.0);
+        } else {
+          this.aiState = "HELP_FARM";
+          this.setWorkAura("farm", 13.0);
+        }
+        this.currentThought = `Được thôi! Con đi ${label} ngay đây!`;
+        this.playActionAnim("wolf_happy_pet", 0.65);
+      } else if (kind === "entertain" && target && target.alive) {
+        this.targetEntity = target;
+        this.targetPoint = null;
+        this.aiState = "ENTERTAIN_VILLAGERS";
+        this.currentThought = "Vui quá! Chạy tới chơi đùa & ban phước cho dân làng!";
+        this.playActionAnim("wolf_happy_pet", 0.65);
+      } else if (kind === "bless_building" && target && target.alive && point) {
+        this.aiState = "COMMAND_MOVE";
+        this.targetEntity = null;
+        this.targetPoint = { x: point.x, y: point.y + 38 };
+        this.pendingDirectArrival = {
+          kind: "bless_building",
+          target,
+          village,
+          onCollectTreasure,
+        };
+        this.currentThought = `Tuân ý! Qua ban phước & canh gác ${target.name || "công trình"}!`;
+        this.playActionAnim("wolf_happy_pet", 0.65);
+      } else if (kind === "treasure" && target && target.alive && point) {
+        this.aiState = "COMMAND_MOVE";
+        this.targetEntity = null;
+        this.targetPoint = { x: point.x, y: point.y };
+        this.pendingDirectArrival = {
+          kind: "treasure",
+          target,
+          onCollectTreasure,
+        };
+        this.currentThought = "Ồ kho báu bãi cát! Để con chạy ra đào về!";
+        this.playActionAnim("wolf_happy_pet", 0.6);
+      } else if (point) {
+        this.aiState = "COMMAND_MOVE";
+        this.targetEntity = null;
+        this.targetPoint = { x: point.x, y: point.y };
+        this.currentThought = `Được rồi! Con sẽ dạo qua ${label}!`;
+        this.playActionAnim("wolf_happy_pet", 0.55);
+      }
+
+      if (sfx) sfx.fetch();
+      if (particles) {
+        if (point) {
+          particles.spawnRuneCircle(point.x, point.y, {
+            radius: 56,
+            color: this.isEvil() ? "#ff8855" : "#ffe27a",
+            secondary: "#7cf5ff",
+            duration: 1.5,
+            glyphs: 8,
+            starPoints: 6,
+          });
+        }
+        particles.spawnText(this.x, this.y - this.drawHeight - 16, `✨ Sói đồng ý: ${label}!`, "#8ef7c8", 22);
+      }
+      this.pushLog(`✨ Sói đồng ý chỉ định: ${label}.`);
+      return { accepted: true, reason: null };
+    }
+
     pickWeighted(options) {
       const total = options.reduce((sum, o) => sum + o.weight, 0);
       if (total <= 0) return options[0]?.key || null;
@@ -3332,9 +3639,15 @@
 
     /** Bộ não AI sinh hoạt sống động (gồm cơ chế THINKING, Tự niệm phép & Thói quen Ngày/Đêm) */
     decideNextBehavior(resources, villagers, village, island, enemies = [], sunState = null) {
-      const grains = resources.filter(
-        (r) => r.alive && r.kind === "grain" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+      const specialFoods = resources.filter(
+        (r) => r.alive && (r.kind === "feast" || r.kind === "sea_meat") && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
       );
+      const grains =
+        specialFoods.length > 0
+          ? specialFoods
+          : resources.filter(
+              (r) => r.alive && r.kind === "grain" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+            );
       const trees = resources.filter(
         (r) => r.alive && r.kind === "tree" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
       );
@@ -3672,11 +3985,16 @@
       this.targetEntity = null;
       this.aiState = "IDLE";
       this.decisionCooldown = 7.5 + Math.random() * 3.5;
-      this.hunger = Math.max(0, this.hunger - 55);
-      this.mood = Math.min(100, this.mood + 10);
 
       const isVillager = action === "EAT_VILLAGER";
-      this.addGrowth(isVillager ? 1.5 : 1.2, particles, sfx);
+      const isFeast = target && target.kind === "feast";
+      const isSeaMeat = target && target.kind === "sea_meat";
+      const hungerDrop = isFeast ? 68 : isSeaMeat ? 58 : 55;
+      const growthGain = isFeast ? 4.2 : isSeaMeat ? 3.5 : isVillager ? 1.5 : 1.2;
+
+      this.hunger = Math.max(0, this.hunger - hungerDrop);
+      this.mood = Math.min(100, this.mood + (isFeast ? 20 : 10));
+      this.addGrowth(growthGain, particles, sfx);
       if (sfx) sfx.eat(isVillager);
 
       if (isVillager) {
@@ -3696,6 +4014,23 @@
         }
         this.pushLog("Tự ý ăn Dân làng (-16 Thiện).");
         if (onVillagerEaten) onVillagerEaten(target);
+      } else if (isFeast) {
+        this.shiftAlignment(+8, particles, sfx);
+        this.shiftPersonality({ kindness: +3 }, particles, null);
+        this.currentThought = "Mâm Lễ Vật thơm lừng! Thật hân hoan trong Lễ Hội!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 10, "🏮 Thưởng Lễ Vật! (+4.2% Lớn)", "#ffe880", 25);
+          particles.spawnBurst(target.x, target.y - 12, 14, ["#ffe27a", "#ff8f52", "#ffffff"], 70);
+        }
+        this.pushLog("Thưởng thức Mâm Lễ Vật Lễ Hội (+4.2% Lớn, +8 Thiện).");
+      } else if (isSeaMeat) {
+        this.shiftAlignment(+4, particles, sfx);
+        this.currentThought = "Thịt Hải Quái bổ dưỡng! Cảm thấy mạnh mẽ hẳn lên!";
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight - 10, "🍖 Ăn Thịt Hải Quái! (+3.5% Lớn)", "#ff9c7a", 24);
+          particles.spawnBurst(target.x, target.y - 12, 12, ["#ff7866", "#ffe27a"], 65);
+        }
+        this.pushLog("Ăn Thịt Hải Quái ven biển (+3.5% Lớn).");
       } else {
         this.shiftAlignment(+5, particles, sfx);
         this.currentThought = "No bụng với Ngũ cốc vàng!";
@@ -4329,10 +4664,29 @@
             }
           }
         } else if (this.aiState === "COMMAND_MOVE" && this.targetPoint) {
-          if (this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(1.05), dt, island, particles)) {
+          if (this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(1.08), dt, island, particles)) {
+            const arrival = this.pendingDirectArrival;
+            this.pendingDirectArrival = null;
             this.targetPoint = null;
+            if (arrival && arrival.kind === "bless_building" && arrival.target && arrival.target.alive) {
+              const b = arrival.target;
+              b.hp = Math.min(b.maxHp, (b.hp || b.maxHp) + Math.round(b.maxHp * 0.25));
+              if (arrival.village) arrival.village.addMana(8);
+              this.playActionAnim("wolf_roar_howl", 0.9);
+              if (particles) {
+                particles.spawnRuneCircle(b.x, b.y, { radius: 74, color: "#ffe27a", secondary: "#7cf5ff", duration: 1.8, glyphs: 8 });
+                particles.spawnText(b.x, b.y - 54, `✨ Thần Thú ban phước ${b.name}! (+8 Mana)`, "#ffe27a", 21);
+              }
+              this.currentThought = `Đã ban phước & gia cố ${b.name}!`;
+            } else if (arrival && arrival.kind === "treasure" && arrival.target && arrival.target.alive) {
+              if (typeof arrival.onCollectTreasure === "function") {
+                arrival.onCollectTreasure(arrival.target, "wolf");
+              }
+              this.playActionAnim("wolf_happy_pet", 0.8);
+              this.currentThought = "Đào được báu vật ven biển rồi!";
+            }
             this.aiState = "IDLE";
-            this.decisionCooldown = 3.0;
+            this.decisionCooldown = 2.8;
           }
         } else if (this.aiState === "ROAM_ISLAND" && this.targetPoint) {
           if (this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(0.88), dt, island, particles)) {
