@@ -882,6 +882,27 @@
       return false;
     }
 
+    /** Hỗ trợ tăng tiến độ xây dựng theo lượng liên tục (dùng cho dân hậu phương & hỗ trợ xây) */
+    addProgress(amount, particles, sfx, onComplete) {
+      if (this.built || !this.alive) return false;
+      const step = Math.max(0, Number(amount) || 0);
+      if (step <= 0) return false;
+      this.progress = Math.min(1, this.progress + step);
+      this.shakeTimer = Math.max(this.shakeTimer, 0.08);
+      if (this.progress >= 1) {
+        this.built = true;
+        this.hp = this.maxHp;
+        if (sfx) sfx.buildDone();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 8, this.type === "wonder" ? 120 : 72, "#ffe28a");
+          particles.spawnText(this.x, this.y - this.h + 4, `HOÀN THÀNH ${this.name.toUpperCase()}!`, "#9ef5c8", 22);
+        }
+        if (onComplete) onComplete(this);
+        return true;
+      }
+      return false;
+    }
+
     destroy(particles) {
       if (!this.alive) return;
       this.alive = false;
@@ -1243,6 +1264,12 @@
       this.festivalOfferingTick = 4.2;
       this.festivalLanternTick = 0.15;
       this.festivalsHeld = (this.festivalsHeld || 0) + 1;
+      if (typeof this.onFestivalStart === "function") {
+        this.onFestivalStart(ctx);
+      }
+      if (typeof ctx.onFestivalStarted === "function") {
+        ctx.onFestivalStarted();
+      }
 
       this.addMana(18);
       if (creature && creature.equipment) {
@@ -1348,6 +1375,22 @@
         effectiveCount: top.length,
         hpBonus,
         atkBonus,
+      };
+    }
+
+    /** Buff chiến đấu cho Dân Quân dựa theo số lượng & cấp độ Tháp Canh + Đài Chiến Thần */
+    getMilitiaBonusStats() {
+      let towerLevels = 0;
+      let shrineLevels = 0;
+      for (const b of this.buildings) {
+        if (!b.alive || !b.built) continue;
+        const lv = Math.max(1, Math.floor(b.level || 1));
+        if (b.type === "tower") towerLevels += lv;
+        else if (b.type === "shrine") shrineLevels += lv;
+      }
+      return {
+        hpBonus: Math.min(180, towerLevels * 18 + shrineLevels * 24),
+        atkBonus: Math.min(28, towerLevels * 2 + shrineLevels * 4),
       };
     }
 
@@ -1488,15 +1531,16 @@
     }
 
     addWood(amount) {
-      this.wood += amount;
+      this.wood += Math.round(amount);
     }
 
     addStone(amount) {
-      this.stone += amount;
+      this.stone += Math.round(amount);
     }
 
-    addGrain(amount) {
-      this.grain += Math.round(amount * this.getGrainMultiplier());
+    addGrain(amount, opts = null) {
+      const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier();
+      this.grain += Math.round(amount * mult);
     }
 
     addMana(amount) {

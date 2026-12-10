@@ -557,6 +557,7 @@
       this.breedingPartner = null;
       this.breedingTimeout = 0;
       this._schoolSpeedMult = 1;
+      this.isStranded = false;
     }
 
     cancelBreeding() {
@@ -671,6 +672,7 @@
     }
 
     grab() {
+      this.isStranded = false;
       this.cancelBreeding();
       super.grab();
       this.target = null;
@@ -753,6 +755,18 @@
       }
 
       if (this.updateZPhysics(dt, island, particles, sfx, onSplashInSea, onLandedOnLand)) {
+        return;
+      }
+
+      // Dân bị kẹt ở bãi đá trong Thỉnh Cầu: đứng yên tại chỗ & vẫy tay kêu cứu SOS!
+      if (this.isStranded) {
+        this.isMoving = false;
+        this.carrying = null;
+        this.workTarget = null;
+        this.target = null;
+        if (!this.emote || Math.random() < dt * 1.6) {
+          this.showEmote("🆘", "#ff4757", 2.0);
+        }
         return;
       }
 

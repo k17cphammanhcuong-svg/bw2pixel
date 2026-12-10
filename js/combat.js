@@ -1063,6 +1063,8 @@
                   sfx: null,
                   triggerShake: null,
                   attacker: this,
+                  village,
+                  onEnemyKilled: ctxObj.onEnemyKilled,
                 });
               }
             } else {
@@ -1156,7 +1158,14 @@
           const effAtk = Math.round(this.atk * bmAtkMult);
 
           if (chosen.kind === "wolf") {
-            creature.takeDamage(effAtk, { particles, sfx, triggerShake, attacker: this });
+            creature.takeDamage(effAtk, {
+              particles,
+              sfx,
+              triggerShake,
+              attacker: this,
+              village,
+              onEnemyKilled: ctxObj.onEnemyKilled,
+            });
           } else if (chosen.kind === "militia") {
             t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
           } else if (chosen.kind === "villager") {
@@ -1174,8 +1183,19 @@
           } else if (chosen.kind === "building") {
             t.takeDamage(effAtk, particles, sfx);
           } else if (chosen.kind === "altar" && village) {
-            village.mana = Math.max(0, village.mana - 6);
-            if (particles) particles.spawnText(t.x, t.y - 84, "-6 Mana!", "#ff6647", 20);
+            village.mana = Math.max(0, village.mana - 8);
+            if (village.festivalBlessing > 0) {
+              village.festivalBlessing = Math.max(0, village.festivalBlessing - 6);
+            }
+            if (village.mana <= 0 && village.grain > 0) {
+              village.grain = Math.max(0, village.grain - 5);
+            }
+            if (triggerShake) triggerShake(8, 0.22);
+            if (sfx) sfx.hit(true);
+            if (particles) {
+              particles.spawnRing(t.x, t.y - 10, 85, "#ff3b4e");
+              particles.spawnText(t.x, t.y - 88, "⚠ ĐỀN THỜ BỊ TẤN CÔNG! (-8 Mana · Mất Phúc Lành)", "#ff596b", 22);
+            }
           }
 
           // Boss & Thần Thú Địch mỗi đòn thứ 3 tung Sóng Chấn Động!
@@ -1198,7 +1218,14 @@
               }
             }
             if (creature && !creature.isStunned() && Math.hypot(creature.x - this.x, creature.y - this.y) <= 175) {
-              creature.takeDamage(Math.round(effAtk * 0.45), { particles, sfx: null, triggerShake: null, attacker: this });
+              creature.takeDamage(Math.round(effAtk * 0.45), {
+                particles,
+                sfx: null,
+                triggerShake: null,
+                attacker: this,
+                village,
+                onEnemyKilled: ctxObj.onEnemyKilled,
+              });
             }
           }
         }
@@ -1360,17 +1387,31 @@
         ctx.restore();
       }
 
-      // Nhãn tụ lực Boss / Thần Thú Địch
+      // Nhãn tụ lực Boss / Thần Thú Địch nổi bật kêu gọi Ngắt Chiêu bằng Sét / Thiên Thạch
       if (this.isBossLike() && this.bossCastState) {
         ctx.save();
+        const flash = 0.65 + 0.35 * Math.sin(this.animTime * 14);
+        const castName =
+          this.bossCastState === "flame_leap"
+            ? "HỎA DIỆM"
+            : this.bossCastState === "glacial_slam"
+              ? "BÃO TUYẾT"
+              : this.bossCastState === "tidal_slam"
+                ? "THỦY TRIỀU"
+                : "TRIỆU HỒI";
+        const castLbl = `⚡ NGẮT CHIÊU ${castName} (${this.bossCastTimer.toFixed(1)}s) · DÙNG SÉT!`;
         ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
         ctx.textAlign = "center";
-        ctx.fillStyle = "#ff9bb8";
-        const castLbl =
-          this.bossCastState === "tidal_slam"
-            ? `⚠ TỤ LỰC THỦY TRIỀU (${this.bossCastTimer.toFixed(1)}s)`
-            : `⚠ TỤ LỰC TRIỆU HỒI (${this.bossCastTimer.toFixed(1)}s)`;
-        ctx.fillText(castLbl, Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 22));
+        const tw = Math.ceil(ctx.measureText(castLbl).width) + 20;
+        const bx = Math.round(this.x - tw / 2);
+        const by = Math.round(this.y - this.z - this.drawHeight - 44);
+        ctx.fillStyle = "rgba(32, 8, 18, 0.92)";
+        ctx.fillRect(bx, by, tw, 24);
+        ctx.strokeStyle = `rgba(255, 224, 112, ${flash.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, tw, 24);
+        ctx.fillStyle = "#ffe880";
+        ctx.fillText(castLbl, Math.round(this.x), by + 16);
         ctx.restore();
       } else if (this.stunTimer > 0) {
         ctx.save();
@@ -1478,7 +1519,7 @@
 
       // Trạng thái: "COUNTDOWN" | "WARNING" | "ACTIVE"
       this.state = "COUNTDOWN";
-      this.countdown = 75.0; // Đủ thời gian phát triển làng & chuẩn bị phòng thủ
+      this.countdown = 48.0; // Nhịp mở màn gọn gàng (48s), đủ phân công dân & chuẩn bị phòng thủ
       this.warningTimer = 0;
       this.activeBeach = null;
 
@@ -1547,7 +1588,12 @@
     }
 
     pickBeach() {
-      return this.beaches[this.waveNumber % 3];
+      const idx = Math.max(0, this.waveNumber - 1);
+      // Đợt 1-3 đổ bộ 3 bãi phía Nam dễ quan sát; từ Đợt 4 mở rộng toàn bộ 5 bãi biển cả Bắc & Nam!
+      if (this.waveNumber <= 3) {
+        return this.beaches[idx % 3];
+      }
+      return this.beaches[idx % this.beaches.length];
     }
 
     /** Thả ngẫu nhiên 1 Hải Quái Ăn Thịt trồi lên từ đại dương (ưu tiên gần Bến Thuyền nếu có!) */
@@ -1742,17 +1788,18 @@
         this.totalKilled += prevPredLen - this.seaPredators.length;
       }
 
-      // Sinh Hải Quái Ăn Thịt ngẫu nhiên khi không có Boss đang hoạt động và có đủ dân làng
+      // Sinh Hải Quái Ăn Thịt ngẫu nhiên CHỈ ngoài đợt sóng chính, không có Boss & không trong thời gian hồi phục sau đợt
       const hasActiveBoss = Boolean(this.getActiveBoss());
+      const suppressPredators = Boolean(ctxObj.suppressPredators || this.state === "ACTIVE" || this.state === "WARNING");
       const aliveVillagers = villagers ? villagers.filter((v) => v.alive && !v.inHouse).length : 0;
       const dockCount = village ? village.buildings.filter((b) => b.alive && b.built && b.type === "dock").length : 0;
-      if (!hasActiveBoss && aliveVillagers >= 2 && this.seaPredators.length < (dockCount >= 2 ? 2 : 1)) {
+      if (!suppressPredators && !hasActiveBoss && aliveVillagers >= 2 && this.seaPredators.length < (dockCount >= 2 ? 2 : 1)) {
         // Bến Thuyền tạo mùi cá nên rút ngắn nhẹ chu kỳ Hải Quái rình bờ
         const rateMult = 1 + Math.min(0.45, dockCount * 0.16);
         this.predatorTimer -= dt * rateMult;
         if (this.predatorTimer <= 0) {
           this.spawnSeaPredator(ctxObj);
-          this.predatorTimer = 50 + Math.random() * 28;
+          this.predatorTimer = 54 + Math.random() * 26;
         }
       }
 
@@ -1922,13 +1969,30 @@
       this.entityType = "militia";
       this.sprites = sprites;
       this.slotIndex = slotIndex;
+      this.baseMaxHp = 95;
       this.maxHp = 95;
       this.hp = 95;
       this.baseAtk = 14;
+      this.scaledAtk = 14;
       this.attackCooldown = 0;
       this.hitFlash = 0;
       this.patrolAngle = slotIndex * ((Math.PI * 2) / 6);
       this.alignmentMode = "neutral"; // "good" | "neutral" | "evil"
+    }
+
+    syncScaledStats(village, waveNumber = 0) {
+      const bStats = village && typeof village.getMilitiaBonusStats === "function"
+        ? village.getMilitiaBonusStats()
+        : { hpBonus: 0, atkBonus: 0 };
+      const waveLv = Math.max(0, Math.floor(waveNumber || 0));
+      const nextMaxHp = Math.round(this.baseMaxHp + bStats.hpBonus + waveLv * 12);
+      const nextAtk = Math.round(this.baseAtk + bStats.atkBonus + waveLv * 1.8);
+      if (nextMaxHp > this.maxHp) {
+        this.hp = Math.min(nextMaxHp, this.hp + (nextMaxHp - this.maxHp));
+      }
+      this.maxHp = nextMaxHp;
+      this.hp = Math.min(this.maxHp, this.hp);
+      this.scaledAtk = nextAtk;
     }
 
     takeDamage(amount, particles, sfx, alignment = 0) {
@@ -1955,7 +2019,8 @@
 
     update(dt, ctxObj) {
       if (!this.alive) return;
-      const { island, village, creature, enemies = [], particles, sfx, onEnemyKilled } = ctxObj;
+      const { island, village, creature, enemies = [], particles, sfx, onEnemyKilled, waveNumber = 0 } = ctxObj;
+      this.syncScaledStats(village, waveNumber);
       this.animTime += dt;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
@@ -2021,7 +2086,7 @@
           this.updateFacing(target.x - this.x);
           if (this.attackCooldown <= 0) {
             this.attackCooldown = isEvil ? 0.72 : 0.92;
-            const atkDmg = Math.round(this.baseAtk * (isEvil ? 1.4 : 1.0));
+            const atkDmg = Math.round((this.scaledAtk || this.baseAtk) * (isEvil ? 1.4 : 1.0));
             const ang = Math.atan2(target.y - this.y, target.x - this.x);
             target.takeDamage(atkDmg, {
               particles,

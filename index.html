@@ -24,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Philosopher:wght@700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261209n" />
+  <link rel="stylesheet" href="style.css?v=20261209r" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -44,8 +44,21 @@
           <button id="btnCancelDirect" class="mythic-btn btn-cancel-direct" type="button" title="Hủy Chỉ Định (Esc)">✕ Hủy</button>
         </div>
 
-        <!-- Dải nhắc trạng thái cảm ứng (chỉ hiện trên màn hình chạm khi đang chọn Phép hoặc đặt Bản thiết kế) -->
-        <div id="touchModeChip" class="touch-mode-chip hidden" role="status" aria-live="polite"></div>
+        <!-- Dải trạng thái cảm ứng (chạm bật/tắt khóa niệm liên tục hoặc hủy về Bàn Tay) -->
+        <div id="touchModeChip" class="touch-mode-chip hidden" role="status" aria-live="polite">
+          <span id="touchModeText" class="touch-mode-text"></span>
+          <button id="btnToggleSpellLock" class="touch-chip-btn hidden" type="button" aria-pressed="false" title="Chuyển giữa Niệm 1 lần và Khóa niệm liên tục">
+            🔓 1 lần
+          </button>
+          <button id="btnCancelTouchMode" class="touch-chip-btn touch-chip-cancel" type="button" aria-label="Quay về Bàn Tay" title="Quay về Bàn Tay">
+            ✕
+          </button>
+        </div>
+
+        <!-- Thanh Chiến Thuật Giao Tranh (Chạm ngay để chọn Sét ngắt chiêu Boss · Nhắc Combo · Nghỉ Hồi Phục 20s) -->
+        <button id="combatTacticsBar" class="combat-tactics-bar hidden" type="button" role="status" aria-live="polite">
+          <span id="combatTacticsText" class="combat-tactics-text">☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh Vệ</span>
+        </button>
 
         <!-- Chỉ dẫn 3 bước khởi đầu -->
         <div id="guideBanner" class="guide-banner hidden" role="status" aria-live="polite">
@@ -250,6 +263,7 @@
       <div class="hud-zone hud-zone-actions">
         <div class="hud-action-btns">
           <div id="wolfTagGroup" class="wolf-tag-group">
+            <span id="wolfTagAlertDot" class="wolf-tag-alert-dot hidden" aria-hidden="true" title="Có Ấn Ký mới hoặc có thể Đột Phá Thần Thú!"></span>
             <button
               id="btnMind"
               class="mythic-btn btn-drawer-toggle wolf-tag-btn"
@@ -448,11 +462,19 @@
       <div id="mindTabMind" class="drawer-body">
         <section id="questCard" class="drawer-quest" aria-label="Nhiệm vụ huấn luyện của Thần">
           <div class="quest-head">
-            <strong id="questTitle">📜 Nhiệm Vụ 1/5</strong>
+            <strong id="questTitle">📜 Nhiệm Vụ 1/10</strong>
             <span id="questProg" class="quest-prog">0/1</span>
           </div>
+          <div class="quest-progress-track" aria-hidden="true">
+            <div id="questBarFill" class="quest-progress-fill" style="width: 0%"></div>
+          </div>
           <p id="questDesc" class="quest-desc">Trả lời 1 lần Thỉnh Ý của Sói Thần để định hình thói quen đầu tiên.</p>
-          <div id="questReward" class="quest-reward">Thưởng: +25 Mana · +8% Lớn</div>
+          <div class="quest-footer">
+            <div id="questReward" class="quest-reward">Thưởng: +30 Mana · +3% Lớn</div>
+            <button id="btnQuestGuide" class="mythic-btn btn-sm quest-guide-btn" type="button" title="Lia camera hoặc mở đúng mục tiêu của nhiệm vụ hiện tại">
+              🎯 Dẫn tới
+            </button>
+          </div>
         </section>
 
         <section class="drawer-section">
@@ -741,16 +763,16 @@
 
           <!-- Tab 2: Phép Thuật -->
           <div id="dockPanelSpell" class="dock-panel hidden" data-dock-panel="spell" role="tabpanel">
-            <button id="btnSpellRain" class="mythic-btn btn-rain" type="button" title="Phím 1 · PC: Chuột phải / Vẽ O · Điện thoại: chọn rồi chạm bản đồ để gọi Mưa">
+            <button id="btnSpellRain" class="mythic-btn btn-rain" type="button" title="Mưa Phép (15M): Chạm/kéo ngắm trên đảo rồi thả tay để niệm">
               <kbd class="keycap">1</kbd> ☁ Mưa <small>15M</small>
             </button>
-            <button id="btnSpellLightning" class="mythic-btn btn-lightning" type="button" title="Phím 2 · PC: Chuột phải / Vẽ Z · Điện thoại: chọn rồi chạm bản đồ để giáng Sét">
+            <button id="btnSpellLightning" class="mythic-btn btn-lightning" type="button" title="Giáng Sét (25M): Gây sát thương &amp; Ngắt Chiêu Boss (+18M)">
               <kbd class="keycap">2</kbd> ⚡ Sét <small>25M</small>
             </button>
-            <button id="btnSpellShield" class="mythic-btn btn-shield" type="button" title="Phím 3 · Khiên Thánh: hồi HP & bọc giáp Sói + sửa công trình quanh điểm chạm (20M)">
+            <button id="btnSpellShield" class="mythic-btn btn-shield" type="button" title="Khiên Thánh (20M): Hồi máu Sói &amp; sửa công trình quanh vùng chạm">
               <kbd class="keycap">3</kbd> 🛡 Khiên <small>20M</small>
             </button>
-            <button id="btnSpellMeteor" class="mythic-btn btn-meteor" type="button" title="Phím 4 · Thiên Thạch: giáng vụ nổ 160 sát thương diện rộng lên quái biển (35M)">
+            <button id="btnSpellMeteor" class="mythic-btn btn-meteor" type="button" title="Thiên Thạch (35M): 160 ST diện rộng &amp; Ngắt Chiêu Boss">
               <kbd class="keycap">4</kbd> ☄ Thiên Thạch <small>35M</small>
             </button>
           </div>
@@ -763,7 +785,10 @@
             <button id="btnOffering" class="mythic-btn btn-gold" type="button" title="Hiến tế 40 Gỗ · 25 Đá · 25 Lúa tại Đền Thờ -> +45 Niềm Tin · +18 Kim Cương · +2% Lớn · +22% Phúc Lành">
               ⛩ Hiến Tế <small>40G·25Đ·25L</small>
             </button>
-            <button id="btnFestival" class="mythic-btn btn-festival" type="button" title="Phúc Lành Lễ Hội Làng: đạt 100% sẽ tự mở Lễ Hội 22 giây (x2 Niềm Tin, dâng Kim Cương & Mâm Lễ cho Sói). Bấm khi đầy để kích hoạt hoặc xem Đền Thờ!">
+            <button id="btnTradeSurplus" class="mythic-btn btn-cyan" type="button" title="Đổi Gỗ &amp; Lúa dư (90 Gỗ · 80 Lúa) lấy +35 Đá · +12 Kim Cương · +15% Phúc Lành Lễ Hội (giảm 20% chi phí khi có Chợ Đảo)">
+              ⚖ Đổi Hàng <small>90G·80L</small>
+            </button>
+            <button id="btnFestival" class="mythic-btn btn-festival" type="button" title="Phúc Lành Lễ Hội Làng: đạt 100% tự mở Lễ Hội 22s, hoặc bấm khi ≥60% kèm 80 Lúa để mở Lễ Hội sớm ngay lập tức!">
               🏮 Lễ Hội <small id="festivalPctText">0%</small>
             </button>
             <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 15 Dân · 75M): Giáng 7 tia sét thần phạt toàn đảo lên Hải Quái &amp; Thần Thú Địch!">
@@ -857,13 +882,13 @@
     </div>
   </main>
 
-  <script src="js/assets.js?v=20261209p"></script>
-  <script src="js/village.js?v=20261209n"></script>
+  <script src="js/assets.js?v=20261209r"></script>
+  <script src="js/village.js?v=20261209r"></script>
   <script src="js/tools.js?v=20261209j"></script>
   <script src="js/entities.js?v=20261209n"></script>
   <script src="js/equipment.js?v=20261209n"></script>
-  <script src="js/combat.js?v=20261209n"></script>
-  <script src="js/creature.js?v=20261209p"></script>
-  <script src="js/main.js?v=20261209p"></script>
+  <script src="js/combat.js?v=20261209r"></script>
+  <script src="js/creature.js?v=20261209r"></script>
+  <script src="js/main.js?v=20261209r"></script>
 </body>
 </html>

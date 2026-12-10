@@ -883,7 +883,13 @@
       // Phản đòn từ Chiến Giáp
       if (attacker && attacker.alive && eq.reflectPct > 0) {
         const refDmg = Math.max(2, Math.round(amount * (eq.reflectPct / 100)));
-        attacker.takeDamage(refDmg, { particles, sfx: null, source: "wolf" });
+        attacker.takeDamage(refDmg, {
+          particles,
+          sfx: null,
+          source: "wolf",
+          village: opts.village,
+          onKilled: opts.onEnemyKilled,
+        });
       }
 
       if (attacker && attacker.alive && this.aiState !== "COMBAT" && !this.isActionForbidden("DEFEND_VILLAGE")) {
@@ -4335,7 +4341,10 @@
       this.combatStanceBlend += (stanceTarget - this.combatStanceBlend) * Math.min(1, dt * 6.5);
 
       if (combatLocked) {
-        // Xóa sạch mọi tính năng xen ngang: Thỉnh Ý, Bong bóng suy nghĩ, Học quan sát, Tương tác đảo, Ngủ
+        // Lưu tạm Thỉnh Ý đang chờ thay vì xóa mất để người chơi trả lời tiếp sau khi dọn sạch quái!
+        if (this.pendingQuestion && !this._pausedQuestion) {
+          this._pausedQuestion = this.pendingQuestion;
+        }
         this.thinking = null;
         this.pendingQuestion = null;
         this.learningWindow = null;
@@ -4358,6 +4367,12 @@
             ? "Kẻ xâm lăng dám bước lên đảo?! Hỏa Lang sẽ thiêu rụi chúng!"
             : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
         }
+      } else if (this._pausedQuestion && !this.pendingQuestion && !this.isStunned()) {
+        // Khôi phục lại câu hỏi Thỉnh Ý đã tạm ẩn trong lúc đánh quái
+        this.pendingQuestion = this._pausedQuestion;
+        this._pausedQuestion = null;
+        this.aiState = "WAITING_DECREE";
+        this.currentThought = this.pendingQuestion.questionText || this.currentThought;
       }
 
       // TRẠNG THÁI NGỦ (SLEEPING -> chỉ hoạt động khi KHÔNG trong đợt chiến đấu)
@@ -5611,22 +5626,70 @@
         castChargeRatio = 1 - Math.max(0, this.thinking.timer / Math.max(0.1, this.thinking.maxTime));
       }
 
-      // Giữ Sói luôn đứng cố định đúng vị trí (this.x, this.y), không bật nhảy và không lướt thân khi đánh quái
+      // Giữ Sói luôn đứng cố định đúng vị trí (this.x, this.y), bổ sung tín hiệu hình thể tinh tế cho 2 ảnh tĩnh
       const drawX = this.x;
       const drawY = this.y;
       const pivotY = drawY - this.z;
-      const bodyTilt = this.isHeld
-        ? Math.sin(this.animTime * 12) * 0.12
-        : this.isMoving && !this.actionAnim
-        ? Math.sin(this.animTime * (this.bounceSpeed || 9)) * 0.025
-        : 0;
-      const stance = this.combatStanceBlend || 0;
+      const isSleeping = this.aiState === "SLEEPING" && !this.isStunned();
+      const isEating = actKey === "wolf_eat" || actKey === "wolf_feast";
+      const isMeleeStrike = actKey === "wolf_attack_bite" || (this.clawVfx && this.clawVfx.length > 0);
+      const isCasting = isRainCast || isLightningCast || isThinkingSpell;
+      const isStunnedNow = this.isStunned();
+
+      let bodyTilt = 0;
       let scaleX = 1;
       let scaleY = 1;
-      if (!this.isMoving && !this.actionAnim && !this.isStunned()) {
-        const breathe = Math.sin(this.animTime * 2.4);
-        scaleX = 1 - breathe * 0.01;
-        scaleY = 1 + breathe * 0.012;
+      const stance = this.combatStanceBlend || 0;
+
+      if (this.isHeld) {
+        bodyTilt = Math.sin(this.animTime * 12) * 0.12;
+      } else if (isStunnedNow) {
+        // Choáng / kiệt sức: rũ thấp & lắc nhẹ chậm rãi
+        bodyTilt = Math.sin(this.animTime * 4.2) * 0.085;
+        scaleX = 1.05;
+        scaleY = 0.89;
+      } else if (isSleeping) {
+        // Ngủ: ép thấp người ấm áp + nhịp thở sâu chậm
+        const sleepBreath = Math.sin(this.animTime * 1.8);
+        bodyTilt = -0.065 * (this.facing || 1);
+        scaleX = 1.07 + sleepBreath * 0.025;
+        scaleY = 0.85 - sleepBreath * 0.025;
+      } else if (isEating) {
+        // Ăn: nhịp nhai gọn gàng tại chỗ
+        const chew = Math.abs(Math.sin(this.animTime * 11));
+        bodyTilt = 0.055 * (this.facing || 1) * chew;
+        scaleX = 1 + chew * 0.04;
+        scaleY = 1 - chew * 0.045;
+      } else if (isMeleeStrike) {
+        // Đánh cận chiến: đứng trụ cố định, chỉ dồn lực co-giãn sắc gọn theo cú vung vuốt
+        const strikeT = this.actionAnim
+          ? Math.sin(Math.min(1, this.actionAnim.timer / Math.max(0.08, this.actionAnim.duration)) * Math.PI)
+          : 0.75;
+        bodyTilt = 0.06 * (this.facing || 1) * strikeT;
+        scaleX = 1 + strikeT * 0.075;
+        scaleY = 1 - strikeT * 0.05;
+      } else if (isCasting) {
+        // Niệm phép: vươn cao tụ linh khí
+        const castPulse = Math.sin(this.animTime * 9) * 0.02;
+        scaleX = 0.96 - castPulse;
+        scaleY = 1.06 + castPulse;
+      } else if (this.slapFlash > 0) {
+        // Bị phạt / tát nhẹ: rụt vai giật mình
+        const flinch = Math.min(1, this.slapFlash / 0.35);
+        bodyTilt = -0.07 * (this.facing || 1) * flinch;
+        scaleX = 1 + 0.06 * flinch;
+        scaleY = 1 - 0.08 * flinch;
+      } else if (this.isMoving && !this.actionAnim) {
+        // Đi bộ: nghiêng nhịp bước chân nhẹ
+        const stride = Math.sin(this.animTime * (this.bounceSpeed || 9));
+        bodyTilt = stride * 0.03;
+        scaleX = 1 + Math.abs(stride) * 0.015;
+        scaleY = 1 - Math.abs(stride) * 0.015;
+      } else {
+        // Đứng yên: nhịp thở sống động (sẵn sàng chiến đấu thở mạnh hơn nhẹ)
+        const breathe = Math.sin(this.animTime * (stance > 0.35 ? 3.8 : 2.4));
+        scaleX = 1 - breathe * (stance > 0.35 ? 0.016 : 0.012);
+        scaleY = 1 + breathe * (stance > 0.35 ? 0.02 : 0.015);
       }
 
       const dx = Math.round(-destW / 2);
@@ -5918,6 +5981,17 @@
         ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), rx, ry, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+        // 3 ngôi sao choáng quay vòng trên đầu giúp nhìn phát biết ngay Sói đang hồi sức
+        const starCy = Math.round(pivotY - visH * 0.96);
+        for (let k = 0; k < 3; k++) {
+          const ang = this.animTime * 3.4 + (Math.PI * 2 * k) / 3;
+          const sx = Math.round(drawX + Math.cos(ang) * visW * 0.28);
+          const sy = Math.round(starCy + Math.sin(ang) * 7);
+          ctx.fillStyle = k % 2 === 0 ? "#ffe880" : "#8ceeff";
+          ctx.fillRect(sx - 2, sy - 2, 5, 5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(sx - 1, sy - 1, 2, 2);
+        }
         ctx.restore();
       } else {
         const evil = this.isEvil();
