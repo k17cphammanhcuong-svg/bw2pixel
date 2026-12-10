@@ -1,55 +1,58 @@
 /**
  * js/snow_wolf_animator.js
  * 
- * Bộ điều khiển và cắt lát Sprite Sheet Sói Băng Tối Thượng (Snow Wolf Master Sprite Sheet)
- * - Kích thước tổng ảnh: 3072 × 3584 px
- * - Bố cục: 4 cột × 7 hàng (mỗi frame 768 × 512 px)
- * - Điểm neo chân (Foot Anchor): anchorX = 384 (tâm ngang: 768 / 2), anchorY = 486 (đáy chân trong ô 512px)
- * - 13 animation (2 frame mỗi animation):
- *     + Hàng 0: walk_down (0,1), walk_up (2,3)
- *     + Hàng 1: walk_right (0,1), walk_left (2,3)
- *     + Hàng 2: attack_down (0,1), attack_up (2,3)
- *     + Hàng 3: attack_right (0,1), attack_left (2,3)
- *     + Hàng 4: wonder (0,1), roar (2,3)
- *     + Hàng 5: eat (0,1), sleep (2,3)
- *     + Hàng 6: work (0,1)
+ * Bộ điều khiển và cắt lát Sprite Sheet Sói Băng Tối Thượng (Snow Wolf Master Sprite Sheet — Phiên bản 4 frame)
+ * - Kích thước tổng ảnh: 3072 × 1792 px (PNG nền trong suốt)
+ * - Bố cục lưới: 8 cột × 7 hàng (mỗi ô cố định 384 × 256 px, không padding/viền)
+ * - Điểm neo chân (Foot Anchor): anchorX = 192 (tâm ngang: 384 / 2), anchorY = 243 (đáy chân trong ô 256px)
+ * - 13 animation (mỗi animation gồm 4 ô liên tiếp, frame 0 -> 3):
+ *     + Hàng 0 (y = 0):    walk_down (cột 0–3)  | walk_up (cột 4–7)
+ *     + Hàng 1 (y = 256):  walk_right (cột 0–3) | walk_left (cột 4–7)
+ *     + Hàng 2 (y = 512):  attack_down (cột 0–3)| attack_up (cột 4–7)
+ *     + Hàng 3 (y = 768):  attack_right (cột 0–3)| attack_left (cột 4–7)
+ *     + Hàng 4 (y = 1024): wonder (cột 0–3)     | roar (cột 4–7)
+ *     + Hàng 5 (y = 1280): eat (cột 0–3)        | sleep (cột 4–7)
+ *     + Hàng 6 (y = 1536): work (cột 0–3)
+ * - Tốc độ hoạt ảnh:
+ *     + Đi lại / biểu cảm: ~7–8 FPS
+ *     + Tấn công: ~12 FPS
  * - Điều khiển: WASD / Phím mũi tên (4 hướng), Space (tấn công), 1–5 (biểu cảm)
- * - HTML5 Canvas + Vanilla JavaScript thuần không thư viện ngoài.
+ * - HTML5 Canvas + Vanilla JavaScript thuần không dùng thư viện ngoài.
  */
 
 (function (global) {
   "use strict";
 
-  // Cấu hình kỹ thuật sprite sheet chuẩn xác
+  // Cấu hình kỹ thuật sprite sheet 4-frame chuẩn xác
   const SHEET_CONFIG = {
-    FRAME_W: 768,
-    FRAME_H: 512,
-    ANCHOR_X: 384, // Tâm chân theo chiều ngang (768 / 2)
-    ANCHOR_Y: 486, // Đáy chân nhân vật trong ô 512px
-    DEFAULT_DISPLAY_W: 192, // Tỉ lệ 1/4 (192 × 128 px)
+    FRAME_W: 384,
+    FRAME_H: 256,
+    ANCHOR_X: 192, // Tâm chân theo chiều ngang (384 / 2)
+    ANCHOR_Y: 243, // Đáy chân nhân vật trong ô 256px
+    DEFAULT_DISPLAY_W: 192, // Scale 0.5 (192 × 128 px, tỉ lệ 384:256)
     DEFAULT_DISPLAY_H: 128,
   };
 
-  // Định nghĩa 13 hoạt ảnh (hàng, cột, FPS, chế độ lặp)
+  // Định nghĩa 13 hoạt ảnh (8 cột x 7 hàng, 4 frame mỗi animation)
   const ANIMATIONS = {
-    // 1. Đi lại 4 hướng (4–6 FPS, lặp tuần hoàn)
-    walk_down:    { row: 0, cols: [0, 1], fps: 5, loop: true,  name: "Đi xuống" },
-    walk_up:      { row: 0, cols: [2, 3], fps: 5, loop: true,  name: "Đi lên" },
-    walk_right:   { row: 1, cols: [0, 1], fps: 5, loop: true,  name: "Sang phải" },
-    walk_left:    { row: 1, cols: [2, 3], fps: 5, loop: true,  name: "Sang trái" },
+    // 1. Đi lại 4 hướng (7–8 FPS, lặp vòng 0 -> 3)
+    walk_down:    { row: 0, cols: [0, 1, 2, 3], fps: 8, loop: true,  name: "Đi xuống" },
+    walk_up:      { row: 0, cols: [4, 5, 6, 7], fps: 8, loop: true,  name: "Đi lên" },
+    walk_right:   { row: 1, cols: [0, 1, 2, 3], fps: 8, loop: true,  name: "Sang phải" },
+    walk_left:    { row: 1, cols: [4, 5, 6, 7], fps: 8, loop: true,  name: "Sang trái" },
 
-    // 2. Tấn công 4 hướng (8–10 FPS, phát 1 lần chém vuốt băng)
-    attack_down:  { row: 2, cols: [0, 1], fps: 9, loop: false, name: "Chém xuống" },
-    attack_up:    { row: 2, cols: [2, 3], fps: 9, loop: false, name: "Chém lên" },
-    attack_right: { row: 3, cols: [0, 1], fps: 9, loop: false, name: "Chém phải" },
-    attack_left:  { row: 3, cols: [2, 3], fps: 9, loop: false, name: "Chém trái" },
+    // 2. Tấn công 4 hướng (12 FPS, 0 -> 3 xong kết thúc)
+    attack_down:  { row: 2, cols: [0, 1, 2, 3], fps: 12, loop: false, name: "Chém xuống" },
+    attack_up:    { row: 2, cols: [4, 5, 6, 7], fps: 12, loop: false, name: "Chém lên" },
+    attack_right: { row: 3, cols: [0, 1, 2, 3], fps: 12, loop: false, name: "Chém phải" },
+    attack_left:  { row: 3, cols: [4, 5, 6, 7], fps: 12, loop: false, name: "Chém trái" },
 
-    // 3. Biểu cảm & Hành vi đặc biệt (Phím 1–5)
-    wonder:       { row: 4, cols: [0, 1], fps: 5, loop: false, name: "1: Thắc mắc (Wonder)" },
-    roar:         { row: 4, cols: [2, 3], fps: 6, loop: false, name: "2: Gầm thét (Roar)" },
-    eat:          { row: 5, cols: [0, 1], fps: 5, loop: false, name: "3: Ăn thịt (Eat)" },
-    sleep:        { row: 5, cols: [2, 3], fps: 3, loop: true,  name: "4: Ngủ (Sleep)" },
-    work:         { row: 6, cols: [0, 1], fps: 5, loop: false, name: "5: Rèn đe (Work)" },
+    // 3. Biểu cảm & Hành vi đặc biệt (Phím 1–5, 7–8 FPS)
+    wonder:       { row: 4, cols: [0, 1, 2, 3], fps: 7.5, loop: false, name: "1: Thắc mắc (Wonder)" },
+    roar:         { row: 4, cols: [4, 5, 6, 7], fps: 8,   loop: false, name: "2: Gầm thét (Roar)" },
+    eat:          { row: 5, cols: [0, 1, 2, 3], fps: 8,   loop: false, name: "3: Ăn thịt (Eat)" },
+    sleep:        { row: 5, cols: [4, 5, 6, 7], fps: 5,   loop: true,  name: "4: Ngủ (Sleep)" },
+    work:         { row: 6, cols: [0, 1, 2, 3], fps: 8,   loop: false, name: "5: Rèn đe (Work)" },
   };
 
   class SnowWolfAnimator {
@@ -118,11 +121,11 @@
       }
     }
 
-    /** Kích hoạt đòn tấn công theo hướng mặt hiện tại */
+    /** Kích hoạt đòn tấn công theo hướng mặt hiện tại (~12 FPS) */
     attack() {
       const attackAnim = `attack_${this.facing}`;
       this.play(attackAnim, () => {
-        // Sau khi chém xong, tự động trở về thế đi bộ / đứng yên theo hướng mặt
+        // Sau khi chém xong 4 frame, tự động trở về thế đi bộ / đứng yên theo hướng mặt
         this.play(`walk_${this.facing}`);
       });
     }
@@ -143,8 +146,8 @@
     /**
      * Xử lý sự kiện nhấn phím
      * WASD / Mũi tên: 4 hướng di chuyển
-     * Space: Tấn công hướng hiện tại
-     * 1–5: Kích hoạt 5 biểu cảm
+     * Space: Tấn công hướng hiện tại (12 FPS)
+     * 1–5: Kích hoạt 5 biểu cảm (7–8 FPS)
      */
     handleKeyDown(code) {
       switch (code) {
@@ -268,7 +271,7 @@
         }
       } else {
         this.isMoving = false;
-        // Đứng yên: nếu đang ở hoạt ảnh đi bộ thì giữ frame đầu tiên (frame 0) để làm tư thế đứng chuẩn bị
+        // Đứng yên (idle): giữ ở frame 0 của hướng hiện tại
         if (!this.isAttacking && !this.isEmoting) {
           this.currentAnim = `walk_${this.facing}`;
         }
@@ -286,7 +289,7 @@
       const anim = ANIMATIONS[this.currentAnim];
       if (!anim) return;
 
-      // Khi đứng yên (không di chuyển, không tấn công, không biểu cảm), giữ nguyên frame 0 đứng thở
+      // Khi đứng yên (idle), giữ nguyên frame 0 của hướng hiện tại
       if (!this.isMoving && !this.isAttacking && !this.isEmoting) {
         this.frameIndex = 0;
         this.animTimer = 0;
@@ -304,12 +307,13 @@
           if (anim.loop) {
             this.frameIndex = 0;
           } else {
-            // Hoạt ảnh 1 lần (tấn công, biểu cảm) hoàn tất
+            // Hoạt ảnh 1 lần (tấn công 4 frame, biểu cảm 4 frame) hoàn tất
             this.frameIndex = anim.cols.length - 1;
             const cb = this.onCompleteCallback;
             this.onCompleteCallback = null;
             this.isAttacking = false;
             this.isEmoting = false;
+            this.currentAnim = `walk_${this.facing}`;
             if (typeof cb === "function") cb();
           }
         }
@@ -334,7 +338,8 @@
       const col = anim.cols[safeFrame];
       const row = anim.row;
 
-      // 1. Tọa độ CẮT (Source Slice) trên Sprite Sheet (ảnh gốc 3072 × 3584 px)
+      // 1. Tọa độ CẮT (Source Slice) trên Sprite Sheet (ảnh gốc 3072 × 1792 px)
+      //    Lưới 8 cột × 7 hàng, mỗi ô 384 × 256 px
       const sx = col * SHEET_CONFIG.FRAME_W;
       const sy = row * SHEET_CONFIG.FRAME_H;
       const sw = SHEET_CONFIG.FRAME_W;
@@ -343,9 +348,9 @@
       // 2. Kích thước & Tỉ lệ hiển thị (Destination Scale)
       const targetW = options.displayWidth || this.displayW;
       const targetH = options.displayHeight || this.displayH;
-      const scale = targetW / SHEET_CONFIG.FRAME_W;
+      const scale = targetW / SHEET_CONFIG.FRAME_W; // Mặc định scale = 192 / 384 = 0.5
 
-      // 3. Tọa độ ĐẶT (Destination Placement) để tâm chân (anchorX, anchorY) nằm tại đúng (x, y)
+      // 3. Tọa độ ĐẶT (Destination Placement) để tâm chân (anchorX=192, anchorY=243) nằm tại đúng (x, y)
       //    dx = x - (anchorX * scale)
       //    dy = y - (anchorY * scale)
       const dx = Math.round(x - SHEET_CONFIG.ANCHOR_X * scale);

@@ -9,7 +9,7 @@
   "use strict";
 
   const ASSET_MANIFEST = {
-    snow_wolf_master: "assets/snow_wolf_master_spritesheet.png",
+    snow_wolf_master: "assets/snow_wolf_master_4frames.png",
     wolf_good: "assets/wolf_good.png",
     wolf_evil: "assets/wolf_evil.png",
     villager_male: "assets/villager_male.png",

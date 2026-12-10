@@ -151,8 +151,8 @@
 
     <div class="hud-overlay">
       <div class="badge">
-        <strong>🐺 Sói Băng Tối Thượng</strong><br>
-        Hoạt ảnh: <span id="statAnim" style="color: #ffe27a">walk_down</span> (Frame: <span id="statFrame">0/1</span>)<br>
+        <strong>🐺 Sói Băng Tối Thượng (4 Frame/Animation)</strong><br>
+        Hoạt ảnh: <span id="statAnim" style="color: #ffe27a">walk_down</span> (Frame: <span id="statFrame">0/3</span>)<br>
         Tọa độ chân: <span id="statPos">X: 480, Y: 360</span> · FPS: <span id="statFPS">60</span>
       </div>
       <div class="quick-bar">
@@ -161,13 +161,13 @@
         <button type="button" onclick="window.wolfGame.triggerEmote('eat')">3: Ăn thịt</button>
         <button type="button" onclick="window.wolfGame.triggerEmote('sleep')">4: Ngủ</button>
         <button type="button" onclick="window.wolfGame.triggerEmote('work')">5: Rèn đe</button>
-        <button type="button" onclick="window.wolfGame.attack()" style="background:#552818; border-color:#ff7c61;">⚔ Chém (Space)</button>
+        <button type="button" onclick="window.wolfGame.attack()" style="background:#552818; border-color:#ff7c61;">⚔ Chém 12 FPS (Space)</button>
       </div>
     </div>
 
     <div class="instructions">
-      <span class="key-tag"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Đi 4 hướng</span>
-      <span class="key-tag"><kbd>Space</kbd> Tấn công (Vuốt Băng 9 FPS)</span>
+      <span class="key-tag"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Đi 4 hướng (~8 FPS)</span>
+      <span class="key-tag"><kbd>Space</kbd> Tấn công (Vuốt Băng 12 FPS)</span>
       <span class="key-tag"><kbd>1</kbd> Thắc mắc</span>
       <span class="key-tag"><kbd>2</kbd> Gầm thét</span>
       <span class="key-tag"><kbd>3</kbd> Ăn</span>
@@ -190,19 +190,18 @@
       const statPos = document.getElementById("statPos");
       const statFPS = document.getElementById("statFPS");
 
-      // Nạp Sprite Sheet
+      // Nạp Sprite Sheet 4-Frame (3072 × 1792 px)
       const spriteSheet = new Image();
-      // Hỗ trợ cả 2 đường dẫn linh hoạt
-      spriteSheet.src = "assets/snow_wolf_master_spritesheet.png";
+      spriteSheet.src = "assets/snow_wolf_master_4frames.png";
       spriteSheet.onerror = () => {
-        spriteSheet.src = "assets/aistudio/snow_wolf_spritesheet_2frames_91c0a698.png";
+        spriteSheet.src = "assets/aistudio/snow_wolf_master_4frames_ab6cfe85.png";
       };
 
-      // Khởi tạo Bộ điều khiển hoạt ảnh Sói Băng
+      // Khởi tạo Bộ điều khiển hoạt ảnh Sói Băng 4-frame
       const wolf = new SnowWolfAnimator(spriteSheet, {
         x: canvas.width / 2,
         y: canvas.height / 2 + 40,
-        displayWidth: 192,  // Scale 0.25 (768 * 0.25 = 192, 512 * 0.25 = 128)
+        displayWidth: 192,  // Scale 0.5 (384 * 0.5 = 192, 256 * 0.5 = 128)
         displayHeight: 128,
         speed: 175,
       });
@@ -329,7 +328,7 @@
 
         // 5. Cập nhật HUD thống kê
         statAnim.textContent = wolf.currentAnim;
-        statFrame.textContent = `${wolf.frameIndex + 1}/2`;
+        statFrame.textContent = `${wolf.frameIndex + 1}/4`;
         statPos.textContent = `X: ${Math.round(wolf.x)}, Y: ${Math.round(wolf.y)}`;
         statFPS.textContent = currentFPS;
 

@@ -5817,23 +5817,23 @@
           else animName = "walk_down";
         }
 
-        const animDef = (global.SNOW_WOLF_ANIMATIONS && global.SNOW_WOLF_ANIMATIONS[animName]) || { row: 0, cols: [0, 1], fps: 5 };
+        const animDef = (global.SNOW_WOLF_ANIMATIONS && global.SNOW_WOLF_ANIMATIONS[animName]) || { row: 0, cols: [0, 1, 2, 3], fps: 8 };
         const frameIdx = !this.isMoving && !isMeleeStrike && !isEating && !isCasting && !isSleeping && !isStunnedNow && !this.actionAnim
           ? 0
           : Math.floor(this.animTime * animDef.fps) % animDef.cols.length;
         const col = animDef.cols[frameIdx];
         const row = animDef.row;
 
-        const sx = col * 768;
-        const sy = row * 512;
-        const sw = 768;
-        const sh = 512;
+        const sx = col * 384;
+        const sy = row * 256;
+        const sw = 384;
+        const sh = 256;
 
-        const masterScale = (destH * 1.5) / 768;
+        const masterScale = (destH * 1.5) / 384;
         const masterDw = Math.round(sw * masterScale);
         const masterDh = Math.round(sh * masterScale);
-        const masterDx = Math.round(-384 * masterScale);
-        const masterDy = Math.round(-486 * masterScale);
+        const masterDx = Math.round(-192 * masterScale);
+        const masterDy = Math.round(-243 * masterScale);
 
         ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
 
