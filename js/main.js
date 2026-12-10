@@ -2558,6 +2558,7 @@
     constructor() {
       this.canvas = document.getElementById("gameCanvas");
       this.ctx = this.canvas.getContext("2d");
+      this.fxCanvas = document.getElementById("fxCanvas");
       this.renderScale = 1;
       this.ctx.imageSmoothingEnabled = true;
       this.ctx.imageSmoothingQuality = "high";
@@ -3054,6 +3055,10 @@
       if (this.canvas.width !== backW || this.canvas.height !== backH) {
         this.canvas.width = backW;
         this.canvas.height = backH;
+      }
+      if (this.fxCanvas && (this.fxCanvas.width !== backW || this.fxCanvas.height !== backH)) {
+        this.fxCanvas.width = backW;
+        this.fxCanvas.height = backH;
       }
       if (this.ctx) {
         this.ctx.imageSmoothingEnabled = true;
@@ -10659,6 +10664,9 @@
           enemies: aliveEnemies,
           particles: this.particles,
           sfx: this.sfx,
+          fxCanvas: this.fxCanvas,
+          camera: this.camera,
+          renderScale: this.renderScale || 1,
           pauseLearningTimer: this.tools.popupOpen,
           handCue,
           handWorldX: this.hand.inside ? this.hand.wx : null,

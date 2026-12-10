@@ -2,6 +2,10 @@
  * js/snow_wolf_animator.js
  * 
  * Bộ điều khiển và cắt lát Sprite Sheet Sói Băng Tối Thượng (Snow Wolf Master Sprite Sheet — Phiên bản 4 frame)
+ * Tích hợp sẵn 2 thư viện toàn cục:
+ *   1. Proton.js (biến toàn cục Proton): Hiệu ứng hào quang điện & tia lửa sét định hướng
+ *   2. PathFinding.js (biến toàn cục PF): Thuật toán tìm đường A* (AStarFinder + smoothenPath)
+ * 
  * - Kích thước tổng ảnh: 3072 × 1792 px (PNG nền trong suốt)
  * - Bố cục lưới: 8 cột × 7 hàng (mỗi ô cố định 384 × 256 px, không padding/viền)
  * - Điểm neo chân (Foot Anchor): anchorX = 192 (tâm ngang: 384 / 2), anchorY = 243 (đáy chân trong ô 256px)
@@ -14,10 +18,13 @@
  *     + Hàng 5 (y = 1280): eat (cột 0–3)        | sleep (cột 4–7)
  *     + Hàng 6 (y = 1536): work (cột 0–3)
  * - Tốc độ hoạt ảnh:
- *     + Đi lại / biểu cảm: ~7–8 FPS
+ *     + Đi lại & biểu cảm: ~8 FPS
  *     + Tấn công: ~12 FPS
- * - Điều khiển: WASD / Phím mũi tên (4 hướng), Space (tấn công), 1–5 (biểu cảm)
- * - HTML5 Canvas + Vanilla JavaScript thuần không dùng thư viện ngoài.
+ * - Điều khiển:
+ *     + Click chuột / AI: Tự tìm đường né vật cản (PF.AStarFinder + PF.Util.smoothenPath)
+ *     + WASD / Mũi tên: Đi 4 hướng trực tiếp
+ *     + Space: Tấn công hướng hiện tại + Bắn tia lửa sét Proton (polar)
+ *     + 1–5: Kích hoạt 5 biểu cảm (Phím 2 Roar nổ hào quang điện CircleZone)
  */
 
 (function (global) {
@@ -58,7 +65,7 @@
   class SnowWolfAnimator {
     /**
      * @param {HTMLImageElement|HTMLCanvasElement} spriteImage Ảnh sprite sheet nạp từ file
-     * @param {Object} options Tùy chọn kích thước hiển thị & vận tốc di chuyển
+     * @param {Object} options Tùy chọn kích thước hiển thị, vận tốc di chuyển, canvas hiệu ứng
      */
     constructor(spriteImage = null, options = {}) {
       this.image = spriteImage;
@@ -68,7 +75,7 @@
       // Trạng thái vị trí & chuyển động
       this.x = options.x || 0;
       this.y = options.y || 0;
-      this.speed = options.speed || 160; // pixel / giây
+      this.speed = options.speed || 165; // pixel / giây
       this.facing = "down"; // "down" | "up" | "right" | "left"
       this.isMoving = false;
 
@@ -88,11 +95,218 @@
         right: false,
         space: false,
       };
+
+      // Tích hợp PathFinding.js
+      this.pfGrid = options.pfGrid || null;
+      this.gridCellSize = options.gridCellSize || 32;
+      this.path = [];
+      this.currentPathIndex = 0;
+      this.isPathfinding = false;
+
+      // Tích hợp Proton.js
+      this.proton = null;
+      this.auraEmitter = null;
+      this.sparkEmitter = null;
+      this.auraCircleZone = null;
+      this.fxCanvas = options.fxCanvas || null;
+
+      if (this.fxCanvas) {
+        this.initProton(this.fxCanvas);
+      }
     }
 
     /** Đổi ảnh sprite sheet nếu nạp bất đồng bộ */
     setImage(image) {
       this.image = image;
+    }
+
+    /**
+     * Khởi tạo hệ thống hạt hiệu ứng sét Proton.js trên canvas lớp phủ riêng (mix-blend-mode: screen)
+     * @param {HTMLCanvasElement} fxCanvas Thẻ canvas lớp phủ bên trên
+     */
+    initProton(fxCanvas) {
+      const ProtonLib = global.Proton;
+      if (!ProtonLib || !fxCanvas) return;
+
+      this.fxCanvas = fxCanvas;
+      this.proton = new ProtonLib();
+      const renderer = new ProtonLib.CanvasRenderer(fxCanvas);
+      this.proton.addRenderer(renderer);
+
+      // Emitter 1: Tụ hào quang điện quanh thân nhân vật (CircleZone + RandomDrift khi Roar)
+      this.auraEmitter = new ProtonLib.Emitter();
+      this.auraEmitter.rate = new ProtonLib.Rate(new ProtonLib.Span(10, 20), 0.08);
+      this.auraEmitter.addInitialize(new ProtonLib.Mass(1));
+      this.auraEmitter.addInitialize(new ProtonLib.Life(0.35, 0.7));
+      this.auraEmitter.addInitialize(new ProtonLib.Radius(2, 5));
+      this.auraCircleZone = new ProtonLib.CircleZone(this.x, this.y - 48, 42);
+      this.auraEmitter.addInitialize(new ProtonLib.Position(this.auraCircleZone));
+      this.auraEmitter.addBehaviour(new ProtonLib.Color(['#7cf5ff', '#c4f8ff', '#ffe27a', '#ffffff']));
+      this.auraEmitter.addBehaviour(new ProtonLib.Alpha(1, 0.05));
+      this.auraEmitter.addBehaviour(new ProtonLib.RandomDrift(24, 24, 0.05));
+      this.auraEmitter.addBehaviour(new ProtonLib.Scale(1.2, 0.25));
+      this.proton.addEmitter(this.auraEmitter);
+
+      // Emitter 2: Bắn tia lửa sét theo hướng quay mặt (Velocity chế độ "polar" + emit("once"))
+      this.sparkEmitter = new ProtonLib.Emitter();
+      this.sparkEmitter.rate = new ProtonLib.Rate(1, 0.1);
+      this.sparkEmitter.addInitialize(new ProtonLib.Mass(1));
+      this.sparkEmitter.addInitialize(new ProtonLib.Life(0.2, 0.45));
+      this.sparkEmitter.addInitialize(new ProtonLib.Radius(2, 6));
+      this.sparkEmitter.addBehaviour(new ProtonLib.Color(['#9ef7ff', '#7cf5ff', '#ffffff', '#ffd764']));
+      this.sparkEmitter.addBehaviour(new ProtonLib.Alpha(1, 0.1));
+      this.sparkEmitter.addBehaviour(new ProtonLib.Scale(1.4, 0.2));
+      this.proton.addEmitter(this.sparkEmitter);
+    }
+
+    /**
+     * Bắn tia lửa sét Proton định hướng theo hướng quay mặt của Sói Thần
+     */
+    triggerProtonSparks() {
+      if (!this.proton || !this.sparkEmitter || !global.Proton) return;
+      const ProtonLib = global.Proton;
+
+      let angleDeg = 90; // "down"
+      if (this.facing === "right") angleDeg = 0;
+      else if (this.facing === "up") angleDeg = 270;
+      else if (this.facing === "left") angleDeg = 180;
+
+      // Đặt vị trí xuất phát tia sét tại ngực/vuốt Sói
+      this.sparkEmitter.p.x = this.x;
+      this.sparkEmitter.p.y = this.y - 44;
+
+      // Xóa các Velocity cũ và áp dụng Velocity 'polar' mới theo góc hướng mặt
+      this.sparkEmitter.initializes = this.sparkEmitter.initializes.filter(
+        (init) => !(init instanceof ProtonLib.Velocity)
+      );
+      this.sparkEmitter.addInitialize(
+        new ProtonLib.Velocity(
+          new ProtonLib.Span(180, 320),
+          new ProtonLib.Span(angleDeg - 22, angleDeg + 22),
+          "polar"
+        )
+      );
+
+      // Bắn 1 chùm 22 tia lửa điện
+      this.sparkEmitter.emit("once", 22);
+    }
+
+    /**
+     * Nổ hào quang điện giật quanh thân Sói Thần khi Gào Thét (Roar)
+     */
+    triggerProtonAura() {
+      if (!this.proton || !this.auraEmitter || !this.auraCircleZone) return;
+      this.auraCircleZone.x = this.x;
+      this.auraCircleZone.y = this.y - 48;
+      this.auraEmitter.emit("once", 36);
+    }
+
+    /**
+     * Thiết lập lưới vật cản PathFinding.js
+     * @param {PF.Grid} grid Bản đồ lưới
+     * @param {number} cellSize Kích thước mỗi ô lưới (mặc định 32px)
+     */
+    setGrid(grid, cellSize = 32) {
+      this.pfGrid = grid;
+      this.gridCellSize = cellSize;
+    }
+
+    /**
+     * Tìm đường né vật cản tới tọa độ (targetX, targetY) bằng A* (AStarFinder + smoothenPath)
+     * @param {number} targetX Tọa độ X thế giới đích đến
+     * @param {number} targetY Tọa độ Y thế giới đích đến
+     * @returns {boolean} Thành công hay không
+     */
+    moveTo(targetX, targetY) {
+      const PFLib = global.PF;
+      if (!PFLib || !this.pfGrid) {
+        // Fallback di chuyển thẳng nếu chưa có PF
+        this.path = [{ x: targetX, y: targetY }];
+        this.currentPathIndex = 0;
+        this.isPathfinding = true;
+        this.isMoving = true;
+        return true;
+      }
+
+      const startNodeX = Math.floor(this.x / this.gridCellSize);
+      const startNodeY = Math.floor(this.y / this.gridCellSize);
+      const endNodeX = Math.floor(targetX / this.gridCellSize);
+      const endNodeY = Math.floor(targetY / this.gridCellSize);
+
+      // Kiểm tra biên lưới
+      if (
+        startNodeX < 0 || startNodeX >= this.pfGrid.width ||
+        startNodeY < 0 || startNodeY >= this.pfGrid.height ||
+        endNodeX < 0 || endNodeX >= this.pfGrid.width ||
+        endNodeY < 0 || endNodeY >= this.pfGrid.height
+      ) {
+        return false;
+      }
+
+      // Clone lưới để A* không làm biến đổi trạng thái gốc
+      const gridClone = this.pfGrid.clone();
+
+      // Nếu ô đích đang là vật cản, tìm ô trống gần nhất lân cận
+      if (!gridClone.isWalkableAt(endNodeX, endNodeY)) {
+        let found = false;
+        for (let r = 1; r <= 3 && !found; r++) {
+          for (let dy = -r; dy <= r && !found; dy++) {
+            for (let dx = -r; dx <= r && !found; dx++) {
+              const nx = endNodeX + dx;
+              const ny = endNodeY + dy;
+              if (nx >= 0 && nx < gridClone.width && ny >= 0 && ny < gridClone.height) {
+                if (gridClone.isWalkableAt(nx, ny)) {
+                  endNodeX = nx;
+                  endNodeY = ny;
+                  found = true;
+                }
+              }
+            }
+          }
+        }
+        if (!found) return false;
+      }
+
+      const finder = new PFLib.AStarFinder({
+        allowDiagonal: true,
+        dontCrossCorners: true,
+      });
+
+      let rawPath = finder.findPath(startNodeX, startNodeY, endNodeX, endNodeY, gridClone);
+
+      if (rawPath && rawPath.length > 0) {
+        // Làm mượt đường đi (PF.Util.smoothenPath) loại bỏ các khúc cua thừa
+        if (PFLib.Util && typeof PFLib.Util.smoothenPath === "function") {
+          try {
+            rawPath = PFLib.Util.smoothenPath(this.pfGrid, rawPath);
+          } catch (e) {
+            // bỏ qua nếu lỗi
+          }
+        }
+
+        // Chuyển đổi tọa độ grid sang tọa độ thế giới (tâm mỗi ô)
+        this.path = rawPath.map(([gx, gy]) => ({
+          x: gx * this.gridCellSize + this.gridCellSize * 0.5,
+          y: gy * this.gridCellSize + this.gridCellSize * 0.5,
+        }));
+
+        // Bỏ điểm xuất phát nếu trùng vị trí hiện tại
+        if (this.path.length > 1 && Math.hypot(this.path[0].x - this.x, this.path[0].y - this.y) < this.gridCellSize * 0.6) {
+          this.path.shift();
+        }
+
+        // Điểm kết thúc luôn là tọa độ click chính xác
+        if (this.path.length > 0) {
+          this.path[this.path.length - 1] = { x: targetX, y: targetY };
+        }
+
+        this.currentPathIndex = 0;
+        this.isPathfinding = true;
+        this.isMoving = true;
+        return true;
+      }
+
+      return false;
     }
 
     /**
@@ -112,9 +326,13 @@
       if (animName.startsWith("attack_")) {
         this.isAttacking = true;
         this.isEmoting = false;
+        this.triggerProtonSparks();
       } else if (["wonder", "roar", "eat", "sleep", "work"].includes(animName)) {
         this.isEmoting = true;
         this.isAttacking = false;
+        if (animName === "roar") {
+          this.triggerProtonAura();
+        }
       } else {
         this.isAttacking = false;
         this.isEmoting = false;
@@ -135,7 +353,6 @@
       const validEmotes = ["wonder", "roar", "eat", "sleep", "work"];
       if (!validEmotes.includes(emoteKey)) return;
 
-      // Ngủ có thể lặp tuần hoàn cho tới khi di chuyển
       this.play(emoteKey, () => {
         if (emoteKey !== "sleep") {
           this.play(`walk_${this.facing}`);
@@ -145,27 +362,35 @@
 
     /**
      * Xử lý sự kiện nhấn phím
-     * WASD / Mũi tên: 4 hướng di chuyển
-     * Space: Tấn công hướng hiện tại (12 FPS)
-     * 1–5: Kích hoạt 5 biểu cảm (7–8 FPS)
+     * WASD / Mũi tên: 4 hướng di chuyển (ngắt tìm đường A* chuyển sang lái tay trực tiếp)
+     * Space: Tấn công hướng hiện tại (12 FPS + bắn tia sét)
+     * 1–5: Kích hoạt 5 biểu cảm (Phím 2 Roar nổ hào quang điện)
      */
     handleKeyDown(code) {
       switch (code) {
         case "KeyW":
         case "ArrowUp":
           this.keys.up = true;
+          this.isPathfinding = false;
+          this.path = [];
           break;
         case "KeyS":
         case "ArrowDown":
           this.keys.down = true;
+          this.isPathfinding = false;
+          this.path = [];
           break;
         case "KeyA":
         case "ArrowLeft":
           this.keys.left = true;
+          this.isPathfinding = false;
+          this.path = [];
           break;
         case "KeyD":
         case "ArrowRight":
           this.keys.right = true;
+          this.isPathfinding = false;
+          this.path = [];
           break;
         case "Space":
           if (!this.keys.space && !this.isAttacking) {
@@ -222,16 +447,48 @@
     }
 
     /**
-     * Cập nhật chuyển động và chuyển đổi frame animation
+     * Cập nhật chuyển động (Bàn phím + Tìm đường A*) và chuyển đổi frame animation
      * @param {number} deltaTime Thời gian trôi qua giữa 2 khung hình tính bằng GIÂY (dt = ms / 1000)
      * @param {Object} bounds Giới hạn di chuyển tùy chọn { minX, maxX, minY, maxY }
      */
     update(deltaTime, bounds = null) {
-      // 1. Tính toán hướng di chuyển từ bàn phím nếu không đang trong chiêu tấn công hoặc biểu cảm đơn
+      // Cập nhật hệ thống hạt Proton
+      if (this.proton) {
+        if (this.auraCircleZone) {
+          this.auraCircleZone.x = this.x;
+          this.auraCircleZone.y = this.y - 48;
+        }
+        this.proton.update();
+      }
+
+      // 1. Xử lý chuyển động: Ưu tiên di chuyển theo đường tìm đường A* nếu đang có path
       let moveX = 0;
       let moveY = 0;
 
-      if (!this.isAttacking && (!this.isEmoting || this.currentAnim === "sleep")) {
+      if (this.isPathfinding && this.path.length > 0) {
+        const wp = this.path[this.currentPathIndex];
+        if (wp) {
+          const dx = wp.x - this.x;
+          const dy = wp.y - this.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < 6) {
+            this.currentPathIndex += 1;
+            if (this.currentPathIndex >= this.path.length) {
+              this.isPathfinding = false;
+              this.path = [];
+              this.isMoving = false;
+            }
+          } else {
+            moveX = dx / dist;
+            moveY = dy / dist;
+          }
+        } else {
+          this.isPathfinding = false;
+          this.path = [];
+        }
+      } else if (!this.isAttacking && (!this.isEmoting || this.currentAnim === "sleep")) {
+        // Lái tay trực tiếp bằng bàn phím
         if (this.keys.up) moveY -= 1;
         if (this.keys.down) moveY += 1;
         if (this.keys.left) moveX -= 1;
@@ -240,7 +497,6 @@
 
       const length = Math.hypot(moveX, moveY);
       if (length > 0) {
-        // Chuẩn hóa vector di chuyển chéo không bị nhanh hơn
         const normX = moveX / length;
         const normY = moveY / length;
 
@@ -248,19 +504,17 @@
         this.y += normY * this.speed * deltaTime;
         this.isMoving = true;
 
-        // Nếu đang ngủ mà di chuyển -> thức dậy ngay
         if (this.isEmoting && this.currentAnim === "sleep") {
           this.isEmoting = false;
         }
 
-        // Cập nhật hướng mặt ưu tiên theo trục chuyển động mạnh hơn
+        // Hướng mặt theo trục di chuyển lớn hơn
         if (Math.abs(normX) > Math.abs(normY)) {
           this.facing = normX > 0 ? "right" : "left";
         } else {
           this.facing = normY > 0 ? "down" : "up";
         }
 
-        // Nếu không đang tấn công hay biểu cảm -> chuyển sang hoạt ảnh đi bộ tương ứng
         if (!this.isAttacking && !this.isEmoting) {
           const targetWalk = `walk_${this.facing}`;
           if (this.currentAnim !== targetWalk) {
@@ -271,7 +525,7 @@
         }
       } else {
         this.isMoving = false;
-        // Đứng yên (idle): giữ ở frame 0 của hướng hiện tại
+        // ĐỨNG YÊN (IDLE): Giữ ở frame 0 của hướng hiện tại
         if (!this.isAttacking && !this.isEmoting) {
           this.currentAnim = `walk_${this.facing}`;
         }
@@ -285,7 +539,7 @@
         if (Number.isFinite(bounds.maxY)) this.y = Math.min(bounds.maxY, this.y);
       }
 
-      // 2. Cập nhật thời gian chuyển frame của animation hiện tại
+      // 2. Chuyển đổi frame animation (0 → 3)
       const anim = ANIMATIONS[this.currentAnim];
       if (!anim) return;
 
@@ -307,7 +561,7 @@
           if (anim.loop) {
             this.frameIndex = 0;
           } else {
-            // Hoạt ảnh 1 lần (tấn công 4 frame, biểu cảm 4 frame) hoàn tất
+            // Hoạt ảnh 1 lần hoàn tất
             this.frameIndex = anim.cols.length - 1;
             const cb = this.onCompleteCallback;
             this.onCompleteCallback = null;
@@ -334,18 +588,18 @@
       if (!img) return;
 
       const anim = ANIMATIONS[this.currentAnim] || ANIMATIONS.walk_down;
-      const safeFrame = Math.min(this.frameIndex, anim.cols.length - 1);
-      const col = anim.cols[safeFrame];
+      const safeIndex = Math.min(this.frameIndex, anim.cols.length - 1);
+      const col = anim.cols[safeIndex];
       const row = anim.row;
 
-      // 1. Tọa độ CẮT (Source Slice) trên Sprite Sheet (ảnh gốc 3072 × 1792 px)
+      // 1. Tọa độ CẮT (Source Slice) trên Sprite Sheet (3072 × 1792 px)
       //    Lưới 8 cột × 7 hàng, mỗi ô 384 × 256 px
       const sx = col * SHEET_CONFIG.FRAME_W;
       const sy = row * SHEET_CONFIG.FRAME_H;
       const sw = SHEET_CONFIG.FRAME_W;
       const sh = SHEET_CONFIG.FRAME_H;
 
-      // 2. Kích thước & Tỉ lệ hiển thị (Destination Scale)
+      // 2. Kích thước & Tỉ lệ hiển thị (Destination Scale: 0.5)
       const targetW = options.displayWidth || this.displayW;
       const targetH = options.displayHeight || this.displayH;
       const scale = targetW / SHEET_CONFIG.FRAME_W; // Mặc định scale = 192 / 384 = 0.5

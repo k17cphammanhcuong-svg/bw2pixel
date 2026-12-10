@@ -478,6 +478,12 @@
       this.groundCracks = []; // Vết nứt chấn địa + cụm bụi nổ khi tung Heavy Slam / Chí Mạng
       this.idleYawnTimer = 18.0;
 
+      // Bộ hoạt ảnh Sói Băng Tối Thượng tích hợp Proton.js và Pathfinding.js
+      this.snowWolfAnimator = (typeof global.SnowWolfAnimator === "function")
+        ? new global.SnowWolfAnimator(null, { displayWidth: 192, displayHeight: 128 })
+        : null;
+      this.lastActionAnimKey = null;
+
       // Khóa chiến đấu tuyệt đối & Động học di chuyển mượt / Thế chiến đấu
       this.waveCombatLock = false;
       this.combatStanceBlend = 0; // 0 (bình thường) -> 1 (Thế Chiến Đấu sẵn sàng suốt đợt quái)
@@ -4069,6 +4075,9 @@
         enemies = [],
         particles,
         sfx,
+        fxCanvas = null,
+        camera = null,
+        renderScale = 1,
         triggerShake,
         onVillagerEaten,
         onEnemyKilled,
@@ -4082,6 +4091,41 @@
         waveState = null,
         waveNumber = 0,
       } = ctxObj;
+
+      // Đồng bộ hiệu ứng hào quang & tia chớp sét Proton.js trên fxCanvas
+      if (this.snowWolfAnimator) {
+        if (fxCanvas && !this.snowWolfAnimator.proton && typeof global.Proton !== "undefined") {
+          this.snowWolfAnimator.initProton(fxCanvas);
+        }
+        let screenX = this.x;
+        let screenY = this.y - this.z;
+        if (camera && typeof camera.worldToScreen === "function") {
+          const sc = camera.worldToScreen(this.x, this.y - this.z);
+          screenX = sc.x * renderScale;
+          screenY = sc.y * renderScale;
+        }
+        this.snowWolfAnimator.x = screenX;
+        this.snowWolfAnimator.y = screenY;
+        this.snowWolfAnimator.facing = this.moveDir === "up" ? "up" : this.moveDir === "down" ? "down" : (this.facing === 1 ? "right" : "left");
+
+        const curActKey = this.actionAnim ? this.actionAnim.key : null;
+        if (curActKey && curActKey !== this.lastActionAnimKey) {
+          if (curActKey === "wolf_attack_bite" || curActKey === "wolf_attack_lightning") {
+            this.snowWolfAnimator.triggerProtonSparks();
+          } else if (curActKey === "wolf_roar_howl" || curActKey === "wolf_titan_burst" || curActKey === "wolf_cast_rain") {
+            this.snowWolfAnimator.triggerProtonAura();
+          }
+        }
+        this.lastActionAnimKey = curActKey;
+
+        if (this.snowWolfAnimator.proton) {
+          if (this.snowWolfAnimator.auraCircleZone) {
+            this.snowWolfAnimator.auraCircleZone.x = screenX;
+            this.snowWolfAnimator.auraCircleZone.y = screenY - 48 * renderScale;
+          }
+          this.snowWolfAnimator.proton.update();
+        }
+      }
 
       if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
 

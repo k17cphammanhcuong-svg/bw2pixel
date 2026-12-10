@@ -32,6 +32,7 @@
     <section class="canvas-stage" aria-label="Bản đồ hòn đảo">
       <div class="canvas-wrapper">
         <canvas id="gameCanvas" width="960" height="540"></canvas>
+        <canvas id="fxCanvas" width="960" height="540" class="canvas-fx-overlay" aria-hidden="true"></canvas>
 
         <!-- Nút hủy đặt Bản thiết kế -->
         <button id="btnCancelBlueprint" class="mythic-btn btn-cancel-bp hidden" type="button" title="Hủy đặt bản thiết kế (Esc)">
@@ -891,6 +892,8 @@
   <script src="js/entities.js?v=20261209n"></script>
   <script src="js/equipment.js?v=20261209n"></script>
   <script src="js/combat.js?v=20261209r"></script>
+  <script src="libs/proton.min.js"></script>
+  <script src="libs/pathfinding-browser.min.js"></script>
   <script src="js/snow_wolf_animator.js?v=20261209s"></script>
   <script src="js/creature.js?v=20261209r"></script>
   <script src="js/main.js?v=20261209r"></script>
