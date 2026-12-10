@@ -2794,6 +2794,8 @@
       this.islandDecreeCount = document.getElementById("islandDecreeCount");
       this.islandDecreeList = document.getElementById("islandDecreeList");
       this.mindLogEl = document.getElementById("mindLog");
+      this.btnWolfLvDown = document.getElementById("btnWolfLvDown");
+      this.btnWolfLvUp = document.getElementById("btnWolfLvUp");
       this.btnGrowBoost = document.getElementById("btnGrowBoost");
       this.btnCreatureMiracle = document.getElementById("btnCreatureMiracle");
       this.btnTabMind = document.getElementById("btnTabMind");
@@ -3106,6 +3108,13 @@
     syncHudLayoutMetrics() {
       const vp = this.gameViewport;
       const landscapeRail = this.isLandscapeRailHud();
+      const mobileWf = this.isMobileWorkforceLayout();
+      if (this._lastMobileWorkforce !== mobileWf) {
+        this._lastMobileWorkforce = mobileWf;
+        if (mobileWf) {
+          this.setWorkforceExpanded(false, false);
+        }
+      }
       if (vp) {
         vp.classList.toggle("is-landscape-rail", landscapeRail);
         const vpRect = vp.getBoundingClientRect();
@@ -7848,6 +7857,30 @@
         if (this.roleDock) this._hudResizeObserver.observe(this.roleDock);
       }
 
+      const stepWolfStageLevel = (delta) => {
+        if (!this.creature || typeof this.creature.setStageLevel !== "function") return;
+        this.sfx.ensureContext();
+        const curLv = typeof this.creature.getStageLevel === "function" ? this.creature.getStageLevel() : 1;
+        this.creature.setStageLevel(curLv + delta, this.particles, this.sfx);
+        this.syncHUD();
+        this.syncMindPanel();
+        this.saveProgress();
+      };
+      this._stepWolfStageLevel = stepWolfStageLevel;
+
+      if (this.btnWolfLvDown) {
+        this.btnWolfLvDown.addEventListener("click", (e) => {
+          e.stopPropagation();
+          stepWolfStageLevel(-1);
+        });
+      }
+      if (this.btnWolfLvUp) {
+        this.btnWolfLvUp.addEventListener("click", (e) => {
+          e.stopPropagation();
+          stepWolfStageLevel(1);
+        });
+      }
+
       this.btnGrowBoost.addEventListener("click", () => {
         this.sfx.ensureContext();
         this.creature.addGrowth(10, this.particles, this.sfx, { raw: true });
@@ -8340,6 +8373,10 @@
         } else if (e.code === "Digit0" || e.code === "Numpad0") {
           this.syncHudLayoutMetrics();
           this.camera.resetOverview();
+        } else if (e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+") {
+          if (typeof this._stepWolfStageLevel === "function") this._stepWolfStageLevel(1);
+        } else if (e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-") {
+          if (typeof this._stepWolfStageLevel === "function") this._stepWolfStageLevel(-1);
         }
       });
 
@@ -8564,6 +8601,8 @@
       // Đồng bộ Bảng Tâm Trí Sói (Creature Mind Panel)
       this.mindStageEl.textContent = `Mức ${stage.level}/10 · ${stage.name} (${c.drawHeight}px)`;
       if (this.mindGrowthPct) this.mindGrowthPct.textContent = `${c.growth.toFixed(1)}%`;
+      if (this.btnWolfLvDown) this.btnWolfLvDown.disabled = stage.level <= 1;
+      if (this.btnWolfLvUp) this.btnWolfLvUp.disabled = stage.level >= 10;
       this.mindGrowthFill.style.width = `${Math.min(100, c.growth)}%`;
       this.mindEnergyFill.style.width = `${Math.round(c.energy)}%`;
       this.mindEnergyText.textContent = `${Math.round(c.energy)}%`;
@@ -11287,22 +11326,7 @@
       const maxRight = CANVAS_W - safe.rightSafe;
       const isCompactScreen = (safe.cssW && safe.cssW <= 640) || (safe.cssH && safe.cssH <= 500);
 
-      if (!isCompactScreen) {
-        const fullTitle = `Đảo Thần Thoại · Đại Lục Cổ (${Math.round(this.camera.zoom * 100)}%)`;
-        ctx.font = '600 13px "Be Vietnam Pro", sans-serif';
-        const boxW = Math.ceil(ctx.measureText(fullTitle).width) + 20;
-
-        ctx.fillStyle = "rgba(11, 20, 26, 0.82)";
-        ctx.fillRect(14, leftY, boxW, 26);
-        ctx.strokeStyle = "#a38550";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(14, leftY, boxW, 26);
-
-        ctx.fillStyle = "#f4ead2";
-        ctx.fillText(fullTitle, 24, leftY + 18);
-      }
-
-      // Thanh trạng thái Đợt Xâm Lăng đặt gọn ở góc phải/giữa ngay dưới thanh HUD trên, tránh đè Thanh Nhân Lực & Ngăn Kéo Tâm Trí
+      // Thanh trạng thái Đợt Xâm Lăng đặt gọn ở góc phải ngay dưới thanh HUD trên
       let waveLabel = "";
       let waveBorder = "#7eb8e0";
       let waveColor = "#d9f3ff";
@@ -11323,25 +11347,25 @@
         waveLabel = `🛡 Đợt ${this.waves.waveNumber + 1} sau: ${Math.ceil(this.waves.countdown)}s`;
       }
 
-      ctx.font = isCompactScreen ? '600 12.5px "Be Vietnam Pro", sans-serif' : '600 13px "Be Vietnam Pro", sans-serif';
-      const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 20;
+      ctx.font = isCompactScreen ? '600 12px "Be Vietnam Pro", sans-serif' : '600 12.5px "Be Vietnam Pro", sans-serif';
+      const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 18;
       const waveY = topY;
       const wx = Math.round(Math.max(14, maxRight - waveW));
 
-      ctx.fillStyle = "rgba(13, 20, 26, 0.88)";
-      ctx.fillRect(wx, waveY, waveW, 26);
+      ctx.fillStyle = "rgba(18, 15, 11, 0.9)";
+      ctx.fillRect(wx, waveY, waveW, 25);
       ctx.strokeStyle = waveBorder;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(wx, waveY, waveW, 26);
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(wx, waveY, waveW, 25);
       ctx.fillStyle = waveColor;
-      ctx.fillText(waveLabel, wx + 10, waveY + 18);
+      ctx.fillText(waveLabel, wx + 9, waveY + 17);
 
       // Thanh HP Boss Hải Quái Cự Thú khi Boss đang trên đảo
       const boss = this.waves.getActiveBoss();
       if (boss) {
         const bw = Math.min(320, Math.max(210, maxRight - 28));
         const bx = Math.round(Math.min(maxRight - bw, Math.max(14, (maxRight - bw) / 2)));
-        const by = waveY + 34;
+        const by = waveY + 32;
         const ratio = Math.max(0, boss.hp / Math.max(1, boss.maxHp));
         ctx.fillStyle = "rgba(20, 10, 18, 0.92)";
         ctx.fillRect(bx, by, bw, 34);
@@ -11357,44 +11381,39 @@
         ctx.fillRect(bx + 8, by + 22, Math.round((bw - 16) * ratio), 8);
       }
 
-      // Góc HUD nhỏ gọn hiển thị % tiến độ Học Phép của Sói Thần (ẩn trên iPhone nhỏ để thoáng bản đồ — vẫn xem đầy đủ trong Tâm Trí)
-      let nextHudY = isCompactScreen ? leftY + 6 : leftY + 34;
+      // Dải thông tin gọn 1 dòng (Zoom + Phép Sói) góc trên trái, không che bản đồ đảo
+      let nextHudY = leftY;
       if (!isCompactScreen) {
         const sk = this.creature.spellKnowledge || { rain: 0, lightning: 0 };
         const rainPct = Math.round(sk.rain || 0);
         const lightPct = Math.round(sk.lightning || 0);
+        const zoomPct = Math.round(this.camera.zoom * 100);
         const hoverWolf = this.ready && this.hand.inside && this.creature.hitTest(this.hand.wx, this.hand.wy);
-        const spBoxW = 264;
-        const spBoxH = hoverWolf ? 46 : 28;
-        ctx.fillStyle = "rgba(11, 20, 28, 0.86)";
+        const spBoxW = 248;
+        const spBoxH = hoverWolf ? 42 : 24;
+        ctx.fillStyle = "rgba(18, 15, 11, 0.88)";
         ctx.fillRect(14, nextHudY, spBoxW, spBoxH);
-        ctx.strokeStyle = rainPct >= 100 || lightPct >= 100 ? "#72f09c" : "#6ca8c4";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = rainPct >= 100 || lightPct >= 100 ? "#72f09c" : "#a28046";
+        ctx.lineWidth = 1.25;
         ctx.strokeRect(14, nextHudY, spBoxW, spBoxH);
 
-        ctx.font = '600 12.5px "Be Vietnam Pro", sans-serif';
-        ctx.fillStyle = "#ffe880";
-        ctx.fillText("Phép Sói:", 22, nextHudY + 17);
+        ctx.font = '600 11.5px "Be Vietnam Pro", sans-serif';
+        ctx.fillStyle = "#d5c7a8";
+        ctx.fillText(`🔍 ${zoomPct}%`, 22, nextHudY + 16);
+        ctx.fillStyle = "#7a6646";
+        ctx.fillText("·", 76, nextHudY + 16);
+        ctx.fillStyle = "#f0ca6b";
+        ctx.fillText("Phép:", 86, nextHudY + 16);
         ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-        ctx.fillText(`☁ ${rainPct}%`, 104, nextHudY + 17);
+        ctx.fillText(`☁ ${rainPct}%`, 128, nextHudY + 16);
         ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-        ctx.fillText(`⚡ ${lightPct}%`, 186, nextHudY + 17);
-
-        // Thanh tiến độ mini dưới chữ
-        ctx.fillStyle = "#081018";
-        ctx.fillRect(104, nextHudY + 21, 68, 3);
-        ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-        ctx.fillRect(104, nextHudY + 21, Math.round((68 * rainPct) / 100), 3);
-        ctx.fillStyle = "#081018";
-        ctx.fillRect(186, nextHudY + 21, 68, 3);
-        ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-        ctx.fillRect(186, nextHudY + 21, Math.round((68 * lightPct) / 100), 3);
+        ctx.fillText(`⚡ ${lightPct}%`, 188, nextHudY + 16);
 
         if (hoverWolf) {
           const cdTxt = this.creature.spellCooldown > 0 ? `Hồi phép: ${Math.ceil(this.creature.spellCooldown)}s` : "Phép sẵn sàng!";
-          ctx.font = '500 11.5px "Be Vietnam Pro", sans-serif';
-          ctx.fillStyle = "#c8dce8";
-          ctx.fillText(`Mưa ${rainPct}% · Sét ${lightPct}% · ${cdTxt}`, 22, nextHudY + 40);
+          ctx.font = '500 11px "Be Vietnam Pro", sans-serif';
+          ctx.fillStyle = "#d5c7a8";
+          ctx.fillText(`Mưa ${rainPct}% · Sét ${lightPct}% · ${cdTxt}`, 22, nextHudY + 35);
         }
         nextHudY += spBoxH + 8;
       }

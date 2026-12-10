@@ -24,7 +24,7 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Philosopher:wght@700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261209r" />
+  <link rel="stylesheet" href="style.css?v=20261210a" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -123,8 +123,8 @@
             <button id="btnBeastOpenMind" class="mythic-btn bc-btn-sub" type="button" title="Mở Bảng Tâm Trí &amp; Hình Thái Sói Thần">
               📜 Tâm Trí
             </button>
-            <a id="btnOpenWolfDemo" class="mythic-btn bc-btn-sub" href="snow_wolf_demo.html" target="_blank" title="Mở Đấu Trường Điều Khiển Sói Băng Tối Thượng (WASD · Space · Phím 1-5)">
-              🐺 Đấu Trường Sói
+            <a id="btnOpenWolfDemo" class="mythic-btn bc-btn-sub bc-btn-wide" href="snow_wolf_demo.html" target="_blank" title="Mở Đấu Trường Điều Khiển Sói Tuyết (WASD · Click A* · Space · Phím 1-5 · +/-)">
+              🐺 Đấu Trường Sói Tuyết
             </a>
           </div>
         </div>
@@ -483,7 +483,11 @@
         <section class="drawer-section">
           <div class="section-row-head">
             <span id="mindStage" class="stage-name">Mức 1/10 · Ấu Lang</span>
-            <strong id="mindGrowthPct" class="growth-pct">5.0%</strong>
+            <div class="lv-step-group" role="group" aria-label="Thử cấp tiến hóa Sói (Lv 1-10)">
+              <button id="btnWolfLvDown" class="lv-step-btn" type="button" title="Giảm 1 cấp Sói (Phím -)">−</button>
+              <strong id="mindGrowthPct" class="growth-pct">5.0%</strong>
+              <button id="btnWolfLvUp" class="lv-step-btn" type="button" title="Tăng 1 cấp Sói qua mốc tiến hóa Lv 7 (Phím +)">+</button>
+            </div>
           </div>
           <div class="stat-bar stat-bar-lg" title="10 Mức Trưởng Thành (mỗi 10% = 1 Mức) · Mức 7 (60%): Hóa Hình Đứng 2 Chân Cơ Bắp!">
             <div id="mindGrowthFill" class="stat-bar-fill fill-growth" style="width: 5%"></div>
@@ -885,14 +889,16 @@
     </div>
   </main>
 
-  <script src="js/assets.js?v=20261209r"></script>
-  <script src="js/village.js?v=20261209r"></script>
-  <script src="js/tools.js?v=20261209j"></script>
-  <script src="js/entities.js?v=20261209n"></script>
-  <script src="js/equipment.js?v=20261209n"></script>
-  <script src="js/combat.js?v=20261209r"></script>
-  <script src="js/snow_wolf_animator.js?v=20261209s"></script>
-  <script src="js/creature.js?v=20261209r"></script>
-  <script src="js/main.js?v=20261209r"></script>
+  <script src="libs/proton.min.js"></script>
+  <script src="libs/pathfinding-browser.min.js"></script>
+  <script src="js/assets.js?v=20261210a"></script>
+  <script src="js/village.js?v=20261210a"></script>
+  <script src="js/tools.js?v=20261210a"></script>
+  <script src="js/entities.js?v=20261210a"></script>
+  <script src="js/equipment.js?v=20261210a"></script>
+  <script src="js/combat.js?v=20261210a"></script>
+  <script src="js/snow_wolf_animator.js?v=20261210a"></script>
+  <script src="js/creature.js?v=20261210a"></script>
+  <script src="js/main.js?v=20261210a"></script>
 </body>
 </html>

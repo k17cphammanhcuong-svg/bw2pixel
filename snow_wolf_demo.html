@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Sói Băng Tối Thượng — Snow Wolf Sprite Sheet Animator</title>
+  <title>Đấu Trường Sói Tuyết — Tiến Hóa Lv 1–10 · Proton &amp; Pathfinding</title>
   <style>
     * {
       box-sizing: border-box;
@@ -13,28 +13,39 @@
       -webkit-user-select: none;
     }
     body {
-      background: radial-gradient(circle at 50% 30%, #152438 0%, #0a111c 100%);
-      color: #e6f1ff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 30%, #152438 0%, #09101a 100%);
+      color: #eef5ff;
+      font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      height: 100vh;
+      height: 100dvh;
       width: 100vw;
+      padding: 12px;
     }
     #gameContainer {
       position: relative;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(95, 216, 255, 0.25);
-      border-radius: 12px;
+      width: min(960px, 100%);
+      aspect-ratio: 960 / 576;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65), 0 0 0 1.5px rgba(124, 245, 255, 0.28);
+      border-radius: 6px;
       overflow: hidden;
       background: #0f1c2d;
     }
-    canvas {
+    #gameCanvas,
+    #fxCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       display: block;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
+    }
+    #fxCanvas {
+      mix-blend-mode: screen;
+      pointer-events: none;
+      z-index: 3;
     }
     .hud-overlay {
       position: absolute;
@@ -44,206 +55,247 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 10px;
       pointer-events: none;
+      z-index: 5;
     }
-    .badge {
-      background: rgba(12, 22, 38, 0.85);
-      border: 1px solid rgba(124, 245, 255, 0.35);
-      backdrop-filter: blur(8px);
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 13px;
-      line-height: 1.5;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    .status-panel {
+      background: rgba(12, 22, 36, 0.92);
+      border: 1px solid rgba(124, 245, 255, 0.36);
+      padding: 9px 13px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+      font-variant-numeric: tabular-nums;
     }
-    .badge strong {
+    .status-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+    .status-panel strong.title {
       color: #7cf5ff;
       font-size: 14px;
+      letter-spacing: 0.02em;
     }
-    .instructions {
-      position: absolute;
-      bottom: 12px;
-      left: 12px;
-      right: 12px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: center;
-      pointer-events: none;
-    }
-    .key-tag {
-      background: rgba(20, 35, 58, 0.9);
-      border: 1px solid rgba(124, 245, 255, 0.3);
-      padding: 5px 10px;
-      border-radius: 6px;
-      font-size: 12px;
+    .level-controls {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
     }
-    .key-tag kbd {
-      background: #233b5c;
+    .lv-badge {
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-weight: 700;
+      font-size: 12px;
+      background: rgba(240, 202, 107, 0.16);
+      border: 1px solid rgba(240, 202, 107, 0.55);
       color: #ffe27a;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-weight: bold;
-      border-bottom: 2px solid #132238;
-      font-size: 11px;
     }
-    .mobile-controls {
-      display: none;
-      position: absolute;
-      bottom: 70px;
-      left: 16px;
-      right: 16px;
-      justify-content: space-between;
-      pointer-events: auto;
+    .lv-badge.is-evolved {
+      background: rgba(124, 245, 255, 0.18);
+      border-color: #7cf5ff;
+      color: #aef7ff;
     }
-    @media (max-width: 768px) {
-      .mobile-controls {
-        display: flex;
-      }
-    }
-    .btn-action {
-      background: linear-gradient(180deg, #1d3f66 0%, #10263f 100%);
-      border: 1px solid #7cf5ff;
-      color: #fff;
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-size: 14px;
-      font-weight: bold;
+    .lv-btn {
+      width: 26px;
+      height: 26px;
+      border: 1px solid rgba(124, 245, 255, 0.45);
+      background: #172b44;
+      color: #eef5ff;
+      border-radius: 3px;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1;
       cursor: pointer;
-      pointer-events: auto;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
     }
-    .btn-action:active {
-      transform: scale(0.95);
-      background: #7cf5ff;
-      color: #000;
+    .lv-btn:hover {
+      background: #234266;
+      border-color: #ffe27a;
+      color: #ffe27a;
     }
     .quick-bar {
-      position: absolute;
-      top: 12px;
-      right: 12px;
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       gap: 6px;
       pointer-events: auto;
+      max-width: 480px;
     }
     .quick-bar button {
-      background: rgba(20, 35, 58, 0.85);
-      border: 1px solid rgba(124, 245, 255, 0.3);
+      background: rgba(18, 32, 52, 0.92);
+      border: 1px solid rgba(124, 245, 255, 0.34);
       color: #e6f1ff;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 11px;
+      padding: 7px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
       cursor: pointer;
     }
     .quick-bar button:hover {
       border-color: #ffe27a;
       color: #ffe27a;
     }
+    .quick-bar button.is-attack {
+      background: #4e2217;
+      border-color: #ff8c69;
+      color: #fff2ed;
+    }
+    .instructions {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      right: 12px;
+      text-align: center;
+      font-size: 12px;
+      color: rgba(218, 236, 255, 0.84);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+      z-index: 5;
+    }
   </style>
 </head>
 <body>
-
   <div id="gameContainer">
-    <canvas id="gameCanvas" width="960" height="600"></canvas>
+    <canvas id="gameCanvas" width="960" height="576"></canvas>
+    <canvas id="fxCanvas" width="960" height="576"></canvas>
 
     <div class="hud-overlay">
-      <div class="badge">
-        <strong>🐺 Sói Băng Tối Thượng</strong><br>
-        Hoạt ảnh: <span id="statAnim" style="color: #ffe27a">walk_down</span> (Frame: <span id="statFrame">0/1</span>)<br>
-        Tọa độ chân: <span id="statPos">X: 480, Y: 360</span> · FPS: <span id="statFPS">60</span>
+      <div class="status-panel">
+        <div class="status-head">
+          <strong class="title">🐺 Sói Tuyết Thần</strong>
+          <div class="level-controls">
+            <button id="btnLvDown" class="lv-btn" type="button" title="Giảm cấp (-)">−</button>
+            <span id="statLevel" class="lv-badge">Lv 1 · 4 Chân</span>
+            <button id="btnLvUp" class="lv-btn" type="button" title="Tăng cấp (+)">+</button>
+          </div>
+        </div>
+        Hoạt ảnh: <span id="statAnim" style="color: #ffe27a; font-weight: 600">walk_down</span> · Frame: <span id="statFrame">1/4</span><br>
+        Tọa độ chân: <span id="statPos">480, 320</span> · FPS: <span id="statFPS">60</span>
       </div>
+
       <div class="quick-bar">
-        <button type="button" onclick="window.wolfGame.triggerEmote('wonder')">1: Thắc mắc</button>
-        <button type="button" onclick="window.wolfGame.triggerEmote('roar')">2: Gầm thét</button>
-        <button type="button" onclick="window.wolfGame.triggerEmote('eat')">3: Ăn thịt</button>
-        <button type="button" onclick="window.wolfGame.triggerEmote('sleep')">4: Ngủ</button>
-        <button type="button" onclick="window.wolfGame.triggerEmote('work')">5: Rèn đe</button>
-        <button type="button" onclick="window.wolfGame.attack()" style="background:#552818; border-color:#ff7c61;">⚔ Chém (Space)</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('wonder')">1 Thắc mắc</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('roar')">2 Gầm điện</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('eat')">3 Ăn thịt</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('sleep')">4 Ngủ</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('work')">5 Khai thác</button>
+        <button class="is-attack" type="button" onclick="window.wolfGame.attack()">⚡ Chém (Space)</button>
       </div>
     </div>
 
     <div class="instructions">
-      <span class="key-tag"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Đi 4 hướng</span>
-      <span class="key-tag"><kbd>Space</kbd> Tấn công (Vuốt Băng 9 FPS)</span>
-      <span class="key-tag"><kbd>1</kbd> Thắc mắc</span>
-      <span class="key-tag"><kbd>2</kbd> Gầm thét</span>
-      <span class="key-tag"><kbd>3</kbd> Ăn</span>
-      <span class="key-tag"><kbd>4</kbd> Ngủ</span>
-      <span class="key-tag"><kbd>5</kbd> Rèn đe</span>
+      Click bản đồ để tìm đường A* né tảng băng · WASD / Mũi tên đi 4 hướng · Space phóng sét · Phím 1–5 biểu cảm · Phím + / − tiến hóa Lv 1–10 (mốc Lv 7)
     </div>
   </div>
 
-  <script src="js/snow_wolf_animator.js"></script>
+  <script src="libs/proton.min.js"></script>
+  <script src="libs/pathfinding-browser.min.js"></script>
+  <script src="js/snow_wolf_animator.js?v=20261210a"></script>
   <script>
     (function () {
       "use strict";
 
       const canvas = document.getElementById("gameCanvas");
+      const fxCanvas = document.getElementById("fxCanvas");
       const ctx = canvas.getContext("2d");
 
-      // Cập nhật thông số HUD
       const statAnim = document.getElementById("statAnim");
       const statFrame = document.getElementById("statFrame");
       const statPos = document.getElementById("statPos");
       const statFPS = document.getElementById("statFPS");
+      const statLevel = document.getElementById("statLevel");
+      const btnLvDown = document.getElementById("btnLvDown");
+      const btnLvUp = document.getElementById("btnLvUp");
 
-      // Nạp 2 Sprite Sheet tiến hóa (Lv 1-6: 4 chân v2, Lv 7-10: 2 chân chiến binh)
+      // Nạp 2 Master Sprite Sheet 8×7 (3072×1792 px): Lv 1–6 (4 chân) & Lv 7–10 (2 chân)
       const img4Leg = new Image();
       img4Leg.src = "assets/wolf_good_master_4frames_v2.png";
       const img2Leg = new Image();
       img2Leg.src = "assets/snow_wolf_master_4frames.png";
 
-      // Khởi tạo Bộ điều khiển hoạt ảnh Sói Băng
+      // Vật cản tinh thể băng cho A* Pathfinding (lưới 20×12, mỗi ô 48×48px)
+      const CELL = 48;
+      const obstacles = [
+        { col: 5, row: 4 }, { col: 5, row: 5 }, { col: 6, row: 5 },
+        { col: 13, row: 3 }, { col: 14, row: 3 }, { col: 14, row: 4 },
+        { col: 9, row: 8 }, { col: 10, row: 8 }, { col: 11, row: 8 },
+      ];
+
+      function syncLevelBadge(lv) {
+        statLevel.textContent = `Lv ${lv} · ${lv >= 7 ? "2 Chân Chiến Binh" : "4 Chân"}`;
+        statLevel.classList.toggle("is-evolved", lv >= 7);
+      }
+
       const wolf = new SnowWolfAnimator(null, {
         fourLeggedImage: img4Leg,
         twoLeggedImage: img2Leg,
+        fxCanvas,
         level: 1,
         x: canvas.width / 2,
-        y: canvas.height / 2 + 40,
+        y: canvas.height / 2 + 24,
+        scale: 0.5,
         displayWidth: 192,
         displayHeight: 128,
-        speed: 175,
+        speed: 195,
+        gridCols: 20,
+        gridRows: 12,
+        cellSize: CELL,
+        obstacles,
+        onLevelChange: (lv) => syncLevelBadge(lv),
       });
-
-      // Xuất ra window để các nút bấm trên UI gọi được
+      syncLevelBadge(wolf.level);
       window.wolfGame = wolf;
 
-      // Xử lý sự kiện bàn phím
+      btnLvDown.addEventListener("click", () => {
+        wolf.changeLevel(-1);
+        btnLvDown.blur();
+      });
+      btnLvUp.addEventListener("click", () => {
+        wolf.changeLevel(1);
+        btnLvUp.blur();
+      });
+
+      // Click bản đồ để tìm đường A* né vật cản
+      canvas.addEventListener("pointerdown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const wx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        const wy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        wolf.moveToWorldPoint(wx, wy);
+      });
+
       window.addEventListener("keydown", (e) => {
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
           e.preventDefault();
         }
         wolf.handleKeyDown(e.code);
       });
-
-      window.addEventListener("keyup", (e) => {
-        wolf.handleKeyUp(e.code);
+      window.addEventListener("keyup", (e) => wolf.handleKeyUp(e.code));
+      window.addEventListener("blur", () => {
+        wolf.keys.up = wolf.keys.down = wolf.keys.left = wolf.keys.right = false;
       });
 
-      // Vòng lặp Game Loop sử dụng requestAnimationFrame và deltaTime
+      const snowflakes = Array.from({ length: 42 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: 1 + Math.random() * 2.2,
+        speed: 22 + Math.random() * 42,
+        wind: -10 + Math.random() * 20,
+      }));
+
       let lastTime = performance.now();
       let frameCount = 0;
       let fpsTimer = 0;
       let currentFPS = 60;
 
-      // Hiệu ứng hoa tuyết rơi nền sinh động
-      const snowflakes = Array.from({ length: 48 }, () => ({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        r: 1 + Math.random() * 2.5,
-        speed: 25 + Math.random() * 45,
-        wind: -10 + Math.random() * 20,
-      }));
-
       function gameLoop(currentTime) {
-        // Tính Delta Time chuẩn xác tính bằng GIÂY
-        const deltaTime = Math.min(0.1, (currentTime - lastTime) / 1000);
+        const deltaTime = Math.min(0.05, Math.max(0.001, (currentTime - lastTime) / 1000));
         lastTime = currentTime;
 
-        // Tính FPS
         frameCount++;
         fpsTimer += deltaTime;
         if (fpsTimer >= 0.5) {
@@ -252,16 +304,9 @@
           fpsTimer = 0;
         }
 
-        // Cập nhật Sói Băng với biên giới hạn màn hình
-        const bounds = {
-          minX: 100,
-          maxX: canvas.width - 100,
-          minY: 130,
-          maxY: canvas.height - 70,
-        };
+        const bounds = { minX: 80, maxX: canvas.width - 80, minY: 110, maxY: canvas.height - 48 };
         wolf.update(deltaTime, bounds);
 
-        // Cập nhật tuyết rơi
         for (const s of snowflakes) {
           s.y += s.speed * deltaTime;
           s.x += s.wind * deltaTime;
@@ -271,78 +316,89 @@
           }
         }
 
-        // ==================== VẼ LÊN CANVAS ====================
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        // 1. Vẽ nền sàn băng tuyết cổ xưa
+        // Nền sàn băng tuyết
         const grad = ctx.createRadialGradient(
-          canvas.width / 2, canvas.height / 2, 80,
-          canvas.width / 2, canvas.height / 2, 420
+          canvas.width / 2, canvas.height / 2, 70,
+          canvas.width / 2, canvas.height / 2, 460
         );
-        grad.addColorStop(0, "#1c2e47");
-        grad.addColorStop(0.7, "#111f33");
-        grad.addColorStop(1, "#0a121e");
+        grad.addColorStop(0, "#1c314b");
+        grad.addColorStop(0.7, "#112034");
+        grad.addColorStop(1, "#09111d");
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        // Lưới ô sàn ma trận tinh thể băng nhẹ
+        // Lưới tìm đường A*
         ctx.strokeStyle = "rgba(124, 245, 255, 0.06)";
         ctx.lineWidth = 1;
-        const gridStep = 48;
-        for (let gx = 0; gx < canvas.width; gx += gridStep) {
+        for (let gx = 0; gx <= canvas.width; gx += CELL) {
           ctx.beginPath();
           ctx.moveTo(gx, 0);
           ctx.lineTo(gx, canvas.height);
           ctx.stroke();
         }
-        for (let gy = 0; gy < canvas.height; gy += gridStep) {
+        for (let gy = 0; gy <= canvas.height; gy += CELL) {
           ctx.beginPath();
           ctx.moveTo(0, gy);
           ctx.lineTo(canvas.width, gy);
           ctx.stroke();
         }
 
-        // Vòng tròn tế đàn cổ ngữ phát sáng dịu
-        ctx.strokeStyle = "rgba(124, 245, 255, 0.18)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(canvas.width / 2, canvas.height / 2 + 40, 160, 0, Math.PI * 2);
-        ctx.stroke();
+        // Vẽ vật cản tảng băng
+        for (const obs of obstacles) {
+          const ox = obs.col * CELL;
+          const oy = obs.row * CELL;
+          ctx.fillStyle = "rgba(38, 76, 108, 0.82)";
+          ctx.fillRect(ox + 3, oy + 3, CELL - 6, CELL - 6);
+          ctx.strokeStyle = "rgba(124, 245, 255, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ox + 3, oy + 3, CELL - 6, CELL - 6);
+        }
 
-        // 2. Vẽ hoa tuyết rơi
-        ctx.fillStyle = "rgba(220, 245, 255, 0.65)";
+        // Vẽ đường đi A* đang hoạt động
+        if (wolf.path && wolf.path.length > wolf.pathIndex) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 226, 122, 0.75)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(wolf.x, wolf.y);
+          for (let i = wolf.pathIndex; i < wolf.path.length; i++) {
+            ctx.lineTo(wolf.path[i].x, wolf.path[i].y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const dest = wolf.path[wolf.path.length - 1];
+          ctx.fillStyle = "#ffe27a";
+          ctx.beginPath();
+          ctx.arc(dest.x, dest.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Hoa tuyết
+        ctx.fillStyle = "rgba(220, 245, 255, 0.62)";
         for (const s of snowflakes) {
           ctx.beginPath();
           ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // 3. VẼ NHÂN VẬT CHÍNH (CẮT TỪ SPRITE SHEET BẰNG ctx.drawImage)
+        // Vẽ Sói Tuyết
         wolf.draw(ctx);
 
-        // 4. Vẽ dấu chân phát sáng tại tâm chân (x, y) để kiểm chứng trực quan
-        ctx.save();
-        ctx.fillStyle = "#ffe27a";
-        ctx.beginPath();
-        ctx.arc(wolf.x, wolf.y, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // 5. Cập nhật HUD thống kê
+        // Cập nhật HUD
+        const cols = wolf._getActiveCols(wolf.currentAnim);
         statAnim.textContent = wolf.currentAnim;
-        statFrame.textContent = `${wolf.frameIndex + 1}/2`;
-        statPos.textContent = `X: ${Math.round(wolf.x)}, Y: ${Math.round(wolf.y)}`;
+        statFrame.textContent = `${wolf.frameIndex + 1}/${cols.length}`;
+        statPos.textContent = `${Math.round(wolf.x)}, ${Math.round(wolf.y)}`;
         statFPS.textContent = currentFPS;
 
         requestAnimationFrame(gameLoop);
       }
 
-      // Khởi động khi ảnh tải xong hoặc chạy ngay
-      if (spriteSheet.complete) {
-        requestAnimationFrame(gameLoop);
-      } else {
-        spriteSheet.onload = () => requestAnimationFrame(gameLoop);
-      }
+      requestAnimationFrame(gameLoop);
     })();
   </script>
 </body>

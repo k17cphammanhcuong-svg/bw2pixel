@@ -26,7 +26,16 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(__dirname, { dotfiles: "ignore" }));
+app.use(
+  express.static(__dirname, {
+    dotfiles: "ignore",
+    setHeaders: (res, filePath) => {
+      if (/\.(html|js|css)$/i.test(filePath)) {
+        res.setHeader("Cache-Control", "no-cache");
+      }
+    },
+  })
+);
 
 app.get("/", (_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
