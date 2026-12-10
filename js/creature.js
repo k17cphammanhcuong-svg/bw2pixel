@@ -208,11 +208,30 @@
     { level: 4, id: "lv4", name: "Sói Thanh Niên", minGrowth: 30, minH: 136, maxH: 152, biped: false },
     { level: 5, id: "lv5", name: "Sói Trưởng Thành", minGrowth: 40, minH: 152, maxH: 170, biped: false },
     { level: 6, id: "lv6", name: "Cự Lang Vương", minGrowth: 50, minH: 170, maxH: 188, biped: false },
-    { level: 7, id: "lv7", name: "Chiến Lang Giác Tỉnh", minGrowth: 60, minH: 198, maxH: 214, biped: false },
-    { level: 8, id: "lv8", name: "Chiến Lang Thần Tướng", minGrowth: 70, minH: 214, maxH: 230, biped: false },
-    { level: 9, id: "lv9", name: "Hộ Quốc Lang Vương", minGrowth: 80, minH: 230, maxH: 248, biped: false },
-    { level: 10, id: "lv10", name: "Thượng Cổ Chiến Thần Lang", minGrowth: 90, minH: 248, maxH: 268, biped: false },
+    { level: 7, id: "lv7", name: "Chiến Lang Giác Tỉnh", minGrowth: 60, minH: 198, maxH: 214, biped: true },
+    { level: 8, id: "lv8", name: "Chiến Lang Thần Tướng", minGrowth: 70, minH: 214, maxH: 230, biped: true },
+    { level: 9, id: "lv9", name: "Hộ Quốc Lang Vương", minGrowth: 80, minH: 230, maxH: 248, biped: true },
+    { level: 10, id: "lv10", name: "Thượng Cổ Chiến Thần Lang", minGrowth: 90, minH: 248, maxH: 268, biped: true },
   ];
+
+  // Bố cục lưới chuẩn 8 cột × 7 hàng (13 hoạt ảnh × 4 khung hình) dùng chung cho cả Sói 4 chân & Sói 2 chân
+  const MASTER_SHEET_COLS = 8;
+  const MASTER_SHEET_ROWS = 7;
+  const MASTER_WOLF_ANIMATIONS = {
+    walk_down:    { row: 0, cols: [0, 1, 2, 3], fps: 6.5 },
+    walk_up:      { row: 0, cols: [4, 5, 6, 7], fps: 6.5 },
+    walk_right:   { row: 1, cols: [0, 1, 2, 3], fps: 7.0 },
+    walk_left:    { row: 1, cols: [4, 5, 6, 7], fps: 7.0 },
+    attack_down:  { row: 2, cols: [0, 1, 2, 3], fps: 10.0 },
+    attack_up:    { row: 2, cols: [4, 5, 6, 7], fps: 10.0 },
+    attack_right: { row: 3, cols: [0, 1, 2, 3], fps: 10.0 },
+    attack_left:  { row: 3, cols: [4, 5, 6, 7], fps: 10.0 },
+    wonder:       { row: 4, cols: [0, 1, 2, 3], fps: 3.5 },
+    roar:         { row: 4, cols: [4, 5, 6, 7], fps: 7.0 },
+    eat:          { row: 5, cols: [0, 1, 2, 3], fps: 5.5 },
+    sleep:        { row: 5, cols: [4, 5, 6, 7], fps: 2.2 },
+    work:         { row: 6, cols: [0, 1, 2, 3], fps: 6.0 },
+  };
 
   const WORK_AURAS = {
     farm: {
@@ -541,9 +560,9 @@
       return this.getStageInfo().level;
     }
 
-    /** Chỉ giữ nguyên 2 ảnh Sói Trắng & Sói Lửa (không dùng bộ hoạt ảnh 2 chân) */
+    /** Mức 1–6: Sói 4 chân (wolf_good_master); Mức 7–10: Sói 2 chân Chiến Lang (snow_wolf_master) */
     isBiped() {
-      return false;
+      return Boolean(this.getStageInfo().biped);
     }
 
     /** Nhịp điệu chuyển động phân tầng theo 10 mức phát triển (2 chân Mức 7-10 sải bước nặng nề, uy nghiêm!) */
@@ -4387,13 +4406,15 @@
         this.sleepZTimer -= dt;
         if (this.sleepZTimer <= 0 && particles) {
           this.sleepZTimer = 0.85;
-          particles.spawnText(
-            this.x + this.facing * 24,
-            this.y - this.drawHeight * 0.7,
-            "Zzz",
-            "#a8d8ff",
-            22
-          );
+          if (!this._usingMasterSheet) {
+            particles.spawnText(
+              this.x + this.facing * 24,
+              this.y - this.drawHeight * 0.7,
+              "Zzz",
+              "#a8d8ff",
+              22
+            );
+          }
         }
         if (this.energy >= 94 || this.hunger >= 88) {
           this.aiState = "IDLE";
@@ -5595,9 +5616,14 @@
       ctx.globalAlpha = prevA;
     }
 
-    /** Vẽ Sói Thần chỉ bằng 2 file ảnh gốc (wolf_good.png & wolf_evil.png) + toàn bộ hiệu ứng VFX */
+    /** Vẽ Sói Thần bằng bộ Master Sprite Sheet 8×7 (4 chân: wolf_good_master, 2 chân: snow_wolf_master) + VFX */
     renderAnimatedWolf(ctx, assets, showDebug = false) {
-      const masterSprite = assets && assets.get("snow_wolf_master");
+      const biped = this.isBiped();
+      const bipedSheet = assets && assets.get("snow_wolf_master");
+      const quadSheet = assets && assets.get("wolf_good_master");
+      const masterSprite = biped ? (bipedSheet || quadSheet) : (quadSheet || bipedSheet);
+      const usingBipedSheet = Boolean(masterSprite && masterSprite === bipedSheet);
+      this._usingMasterSheet = Boolean(masterSprite && masterSprite.canvas);
       const goodSprite = assets && assets.get("wolf_good");
       const evilSprite = assets && assets.get("wolf_evil");
       const refSprite = masterSprite || goodSprite || evilSprite;
@@ -5608,13 +5634,12 @@
 
       const evilBlend = this.getEvilVisualBlend();
       const bbox = refSprite.bbox || { x: 0, y: 0, w: refSprite.width, h: refSprite.height };
-      const aspect = bbox.w / Math.max(1, bbox.h);
+      const aspect = this._usingMasterSheet ? 1.15 : (bbox.w / Math.max(1, bbox.h));
       const destH = Math.max(12, Math.round(this.drawHeight * this.growScale));
       const destW = Math.max(12, Math.round(destH * aspect));
       const visH = destH;
       const visW = destW;
       const flipX = this.facing === -1 ? -1 : 1;
-      const biped = false;
       const baseKey = this.isEvil() ? "wolf_evil" : "wolf_good";
       const requestedAnimKey = this.actionAnim ? this.actionAnim.key : baseKey;
 
@@ -5791,23 +5816,46 @@
         ctx.rotate(bodyTilt);
       }
 
-      // 4. Vẽ trực tiếp hoạt ảnh Sói Băng Tối Thượng (Master Sprite Sheet 13 animation) hoặc ảnh tĩnh
+      // 4. Vẽ trực tiếp hoạt ảnh Master Sprite Sheet 8×7 (4 khung hình/động tác) cho cả dạng 4 chân & 2 chân
       if (masterSprite && masterSprite.canvas) {
+        const islandActType = this.activeIslandAct ? this.activeIslandAct.type : null;
+        const isWorkingState =
+          actKey === "wolf_build" ||
+          actKey === "wolf_repair" ||
+          actKey === "wolf_carry_work" ||
+          (!this.isMoving &&
+            (this.aiState === "HELP_BUILD" ||
+              this.aiState === "HELP_STONE" ||
+              (this.aiState === "MOVE_TO_ISLAND_ACT" &&
+                (islandActType === "DIG_ORE_CRYSTAL" || islandActType === "REPAIR_BUILDING"))));
+        const isWonderingState =
+          actKey === "wolf_wonder" ||
+          actKey === "wolf_teach" ||
+          (!this.isMoving &&
+            (this.aiState === "THINKING" ||
+              this.aiState === "WAITING_DECREE" ||
+              this.aiState === "OBSERVE_VILLAGER"));
+        const isRoaringState =
+          isCasting ||
+          actKey === "wolf_roar_howl" ||
+          actKey === "wolf_titan_burst" ||
+          this.aiState === "OVERSEER_ROAR";
+
         let animName = "walk_down";
         if (isMeleeStrike) {
           if (this.moveDir === "up") animName = "attack_up";
           else if (this.moveDir === "down") animName = "attack_down";
           else if (this.facing === -1) animName = "attack_left";
           else animName = "attack_right";
-        } else if (isCasting || (this.actionAnim && (this.actionAnim.key === "wolf_roar_howl" || this.actionAnim.key === "wolf_titan_burst"))) {
+        } else if (isRoaringState) {
           animName = "roar";
         } else if (isEating) {
           animName = "eat";
         } else if (isSleeping || isStunnedNow) {
           animName = "sleep";
-        } else if (this.actionAnim && (this.actionAnim.key === "wolf_build" || this.actionAnim.key === "wolf_repair")) {
+        } else if (isWorkingState) {
           animName = "work";
-        } else if (this.actionAnim && (this.actionAnim.key === "wolf_wonder" || this.actionAnim.key === "wolf_teach") || this.aiState === "THINKING") {
+        } else if (isWonderingState) {
           animName = "wonder";
         } else if (this.isMoving) {
           if (this.moveDir === "up") animName = "walk_up";
@@ -5821,34 +5869,91 @@
           else animName = "walk_down";
         }
 
-        const animDef = (global.SNOW_WOLF_ANIMATIONS && global.SNOW_WOLF_ANIMATIONS[animName]) || { row: 0, cols: [0, 1], fps: 5 };
-        const frameIdx = !this.isMoving && !isMeleeStrike && !isEating && !isCasting && !isSleeping && !isStunnedNow && !this.actionAnim
-          ? 0
-          : Math.floor(this.animTime * animDef.fps) % animDef.cols.length;
-        const col = animDef.cols[frameIdx];
-        const row = animDef.row;
+        const baseDef = MASTER_WOLF_ANIMATIONS[animName] || { row: 0, cols: [0, 1, 2, 3], fps: 6.5 };
+        let animCols = baseDef.cols;
+        let animFps = baseDef.fps;
 
-        const sx = col * 768;
-        const sy = row * 512;
-        const sw = 768;
-        const sh = 512;
+        // Tinh chỉnh riêng cho sheet 4 chân (wolf_good_master_4frames_v2) để tránh khựng hình:
+        // - Đi bộ thường theo phương ngang dùng 3 khung bước đều [1,2,3] / [5,6,7], chỉ dùng đủ 4 khung (có khung phóng nước đại) khi đang COMBAT.
+        // - Hoạt ảnh wonder bỏ khung 2 (ngồi gãi tai đột ngột) để vòng lặp nghiêng đầu đứng tự nhiên hơn.
+        if (!usingBipedSheet) {
+          const isCombatSprint = this.aiState === "COMBAT" && this.isMoving;
+          if (animName === "walk_right") {
+            animCols = isCombatSprint ? [0, 1, 2, 3] : [1, 2, 3];
+            animFps = isCombatSprint ? 8.5 : 6.0;
+          } else if (animName === "walk_left") {
+            animCols = isCombatSprint ? [4, 5, 6, 7] : [5, 6, 7];
+            animFps = isCombatSprint ? 8.5 : 6.0;
+          } else if (animName === "wonder") {
+            animCols = [0, 1, 3];
+            animFps = 2.8;
+          }
+        }
 
-        const masterScale = (destH * 1.5) / 768;
-        const masterDw = Math.round(sw * masterScale);
-        const masterDh = Math.round(sh * masterScale);
-        const masterDx = Math.round(-384 * masterScale);
-        const masterDy = Math.round(-486 * masterScale);
+        const isIdlePose =
+          !this.isMoving &&
+          !isMeleeStrike &&
+          !isEating &&
+          !isRoaringState &&
+          !isSleeping &&
+          !isStunnedNow &&
+          !isWorkingState &&
+          !isWonderingState &&
+          !this.actionAnim;
 
-        ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
+        let frameIdx = 0;
+        if (isIdlePose) {
+          frameIdx = 0;
+        } else if (isMeleeStrike && this.actionAnim && this.actionAnim.duration > 0) {
+          const prog = Math.min(0.999, Math.max(0, this.actionAnim.timer / this.actionAnim.duration));
+          frameIdx = Math.floor(prog * animCols.length);
+        } else {
+          frameIdx = Math.floor(this.animTime * animFps) % animCols.length;
+        }
+        const col = animCols[frameIdx];
+        const row = baseDef.row;
 
-        // Hiệu ứng Sói Lửa (Evil Blend): phủ hào quang rực lửa nếu ngả về Ác
-        if (evilBlend > 0.05) {
-          ctx.save();
-          ctx.globalCompositeOperation = "color";
-          ctx.globalAlpha = evilBlend * 0.55;
-          ctx.fillStyle = "#ff4a22";
-          ctx.fillRect(masterDx, masterDy, masterDw, masterDh);
-          ctx.restore();
+        const sheetW = masterSprite.canvas.width || masterSprite.width || 6144;
+        const sheetH = masterSprite.canvas.height || masterSprite.height || 3584;
+        const sw = sheetW / MASTER_SHEET_COLS;
+        const sh = sheetH / MASTER_SHEET_ROWS;
+        const sx = col * sw;
+        const sy = row * sh;
+
+        const masterScale = destH / Math.max(1, sh);
+        const masterDw = Math.max(1, Math.round(sw * masterScale));
+        const masterDh = Math.max(1, Math.round(sh * masterScale));
+        const masterDx = Math.round(-masterDw * 0.5);
+        const masterDy = Math.round(-masterDh * (486 / 512));
+
+        ctx.scale(scaleX, scaleY);
+
+        // Hiệu ứng Sói Lửa (Evil Blend): nhuộm màu trên canvas đệm bằng source-atop để chỉ ăn vào pixel Sói, không lem nền đất
+        if (evilBlend > 0.05 && typeof document !== "undefined") {
+          if (!this._tintCanvas) {
+            this._tintCanvas = document.createElement("canvas");
+            this._tintCtx = this._tintCanvas.getContext("2d");
+          }
+          if (this._tintCanvas.width !== masterDw || this._tintCanvas.height !== masterDh) {
+            this._tintCanvas.width = masterDw;
+            this._tintCanvas.height = masterDh;
+          }
+          const tctx = this._tintCtx;
+          tctx.clearRect(0, 0, masterDw, masterDh);
+          tctx.globalCompositeOperation = "source-over";
+          tctx.globalAlpha = 1;
+          tctx.imageSmoothingEnabled = true;
+          tctx.imageSmoothingQuality = "high";
+          tctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, 0, 0, masterDw, masterDh);
+          tctx.globalCompositeOperation = "source-atop";
+          tctx.globalAlpha = Math.min(0.62, evilBlend * 0.55);
+          tctx.fillStyle = "#ff4a22";
+          tctx.fillRect(0, 0, masterDw, masterDh);
+          tctx.globalCompositeOperation = "source-over";
+          tctx.globalAlpha = 1;
+          ctx.drawImage(this._tintCanvas, masterDx, masterDy, masterDw, masterDh);
+        } else {
+          ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
         }
 
         // Chớp sáng biến hình / bị phạt
