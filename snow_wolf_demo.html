@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sói Băng Tối Thượng — Snow Wolf Sprite Sheet Animator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      background: radial-gradient(circle at 50% 30%, #152438 0%, #0a111c 100%);
+      color: #e6f1ff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      width: 100vw;
+    }
+    #gameContainer {
+      position: relative;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(95, 216, 255, 0.25);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0f1c2d;
+    }
+    canvas {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .hud-overlay {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+    .badge {
+      background: rgba(12, 22, 38, 0.85);
+      border: 1px solid rgba(124, 245, 255, 0.35);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.5;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .badge strong {
+      color: #7cf5ff;
+      font-size: 14px;
+    }
+    .instructions {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .key-tag {
+      background: rgba(20, 35, 58, 0.9);
+      border: 1px solid rgba(124, 245, 255, 0.3);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .key-tag kbd {
+      background: #233b5c;
+      color: #ffe27a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: bold;
+      border-bottom: 2px solid #132238;
+      font-size: 11px;
+    }
+    .mobile-controls {
+      display: none;
+      position: absolute;
+      bottom: 70px;
+      left: 16px;
+      right: 16px;
+      justify-content: space-between;
+      pointer-events: auto;
+    }
+    @media (max-width: 768px) {
+      .mobile-controls {
+        display: flex;
+      }
+    }
+    .btn-action {
+      background: linear-gradient(180deg, #1d3f66 0%, #10263f 100%);
+      border: 1px solid #7cf5ff;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    }
+    .btn-action:active {
+      transform: scale(0.95);
+      background: #7cf5ff;
+      color: #000;
+    }
+    .quick-bar {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .quick-bar button {
+      background: rgba(20, 35, 58, 0.85);
+      border: 1px solid rgba(124, 245, 255, 0.3);
+      color: #e6f1ff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .quick-bar button:hover {
+      border-color: #ffe27a;
+      color: #ffe27a;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="gameContainer">
+    <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+    <div class="hud-overlay">
+      <div class="badge">
+        <strong>🐺 Sói Băng Tối Thượng</strong><br>
+        Hoạt ảnh: <span id="statAnim" style="color: #ffe27a">walk_down</span> (Frame: <span id="statFrame">0/1</span>)<br>
+        Tọa độ chân: <span id="statPos">X: 480, Y: 360</span> · FPS: <span id="statFPS">60</span>
+      </div>
+      <div class="quick-bar">
+        <button type="button" onclick="window.wolfGame.triggerEmote('wonder')">1: Thắc mắc</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('roar')">2: Gầm thét</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('eat')">3: Ăn thịt</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('sleep')">4: Ngủ</button>
+        <button type="button" onclick="window.wolfGame.triggerEmote('work')">5: Rèn đe</button>
+        <button type="button" onclick="window.wolfGame.attack()" style="background:#552818; border-color:#ff7c61;">⚔ Chém (Space)</button>
+      </div>
+    </div>
+
+    <div class="instructions">
+      <span class="key-tag"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Đi 4 hướng</span>
+      <span class="key-tag"><kbd>Space</kbd> Tấn công (Vuốt Băng 9 FPS)</span>
+      <span class="key-tag"><kbd>1</kbd> Thắc mắc</span>
+      <span class="key-tag"><kbd>2</kbd> Gầm thét</span>
+      <span class="key-tag"><kbd>3</kbd> Ăn</span>
+      <span class="key-tag"><kbd>4</kbd> Ngủ</span>
+      <span class="key-tag"><kbd>5</kbd> Rèn đe</span>
+    </div>
+  </div>
+
+  <script src="js/snow_wolf_animator.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      // Cập nhật thông số HUD
+      const statAnim = document.getElementById("statAnim");
+      const statFrame = document.getElementById("statFrame");
+      const statPos = document.getElementById("statPos");
+      const statFPS = document.getElementById("statFPS");
+
+      // Nạp Sprite Sheet
+      const spriteSheet = new Image();
+      // Hỗ trợ cả 2 đường dẫn linh hoạt
+      spriteSheet.src = "assets/snow_wolf_master_spritesheet.png";
+      spriteSheet.onerror = () => {
+        spriteSheet.src = "assets/aistudio/snow_wolf_spritesheet_2frames_91c0a698.png";
+      };
+
+      // Khởi tạo Bộ điều khiển hoạt ảnh Sói Băng
+      const wolf = new SnowWolfAnimator(spriteSheet, {
+        x: canvas.width / 2,
+        y: canvas.height / 2 + 40,
+        displayWidth: 192,  // Scale 0.25 (768 * 0.25 = 192, 512 * 0.25 = 128)
+        displayHeight: 128,
+        speed: 175,
+      });
+
+      // Xuất ra window để các nút bấm trên UI gọi được
+      window.wolfGame = wolf;
+
+      // Xử lý sự kiện bàn phím
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+          e.preventDefault();
+        }
+        wolf.handleKeyDown(e.code);
+      });
+
+      window.addEventListener("keyup", (e) => {
+        wolf.handleKeyUp(e.code);
+      });
+
+      // Vòng lặp Game Loop sử dụng requestAnimationFrame và deltaTime
+      let lastTime = performance.now();
+      let frameCount = 0;
+      let fpsTimer = 0;
+      let currentFPS = 60;
+
+      // Hiệu ứng hoa tuyết rơi nền sinh động
+      const snowflakes = Array.from({ length: 48 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: 1 + Math.random() * 2.5,
+        speed: 25 + Math.random() * 45,
+        wind: -10 + Math.random() * 20,
+      }));
+
+      function gameLoop(currentTime) {
+        // Tính Delta Time chuẩn xác tính bằng GIÂY
+        const deltaTime = Math.min(0.1, (currentTime - lastTime) / 1000);
+        lastTime = currentTime;
+
+        // Tính FPS
+        frameCount++;
+        fpsTimer += deltaTime;
+        if (fpsTimer >= 0.5) {
+          currentFPS = Math.round(frameCount / fpsTimer);
+          frameCount = 0;
+          fpsTimer = 0;
+        }
+
+        // Cập nhật Sói Băng với biên giới hạn màn hình
+        const bounds = {
+          minX: 100,
+          maxX: canvas.width - 100,
+          minY: 130,
+          maxY: canvas.height - 70,
+        };
+        wolf.update(deltaTime, bounds);
+
+        // Cập nhật tuyết rơi
+        for (const s of snowflakes) {
+          s.y += s.speed * deltaTime;
+          s.x += s.wind * deltaTime;
+          if (s.y > canvas.height) {
+            s.y = -5;
+            s.x = Math.random() * canvas.width;
+          }
+        }
+
+        // ==================== VẼ LÊN CANVAS ====================
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Vẽ nền sàn băng tuyết cổ xưa
+        const grad = ctx.createRadialGradient(
+          canvas.width / 2, canvas.height / 2, 80,
+          canvas.width / 2, canvas.height / 2, 420
+        );
+        grad.addColorStop(0, "#1c2e47");
+        grad.addColorStop(0.7, "#111f33");
+        grad.addColorStop(1, "#0a121e");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Lưới ô sàn ma trận tinh thể băng nhẹ
+        ctx.strokeStyle = "rgba(124, 245, 255, 0.06)";
+        ctx.lineWidth = 1;
+        const gridStep = 48;
+        for (let gx = 0; gx < canvas.width; gx += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, canvas.height);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy < canvas.height; gy += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(canvas.width, gy);
+          ctx.stroke();
+        }
+
+        // Vòng tròn tế đàn cổ ngữ phát sáng dịu
+        ctx.strokeStyle = "rgba(124, 245, 255, 0.18)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2 + 40, 160, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 2. Vẽ hoa tuyết rơi
+        ctx.fillStyle = "rgba(220, 245, 255, 0.65)";
+        for (const s of snowflakes) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. VẼ NHÂN VẬT CHÍNH (CẮT TỪ SPRITE SHEET BẰNG ctx.drawImage)
+        wolf.draw(ctx);
+
+        // 4. Vẽ dấu chân phát sáng tại tâm chân (x, y) để kiểm chứng trực quan
+        ctx.save();
+        ctx.fillStyle = "#ffe27a";
+        ctx.beginPath();
+        ctx.arc(wolf.x, wolf.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 5. Cập nhật HUD thống kê
+        statAnim.textContent = wolf.currentAnim;
+        statFrame.textContent = `${wolf.frameIndex + 1}/2`;
+        statPos.textContent = `X: ${Math.round(wolf.x)}, Y: ${Math.round(wolf.y)}`;
+        statFPS.textContent = currentFPS;
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      // Khởi động khi ảnh tải xong hoặc chạy ngay
+      if (spriteSheet.complete) {
+        requestAnimationFrame(gameLoop);
+      } else {
+        spriteSheet.onload = () => requestAnimationFrame(gameLoop);
+      }
+    })();
+  </script>
+</body>
+</html>

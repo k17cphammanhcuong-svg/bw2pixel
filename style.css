@@ -425,6 +425,7 @@ button:focus-visible {
   font-weight: 600;
   color: var(--ink-parchment);
   white-space: nowrap;
+  text-decoration: none;
   flex-shrink: 0;
   background: linear-gradient(180deg, #473b2b 0%, #2c2419 100%);
   border: 1.5px solid var(--bronze-base);

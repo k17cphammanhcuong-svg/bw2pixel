@@ -5593,9 +5593,10 @@
 
     /** Vẽ Sói Thần chỉ bằng 2 file ảnh gốc (wolf_good.png & wolf_evil.png) + toàn bộ hiệu ứng VFX */
     renderAnimatedWolf(ctx, assets, showDebug = false) {
+      const masterSprite = assets && assets.get("snow_wolf_master");
       const goodSprite = assets && assets.get("wolf_good");
       const evilSprite = assets && assets.get("wolf_evil");
-      const refSprite = goodSprite || evilSprite;
+      const refSprite = masterSprite || goodSprite || evilSprite;
       if (!refSprite) {
         super.render(ctx, assets, showDebug);
         return;
@@ -5786,16 +5787,87 @@
         ctx.rotate(bodyTilt);
       }
 
-      // 4. Vẽ trực tiếp 2 ảnh Sói Trắng / Sói Lửa (wolf_good.png <-> wolf_evil.png)
-      ctx.scale(flipX * scaleX, scaleY);
-      this.drawStaticWolfSprite(ctx, goodSprite, evilSprite, evilBlend, dx, dy, destW, destH, 1);
+      // 4. Vẽ trực tiếp hoạt ảnh Sói Băng Tối Thượng (Master Sprite Sheet 13 animation) hoặc ảnh tĩnh
+      if (masterSprite && masterSprite.canvas) {
+        let animName = "walk_down";
+        if (isMeleeStrike) {
+          if (this.moveDir === "up") animName = "attack_up";
+          else if (this.moveDir === "down") animName = "attack_down";
+          else if (this.facing === -1) animName = "attack_left";
+          else animName = "attack_right";
+        } else if (isCasting || (this.actionAnim && (this.actionAnim.key === "wolf_roar_howl" || this.actionAnim.key === "wolf_titan_burst"))) {
+          animName = "roar";
+        } else if (isEating) {
+          animName = "eat";
+        } else if (isSleeping || isStunnedNow) {
+          animName = "sleep";
+        } else if (this.actionAnim && (this.actionAnim.key === "wolf_build" || this.actionAnim.key === "wolf_repair")) {
+          animName = "work";
+        } else if (this.actionAnim && (this.actionAnim.key === "wolf_wonder" || this.actionAnim.key === "wolf_teach") || this.aiState === "THINKING") {
+          animName = "wonder";
+        } else if (this.isMoving) {
+          if (this.moveDir === "up") animName = "walk_up";
+          else if (this.moveDir === "down") animName = "walk_down";
+          else if (this.facing === -1) animName = "walk_left";
+          else animName = "walk_right";
+        } else {
+          if (this.facing === -1) animName = "walk_left";
+          else if (this.facing === 1) animName = "walk_right";
+          else if (this.moveDir === "up") animName = "walk_up";
+          else animName = "walk_down";
+        }
 
-      // 4b. Chớp sáng biến hình / bị tát
-      const isHitFlash = this.slapFlash > 0 && Math.floor(this.slapFlash * 25) % 2 === 0;
-      if (this.morphFlash > 0 || isHitFlash) {
-        const flashAlpha = isHitFlash ? 0.72 : Math.min(0.75, (this.morphFlash / 0.5) * 0.72);
-        ctx.globalCompositeOperation = "lighter";
-        this.drawStaticWolfSprite(ctx, goodSprite, evilSprite, evilBlend, dx, dy, destW, destH, flashAlpha);
+        const animDef = (global.SNOW_WOLF_ANIMATIONS && global.SNOW_WOLF_ANIMATIONS[animName]) || { row: 0, cols: [0, 1], fps: 5 };
+        const frameIdx = !this.isMoving && !isMeleeStrike && !isEating && !isCasting && !isSleeping && !isStunnedNow && !this.actionAnim
+          ? 0
+          : Math.floor(this.animTime * animDef.fps) % animDef.cols.length;
+        const col = animDef.cols[frameIdx];
+        const row = animDef.row;
+
+        const sx = col * 768;
+        const sy = row * 512;
+        const sw = 768;
+        const sh = 512;
+
+        const masterScale = (destH * 1.5) / 768;
+        const masterDw = Math.round(sw * masterScale);
+        const masterDh = Math.round(sh * masterScale);
+        const masterDx = Math.round(-384 * masterScale);
+        const masterDy = Math.round(-486 * masterScale);
+
+        ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
+
+        // Hiệu ứng Sói Lửa (Evil Blend): phủ hào quang rực lửa nếu ngả về Ác
+        if (evilBlend > 0.05) {
+          ctx.save();
+          ctx.globalCompositeOperation = "color";
+          ctx.globalAlpha = evilBlend * 0.55;
+          ctx.fillStyle = "#ff4a22";
+          ctx.fillRect(masterDx, masterDy, masterDw, masterDh);
+          ctx.restore();
+        }
+
+        // Chớp sáng biến hình / bị phạt
+        const isHitFlash = this.slapFlash > 0 && Math.floor(this.slapFlash * 25) % 2 === 0;
+        if (this.morphFlash > 0 || isHitFlash) {
+          const flashAlpha = isHitFlash ? 0.72 : Math.min(0.75, (this.morphFlash / 0.5) * 0.72);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = flashAlpha;
+          ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
+          ctx.restore();
+        }
+      } else {
+        ctx.scale(flipX * scaleX, scaleY);
+        this.drawStaticWolfSprite(ctx, goodSprite, evilSprite, evilBlend, dx, dy, destW, destH, 1);
+
+        // 4b. Chớp sáng biến hình / bị tát
+        const isHitFlash = this.slapFlash > 0 && Math.floor(this.slapFlash * 25) % 2 === 0;
+        if (this.morphFlash > 0 || isHitFlash) {
+          const flashAlpha = isHitFlash ? 0.72 : Math.min(0.75, (this.morphFlash / 0.5) * 0.72);
+          ctx.globalCompositeOperation = "lighter";
+          this.drawStaticWolfSprite(ctx, goodSprite, evilSprite, evilBlend, dx, dy, destW, destH, flashAlpha);
+        }
       }
       ctx.restore();
 
