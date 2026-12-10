@@ -32,7 +32,7 @@
       h: 80, // = 5x người dân (16px)
       solidRadius: 34,
       buildSteps: 5,
-      maxHp: 110,
+      maxHp: 145,
     },
     granary: {
       type: "granary",
@@ -52,7 +52,7 @@
       type: "tower",
       name: "Tháp Canh",
       woodCost: 45,
-      stoneCost: 35,
+      stoneCost: 25,
       manaCost: 0,
       popBonus: 0,
       impressiveness: 28,
@@ -60,7 +60,7 @@
       h: 92,
       solidRadius: 28,
       buildSteps: 6,
-      maxHp: 150,
+      maxHp: 210,
       range: 275,
       damage: 16,
       fireRate: 1.1,
@@ -77,7 +77,7 @@
       h: 96,
       solidRadius: 32,
       buildSteps: 7,
-      maxHp: 185,
+      maxHp: 240,
       hpBonus: 60,
       atkBonus: 12,
       healRange: 220,
@@ -94,7 +94,7 @@
       h: 144, // = 9x người dân
       solidRadius: 40,
       buildSteps: 8,
-      maxHp: 280,
+      maxHp: 360,
     },
     market: {
       type: "market",
@@ -136,7 +136,7 @@
       h: 82,
       solidRadius: 34,
       buildSteps: 5,
-      maxHp: 140,
+      maxHp: 180,
       coastalOnly: true,
     },
   };
@@ -990,7 +990,7 @@
           if (this.dockTimer <= 0) {
             const lv = Math.max(1, Math.floor(this.level || 1));
             this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
-            const fishYield = lv === 1 ? 16 : lv === 2 ? 25 : 36;
+            const fishYield = lv === 1 ? 12 : lv === 2 ? 18 : 26;
             if (village) {
               village.addGrain(fishYield);
               if (typeof village.addFestivalBlessing === "function") {
@@ -1227,7 +1227,7 @@
       this.buildings = [];
 
       this.wood = 95;
-      this.stone = 35;
+      this.stone = 45;
       this.grain = 55;
       this.mana = 80;
       this.baseMaxMana = 250;

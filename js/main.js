@@ -2558,7 +2558,6 @@
     constructor() {
       this.canvas = document.getElementById("gameCanvas");
       this.ctx = this.canvas.getContext("2d");
-      this.fxCanvas = document.getElementById("fxCanvas");
       this.renderScale = 1;
       this.ctx.imageSmoothingEnabled = true;
       this.ctx.imageSmoothingQuality = "high";
@@ -3056,10 +3055,6 @@
         this.canvas.width = backW;
         this.canvas.height = backH;
       }
-      if (this.fxCanvas && (this.fxCanvas.width !== backW || this.fxCanvas.height !== backH)) {
-        this.fxCanvas.width = backW;
-        this.fxCanvas.height = backH;
-      }
       if (this.ctx) {
         this.ctx.imageSmoothingEnabled = true;
         this.ctx.imageSmoothingQuality = "high";
@@ -3490,13 +3485,34 @@
         }
       }
 
+      // 1.5. Cứu Tinh Dân Số (chạy mỗi frame độc lập với lúa/nhà để chống softlock tuyệt đối khi dân bị giết sạch!)
+      const alivePopNow = this.getTotalPop();
+      const allAliveNow = this.villagers.filter((v) => v.alive);
+      const allAdultsNow = allAliveNow.filter((v) => !v.isChild);
+      const totalMalesNow = allAdultsNow.filter((v) => v.gender === "male").length;
+      const totalFemalesNow = allAdultsNow.filter((v) => v.gender === "female").length;
+      const isExtinctRisk =
+        allAliveNow.length <= 2 || (allAdultsNow.length >= 1 && (totalMalesNow === 0 || totalFemalesNow === 0));
+
+      if (isExtinctRisk && alivePopNow < this.village.getMaxPop()) {
+        this.refugeeTimer = (this.refugeeTimer || 0) + dt;
+        const waitTime = allAliveNow.length === 0 ? 6.0 : 14.0;
+        if (this.refugeeTimer >= waitTime) {
+          this.refugeeTimer = 0;
+          const neededGender =
+            totalMalesNow === 0 ? "male" : totalFemalesNow === 0 ? "female" : Math.random() < 0.5 ? "male" : "female";
+          this.spawnRefugeeSurvivor(neededGender);
+        }
+      } else {
+        this.refugeeTimer = 0;
+      }
+
       // 2. Ghép cặp mới vào một Nhà Dân còn trống mỗi 3.0s
       this.breedingTimer -= dt;
       if (this.breedingTimer > 0) return;
       this.breedingTimer = 3.0;
 
-      const alivePop = this.getTotalPop();
-      if (alivePop >= this.village.getMaxPop()) return;
+      if (alivePopNow >= this.village.getMaxPop()) return;
       if (this.village.grain < 35) return;
 
       const freeHouses = this.village.buildings.filter(
@@ -3526,31 +3542,11 @@
           !v.inHouse &&
           !v.breedingState
       );
-      // Cứu Tinh Dân Số: Nếu có nguy cơ tuyệt chủng (mất toàn bộ nam hoặc nữ, hoặc tổng dân <= 2)
-      const allAlive = this.villagers.filter((v) => v.alive);
-      const allAdults = allAlive.filter((v) => !v.isChild);
-      const totalMales = allAdults.filter((v) => v.gender === "male").length;
-      const totalFemales = allAdults.filter((v) => v.gender === "female").length;
-      const isExtinctRisk = allAlive.length <= 2 || (allAdults.length >= 1 && (totalMales === 0 || totalFemales === 0));
-
-      if (isExtinctRisk && alivePop < this.village.getMaxPop()) {
-        this.refugeeTimer = (this.refugeeTimer || 0) + dt;
-        if (this.refugeeTimer >= 14.0) {
-          this.refugeeTimer = 0;
-          const neededGender = totalMales === 0 ? "male" : totalFemales === 0 ? "female" : Math.random() < 0.5 ? "male" : "female";
-          this.spawnRefugeeSurvivor(neededGender);
-        }
-      } else {
-        this.refugeeTimer = 0;
-      }
-
-      if (!freeHouses.length || !males.length || !females.length) return;
+      if (males.length === 0 || females.length === 0) return;
 
       const house = freeHouses[0];
       const dad = males[0];
       const mom = females[0];
-      if (!dad || !mom || !house) return;
-
       dad.breedingState = "GOING_TO_HOUSE";
       mom.breedingState = "GOING_TO_HOUSE";
       dad.breedingHouse = house;
@@ -8344,20 +8340,6 @@
         } else if (e.code === "Digit0" || e.code === "Numpad0") {
           this.syncHudLayoutMetrics();
           this.camera.resetOverview();
-        } else if (e.code === "Equal" || e.code === "NumpadAdd") {
-          if (this.creature) {
-            const nextGrowth = Math.min(100, (this.creature.growth || 0) + 10);
-            this.creature.growth = nextGrowth;
-            this.creature.updateGrowthScale(true, this.particles, this.sfx);
-            this.pushLog(`[Tiến hóa] Tăng cấp Sói Thần -> Cấp ${this.creature.stageLevel}/10 (${this.creature.stageLevel >= 7 ? "2 chân chiến binh" : "4 chân"})`);
-          }
-        } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
-          if (this.creature) {
-            const nextGrowth = Math.max(0, (this.creature.growth || 0) - 10);
-            this.creature.growth = nextGrowth;
-            this.creature.updateGrowthScale(true, this.particles, this.sfx);
-            this.pushLog(`[Tiến hóa] Giảm cấp Sói Thần -> Cấp ${this.creature.stageLevel}/10 (${this.creature.stageLevel >= 7 ? "2 chân chiến binh" : "4 chân"})`);
-          }
         }
       });
 
@@ -10614,7 +10596,7 @@
             const shots = lvl >= 3 ? 2 : 1;
             if (inRange.length > 0) {
               b.fireCooldown = Math.max(0.55, (b.def.fireRate || 1.1) * (lvl === 1 ? 1 : lvl === 2 ? 0.8 : 0.72));
-              const dmg = Math.round((b.def.damage || 16) * (1 + (lvl - 1) * 0.35));
+              const dmg = Math.round((b.def.damage || 16) * (1 + (lvl - 1) * 0.45));
               for (let s = 0; s < Math.min(shots, inRange.length); s++) {
                 this.projectiles.push(
                   new Projectile({
@@ -10682,9 +10664,6 @@
           enemies: aliveEnemies,
           particles: this.particles,
           sfx: this.sfx,
-          fxCanvas: this.fxCanvas,
-          camera: this.camera,
-          renderScale: this.renderScale || 1,
           pauseLearningTimer: this.tools.popupOpen,
           handCue,
           handWorldX: this.hand.inside ? this.hand.wx : null,

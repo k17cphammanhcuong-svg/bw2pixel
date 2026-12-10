@@ -439,8 +439,8 @@
       kind: "brute",
       name: "Chiến Binh Cua Đá",
       drawHeight: 46,
-      maxHp: 145,
-      atk: 17,
+      maxHp: 135,
+      atk: 16,
       speed: 39,
       attackRange: 48,
       attackCadence: 1.45,
@@ -481,8 +481,8 @@
       kind: "rival_tiger",
       name: "🔥 Hổ Lửa Vô Diện",
       drawHeight: 156,
-      maxHp: 530,
-      atk: 35,
+      maxHp: 440,
+      atk: 28,
       speed: 56,
       attackRange: 86,
       attackCadence: 1.45,
@@ -495,8 +495,8 @@
       kind: "rival_bear",
       name: "❄️ Gấu Băng Bắc Cực",
       drawHeight: 164,
-      maxHp: 740,
-      atk: 31,
+      maxHp: 640,
+      atk: 28,
       speed: 38,
       attackRange: 92,
       attackCadence: 1.85,
@@ -762,6 +762,14 @@
     }
 
     findTarget(creature, villagers, village, resources, militia = []) {
+      // -1. Khi Sói Thần bật Khiên Thánh / Khiêu Khích (tauntShieldTimer > 0), ép quái trong bán kính 420px tập trung đánh Sói!
+      if (creature && !creature.isStunned() && (creature.tauntShieldTimer || 0) > 0) {
+        const distTaunt = Math.hypot(creature.x - this.x, creature.y - this.y);
+        if (distTaunt <= 420) {
+          return { kind: "wolf", target: creature, dist: distTaunt };
+        }
+      }
+
       // 0. Hải Quái Ăn Thịt chuyên săn người dân trên khắp đảo (chỉ quay sang cắn Sói/Dân Quân nếu bị đánh sát bên)
       if (this.kind === "devourer") {
         if (creature && !creature.isStunned() && this.aggroWolfTimer > 0) {
@@ -1183,7 +1191,15 @@
           } else if (chosen.kind === "building") {
             t.takeDamage(effAtk, particles, sfx);
           } else if (chosen.kind === "altar" && village) {
-            village.mana = Math.max(0, village.mana - 8);
+            if (village.mana > 0) {
+              village.mana = Math.max(0, village.mana - 8);
+            } else {
+              village.wood = Math.max(0, village.wood - 5);
+              village.grain = Math.max(0, village.grain - 5);
+              if (particles) {
+                particles.spawnText(village.altar.x, village.altar.y - 64, "⚠ ĐỀN THỜ BỊ CƯỚP (-5 Gỗ · -5 Lúa)!", "#ff6647", 18);
+              }
+            }
             if (village.festivalBlessing > 0) {
               village.festivalBlessing = Math.max(0, village.festivalBlessing - 6);
             }
@@ -1685,10 +1701,9 @@
     spawnWaveEnemies(particles, sfx) {
       const w = this.waveNumber;
       const beach = this.activeBeach || this.beaches[0];
-      const lateWave = Math.max(0, w - 3);
-      const hpScale = 1 + (w - 1) * 0.16 + lateWave * 0.08;
-      const atkScale = 1 + (w - 1) * 0.06 + lateWave * 0.1;
-      const isBossWave = w % 3 === 0;
+      const hpScale = 1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.08;
+      const atkScale = 1 + (w - 1) * 0.06 + Math.max(0, w - 5) * 0.07;
+      const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
       let bossKind = "boss";
@@ -1696,9 +1711,33 @@
         for (let i = 0; i < 4; i++) roster.push("raider");
       } else if (w === 2) {
         for (let i = 0; i < 4; i++) roster.push("raider");
+        roster.push("brute");
+      } else if (w === 3) {
+        bossKind = "rival_tiger";
+        roster.push("rival_tiger", "raider", "raider");
+      } else if (w === 4) {
+        for (let i = 0; i < 5; i++) roster.push("raider");
         for (let i = 0; i < 2; i++) roster.push("brute");
+      } else if (w === 5) {
+        for (let i = 0; i < 6; i++) roster.push("raider");
+        for (let i = 0; i < 2; i++) roster.push("brute");
+      } else if (w === 6) {
+        bossKind = "rival_bear";
+        roster.push("rival_bear", "raider", "raider", "raider", "brute");
+      } else if (w === 7) {
+        for (let i = 0; i < 6; i++) roster.push("raider");
+        for (let i = 0; i < 3; i++) roster.push("brute");
+      } else if (w === 8) {
+        for (let i = 0; i < 7; i++) roster.push("raider");
+        for (let i = 0; i < 3; i++) roster.push("brute");
+      } else if (w === 9) {
+        bossKind = "boss";
+        roster.push("boss", "raider", "raider", "raider", "brute", "brute");
+      } else if (w === 10) {
+        bossKind = "boss";
+        roster.push("boss", "rival_tiger", "raider", "raider", "raider", "brute", "brute");
       } else if (isBossWave) {
-        // Luân phiên Sứ Giả Thần Thú Địch (Đợt 3: Hổ Lửa, Đợt 6: Gấu Băng, Đợt 9: Hải Quái Cự Thú...)
+        // Chế độ Vô Tận (> Đợt 10): Luân phiên Sứ Giả Thần Thú Địch & Hải Quái Cự Thú
         const cycle = Math.floor(w / 3) % 3;
         bossKind = cycle === 1 ? "rival_tiger" : cycle === 2 ? "rival_bear" : "boss";
         roster.push(bossKind);
@@ -1738,8 +1777,10 @@
           ? `🔥 ĐỢT ${w}: SỨ GIẢ THẦN THÚ ĐỊCH — HỔ LỬA VÔ DIỆN ĐỔ BỘ!`
           : isBear
             ? `❄️ ĐỢT ${w}: SỨ GIẢ THẦN THÚ ĐỊCH — GẤU BĂNG BẮC CỰC ĐỔ BỘ!`
-            : isBossWave
-              ? `⚠ ĐỢT ${w}: BOSS HẢI QUÁI CỰ THÚ ĐỔ BỘ!`
+            : w === 10
+              ? `🔥 ĐỢT 10 CHUNG KẾT: HẢI QUÁI CỰ THÚ & HỔ LỬA ĐỔ BỘ!`
+              : isBossWave
+                ? `⚠ ĐỢT ${w}: BOSS HẢI QUÁI CỰ THÚ ĐỔ BỘ!`
               : `⚠ ĐỢT ${w} ĐỔ BỘ TẠI ${beach.name.toUpperCase()}!`;
         particles.spawnRing(beach.spawnX, beach.spawnY, isBossWave ? 200 : 130, ringCol);
         particles.spawnText(
@@ -1752,14 +1793,15 @@
       }
     }
 
-    /** Thả nhanh 1 Yêu Tinh Hải Tặc trinh sát cho sự kiện Sương Mù Hải Tặc */
+    /** Thả nhanh 1 Yêu Tinh Hải Tặc trinh sát cho sự kiện Sương Mù Hải Tặc (đưa vào seaPredators để luôn hoạt động cả ngoài đợt sóng) */
     spawnSingleRaider(particles) {
-      const beach = this.beach || this.beaches[Math.floor(Math.random() * this.beaches.length)];
+      const beach = this.activeBeach || this.beaches[Math.floor(Math.random() * this.beaches.length)];
       if (!beach) return null;
       const sx = beach.spawnX + (Math.random() - 0.5) * 90;
       const sy = beach.spawnY + (Math.random() - 0.5) * 30;
       const enemy = new Enemy({
         kind: "raider",
+        isSeaPredator: true,
         x: sx,
         y: sy,
         hpScale: 1 + Math.max(0, this.waveNumber - 1) * 0.12,
@@ -1770,7 +1812,7 @@
           y: beach.inlandY + (Math.random() - 0.5) * 50,
         },
       });
-      this.enemies.push(enemy);
+      this.seaPredators.push(enemy);
       if (particles) particles.spawnRing(sx, sy, 68, "#ff7c52");
       return enemy;
     }
@@ -1863,10 +1905,11 @@
 
         if (this.enemies.length === 0) {
           this.wavesCleared += 1;
-          const isBossWave = this.waveNumber % 3 === 0;
-          const bonusWood = isBossWave ? 45 : 25;
-          const bonusStone = isBossWave ? 35 : 20;
-          const bonusMana = isBossWave ? 35 : 20;
+          const w = this.waveNumber;
+          const isBossWave = w % 3 === 0 || w === 10;
+          const bonusWood = (isBossWave ? 40 : 20) + w * 4;
+          const bonusStone = (isBossWave ? 30 : 15) + w * 3;
+          const bonusMana = (isBossWave ? 30 : 18) + w * 2;
           const bonusGrowth = isBossWave ? 4.5 : 2.5;
 
           if (village) {
@@ -1997,8 +2040,8 @@
 
     takeDamage(amount, particles, sfx, alignment = 0) {
       if (!this.alive) return false;
-      // Sói Thiện (>= 20): Khiên Quang Minh giảm 35% sát thương nhận vào
-      const shieldMult = alignment >= 20 ? 0.65 : 1.0;
+      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% sát thương nhận vào
+      const shieldMult = alignment >= 20 ? 0.75 : 1.0;
       const dmg = Math.max(1, Math.round(amount * shieldMult));
       this.hp = Math.max(0, this.hp - dmg);
       this.hitFlash = 0.2;
@@ -2050,7 +2093,7 @@
 
       // Sói Thiện: Hồi máu khi đứng gần Đền Thờ hoặc Tháp Canh
       if (isGood && this.hp < this.maxHp && Math.hypot(this.x - anchor.x, this.y - anchor.y) <= 220) {
-        this.hp = Math.min(this.maxHp, this.hp + 5.5 * dt);
+        this.hp = Math.min(this.maxHp, this.hp + 4.5 * dt);
       }
 
       // Tìm kẻ địch gần nhất để chặn đánh (Sói Ác: Tiên Phong Cuồng Nộ tầm phát hiện xa hơn & chạy nhanh hơn!)

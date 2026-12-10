@@ -478,12 +478,6 @@
       this.groundCracks = []; // Vết nứt chấn địa + cụm bụi nổ khi tung Heavy Slam / Chí Mạng
       this.idleYawnTimer = 18.0;
 
-      // Bộ hoạt ảnh Sói Băng Tối Thượng tích hợp Proton.js và Pathfinding.js
-      this.snowWolfAnimator = (typeof global.SnowWolfAnimator === "function")
-        ? new global.SnowWolfAnimator(null, { displayWidth: 192, displayHeight: 128 })
-        : null;
-      this.lastActionAnimKey = null;
-
       // Khóa chiến đấu tuyệt đối & Động học di chuyển mượt / Thế chiến đấu
       this.waveCombatLock = false;
       this.combatStanceBlend = 0; // 0 (bình thường) -> 1 (Thế Chiến Đấu sẵn sàng suốt đợt quái)
@@ -617,10 +611,6 @@
       const baseH = Math.max(92, Math.min(268, Math.round(stage.minH + localT * (stage.maxH - stage.minH))));
       this.drawHeight = this.titanTimer > 0 ? Math.min(355, Math.round(baseH * 1.42)) : baseH;
       this.hopHeight = stage.biped ? 5 : 6 + (this.growth / 100) * 6;
-
-      if (this.snowWolfAnimator) {
-        this.snowWolfAnimator.setLevel(stage.level);
-      }
 
       const nowMs = performance.now();
       if (announce && prevStage !== stage.id && (!this._lastEvolveMs || nowMs - this._lastEvolveMs > 280)) {
@@ -865,9 +855,13 @@
       if (this.isStunned()) return false;
       const { particles, sfx, triggerShake, attacker = null } = opts;
 
-      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 25% sát thương + Giáp trang bị
+      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 18% sát thương + Khiên Thánh + Giáp trang bị
       const hasLightArmor = !this.isEvil() && this.bond >= 15;
-      let dmgMult = hasLightArmor ? 0.75 : 1.0;
+      const hasTauntShield = (this.tauntShieldTimer || 0) > 0;
+      let dmgMult = hasLightArmor ? 0.82 : 1.0;
+      if (hasTauntShield) {
+        dmgMult *= 0.65;
+      }
       const eq = this.equipStats || {};
       if (eq.damageReduce > 0) {
         dmgMult *= Math.max(0.45, 1 - eq.damageReduce / 100);
@@ -1773,7 +1767,7 @@
           onKilled: onEnemyKilled,
         });
 
-        const totalLifesteal = (eq.lifestealPct || 0) + (arch.id === "feral" ? 10 : 0);
+        const totalLifesteal = (eq.lifestealPct || 0) + (arch.id === "feral" ? 10 : 0) + (evil ? 6 : 0);
         if (totalLifesteal > 0) {
           this.heal(Math.max(2, Math.round(dmg * (totalLifesteal / 100))), particles);
         }
@@ -4079,9 +4073,6 @@
         enemies = [],
         particles,
         sfx,
-        fxCanvas = null,
-        camera = null,
-        renderScale = 1,
         triggerShake,
         onVillagerEaten,
         onEnemyKilled,
@@ -4095,46 +4086,6 @@
         waveState = null,
         waveNumber = 0,
       } = ctxObj;
-
-      // Đồng bộ hiệu ứng hào quang & tia chớp sét Proton.js trên fxCanvas
-      if (this.snowWolfAnimator) {
-        try {
-          if (fxCanvas && !this.snowWolfAnimator.proton && typeof global.Proton !== "undefined") {
-            this.snowWolfAnimator.initProton(fxCanvas);
-          }
-          let screenX = this.x;
-          let screenY = this.y - this.z;
-          if (camera && typeof camera.worldToScreen === "function") {
-            const sc = camera.worldToScreen(this.x, this.y - this.z);
-            screenX = sc.x * renderScale;
-            screenY = sc.y * renderScale;
-          }
-          this.snowWolfAnimator.x = screenX;
-          this.snowWolfAnimator.y = screenY;
-          this.snowWolfAnimator.setLevel(this.stageLevel || 1);
-          this.snowWolfAnimator.facing = this.moveDir === "up" ? "up" : this.moveDir === "down" ? "down" : (this.facing === 1 ? "right" : "left");
-
-          const curActKey = this.actionAnim ? this.actionAnim.key : null;
-          if (curActKey && curActKey !== this.lastActionAnimKey) {
-            if (curActKey === "wolf_attack_bite" || curActKey === "wolf_attack_lightning") {
-              this.snowWolfAnimator.triggerProtonSparks();
-            } else if (curActKey === "wolf_roar_howl" || curActKey === "wolf_titan_burst" || curActKey === "wolf_cast_rain") {
-              this.snowWolfAnimator.triggerProtonAura();
-            }
-          }
-          this.lastActionAnimKey = curActKey;
-
-          if (this.snowWolfAnimator.proton) {
-            if (this.snowWolfAnimator.auraCircleZone) {
-              this.snowWolfAnimator.auraCircleZone.x = screenX;
-              this.snowWolfAnimator.auraCircleZone.y = screenY - 48 * renderScale;
-            }
-            this.snowWolfAnimator.proton.update();
-          }
-        } catch (protonErr) {
-          console.warn("Proton update warning:", protonErr);
-        }
-      }
 
       if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
 
@@ -5644,26 +5595,9 @@
       ctx.globalAlpha = prevA;
     }
 
-    /** Vẽ Sói Thần tích hợp sprite sheet tiến hóa theo cấp độ (Lv 1–6: 4 chân, Lv 7–10: 2 chân chiến binh) + toàn bộ hiệu ứng VFX */
+    /** Vẽ Sói Thần chỉ bằng 2 file ảnh gốc (wolf_good.png & wolf_evil.png) + toàn bộ hiệu ứng VFX */
     renderAnimatedWolf(ctx, assets, showDebug = false) {
-      const currentLevel = this.stageLevel || 1;
-      const masterTwoLegged = assets && assets.get("snow_wolf_master");
-      const masterFourLegged = assets && assets.get("wolf_good_master");
-      const masterSprite = currentLevel >= 7
-        ? (masterTwoLegged || masterFourLegged)
-        : (masterFourLegged || masterTwoLegged);
-
-      if (this.snowWolfAnimator && assets && !this._snowWolfImagesLoaded) {
-        this.snowWolfAnimator.setImages({
-          fourLegged: masterFourLegged ? (masterFourLegged.canvas || masterFourLegged) : null,
-          twoLegged: masterTwoLegged ? (masterTwoLegged.canvas || masterTwoLegged) : null,
-        });
-        if (masterFourLegged || masterTwoLegged) this._snowWolfImagesLoaded = true;
-      }
-      if (this.snowWolfAnimator) {
-        this.snowWolfAnimator.setLevel(currentLevel);
-      }
-
+      const masterSprite = assets && assets.get("snow_wolf_master");
       const goodSprite = assets && assets.get("wolf_good");
       const evilSprite = assets && assets.get("wolf_evil");
       const refSprite = masterSprite || goodSprite || evilSprite;
@@ -5887,23 +5821,23 @@
           else animName = "walk_down";
         }
 
-        const animDef = (global.SNOW_WOLF_ANIMATIONS && global.SNOW_WOLF_ANIMATIONS[animName]) || { row: 0, cols: [0, 1, 2, 3], fps: 8 };
+        const animDef = (global.SNOW_WOLF_ANIMATIONS && global.SNOW_WOLF_ANIMATIONS[animName]) || { row: 0, cols: [0, 1], fps: 5 };
         const frameIdx = !this.isMoving && !isMeleeStrike && !isEating && !isCasting && !isSleeping && !isStunnedNow && !this.actionAnim
           ? 0
           : Math.floor(this.animTime * animDef.fps) % animDef.cols.length;
         const col = animDef.cols[frameIdx];
         const row = animDef.row;
 
-        const sx = col * 384;
-        const sy = row * 256;
-        const sw = 384;
-        const sh = 256;
+        const sx = col * 768;
+        const sy = row * 512;
+        const sw = 768;
+        const sh = 512;
 
-        const masterScale = (destH * 1.5) / 384;
+        const masterScale = (destH * 1.5) / 768;
         const masterDw = Math.round(sw * masterScale);
         const masterDh = Math.round(sh * masterScale);
-        const masterDx = Math.round(-192 * masterScale);
-        const masterDy = Math.round(-243 * masterScale);
+        const masterDx = Math.round(-384 * masterScale);
+        const masterDy = Math.round(-486 * masterScale);
 
         ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
 
