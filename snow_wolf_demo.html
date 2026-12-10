@@ -190,19 +190,20 @@
       const statPos = document.getElementById("statPos");
       const statFPS = document.getElementById("statFPS");
 
-      // Nạp Sprite Sheet
-      const spriteSheet = new Image();
-      // Hỗ trợ cả 2 đường dẫn linh hoạt
-      spriteSheet.src = "assets/snow_wolf_master_spritesheet.png";
-      spriteSheet.onerror = () => {
-        spriteSheet.src = "assets/aistudio/snow_wolf_spritesheet_2frames_91c0a698.png";
-      };
+      // Nạp 2 Sprite Sheet tiến hóa (Lv 1-6: 4 chân v2, Lv 7-10: 2 chân chiến binh)
+      const img4Leg = new Image();
+      img4Leg.src = "assets/wolf_good_master_4frames_v2.png";
+      const img2Leg = new Image();
+      img2Leg.src = "assets/snow_wolf_master_4frames.png";
 
       // Khởi tạo Bộ điều khiển hoạt ảnh Sói Băng
-      const wolf = new SnowWolfAnimator(spriteSheet, {
+      const wolf = new SnowWolfAnimator(null, {
+        fourLeggedImage: img4Leg,
+        twoLeggedImage: img2Leg,
+        level: 1,
         x: canvas.width / 2,
         y: canvas.height / 2 + 40,
-        displayWidth: 192,  // Scale 0.25 (768 * 0.25 = 192, 512 * 0.25 = 128)
+        displayWidth: 192,
         displayHeight: 128,
         speed: 175,
       });
