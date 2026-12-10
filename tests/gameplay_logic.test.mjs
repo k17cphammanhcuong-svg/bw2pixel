@@ -1,0 +1,428 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+
+import "../js/orientation_lock.js";
+
+const { shouldLockPortrait } = globalThis.BW2OrientationLock;
+
+function loadBrowserScripts(scriptFiles) {
+  const sandbox = {
+    window: null,
+    console,
+    Math,
+    Date,
+    Number,
+    String,
+    Array,
+    Object,
+    Set,
+    Map,
+    Boolean,
+    RegExp,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    performance: { now: () => 1000 },
+    document: {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          imageSmoothingEnabled: false,
+          fillStyle: "",
+          strokeStyle: "",
+          lineWidth: 1,
+          fillRect() {},
+          strokeRect() {},
+          clearRect() {},
+          beginPath() {},
+          arc() {},
+          ellipse() {},
+          moveTo() {},
+          lineTo() {},
+          closePath() {},
+          fill() {},
+          stroke() {},
+          save() {},
+          restore() {},
+          translate() {},
+          rotate() {},
+          drawImage() {},
+          setLineDash() {},
+          createLinearGradient: () => ({ addColorStop() {} }),
+          createRadialGradient: () => ({ addColorStop() {} }),
+          measureText: () => ({ width: 50 }),
+          fillText() {},
+          strokeText() {},
+        }),
+      }),
+    },
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.BW2 = {
+    createOffscreen: (w, h) => {
+      const c = sandbox.document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      return c;
+    },
+  };
+  const ctx = vm.createContext(sandbox);
+  for (const rel of scriptFiles) {
+    const abs = path.resolve(process.cwd(), rel);
+    const code = fs.readFileSync(abs, "utf8");
+    vm.runInContext(code, ctx, { filename: rel });
+  }
+  return sandbox;
+}
+
+test("iPhone and mobile portrait locking rules", () => {
+  const iphoneUA =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+  const androidUA =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36";
+  const desktopUA =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36";
+
+  // iPhone Portrait -> MUST LOCK
+  assert.equal(
+    shouldLockPortrait({ width: 390, height: 844, isTouch: true, isCoarsePointer: true, userAgent: iphoneUA }),
+    true
+  );
+  // iPhone 15 Pro Max Portrait -> MUST LOCK
+  assert.equal(
+    shouldLockPortrait({ width: 430, height: 932, isTouch: true, isCoarsePointer: true, userAgent: iphoneUA }),
+    true
+  );
+  // iPhone Landscape -> MUST UNLOCK
+  assert.equal(
+    shouldLockPortrait({ width: 844, height: 390, isTouch: true, isCoarsePointer: true, userAgent: iphoneUA }),
+    false
+  );
+  assert.equal(
+    shouldLockPortrait({ width: 932, height: 430, isTouch: true, isCoarsePointer: true, userAgent: iphoneUA }),
+    false
+  );
+  // Android phone Portrait -> MUST LOCK, Landscape -> UNLOCK
+  assert.equal(
+    shouldLockPortrait({ width: 412, height: 915, isTouch: true, isCoarsePointer: true, userAgent: androidUA }),
+    true
+  );
+  assert.equal(
+    shouldLockPortrait({ width: 915, height: 412, isTouch: true, isCoarsePointer: true, userAgent: androidUA }),
+    false
+  );
+  // Phone portrait emulation without touch -> MUST LOCK
+  assert.equal(
+    shouldLockPortrait({ width: 390, height: 844, isTouch: false, isCoarsePointer: false, userAgent: desktopUA }),
+    true
+  );
+  // Desktop viewports -> NEVER LOCK
+  assert.equal(
+    shouldLockPortrait({ width: 1440, height: 900, isTouch: false, isCoarsePointer: false, userAgent: desktopUA }),
+    false
+  );
+  assert.equal(
+    shouldLockPortrait({ width: 800, height: 900, isTouch: false, isCoarsePointer: false, userAgent: desktopUA }),
+    false
+  );
+});
+
+test("EquipmentManager.syncNextUidFromState prevents UID collisions after loading saves", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js"]);
+  const { EquipmentManager } = sb.BW2;
+  const eq = new EquipmentManager();
+
+  eq.equipped.armor = { uid: "eq_42_abc", slot: "armor", rarity: "epic", level: 2 };
+  eq.inventory.push({ uid: "eq_77_xyz", slot: "claw", rarity: "mythic", level: 5 });
+  eq.syncNextUidFromState();
+
+  const fresh = eq.createItem({ slot: "crest", rarity: "rare" });
+  const match = /^eq_(\d+)_/.exec(fresh.uid);
+  assert.ok(match, "Fresh item UID should match eq_<num>_<rand>");
+  assert.ok(parseInt(match[1], 10) >= 78, `Expected UID index >= 78, got ${match[1]}`);
+  assert.equal(eq.selectedItemId, "eq_77_xyz");
+});
+
+test("Enemy hitting Altar at 0 Mana steals exactly 5 wood and 5 grain (no double grain loss)", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/combat.js"]);
+  const { Enemy } = sb.BW2;
+
+  const enemy = new Enemy({
+    kind: "raider",
+    x: 500,
+    y: 500,
+    sprites: {},
+    landingTarget: { x: 500, y: 500 },
+  });
+  enemy.hasLanded = true;
+  enemy.attackCooldown = 0;
+
+  const village = {
+    mana: 0,
+    wood: 50,
+    grain: 50,
+    festivalBlessing: 20,
+    buildings: [],
+    altar: { x: 505, y: 500 },
+  };
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.2,
+  };
+
+  enemy.update(0.05, {
+    island,
+    creature: null,
+    villagers: [],
+    village,
+    resources: [],
+    militia: [],
+  });
+
+  assert.equal(village.wood, 45, "Should deduct exactly 5 wood");
+  assert.equal(village.grain, 45, "Should deduct exactly 5 grain, not 10");
+  assert.equal(village.festivalBlessing, 14, "Should deduct 6 festival blessing");
+});
+
+test("WaveManager keeps boss-summoned minions on land even near the shoreline", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/combat.js"]);
+  const { Enemy, WaveManager } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: (x, y) => x <= 510 && y <= 510 && x >= 100 && y >= 100,
+    getIslandField: () => 0.5,
+  };
+
+  const wm = new WaveManager(island);
+  wm.state = "ACTIVE";
+  wm.waveNumber = 3;
+
+  const boss = new Enemy({
+    kind: "boss",
+    x: 500,
+    y: 500,
+    sprites: wm.sprites,
+    landingTarget: { x: 500, y: 500 },
+  });
+  boss.hasLanded = true;
+  boss.pendingSummons = 2;
+  wm.enemies.push(boss);
+
+  wm.update(0.016, {
+    island,
+    creature: null,
+    villagers: [],
+    village: { buildings: [], altar: { x: 400, y: 400 }, mana: 50, wood: 50, grain: 50, festivalBlessing: 10 },
+    resources: [],
+    militia: [],
+  });
+
+  const minions = wm.enemies.filter((e) => e.kind === "raider");
+  assert.equal(minions.length, 2);
+  for (const m of minions) {
+    assert.equal(island.isOnLand(m.x, m.y), true, `Summoned minion at (${m.x}, ${m.y}) must be on land`);
+  }
+});
+
+test("BW2Blessings provides all 7 combat effects and rolls 3 unique non-maxed choices", () => {
+  const sb = loadBrowserScripts(["js/blessings.js"]);
+  const { BLESSING_DEFS, BLESSING_ORDER, rollBlessingChoices, computeBlessingBonuses } = sb.BW2Blessings;
+
+  const ids = Object.keys(BLESSING_DEFS).sort();
+  assert.deepEqual(ids, [
+    "atk_speed",
+    "atk_up",
+    "chain_lightning",
+    "cleave",
+    "crit_up",
+    "def_up",
+    "hp_up",
+  ]);
+  assert.equal(BLESSING_ORDER.length, 7);
+
+  const choices = rollBlessingChoices({}, 3, () => 0.37);
+  assert.equal(choices.length, 3);
+  assert.equal(new Set(choices.map((c) => c.id)).size, 3, "Rolled choices must be unique");
+
+  // Max out 4 blessings -> remaining 3 unmaxed should be prioritized
+  const owned = { cleave: 5, chain_lightning: 5, atk_up: 6, def_up: 5 };
+  const remaining = rollBlessingChoices(owned, 3, () => 0.5);
+  assert.equal(remaining.length, 3);
+  assert.deepEqual(
+    Array.from(remaining.map((c) => c.id)).sort(),
+    ["atk_speed", "crit_up", "hp_up"]
+  );
+
+  // Verify bonuses calculation across all 7 blessings
+  const b = computeBlessingBonuses({
+    cleave: 2,
+    chain_lightning: 2,
+    atk_up: 3,
+    def_up: 2,
+    hp_up: 2,
+    atk_speed: 3,
+    crit_up: 2,
+  });
+  assert.equal(b.cleaveRadius, 127);
+  assert.ok(Math.abs(b.cleaveDmgMult - 0.59) < 0.001);
+  assert.ok(Math.abs(b.chainChance - 0.5) < 0.001);
+  assert.equal(b.chainTargets, 4);
+  assert.ok(Math.abs(b.atkPctMult - 1.54) < 0.001);
+  assert.equal(b.damageReduceBonus, 18);
+  assert.equal(b.reflectBonus, 12);
+  assert.ok(Math.abs(b.hpPctMult - 1.4) < 0.001);
+  assert.ok(Math.abs(b.atkSpeedMult - 1.54) < 0.001);
+  assert.equal(b.critChanceBonus, 24);
+  assert.ok(Math.abs(b.critDmgMultBonus - 0.3) < 0.001);
+});
+
+test("Village building adjacency synergies and blueprint preview work for all 4 combos", () => {
+  const sb = loadBrowserScripts(["js/blessings.js"]);
+  const { computeBuildingSynergies, previewBlueprintSynergies } = sb.BW2Blessings;
+
+  const altar = { x: 500, y: 500 };
+  const buildings = [
+    { id: "h1", type: "house", x: 600, y: 500, alive: true, built: true },
+    { id: "h2", type: "house", x: 620, y: 540, alive: true, built: true },
+    { id: "m1", type: "market", x: 640, y: 510, alive: true, built: true },
+    { id: "sh1", type: "shrine", x: 350, y: 500, alive: true, built: true },
+    { id: "tw1", type: "tower", x: 420, y: 520, alive: true, built: true },
+    { id: "gr1", type: "granary", x: 500, y: 760, alive: true, built: true },
+    { id: "dk1", type: "dock", x: 520, y: 880, alive: true, built: true },
+    { id: "sc1", type: "school", x: 560, y: 580, alive: true, built: true },
+  ];
+
+  const syn = computeBuildingSynergies(buildings, altar);
+  assert.equal(syn.byId.m1.marketHouseBonus, 4, "Market near 2 houses gets +4 diamonds");
+  assert.equal(syn.byId.tw1.towerArcane, true, "Tower near Shrine gets Arcane bounce");
+  assert.equal(syn.byId.dk1.portBonus, true, "Dock near Granary gets harvest bonus");
+  assert.equal(syn.byId.gr1.portBonus, true, "Granary near Dock gets harvest bonus");
+  assert.equal(syn.byId.sc1.sacredAcademy, true, "School near Altar gets Academy mana & spell bonus");
+  assert.ok(syn.academyManaRegen >= 1.2);
+  assert.ok(syn.academyLearnBonus >= 0.15);
+
+  const preview = previewBlueprintSynergies("tower", 400, 510, buildings, altar);
+  assert.ok(preview.some((l) => l.label.includes("Pháo Đài Thần Lực")));
+});
+
+test("TownAltar HP scales with Shrines/Wonders, takes damage, triggers defeat at 0 HP, and repairs", () => {
+  const sb = loadBrowserScripts(["js/blessings.js", "js/entities.js", "js/village.js", "js/combat.js"]);
+  const { TownAltar, Enemy } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  assert.equal(altar.maxHp, 600);
+  assert.equal(altar.hp, 600);
+
+  altar.syncMaxHp([
+    { type: "shrine", alive: true, built: true, level: 2 },
+    { type: "wonder", alive: true, built: true, level: 1 },
+  ]);
+  assert.equal(altar.maxHp, 600 + 120 + 120);
+
+  let destroyedCalled = false;
+  const enemy = new Enemy({
+    kind: "raider",
+    x: 505,
+    y: 500,
+    sprites: {},
+    landingTarget: { x: 505, y: 500 },
+  });
+  enemy.hasLanded = true;
+  enemy.attackCooldown = 0;
+  enemy.atk = 900;
+
+  enemy.update(0.05, {
+    island: { centerX: 500, centerY: 500, isOnLand: () => true, getIslandField: () => 0.2 },
+    creature: null,
+    villagers: [],
+    village: { mana: 50, wood: 50, grain: 50, festivalBlessing: 20, buildings: [], altar },
+    resources: [],
+    militia: [],
+    onAltarDestroyed: () => {
+      destroyedCalled = true;
+    },
+  });
+
+  assert.equal(altar.hp, 0);
+  assert.equal(destroyedCalled, true, "onAltarDestroyed must fire when Altar HP reaches 0");
+
+  const healed = altar.repair(360);
+  assert.equal(healed, 360);
+  assert.equal(altar.hp, 360);
+});
+
+test("Creature Lv 7 active skill unlocks at Lv 7 and switches between Good and Evil modes", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(520, 520);
+
+  assert.equal(wolf.getLv7SkillMeta().unlocked, false, "Locked at Lv 1");
+  assert.equal(wolf.castLv7Skill({ village, enemies: [] }).ok, false);
+
+  wolf.growth = 62; // Lv 7
+  wolf.alignment = 40;
+  assert.equal(wolf.getLv7SkillMeta().unlocked, true);
+  assert.equal(wolf.getLv7SkillMeta().mode, "good");
+
+  altar.hp = 300;
+  const castRes = wolf.castLv7Skill({ village, enemies: [] });
+  assert.equal(castRes.ok, true);
+  assert.ok(wolf.lv7SkillCooldown > 10, "Cooldown starts after casting");
+  assert.ok(altar.hp > 300, "Good Lv7 skill repairs nearby Altar");
+
+  // Evil mode switch
+  wolf.alignment = -50;
+  wolf.lv7SkillCooldown = 0;
+  assert.equal(wolf.getLv7SkillMeta().mode, "evil");
+});
+
+test("ProtonLightningFX initializes with real libs/proton.min.js and emits/updates/renders strike, chain, and evolution particles", () => {
+  const sb = loadBrowserScripts(["libs/proton.min.js", "js/proton_lightning.js"]);
+  const { ProtonLightningFX } = sb.BW2ProtonLightning;
+
+  const fx = new ProtonLightningFX();
+  assert.equal(fx.enabled, true, "ProtonLightningFX must initialize cleanly with libs/proton.min.js");
+  assert.equal(fx.getActiveParticleCount(), 0);
+
+  fx.emitStrike(1200, 820, { points: [{ x: 1200, y: 400 }, { x: 1210, y: 600 }, { x: 1200, y: 820 }] });
+  fx.update(0.016);
+  const strikeCount = fx.getActiveParticleCount();
+  assert.ok(strikeCount >= 30, `Expected >= 30 Proton strike particles, got ${strikeCount}`);
+  assert.ok(fx.arcs.length >= 2, "Strike should create ground discharge arcs");
+
+  fx.emitChainArc(1200, 800, 1340, 840, { color: "#7cf5ff" });
+  fx.emitEvolutionBurst(1400, 900, { isEvil: false });
+  fx.update(0.016);
+  assert.ok(fx.getActiveParticleCount() > strikeCount, "Chain & evolution bursts must add live Proton particles");
+
+  // Render onto mock Canvas2D context without throwing
+  const mockCtx = sb.document.createElement("canvas").getContext("2d");
+  assert.doesNotThrow(() => fx.render(mockCtx));
+
+  // Clear removes all particles and arcs
+  fx.clear();
+  assert.equal(fx.getActiveParticleCount(), 0);
+  assert.equal(fx.arcs.length, 0);
+});
+
+

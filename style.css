@@ -3765,11 +3765,22 @@ button:focus-visible {
   }
 
   .guide-banner {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
     bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
-    max-width: min(350px, calc(100vw - 140px));
+    max-width: min(360px, calc(100vw - 176px));
     padding: 4px 8px;
     gap: 6px;
     font-size: 0.68rem;
+  }
+
+  .direct-mode-bar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
+    max-width: min(420px, calc(100vw - 176px));
   }
 
   .game-viewport.tray-open .guide-banner {
@@ -4259,6 +4270,461 @@ button:focus-visible {
     padding: 6px 14px;
     font-size: 0.74rem;
     z-index: 29;
+  }
+}
+
+/* ==================== KHÓA CỐ ĐỊNH MÀN HÌNH NGANG IPHONE / ĐIỆN THOẠI ==================== */
+.portrait-lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: radial-gradient(circle at 50% 28%, #153449 0%, #0a1b28 58%, #061018 100%);
+  touch-action: none;
+}
+
+.portrait-lock-overlay.hidden {
+  display: none;
+}
+
+/* Chặn flash giao diện dọc trên iPhone/điện thoại ngay từ CSS trước khi JS khởi tạo xong */
+@media (orientation: portrait) and (max-width: 540px) and (pointer: coarse) {
+  body:not([data-orientation-locked="false"]) .portrait-lock-overlay {
+    display: flex !important;
+  }
+}
+
+body[data-orientation-locked="true"] .portrait-lock-overlay {
+  display: flex !important;
+}
+
+.portrait-lock-card {
+  width: min(360px, 100%);
+  padding: 24px 20px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(180deg, rgba(22, 34, 44, 0.98) 0%, rgba(11, 20, 28, 0.98) 100%);
+  border: 2px solid var(--bronze-bright);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.2), 0 18px 48px rgba(0, 0, 0, 0.72);
+}
+
+.portrait-lock-anim {
+  width: 108px;
+  height: 108px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rotate-phone-body {
+  transform-origin: 60px 60px;
+  animation: bw2RotatePhone 2.4s ease-in-out infinite;
+}
+
+.rotate-arc {
+  animation: bw2PulseArc 2.4s ease-in-out infinite;
+}
+
+@keyframes bw2RotatePhone {
+  0%, 16% {
+    transform: rotate(0deg);
+  }
+  46%, 76% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes bw2PulseArc {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  45%, 70% {
+    opacity: 1;
+  }
+}
+
+.portrait-lock-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffe27a;
+  background: rgba(240, 202, 107, 0.14);
+  border: 1px solid rgba(240, 202, 107, 0.45);
+  border-radius: 3px;
+}
+
+.portrait-lock-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  line-height: 1.25;
+  color: #fff3d1;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+.portrait-lock-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #cfe4f0;
+}
+
+.portrait-lock-tip {
+  margin: 2px 0 4px;
+  padding: 9px 11px;
+  width: 100%;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #a8d4e6;
+  background: rgba(8, 17, 25, 0.78);
+  border: 1px solid rgba(124, 245, 255, 0.24);
+  border-radius: 4px;
+}
+
+.portrait-lock-tip strong {
+  color: #ffe27a;
+}
+
+.portrait-lock-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  font-size: 0.86rem;
+}
+
+.portrait-lock-status {
+  margin: 0;
+  min-height: 1.1em;
+  font-size: 0.74rem;
+  color: #7cf5ff;
+}
+
+/* ==================== CỔ NGỮ CHIẾN ĐẤU & KỸ NĂNG LV7 & ĐỀN THỜ THẤT THỦ ==================== */
+.blessing-sec-head {
+  align-items: center;
+  gap: 6px;
+}
+
+.blessing-draw-btn {
+  padding: 3px 8px;
+  min-height: 24px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.blessing-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.blessing-empty {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.blessing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #f9efda;
+  background: rgba(18, 26, 33, 0.9);
+  border: 1px solid rgba(227, 193, 122, 0.45);
+  border-radius: 3px;
+}
+
+.blessing-chip .blessing-chip-lv {
+  color: #ffe27a;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+}
+
+.btn-lv7-skill {
+  border-color: rgba(124, 245, 255, 0.55);
+  background: linear-gradient(180deg, rgba(28, 56, 74, 0.95) 0%, rgba(16, 32, 46, 0.96) 100%);
+  color: #e4fbff;
+}
+
+.btn-lv7-skill.is-evil {
+  border-color: rgba(255, 132, 92, 0.65);
+  background: linear-gradient(180deg, rgba(84, 30, 22, 0.95) 0%, rgba(44, 15, 12, 0.96) 100%);
+  color: #ffe7dc;
+}
+
+.btn-lv7-skill.is-ready {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 10px rgba(124, 245, 255, 0.4);
+}
+
+.btn-lv7-skill.is-evil.is-ready {
+  box-shadow: inset 0 1px 0 rgba(255, 220, 200, 0.25), 0 0 10px rgba(255, 118, 82, 0.45);
+}
+
+.blessing-modal-backdrop {
+  z-index: 165;
+  background: rgba(6, 12, 18, 0.84);
+  padding: 14px;
+}
+
+.blessing-draft-card {
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(34, 29, 22, 0.99) 0%, rgba(18, 15, 12, 0.99) 100%);
+  border: 2px solid var(--bronze-bright);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.22), 0 20px 54px rgba(0, 0, 0, 0.78);
+}
+
+.blessing-draft-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.blessing-draft-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffe27a;
+  background: rgba(240, 202, 107, 0.14);
+  border: 1px solid rgba(240, 202, 107, 0.45);
+  border-radius: 3px;
+}
+
+.blessing-draft-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  line-height: 1.2;
+  color: #fff3d1;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+.blessing-draft-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #d3c6ad;
+}
+
+.blessing-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.blessing-choice-card {
+  appearance: none;
+  text-align: left;
+  padding: 13px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: linear-gradient(180deg, rgba(27, 35, 42, 0.98) 0%, rgba(14, 19, 25, 0.98) 100%);
+  border: 1.5px solid var(--blessing-accent, var(--bronze-base));
+  border-radius: 5px;
+  color: var(--ink-parchment);
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 18px rgba(0, 0, 0, 0.48);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.blessing-choice-card:hover,
+.blessing-choice-card:focus-visible {
+  transform: translateY(-3px);
+  outline: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 16px rgba(240, 202, 107, 0.35), 0 10px 22px rgba(0, 0, 0, 0.6);
+}
+
+.blessing-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.blessing-card-icon {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.blessing-card-rank {
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff3d1;
+  background: rgba(0, 0, 0, 0.46);
+  border: 1px solid var(--blessing-accent, var(--bronze-base));
+  border-radius: 3px;
+}
+
+.blessing-card-name {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  line-height: 1.2;
+  color: #fff4d6;
+}
+
+.blessing-card-short {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--blessing-accent, #ffe27a);
+}
+
+.blessing-card-desc {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.42;
+  color: #d6dfe6;
+  flex: 1 1 auto;
+}
+
+.blessing-card-cta {
+  margin-top: 4px;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff6dc;
+  background: linear-gradient(180deg, rgba(112, 84, 40, 0.92) 0%, rgba(68, 49, 22, 0.95) 100%);
+  border: 1px solid var(--blessing-accent, var(--bronze-bright));
+  border-radius: 3px;
+}
+
+.blessing-draft-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.blessing-draft-footer .blessing-footer-btn {
+  width: auto;
+  flex: 0 0 auto;
+  min-width: 132px;
+  min-height: 36px;
+  padding: 6px 16px;
+  font-size: 0.78rem;
+}
+
+.altar-defeat-backdrop {
+  z-index: 175;
+  background: rgba(18, 6, 8, 0.86);
+  padding: 16px;
+}
+
+.altar-defeat-card {
+  width: min(440px, 100%);
+  padding: 22px 20px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  background: linear-gradient(180deg, rgba(44, 20, 20, 0.98) 0%, rgba(20, 11, 12, 0.99) 100%);
+  border: 2px solid #e06d5b;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 200, 190, 0.2), 0 20px 54px rgba(0, 0, 0, 0.82);
+}
+
+.altar-defeat-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffd3c9;
+  background: rgba(224, 109, 91, 0.2);
+  border: 1px solid rgba(224, 109, 91, 0.6);
+  border-radius: 3px;
+}
+
+.altar-defeat-title {
+  color: #ffe2da;
+}
+
+.bu-synergy {
+  margin: 4px 0 0;
+  padding: 4px 6px;
+  font-size: 0.71rem;
+  line-height: 1.35;
+  color: #8bf7ff;
+  background: rgba(12, 34, 44, 0.75);
+  border: 1px solid rgba(124, 245, 255, 0.35);
+  border-radius: 3px;
+}
+
+/* Tối ưu hiển thị 3 thẻ Cổ Ngữ vừa khít iPhone xoay ngang (844x390) không cần cuộn */
+@media (max-height: 540px) and (orientation: landscape) {
+  .blessing-modal-backdrop {
+    padding: 8px;
+  }
+  .blessing-draft-card {
+    width: min(740px, 98vw);
+    padding: 10px 12px 9px;
+    gap: 8px;
+  }
+  .blessing-draft-title {
+    font-size: 1.02rem;
+  }
+  .blessing-draft-sub {
+    font-size: 0.71rem;
+  }
+  .blessing-cards-grid {
+    gap: 8px;
+  }
+  .blessing-choice-card {
+    padding: 8px 9px;
+    gap: 4px;
+  }
+  .blessing-card-icon {
+    font-size: 1.15rem;
+  }
+  .blessing-card-name {
+    font-size: 0.82rem;
+  }
+  .blessing-card-desc {
+    font-size: 0.69rem;
+    line-height: 1.3;
+  }
+  .blessing-card-cta {
+    padding: 4px 6px;
+    font-size: 0.68rem;
+  }
+  .blessing-footer-btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+  }
+  .altar-defeat-card {
+    padding: 14px 16px;
+    gap: 7px;
   }
 }
 

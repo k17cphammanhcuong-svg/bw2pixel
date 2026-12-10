@@ -615,6 +615,50 @@
       this.h = 112;
       this.solidRadius = 46;
       this.sprites = sprites;
+      this.baseMaxHp = 600;
+      this.maxHp = 600;
+      this.hp = 600;
+      this.hitFlash = 0;
+      this.shakeTimer = 0;
+    }
+
+    syncMaxHp(buildings = []) {
+      let bonus = 0;
+      for (const b of buildings) {
+        if (!b || !b.alive || !b.built) continue;
+        const lv = Math.max(1, Math.floor(b.level || 1));
+        if (b.type === "shrine") bonus += 60 * lv;
+        else if (b.type === "wonder") bonus += 120 * lv;
+      }
+      const nextMax = this.baseMaxHp + bonus;
+      if (nextMax > this.maxHp) {
+        this.hp = Math.min(nextMax, this.hp + (nextMax - this.maxHp));
+      }
+      this.maxHp = nextMax;
+      this.hp = Math.max(0, Math.min(this.maxHp, this.hp));
+    }
+
+    takeDamage(amount, particles = null, sfx = null) {
+      const dmg = Math.max(1, Math.round(Number(amount) || 0));
+      this.hp = Math.max(0, this.hp - dmg);
+      this.hitFlash = 0.25;
+      this.shakeTimer = 0.22;
+      if (sfx) sfx.hit(true);
+      if (particles) {
+        particles.spawnText(this.x, this.y - 108, `-${dmg} HP Đền Thờ`, "#ff6659", 20);
+      }
+      return this.hp <= 0;
+    }
+
+    repair(amount, particles = null) {
+      if (this.hp >= this.maxHp || amount <= 0) return 0;
+      const before = this.hp;
+      this.hp = Math.min(this.maxHp, this.hp + amount);
+      const gained = Math.round(this.hp - before);
+      if (gained >= 10 && particles) {
+        particles.spawnText(this.x, this.y - 106, `+${gained} HP Đền Thờ`, "#8ef7c8", 18);
+      }
+      return gained;
     }
 
     getSortY() {
@@ -713,6 +757,27 @@
         ctx.beginPath();
         ctx.arc(Math.round(this.x), Math.round(this.y - 34), 120, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+      // Thanh Độ Bền Đền Thờ (hiển thị nổi khi Đền Thờ bị hư hại)
+      if (this.hp < this.maxHp) {
+        const ratio = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
+        const bw = 96;
+        const bh = 7;
+        const bx = Math.round(this.x - bw / 2);
+        const by = Math.round(this.y - 122);
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 14, 20, 0.92)";
+        ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+        ctx.strokeStyle = ratio <= 0.3 ? "#ff4d5a" : "#e3c17a";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(bx - 2, by - 2, bw + 4, bh + 4);
+        ctx.fillStyle = ratio > 0.55 ? "#7cf0a2" : ratio > 0.28 ? "#ffd452" : "#ff4d5a";
+        ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
+        ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = ratio <= 0.3 ? "#ff8a94" : "#fff2d0";
+        ctx.fillText(`⛩ Đền Thờ ${Math.ceil(this.hp)}/${this.maxHp}`, Math.round(this.x), by - 5);
         ctx.restore();
       }
       ctx.restore();
@@ -950,7 +1015,7 @@
         }
       }
 
-      // Chợ Giao Thương định kỳ tạo Kim Cương cho Đế chế (tăng mạnh theo Cấp 1-3 & dân số)
+      // Chợ Giao Thương định kỳ tạo Kim Cương cho Đế chế (tăng mạnh theo Cấp 1-3, dân số & Cộng hưởng Nhà Dân)
       if (this.built && this.type === "market") {
         const { creature, villagers = [], sfx, village } = ctxObj;
         this.marketTimer -= dt;
@@ -964,7 +1029,9 @@
                 ? villagers.filter((v) => v && v.alive).length
                 : 4;
           const popBonus = Math.min(10, Math.floor(alivePop / 5));
-          const diamonds = (lv === 1 ? 4 : lv === 2 ? 7 : 11) + popBonus;
+          const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
+          const synBonus = syn ? syn.marketHouseBonus || 0 : 0;
+          const diamonds = (lv === 1 ? 4 : lv === 2 ? 7 : 11) + popBonus + synBonus;
           if (creature && creature.equipment) {
             creature.equipment.essence = (creature.equipment.essence || 0) + diamonds;
           }
@@ -974,7 +1041,13 @@
           if (sfx) sfx.pickup();
           if (particles) {
             particles.spawnBurst(this.x, this.y - 34, 8, ["#7cf5ff", "#ffe27a", "#ffffff"], 55);
-            particles.spawnText(this.x, this.y - this.h - 6, `+${diamonds}💎 Chợ Giao Thương`, "#9be8ff", 20);
+            particles.spawnText(
+              this.x,
+              this.y - this.h - 6,
+              synBonus > 0 ? `+${diamonds}💎 Phố Thương Mại (+${synBonus})` : `+${diamonds}💎 Chợ Giao Thương`,
+              "#9be8ff",
+              20
+            );
           }
         }
       }
@@ -990,7 +1063,9 @@
           if (this.dockTimer <= 0) {
             const lv = Math.max(1, Math.floor(this.level || 1));
             this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
-            const fishYield = lv === 1 ? 12 : lv === 2 ? 18 : 26;
+            const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
+            const portMult = syn && syn.portBonus ? 1.25 : 1.0;
+            const fishYield = Math.round((lv === 1 ? 12 : lv === 2 ? 18 : 26) * portMult);
             if (village) {
               village.addGrain(fishYield);
               if (typeof village.addFestivalBlessing === "function") {
@@ -1000,7 +1075,13 @@
             if (sfx) sfx.pickup();
             if (particles) {
               particles.spawnBurst(this.x, this.y - 26, 7, ["#66e8ff", "#ffe27a", "#ffffff"], 50);
-              particles.spawnText(this.x, this.y - this.h - 6, `🐟 +${fishYield} Cá · Bến Thuyền`, "#8ceeff", 19);
+              particles.spawnText(
+                this.x,
+                this.y - this.h - 6,
+                syn && syn.portBonus ? `🐟 +${fishYield} Cá · Cảng Trù Phú` : `🐟 +${fishYield} Cá · Bến Thuyền`,
+                "#8ceeff",
+                19
+              );
             }
           }
         }
@@ -1414,7 +1495,23 @@
       return visibleAlive + reserve;
     }
 
-    /** Hệ số nhân tốc độ/sản lượng lúa từ các Kho lương thực (tăng theo cấp 1-3) */
+    /** Tính & đồng bộ toàn bộ Cộng Hưởng Quy Hoạch Làng */
+    refreshSynergies() {
+      if (global.BW2Blessings && typeof global.BW2Blessings.computeBuildingSynergies === "function") {
+        this.synergies = global.BW2Blessings.computeBuildingSynergies(this.buildings, this.altar);
+      } else {
+        this.synergies = { byId: {}, links: [], academyManaRegen: 0, academyLearnBonus: 0, portGranaryBonus: 0 };
+      }
+      return this.synergies;
+    }
+
+    getBuildingSynergy(bld) {
+      if (!bld) return null;
+      if (!this.synergies) this.refreshSynergies();
+      return (this.synergies && this.synergies.byId && this.synergies.byId[bld.id]) || null;
+    }
+
+    /** Hệ số nhân tốc độ/sản lượng lúa từ các Kho lương thực (tăng theo cấp 1-3 & Cảng Trù Phú) */
     getGrainMultiplier() {
       let bonus = 0;
       for (const b of this.buildings) {
@@ -1423,7 +1520,8 @@
           bonus += lvl === 1 ? 0.45 : lvl === 2 ? 0.75 : 1.1;
         }
       }
-      return 1 + bonus;
+      const portBonus = this.synergies ? this.synergies.portGranaryBonus || 0 : 0;
+      return 1 + bonus + portBonus;
     }
 
     /** Hệ số tăng tốc độ lao động & lớn nhanh của dân làng từ Trường Học (Cấp 1-3, tối đa 1.75x) */
@@ -1438,7 +1536,7 @@
       return Math.min(1.75, 1 + bonus);
     }
 
-    /** Hệ số tăng tốc độ học phép của Sói Thần từ Trường Học (Cấp 1-3, tối đa 2.5x) */
+    /** Hệ số tăng tốc độ học phép của Sói Thần từ Trường Học (Cấp 1-3 & Học Viện Thánh Điện) */
     getSchoolSpellLearnMult() {
       let bonus = 0;
       for (const b of this.buildings) {
@@ -1447,7 +1545,8 @@
           bonus += 0.45 * (1 + (lvl - 1) * 0.45);
         }
       }
-      return Math.min(2.5, 1 + bonus);
+      const acadBonus = this.synergies ? this.synergies.academyLearnBonus || 0 : 0;
+      return Math.min(2.75, 1 + bonus + acadBonus);
     }
 
     /** Tổng Độ tráng lệ (Impressiveness) của đế chế */
@@ -1549,7 +1648,17 @@
 
     update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny") {
       if (creature) this.recalculateMaxMana(creature);
-      // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần, Sói Mức 10 & x2 trong Lễ Hội!)
+      const syn = this.refreshSynergies();
+      if (this.altar) {
+        this.altar.syncMaxHp(this.buildings);
+        if (this.altar.hitFlash > 0) this.altar.hitFlash = Math.max(0, this.altar.hitFlash - dt);
+        if (this.altar.shakeTimer > 0) this.altar.shakeTimer = Math.max(0, this.altar.shakeTimer - dt);
+        if (this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
+          const altarRegen = this.festivalTimer > 0 ? 14 : 3.2;
+          this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + altarRegen * dt);
+        }
+      }
+      // Đền thờ trung tâm tự hồi phục Tinh Thần Lực (tăng thêm theo Kỳ Quan, Đài Thần, Học Viện, Sói Mức 10 & x2 trong Lễ Hội!)
       let wonderRate = 0;
       let shrineRate = 0;
       for (const b of this.buildings) {
@@ -1558,9 +1667,10 @@
         if (b.type === "wonder") wonderRate += 2.5 + (lv - 1) * 1.2;
         else if (b.type === "shrine") shrineRate += 0.8 + (lv - 1) * 0.4;
       }
+      const academyRegen = syn ? syn.academyManaRegen || 0 : 0;
       const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
       const festMult = this.festivalTimer > 0 ? 2.0 : 1.0;
-      this.addMana((1.2 + wonderRate + shrineRate + apexRegen) * festMult * dt);
+      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * festMult * dt);
 
       const bCtx = { creature, villagers, sfx, village: this, particles, onSpawnFeast, weatherKind };
 

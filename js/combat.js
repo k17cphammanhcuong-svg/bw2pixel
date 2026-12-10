@@ -1191,6 +1191,10 @@
           } else if (chosen.kind === "building") {
             t.takeDamage(effAtk, particles, sfx);
           } else if (chosen.kind === "altar" && village) {
+            let altarFallen = false;
+            if (village.altar && typeof village.altar.takeDamage === "function") {
+              altarFallen = village.altar.takeDamage(effAtk, particles, null);
+            }
             if (village.mana > 0) {
               village.mana = Math.max(0, village.mana - 8);
             } else {
@@ -1203,14 +1207,14 @@
             if (village.festivalBlessing > 0) {
               village.festivalBlessing = Math.max(0, village.festivalBlessing - 6);
             }
-            if (village.mana <= 0 && village.grain > 0) {
-              village.grain = Math.max(0, village.grain - 5);
-            }
             if (triggerShake) triggerShake(8, 0.22);
             if (sfx) sfx.hit(true);
             if (particles) {
               particles.spawnRing(t.x, t.y - 10, 85, "#ff3b4e");
-              particles.spawnText(t.x, t.y - 88, "⚠ ĐỀN THỜ BỊ TẤN CÔNG! (-8 Mana · Mất Phúc Lành)", "#ff596b", 22);
+              particles.spawnText(t.x, t.y - 88, `⚠ ĐỀN THỜ BỊ TẤN CÔNG! (-${effAtk} HP · -8 Mana)`, "#ff596b", 22);
+            }
+            if (altarFallen && typeof ctxObj.onAltarDestroyed === "function") {
+              ctxObj.onAltarDestroyed();
             }
           }
 
@@ -1458,13 +1462,14 @@
       this.damage = opts.damage || 16;
       this.speed = opts.speed || 420;
       this.color = opts.color || "#7cf5ff";
+      this.chainArc = Boolean(opts.chainArc);
       this.alive = true;
       this.trail = [];
       this.tx = opts.target ? opts.target.x : opts.x;
       this.ty = opts.target ? opts.target.y - opts.target.drawHeight * 0.45 : opts.y;
     }
 
-    update(dt, particles, sfx, village, onEnemyKilled) {
+    update(dt, particles, sfx, village, onEnemyKilled, aliveEnemies = null) {
       if (!this.alive) return false;
       if (this.target && this.target.alive) {
         this.tx = this.target.x;
@@ -1489,6 +1494,42 @@
             village,
             onKilled: onEnemyKilled,
           });
+          // Pháo Đài Thần Lực (Tháp Canh gần Đài Chiến Thần): nhảy tia sét lan sang 1 quái gần đó!
+          if (this.chainArc && Array.isArray(aliveEnemies)) {
+            let bestBounce = null;
+            let bestD = 168;
+            for (const other of aliveEnemies) {
+              if (!other || !other.alive || other === this.target || other.isHeld) continue;
+              const d = Math.hypot(other.x - this.target.x, other.y - this.target.y);
+              if (d < bestD) {
+                bestD = d;
+                bestBounce = other;
+              }
+            }
+            if (bestBounce) {
+              const arcDmg = Math.max(4, Math.round(this.damage * 0.55));
+              bestBounce.takeDamage(arcDmg, {
+                particles,
+                sfx: null,
+                source: "tower",
+                village,
+                onKilled: onEnemyKilled,
+              });
+              if (particles) {
+                particles.spawnRing(bestBounce.x, bestBounce.y - 10, 38, "#7cf5ff");
+                particles.spawnText(bestBounce.x, bestBounce.y - 36, `⚡-${arcDmg}`, "#7cf5ff", 16);
+                if (particles.protonLightning) {
+                  particles.protonLightning.emitChainArc(
+                    this.target.x,
+                    this.target.y - 18,
+                    bestBounce.x,
+                    bestBounce.y - 18,
+                    { color: "#c49bff", width: 4.2 }
+                  );
+                }
+              }
+            }
+          }
         }
         return false;
       }
@@ -1880,8 +1921,19 @@
               const hpScale = 1 + (this.waveNumber - 1) * 0.14 + lateWave * 0.06;
               for (let k = 0; k < count; k++) {
                 const ang = (Math.PI * 2 * k) / count;
-                const rx = e.x + Math.cos(ang) * 76;
-                const ry = e.y + Math.sin(ang) * 48;
+                let rx = e.x + Math.cos(ang) * 76;
+                let ry = e.y + Math.sin(ang) * 48;
+                if (ctxObj.island && !ctxObj.island.isOnLand(rx, ry)) {
+                  const midX = e.x + Math.cos(ang) * 32;
+                  const midY = e.y + Math.sin(ang) * 22;
+                  if (ctxObj.island.isOnLand(midX, midY)) {
+                    rx = midX;
+                    ry = midY;
+                  } else {
+                    rx = e.x;
+                    ry = e.y;
+                  }
+                }
                 const minion = new Enemy({
                   kind: "raider",
                   x: rx,

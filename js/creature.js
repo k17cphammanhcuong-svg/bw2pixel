@@ -399,6 +399,10 @@
         speed: 0,
         magic: 0,
       };
+      // Cổ Ngữ Chiến Đấu ngẫu nhiên (Đánh lan, Giật sét, Công, Thủ, Máu, Tốc đánh, Crit)
+      this.blessings = {};
+      this.lv7SkillCooldown = 0;
+      this.lv7SkillMaxCooldown = 22.0;
       this.maxHp = 157;
       this.hp = 157;
       this.atk = 21;
@@ -643,6 +647,9 @@
         if (sfx) sfx.growUp();
         if (particles) {
           particles.spawnRing(this.x, this.y - 30, Math.min(240, Math.round(this.drawHeight * 0.9)), justAwakened ? "#7cf5ff" : "#ffe58a");
+          if (justAwakened && particles.protonLightning) {
+            particles.protonLightning.emitEvolutionBurst(this.x, this.y - this.drawHeight * 0.48, { isEvil: this.isEvil() });
+          }
           particles.spawnText(
             this.x,
             this.y - this.drawHeight - 18,
@@ -835,19 +842,231 @@
       return { ok: true, level: this.apexUpgrades[statKey], def };
     }
 
-    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Nâng Cấp Mức 10 */
+    getBlessingBonuses() {
+      if (global.BW2Blessings && typeof global.BW2Blessings.computeBlessingBonuses === "function") {
+        return global.BW2Blessings.computeBlessingBonuses(this.blessings);
+      }
+      return {
+        stacks: {},
+        totalStacks: 0,
+        cleaveLevel: 0,
+        cleaveRadius: 0,
+        cleaveDmgMult: 0,
+        chainLevel: 0,
+        chainChance: 0,
+        chainTargets: 0,
+        chainDmgMult: 0,
+        atkPctMult: 1,
+        damageReduceBonus: 0,
+        reflectBonus: 0,
+        hpPctMult: 1,
+        atkSpeedMult: 1,
+        critChanceBonus: 0,
+        critDmgMultBonus: 0,
+      };
+    }
+
+    addBlessing(blessingId, village = null, particles = null, sfx = null) {
+      const api = global.BW2Blessings;
+      if (!api || !api.BLESSING_DEFS || !api.BLESSING_DEFS[blessingId]) {
+        return { ok: false };
+      }
+      const def = api.BLESSING_DEFS[blessingId];
+      if (!this.blessings || typeof this.blessings !== "object") this.blessings = {};
+      const cur = Math.floor(Number(this.blessings[blessingId]) || 0);
+      if (cur >= def.maxStack) {
+        if (this.equipment) this.equipment.essence = (this.equipment.essence || 0) + 18;
+        this.heal(Math.round(this.maxHp * 0.3), particles);
+        if (sfx) sfx.growUp();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 18, 128, def.accent);
+          particles.spawnText(this.x, this.y - this.drawHeight - 18, `${def.icon} ${def.shortName} MAX · +18💎 +30% HP!`, def.accent, 23);
+        }
+        return { ok: true, maxedConvert: true, level: def.maxStack, def };
+      }
+      this.blessings[blessingId] = cur + 1;
+      this.syncCombatStats(village);
+      if (blessingId === "hp_up") {
+        this.heal(Math.round(this.maxHp * 0.25), particles);
+      }
+      this.evolveVfx = { timer: 0.85, maxTime: 0.85, isEvil: this.isEvil() };
+      if (sfx) sfx.growUp();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 18, 134, def.accent);
+        if (particles.protonLightning) {
+          particles.protonLightning.emitEvolutionBurst(this.x, this.y - this.drawHeight * 0.48, { isEvil: this.isEvil() });
+        }
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 20,
+          `${def.icon} CỔ NGỮ: ${def.name.toUpperCase()} Lv.${this.blessings[blessingId]}!`,
+          def.accent,
+          24
+        );
+      }
+      this.pushLog(`${def.icon} Nhận Cổ Ngữ ${def.name} (Cấp ${this.blessings[blessingId]}/${def.maxStack}).`);
+      return { ok: true, level: this.blessings[blessingId], def };
+    }
+
+    getLv7SkillMeta() {
+      const evil = this.isEvil();
+      const lv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+      const unlocked = lv >= 7;
+      if (evil) {
+        return {
+          id: "hellfire_cleave",
+          mode: "evil",
+          unlocked,
+          icon: "🔥",
+          name: "Hỏa Ngục Trảm",
+          shortName: "Hỏa Trảm",
+          desc: "Quét bão lửa 280px gây 260% ATK diện rộng, làm chậm quái 3.5s & hút 15% máu!",
+          accent: "#ff6b3d",
+        };
+      }
+      return {
+        id: "radiant_aegis",
+        mode: "good",
+        unlocked,
+        icon: "🛡",
+        name: "Hộ Thuẫn Thánh Quang",
+        shortName: "Thánh Thuẫn",
+        desc: "Hồi 25% HP Sói, sửa +80 HP công trình & Đền Thờ trong 340px, bật khiên 6s & đẩy lùi quái!",
+        accent: "#7cf5ff",
+      };
+    }
+
+    canCastLv7Skill() {
+      const lv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+      return lv >= 7 && (this.lv7SkillCooldown || 0) <= 0 && !this.isStunned();
+    }
+
+    castLv7Skill(ctxObj = {}) {
+      if (!this.canCastLv7Skill()) return { ok: false };
+      const { enemies = [], village = null, particles = null, sfx = null, triggerShake = null, onEnemyKilled = null } = ctxObj;
+      const meta = this.getLv7SkillMeta();
+      const evil = this.isEvil();
+      const eq = this.equipStats || {};
+      const cdMult = Math.max(0.45, 1 - (eq.cooldownReduce || 0) / 100);
+      this.lv7SkillCooldown = Math.round(this.lv7SkillMaxCooldown * cdMult * 10) / 10;
+      this.playActionAnim(evil ? "wolf_roar_howl" : "wolf_cast_rain", 0.95);
+      this.evolveVfx = { timer: 1.0, maxTime: 1.0, isEvil: evil };
+      if (particles && particles.protonLightning) {
+        particles.protonLightning.emitEvolutionBurst(this.x, this.y - this.drawHeight * 0.48, { isEvil: evil });
+      }
+      if (triggerShake) triggerShake(11, 0.3);
+
+      if (evil) {
+        const radius = 280;
+        const dmg = Math.round(this.atk * 2.6);
+        let totalDealt = 0;
+        if (sfx) sfx.thunder();
+        if (particles) {
+          if (typeof particles.spawnRuneCircle === "function") {
+            particles.spawnRuneCircle(this.x, this.y - 6, {
+              radius,
+              color: "#ff5c2b",
+              secondary: "#ffe27a",
+              duration: 2.1,
+              glyphs: 12,
+              starPoints: 8,
+              speed: 1.5,
+            });
+          }
+          particles.spawnRing(this.x, this.y - 12, radius, "#ff6838");
+          particles.spawnText(this.x, this.y - this.drawHeight - 22, "🔥 HỎA NGỤC TRẢM! (260% ATK)", "#ff8552", 26);
+        }
+        for (const e of enemies) {
+          if (!e || !e.alive || e.isHeld) continue;
+          const d = Math.hypot(e.x - this.x, e.y - this.y);
+          if (d <= radius) {
+            const ang = Math.atan2(e.y - this.y, e.x - this.x);
+            e.slowTimer = Math.max(e.slowTimer || 0, 3.5);
+            e.takeDamage(dmg, {
+              particles,
+              sfx: null,
+              knockVx: Math.cos(ang) * 190,
+              knockVy: Math.sin(ang) * 190,
+              source: "wolf",
+              village,
+              onKilled: onEnemyKilled,
+            });
+            totalDealt += dmg;
+          }
+        }
+        if (totalDealt > 0) {
+          this.heal(Math.max(12, Math.round(totalDealt * 0.15)), particles);
+        }
+      } else {
+        const radius = 340;
+        this.tauntShieldTimer = Math.max(this.tauntShieldTimer || 0, 6.0);
+        this.heal(Math.round(this.maxHp * 0.25), particles);
+        if (sfx) sfx.creatureBless();
+        if (particles) {
+          if (typeof particles.spawnRuneCircle === "function") {
+            particles.spawnRuneCircle(this.x, this.y - 6, {
+              radius,
+              color: "#7cf5ff",
+              secondary: "#ffe27a",
+              duration: 2.2,
+              glyphs: 12,
+              starPoints: 8,
+              speed: 1.15,
+            });
+          }
+          particles.spawnRing(this.x, this.y - 12, radius, "#7cf5ff");
+          particles.spawnText(this.x, this.y - this.drawHeight - 22, "🛡 HỘ THUẪN THÁNH QUANG! (+HP · KHIÊN 6s)", "#8ef7ff", 26);
+        }
+        if (village && Array.isArray(village.buildings)) {
+          for (const b of village.buildings) {
+            if (b.alive && b.built && Math.hypot(b.x - this.x, b.y - this.y) <= radius) {
+              b.repair(80, particles, null);
+            }
+          }
+          if (village.altar && Math.hypot(village.altar.x - this.x, village.altar.y - this.y) <= radius + 80) {
+            village.altar.repair(90, particles);
+          }
+        }
+        for (const e of enemies) {
+          if (!e || !e.alive || e.isHeld) continue;
+          const d = Math.hypot(e.x - this.x, e.y - this.y);
+          if (d <= radius * 0.72) {
+            const ang = Math.atan2(e.y - this.y, e.x - this.x);
+            e.takeDamage(Math.round(this.atk * 0.9), {
+              particles,
+              sfx: null,
+              knockVx: Math.cos(ang) * 260,
+              knockVy: Math.sin(ang) * 260,
+              stunDuration: 1.2,
+              source: "wolf",
+              village,
+              onKilled: onEnemyKilled,
+            });
+          }
+        }
+      }
+      this.pushLog(`${meta.icon} Thi triển kỹ năng Mức 7: ${meta.name}!`);
+      return { ok: true, meta };
+    }
+
+    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Nâng Cấp Mức 10 + Cổ Ngữ */
     syncCombatStats(village) {
       const buffs = village && typeof village.getShrineBuffs === "function"
         ? village.getShrineBuffs()
         : { hpBonus: 0, atkBonus: 0 };
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
       const apex = this.getApexBonuses();
+      const bl = this.getBlessingBonuses();
       const eq = Object.assign({}, rawEq, {
         hpRegen: (rawEq.hpRegen || 0) + apex.hpRegenBonus,
-        critChance: Math.min(80, (rawEq.critChance || 0) + apex.critBonus),
+        critChance: Math.min(90, (rawEq.critChance || 0) + apex.critBonus + bl.critChanceBonus),
+        critDmgMultBonus: bl.critDmgMultBonus || 0,
+        damageReduce: Math.min(68, (rawEq.damageReduce || 0) + bl.damageReduceBonus),
+        reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus,
         cooldownReduce: Math.min(60, (rawEq.cooldownReduce || 0) + apex.cooldownReduce),
         spellPower: (rawEq.spellPower || 0) + apex.spellPowerBonus,
         speedBonus: (rawEq.speedBonus || 0) + apex.speedBonus,
+        atkSpeedMult: bl.atkSpeedMult || 1,
       });
       this.equipStats = eq;
       const arch = typeof this.getArchetype === "function" ? this.getArchetype() : ARCHETYPES.origin;
@@ -855,7 +1074,7 @@
       const prevMax = this.maxHp || 157;
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
       const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0) + apex.hpBonus) * guardianHpMult;
-      this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1));
+      this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1));
       if (this.maxHp > prevMax) {
         this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
       }
@@ -865,7 +1084,7 @@
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
       const titanAtkMult = this.titanTimer > 0 ? 1.8 : 1.0;
       const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + apex.atkBonus) * evilAtkMult * feralAtkMult * nightBuffMult * titanAtkMult;
-      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1));
+      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1));
       this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100));
     }
 
@@ -1802,7 +2021,9 @@
           }
         }
         const dmg = Math.round(
-          (isCrit ? this.atk * (freeSpark ? 1.85 : 1.55) : this.atk) * slamBonusMult * (isRivalDuel ? 1.12 : 1.0)
+          (isCrit ? this.atk * ((freeSpark ? 1.85 : 1.55) + (eq.critDmgMultBonus || 0)) : this.atk) *
+            slamBonusMult *
+            (isRivalDuel ? 1.12 : 1.0)
         );
         const ang = Math.atan2(target.y - this.y, target.x - this.x);
         const hasHeavyKnock = eq.affixes && eq.affixes.has("heavy_knock");
@@ -1868,17 +2089,20 @@
           }
         }
 
+        const bl = this.getBlessingBonuses();
         if (particles) {
           particles.spawnRing(
             target.x,
             target.y - 14,
-            isWarWave || st.isHeavySlam ? 132 : evil ? 96 : 82,
-            isWarWave ? "#ffb454" : evil ? "#ff5c2b" : "#7cf5ff"
+            Math.max(bl.cleaveRadius || 0, isWarWave || st.isHeavySlam ? 132 : evil ? 96 : 82),
+            bl.cleaveLevel > 0 ? "#ffb454" : isWarWave ? "#ffb454" : evil ? "#ff5c2b" : "#7cf5ff"
           );
         }
 
-        const splashR = isWarWave || st.isHeavySlam ? 138 : evil ? 98 : 80;
-        const splashMult = isWarWave ? 0.72 : st.isHeavySlam ? 0.65 : evil ? 0.55 : 0.45;
+        const baseSplashR = isWarWave || st.isHeavySlam ? 138 : evil ? 98 : 80;
+        const baseSplashMult = isWarWave ? 0.72 : st.isHeavySlam ? 0.65 : evil ? 0.55 : 0.45;
+        const splashR = Math.max(baseSplashR, bl.cleaveRadius || 0);
+        const splashMult = bl.cleaveLevel > 0 ? Math.max(baseSplashMult, bl.cleaveDmgMult) : baseSplashMult;
         for (const other of activeEnemies) {
           if (!other.alive || other === target) continue;
           const od = Math.hypot(other.x - target.x, other.y - target.y);
@@ -1894,6 +2118,55 @@
               onKilled: onEnemyKilled,
             });
           }
+        }
+
+        // Cổ Ngữ Lôi Trảo Giật Sét: phóng tia sét nhảy qua nhiều kẻ địch gần nhất + làm choáng ngắn!
+        if (bl.chainLevel > 0 && Math.random() < bl.chainChance) {
+          const hitSet = new Set([target]);
+          let curr = target;
+          const chainDmg = Math.max(6, Math.round(this.atk * bl.chainDmgMult));
+          for (let step = 0; step < bl.chainTargets; step++) {
+            let nextEnemy = null;
+            let bestDist = 220;
+            for (const cand of activeEnemies) {
+              if (!cand || !cand.alive || hitSet.has(cand)) continue;
+              const d = Math.hypot(cand.x - curr.x, cand.y - curr.y);
+              if (d < bestDist) {
+                bestDist = d;
+                nextEnemy = cand;
+              }
+            }
+            if (!nextEnemy) break;
+            hitSet.add(nextEnemy);
+            this.spellBeams.push({
+              kind: "lightning",
+              x1: curr.x,
+              y1: curr.y - 24,
+              x2: nextEnemy.x,
+              y2: nextEnemy.y - 24,
+              timer: 0.28,
+              maxTime: 0.28,
+            });
+            nextEnemy.takeDamage(chainDmg, {
+              particles,
+              sfx: null,
+              stunDuration: 0.35,
+              source: "wolf",
+              village,
+              onKilled: onEnemyKilled,
+            });
+            if (particles) {
+              particles.spawnRing(nextEnemy.x, nextEnemy.y - 12, 42, "#7cf5ff");
+              particles.spawnText(nextEnemy.x, nextEnemy.y - 44, `⚡-${chainDmg}`, "#7cf5ff", 18);
+              if (particles.protonLightning) {
+                particles.protonLightning.emitChainArc(curr.x, curr.y - 24, nextEnemy.x, nextEnemy.y - 24, {
+                  color: "#7cf5ff",
+                });
+              }
+            }
+            curr = nextEnemy;
+          }
+          if (hitSet.size > 1 && sfx) sfx.thunder();
         }
 
         if (killed) {
@@ -4285,6 +4558,7 @@
       if (this.spellCooldown > 0) this.spellCooldown = Math.max(0, this.spellCooldown - dt);
       if (this.observeSpellTimer > 0) this.observeSpellTimer = Math.max(0, this.observeSpellTimer - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+      if (this.lv7SkillCooldown > 0) this.lv7SkillCooldown = Math.max(0, this.lv7SkillCooldown - dt);
       if (this.showOffTimer > 0) this.showOffTimer = Math.max(0, this.showOffTimer - dt);
       if (this.equipVfxTimer > 0) this.equipVfxTimer = Math.max(0, this.equipVfxTimer - dt);
       if (this.slamJumpTimer > 0) this.slamJumpTimer = Math.max(0, this.slamJumpTimer - dt);
@@ -4738,9 +5012,10 @@
               if (this.attackCooldown <= 0) {
                 const eq = this.equipStats || {};
                 const hasSwift = eq.affixes && eq.affixes.has("swift_hunt");
-                this.playActionAnim("wolf_attack_bite", 0.52);
-                const baseCd = (hasSwift ? 0.72 : 0.82) * (this.titanTimer > 0 ? 0.67 : 1.0);
-                this.attackCooldown = baseCd;
+                const spdMult = Math.max(1, eq.atkSpeedMult || 1);
+                this.playActionAnim("wolf_attack_bite", Math.max(0.32, 0.52 / Math.sqrt(spdMult)));
+                const baseCd = ((hasSwift ? 0.72 : 0.82) * (this.titanTimer > 0 ? 0.67 : 1.0)) / spdMult;
+                this.attackCooldown = Math.max(0.28, baseCd);
                 this.pendingStrike = {
                   kind: "combat",
                   target,

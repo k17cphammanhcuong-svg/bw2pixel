@@ -328,6 +328,32 @@
       this.firstBossDropped = false;
     }
 
+    /** Đồng bộ bộ đếm UID sau khi nạp bản lưu để tránh trùng lặp UID trang bị mới */
+    syncNextUidFromState() {
+      let maxNum = nextItemUid;
+      const scan = (item) => {
+        if (!item || typeof item.uid !== "string") return;
+        const m = /^eq_(\d+)_/.exec(item.uid);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (Number.isFinite(n) && n >= maxNum) maxNum = n + 1;
+        }
+      };
+      for (const slot of SLOT_ORDER) {
+        scan(this.equipped[slot]);
+      }
+      if (Array.isArray(this.inventory)) {
+        for (const it of this.inventory) scan(it);
+      }
+      nextItemUid = maxNum;
+      if (!this.selectedItemId || !this.getItemById(this.selectedItemId)) {
+        this.selectedItemId =
+          (this.inventory[0] && this.inventory[0].uid) ||
+          SLOT_ORDER.map((s) => this.equipped[s] && this.equipped[s].uid).find(Boolean) ||
+          null;
+      }
+    }
+
     getItemById(uid) {
       for (const slot of SLOT_ORDER) {
         if (this.equipped[slot] && this.equipped[slot].uid === uid) return this.equipped[slot];

@@ -1,0 +1,10 @@
+{
+  "name": "Đảo Thần Thoại — Black & White 2",
+  "short_name": "Đảo Thần Thoại",
+  "description": "Game quản lý bộ tộc & nuôi dạy Sói Thần trên Đảo Thần Thoại.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#091722",
+  "theme_color": "#0c2b3f"
+}

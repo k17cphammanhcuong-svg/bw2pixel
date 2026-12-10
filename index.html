@@ -24,7 +24,8 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Philosopher:wght@700&family=Playfair+Display:wght@600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=20261210a" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css?v=20261210c" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -566,6 +567,18 @@
           </div>
         </section>
 
+        <section class="drawer-section" id="mindBlessingsSection" aria-label="Cổ Ngữ Chiến Đấu của Sói Thần">
+          <div class="section-row-head blessing-sec-head">
+            <span class="section-kicker kicker-gold">Cổ Ngữ Chiến Đấu (<span id="mindBlessingCount">0</span>)</span>
+            <button id="btnDrawBlessing" class="mythic-btn btn-gold btn-sm blessing-draw-btn" type="button" title="Mở rút ngẫu nhiên 1 trong 3 Cổ Ngữ Chiến Đấu">
+              🎲 Rút (Miễn phí)
+            </button>
+          </div>
+          <div id="mindBlessingsList" class="blessing-chip-list">
+            <span class="blessing-empty">Chiến thắng Đợt quái hoặc bấm Rút để chọn ngẫu nhiên 1 trong 7 Cổ Ngữ Chiến Đấu!</span>
+          </div>
+        </section>
+
         <section class="drawer-section">
           <div class="section-kicker">Phép thuật Sói đã học</div>
           <div class="spells-grid" title="Học phép bằng cách nhìn Thần làm mẫu (niệm Mưa/Sét trong 280px quanh Sói 3 lần -> 100%)">
@@ -816,6 +829,9 @@
 
       <!-- Luôn hiện: Chiến đấu (Tuyệt Kỹ & Gọi Đợt) + Zoom Camera -->
       <div class="dock-fixed-right">
+        <button id="btnWolfLv7Skill" class="mythic-btn btn-lv7-skill is-dim" type="button" title="Kỹ Năng Chủ Động Thức Tỉnh (Mở khóa ở Mức 7 — Dạng 2 Chân · Phím Q)">
+          <span class="lbl-full">🔒 Kỹ năng Lv7</span><span class="lbl-short">🔒 Lv7</span>
+        </button>
         <button id="btnWolfUlt" class="mythic-btn btn-ult is-dim" type="button" title="Tuyệt Kỹ Chủ Động của Sói Thần khi đạt 100% Nộ / Linh Khí (Phím R)">
           🌟 Tuyệt Kỹ <small>(35%)</small>
         </button>
@@ -887,18 +903,92 @@
         </div>
       </div>
     </div>
+    <!-- ==================== CHỌN NGẪU NHIÊN 1 TRONG 3 CỔ NGỮ CHIẾN ĐẤU ==================== -->
+    <div id="blessingDraftModal" class="modal-backdrop blessing-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="blessingDraftTitle">
+      <div class="blessing-draft-card">
+        <div class="blessing-draft-head">
+          <span class="blessing-draft-badge">✦ CỔ NGỮ CHIẾN ĐẤU NGẪU NHIÊN</span>
+          <h2 id="blessingDraftTitle" class="blessing-draft-title">Chọn 1 trong 3 Hiệu Ứng Thần Lực</h2>
+          <p id="blessingDraftSub" class="blessing-draft-sub">Hiệu ứng cộng dồn vĩnh viễn cho Sói Thần trên toàn đảo (trò chơi tạm dừng an toàn).</p>
+        </div>
+        <div id="blessingCardsGrid" class="blessing-cards-grid" role="group" aria-label="Danh sách 3 Cổ Ngữ ngẫu nhiên"></div>
+        <div class="blessing-draft-footer">
+          <button id="btnRerollBlessings" class="mythic-btn btn-cyan blessing-footer-btn" type="button" title="Đổi ngẫu nhiên 3 Cổ Ngữ mới tốn 15 Niềm Tin">
+            🎲 Đổi 3 thẻ <small>15M</small>
+          </button>
+          <button id="btnCloseBlessingDraft" class="mythic-btn modal-btn-secondary blessing-footer-btn hidden" type="button" title="Đóng bảng rút (chỉ khả dụng khi mở thủ công)">
+            Để sau
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== THẤT THỦ ĐỀN THỜ (PHỤC HỒI / CHƠI LẠI) ==================== -->
+    <div id="altarDefeatModal" class="modal-backdrop altar-defeat-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="altarDefeatTitle">
+      <div class="altar-defeat-card">
+        <span class="altar-defeat-badge">⛩ ĐỀN THỜ THẤT THỦ</span>
+        <h2 id="altarDefeatTitle" class="modal-ancient-title altar-defeat-title">Đền Thờ Trung Tâm Đã Sụp Đổ!</h2>
+        <p id="altarDefeatSummary" class="modal-warning-text">
+          Hải Quái đã phá hủy Đền Thờ của bộ tộc. Bạn có thể dùng Thần Lực để tái thiết Đền Thờ và tiếp tục hành trình, hoặc khởi tạo lại đảo mới.
+        </p>
+        <div class="modal-ancient-actions">
+          <button id="btnRebuildAltar" class="mythic-btn btn-gold modal-btn-primary" type="button">
+            ✨ Tái Thiết Đền Thờ (Hồi 60% HP · Tiếp tục)
+          </button>
+          <button id="btnDefeatReset" class="mythic-btn modal-btn-danger" type="button">
+            🔄 Chơi lại từ đầu
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== KHÓA CỐ ĐỊNH XOAY NGANG TRÊN IPHONE / ĐIỆN THOẠI ==================== -->
+    <div id="portraitLockOverlay" class="portrait-lock-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="portraitLockTitle">
+      <div class="portrait-lock-card">
+        <div class="portrait-lock-anim" aria-hidden="true">
+          <svg class="rotate-phone-svg" viewBox="0 0 120 120" width="108" height="108" fill="none">
+            <circle cx="60" cy="60" r="50" stroke="rgba(240, 202, 107, 0.24)" stroke-width="1.5" stroke-dasharray="4 4" />
+            <path class="rotate-arc" d="M 88 30 A 40 40 0 0 1 94 74" stroke="#7cf5ff" stroke-width="2.6" stroke-linecap="round" />
+            <path class="rotate-arc" d="M 98 67 L 94 76 L 85 71" stroke="#7cf5ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            <g class="rotate-phone-body">
+              <rect x="38" y="22" width="44" height="76" rx="9" fill="#12212c" stroke="#f0ca6b" stroke-width="2.8" />
+              <rect x="43" y="30" width="34" height="58" rx="4" fill="#183344" stroke="rgba(124, 245, 255, 0.35)" stroke-width="1" />
+              <rect x="52" y="25" width="16" height="3" rx="1.5" fill="#f0ca6b" opacity="0.85" />
+              <circle cx="60" cy="93" r="2.2" fill="#f0ca6b" opacity="0.7" />
+              <circle cx="60" cy="59" r="9" fill="rgba(124, 245, 255, 0.2)" stroke="#7cf5ff" stroke-width="1.6" />
+              <path d="M 55 61 L 60 53 L 65 61 Z" fill="#ffe27a" />
+            </g>
+          </svg>
+        </div>
+        <span class="portrait-lock-badge">CHẾ ĐỘ MÀN HÌNH NGANG</span>
+        <h2 id="portraitLockTitle" class="portrait-lock-title">Xoay ngang iPhone để chơi</h2>
+        <p class="portrait-lock-desc">
+          Đảo Thần Thoại khóa cố định ở màn hình ngang để hiển thị trọn hòn đảo và điều khiển mượt nhất. Trò chơi đã tự động tạm dừng an toàn.
+        </p>
+        <p class="portrait-lock-tip">
+          Mẹo iPhone: Nếu màn hình không tự xoay, kéo <strong>Trung tâm điều khiển</strong> từ góc phải trên và tắt <strong>Khóa hướng dọc</strong>.
+        </p>
+        <button id="btnTryLockLandscape" class="mythic-btn btn-gold portrait-lock-btn" type="button">
+          🔄 Xoay ngang &amp; Khóa màn hình
+        </button>
+        <p id="portraitLockStatus" class="portrait-lock-status" aria-live="polite"></p>
+      </div>
+    </div>
   </main>
 
   <script src="libs/proton.min.js"></script>
   <script src="libs/pathfinding-browser.min.js"></script>
-  <script src="js/assets.js?v=20261210a"></script>
-  <script src="js/village.js?v=20261210a"></script>
-  <script src="js/tools.js?v=20261210a"></script>
-  <script src="js/entities.js?v=20261210a"></script>
-  <script src="js/equipment.js?v=20261210a"></script>
-  <script src="js/combat.js?v=20261210a"></script>
-  <script src="js/snow_wolf_animator.js?v=20261210a"></script>
-  <script src="js/creature.js?v=20261210a"></script>
-  <script src="js/main.js?v=20261210a"></script>
+  <script src="js/proton_lightning.js?v=20261210d"></script>
+  <script src="js/orientation_lock.js?v=20261210d"></script>
+  <script src="js/blessings.js?v=20261210d"></script>
+  <script src="js/assets.js?v=20261210d"></script>
+  <script src="js/village.js?v=20261210d"></script>
+  <script src="js/tools.js?v=20261210d"></script>
+  <script src="js/entities.js?v=20261210d"></script>
+  <script src="js/equipment.js?v=20261210d"></script>
+  <script src="js/combat.js?v=20261210d"></script>
+  <script src="js/snow_wolf_animator.js?v=20261210d"></script>
+  <script src="js/creature.js?v=20261210d"></script>
+  <script src="js/main.js?v=20261210d"></script>
 </body>
 </html>

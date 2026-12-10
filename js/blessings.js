@@ -1,0 +1,375 @@
+(function (global) {
+  "use strict";
+
+  /**
+   * 7 Cổ Ngữ Chiến Đấu ngẫu nhiên cho Sói Thần:
+   * Đánh lan · Đánh giật sét · Tăng công · Tăng thủ · Tăng máu · Tăng tốc đánh · Tăng tỷ lệ Crit
+   */
+  const BLESSING_DEFS = {
+    cleave: {
+      id: "cleave",
+      name: "Trảm Sóng Đánh Lan",
+      shortName: "Đánh Lan",
+      icon: "⚔",
+      accent: "#ffb454",
+      category: "Tấn Công",
+      maxStack: 5,
+      describeNext: (nextLv) =>
+        `Đòn đánh lan ${Math.round((0.45 + (nextLv - 1) * 0.14) * 100)}% ATK trong bán kính ${115 + (nextLv - 1) * 12}px`,
+      describeCurrent: (lv) =>
+        `Lan ${Math.round((0.45 + (lv - 1) * 0.14) * 100)}% ATK (${115 + (lv - 1) * 12}px)`,
+    },
+    chain_lightning: {
+      id: "chain_lightning",
+      name: "Lôi Trảo Giật Sét",
+      shortName: "Giật Sét",
+      icon: "⚡",
+      accent: "#7cf5ff",
+      category: "Nguyên Tố",
+      maxStack: 5,
+      describeNext: (nextLv) =>
+        `${Math.min(95, 35 + (nextLv - 1) * 15)}% tỷ lệ phóng sét nhảy ${2 + nextLv} quái (${Math.round((0.42 + (nextLv - 1) * 0.12) * 100)}% ATK · Choáng 0.35s)`,
+      describeCurrent: (lv) =>
+        `${Math.min(95, 35 + (lv - 1) * 15)}% giật ${2 + lv} quái (${Math.round((0.42 + (lv - 1) * 0.12) * 100)}% ATK)`,
+    },
+    atk_up: {
+      id: "atk_up",
+      name: "Cuồng Chiến Ấn",
+      shortName: "Tăng Công",
+      icon: "🔥",
+      accent: "#ff6b4a",
+      category: "Sức Mạnh",
+      maxStack: 6,
+      describeNext: (nextLv) => `+18% ATK (Tổng +${nextLv * 18}% sức mạnh công kích)`,
+      describeCurrent: (lv) => `+${lv * 18}% ATK`,
+    },
+    def_up: {
+      id: "def_up",
+      name: "Thần Giáp Cổ Ngữ",
+      shortName: "Tăng Thủ",
+      icon: "🛡",
+      accent: "#6ec6ff",
+      category: "Phòng Thủ",
+      maxStack: 5,
+      describeNext: (nextLv) => `+9% Giảm ST & +6% Phản đòn (Tổng -${nextLv * 9}% ST · Phản ${nextLv * 6}%)`,
+      describeCurrent: (lv) => `-${lv * 9}% ST · Phản ${lv * 6}%`,
+    },
+    hp_up: {
+      id: "hp_up",
+      name: "Huyết Mạch Cự Thú",
+      shortName: "Tăng Máu",
+      icon: "❤️",
+      accent: "#6ef0a0",
+      category: "Sinh Lực",
+      maxStack: 6,
+      describeNext: (nextLv) => `+20% HP tối đa (Tổng +${nextLv * 20}% HP) & hồi ngay 25% HP`,
+      describeCurrent: (lv) => `+${lv * 20}% HP tối đa`,
+    },
+    atk_speed: {
+      id: "atk_speed",
+      name: "Cuồng Phong Trảo",
+      shortName: "Tốc Đánh",
+      icon: "💨",
+      accent: "#9ef5ff",
+      category: "Nhanh Nhẹn",
+      maxStack: 5,
+      describeNext: (nextLv) => `+18% Tốc độ đánh (Tổng +${nextLv * 18}% tốc đánh liên hoàn)`,
+      describeCurrent: (lv) => `+${lv * 18}% Tốc đánh`,
+    },
+    crit_up: {
+      id: "crit_up",
+      name: "Thiên Nhãn Chí Mạng",
+      shortName: "Tỷ Lệ Crit",
+      icon: "🎯",
+      accent: "#ffe27a",
+      category: "Chí Mạng",
+      maxStack: 5,
+      describeNext: (nextLv) => `+12% Tỷ lệ Crit & +15% ST Crit (Tổng +${nextLv * 12}% Crit · +${nextLv * 15}% ST)`,
+      describeCurrent: (lv) => `+${lv * 12}% Crit · +${lv * 15}% ST`,
+    },
+  };
+
+  const BLESSING_ORDER = [
+    "cleave",
+    "chain_lightning",
+    "atk_up",
+    "def_up",
+    "hp_up",
+    "atk_speed",
+    "crit_up",
+  ];
+
+  function sanitizeBlessings(raw) {
+    const clean = {};
+    if (!raw || typeof raw !== "object") return clean;
+    for (const id of BLESSING_ORDER) {
+      const def = BLESSING_DEFS[id];
+      const v = Math.floor(Number(raw[id]) || 0);
+      if (v > 0) clean[id] = Math.min(def.maxStack, v);
+    }
+    return clean;
+  }
+
+  function computeBlessingBonuses(stacks = {}) {
+    const s = sanitizeBlessings(stacks);
+    const cleaveLv = s.cleave || 0;
+    const chainLv = s.chain_lightning || 0;
+    const atkLv = s.atk_up || 0;
+    const defLv = s.def_up || 0;
+    const hpLv = s.hp_up || 0;
+    const spdLv = s.atk_speed || 0;
+    const critLv = s.crit_up || 0;
+
+    return {
+      stacks: s,
+      totalStacks: cleaveLv + chainLv + atkLv + defLv + hpLv + spdLv + critLv,
+      cleaveLevel: cleaveLv,
+      cleaveRadius: cleaveLv > 0 ? 115 + (cleaveLv - 1) * 12 : 0,
+      cleaveDmgMult: cleaveLv > 0 ? 0.45 + (cleaveLv - 1) * 0.14 : 0,
+      chainLevel: chainLv,
+      chainChance: chainLv > 0 ? Math.min(0.95, 0.35 + (chainLv - 1) * 0.15) : 0,
+      chainTargets: chainLv > 0 ? 2 + chainLv : 0,
+      chainDmgMult: chainLv > 0 ? 0.42 + (chainLv - 1) * 0.12 : 0,
+      atkPctMult: 1 + atkLv * 0.18,
+      damageReduceBonus: Math.min(45, defLv * 9),
+      reflectBonus: defLv * 6,
+      hpPctMult: 1 + hpLv * 0.2,
+      atkSpeedMult: 1 + spdLv * 0.18,
+      critChanceBonus: critLv * 12,
+      critDmgMultBonus: critLv * 0.15,
+    };
+  }
+
+  /**
+   * Bốc ngẫu nhiên `count` (mặc định 3) hiệu ứng Cổ Ngữ không trùng lặp,
+   * ưu tiên các hiệu ứng chưa đạt cấp tối đa.
+   */
+  function rollBlessingChoices(currentStacks = {}, count = 3, rng = Math.random) {
+    const clean = sanitizeBlessings(currentStacks);
+    const unmaxed = [];
+    const maxed = [];
+    for (const id of BLESSING_ORDER) {
+      const def = BLESSING_DEFS[id];
+      const cur = clean[id] || 0;
+      if (cur < def.maxStack) unmaxed.push(id);
+      else maxed.push(id);
+    }
+
+    const pickFrom = (pool, needed) => {
+      const copy = pool.slice();
+      const out = [];
+      while (copy.length > 0 && out.length < needed) {
+        const idx = Math.floor(rng() * copy.length);
+        out.push(copy.splice(idx, 1)[0]);
+      }
+      return out;
+    };
+
+    const chosenIds = pickFrom(unmaxed, count);
+    if (chosenIds.length < count && maxed.length > 0) {
+      chosenIds.push(...pickFrom(maxed, count - chosenIds.length));
+    }
+
+    return chosenIds.map((id) => {
+      const def = BLESSING_DEFS[id];
+      const currentLevel = clean[id] || 0;
+      const isMaxed = currentLevel >= def.maxStack;
+      const nextLevel = Math.min(def.maxStack, currentLevel + 1);
+      return {
+        id,
+        def,
+        currentLevel,
+        nextLevel,
+        isMaxed,
+        nextEffectText: isMaxed
+          ? `Đã tối đa (Cấp ${def.maxStack}) · Đổi ngay +18💎 & hồi 30% HP!`
+          : def.describeNext(nextLevel),
+      };
+    });
+  }
+
+  /**
+   * Tính Cộng Hưởng Quy Hoạch Làng (Building Adjacency Synergies):
+   * - Chợ gần Nhà Dân (<= 230px): +2💎/nhà (tối đa +8💎 mỗi chu kỳ Chợ) — Phố Thương Mại
+   * - Tháp Canh gần Đài Chiến Thần (<= 260px): Bắn tia sét lan thêm 1 quái & +20% tốc bắn — Pháo Đài Thần Lực
+   * - Bến Thuyền gần Kho Lương Thực (<= 280px): +25% sản lượng cá & lúa — Cảng Trù Phú
+   * - Trường Học gần Đền Thờ (<= 260px): +1.2 Mana/giây & +15% tốc học phép — Học Viện Thánh Điện
+   */
+  const SYNERGY_RULES = [
+    { kind: "trade_district", from: "market", to: "house", range: 230, color: "#ffe27a", label: "Phố Thương Mại" },
+    { kind: "arcane_tower", from: "tower", to: "shrine", range: 260, color: "#7cf5ff", label: "Pháo Đài Thần Lực" },
+    { kind: "prosperous_port", from: "dock", to: "granary", range: 280, color: "#8ef7c8", label: "Cảng Trù Phú" },
+    { kind: "sacred_academy", from: "school", to: "altar", range: 260, color: "#c99eff", label: "Học Viện Thánh Điện" },
+  ];
+
+  function computeBuildingSynergies(buildings = [], altar = null) {
+    const built = (Array.isArray(buildings) ? buildings : []).filter((b) => b && b.alive && b.built);
+    const byId = Object.create(null);
+    const ensure = (id) => {
+      if (!byId[id]) {
+        byId[id] = {
+          marketHouseBonus: 0,
+          towerArcane: false,
+          portBonus: false,
+          sacredAcademy: false,
+          labels: [],
+        };
+      }
+      return byId[id];
+    };
+
+    const links = [];
+    let academyManaRegen = 0;
+    let academyLearnBonus = 0;
+    let portGranaryBonus = 0;
+
+    for (const b of built) {
+      if (b.type === "market") {
+        let nearHouses = 0;
+        for (const h of built) {
+          if (h.type === "house" && Math.hypot(h.x - b.x, h.y - b.y) <= 230) {
+            nearHouses++;
+            if (nearHouses <= 4) {
+              links.push({
+                fromId: b.id,
+                toId: h.id,
+                kind: "trade_district",
+                label: "Phố Thương Mại (+2💎)",
+                x1: b.x,
+                y1: b.y,
+                x2: h.x,
+                y2: h.y,
+                color: "#ffe27a",
+              });
+            }
+          }
+        }
+        if (nearHouses > 0) {
+          const bonus = Math.min(8, nearHouses * 2);
+          const rec = ensure(b.id);
+          rec.marketHouseBonus = bonus;
+          rec.labels.push(`✨ Phố Thương Mại: +${bonus}💎/kỳ (${Math.min(4, nearHouses)} Nhà gần)`);
+        }
+      } else if (b.type === "tower") {
+        let linkedShrine = null;
+        for (const s of built) {
+          if (s.type === "shrine" && Math.hypot(s.x - b.x, s.y - b.y) <= 260) {
+            linkedShrine = s;
+            break;
+          }
+        }
+        if (linkedShrine) {
+          const rec = ensure(b.id);
+          rec.towerArcane = true;
+          rec.labels.push("⚡ Pháo Đài Thần Lực: +20% tốc bắn & tia sét lan thêm 1 quái");
+          links.push({
+            fromId: b.id,
+            toId: linkedShrine.id,
+            kind: "arcane_tower",
+            label: "Pháo Đài Thần Lực",
+            x1: b.x,
+            y1: b.y,
+            x2: linkedShrine.x,
+            y2: linkedShrine.y,
+            color: "#7cf5ff",
+          });
+        }
+      } else if (b.type === "dock") {
+        let linkedGranary = null;
+        for (const g of built) {
+          if (g.type === "granary" && Math.hypot(g.x - b.x, g.y - b.y) <= 280) {
+            linkedGranary = g;
+            break;
+          }
+        }
+        if (linkedGranary) {
+          const recD = ensure(b.id);
+          recD.portBonus = true;
+          recD.labels.push("🐟 Cảng Trù Phú: +25% sản lượng Cá (gần Kho Lương)");
+          const recG = ensure(linkedGranary.id);
+          if (!recG.portBonus) {
+            recG.portBonus = true;
+            recG.labels.push("🌾 Cảng Trù Phú: +25% sản lượng Lúa (gần Bến Thuyền)");
+            portGranaryBonus += 0.25;
+          }
+          links.push({
+            fromId: b.id,
+            toId: linkedGranary.id,
+            kind: "prosperous_port",
+            label: "Cảng Trù Phú (+25%)",
+            x1: b.x,
+            y1: b.y,
+            x2: linkedGranary.x,
+            y2: linkedGranary.y,
+            color: "#8ef7c8",
+          });
+        }
+      } else if (b.type === "school" && altar) {
+        if (Math.hypot(altar.x - b.x, altar.y - b.y) <= 260) {
+          const rec = ensure(b.id);
+          rec.sacredAcademy = true;
+          rec.labels.push("📚 Học Viện Thánh Điện: +1.2 Mana/s & +15% tốc học phép");
+          academyManaRegen += 1.2;
+          academyLearnBonus += 0.15;
+          links.push({
+            fromId: b.id,
+            toId: "altar",
+            kind: "sacred_academy",
+            label: "Học Viện Thánh Điện",
+            x1: b.x,
+            y1: b.y,
+            x2: altar.x,
+            y2: altar.y,
+            color: "#c99eff",
+          });
+        }
+      }
+    }
+
+    return {
+      byId,
+      links,
+      academyManaRegen: Math.min(3.6, academyManaRegen),
+      academyLearnBonus: Math.min(0.45, academyLearnBonus),
+      portGranaryBonus: Math.min(0.5, portGranaryBonus),
+    };
+  }
+
+  /** Xem trước các đường cộng hưởng khi người chơi đang kéo đặt bản thiết kế */
+  function previewBlueprintSynergies(type, x, y, buildings = [], altar = null) {
+    const built = (Array.isArray(buildings) ? buildings : []).filter((b) => b && b.alive && b.built);
+    const previews = [];
+    for (const b of built) {
+      const d = Math.hypot(b.x - x, b.y - y);
+      if ((type === "market" && b.type === "house" && d <= 230) || (type === "house" && b.type === "market" && d <= 230)) {
+        previews.push({ x: b.x, y: b.y, color: "#ffe27a", label: "Phố Thương Mại (+2💎)" });
+      } else if ((type === "tower" && b.type === "shrine" && d <= 260) || (type === "shrine" && b.type === "tower" && d <= 260)) {
+        previews.push({ x: b.x, y: b.y, color: "#7cf5ff", label: "Pháo Đài Thần Lực (+20% bắn · Sét lan)" });
+      } else if ((type === "dock" && b.type === "granary" && d <= 280) || (type === "granary" && b.type === "dock" && d <= 280)) {
+        previews.push({ x: b.x, y: b.y, color: "#8ef7c8", label: "Cảng Trù Phú (+25% Cá & Lúa)" });
+      }
+    }
+    if (type === "school" && altar && Math.hypot(altar.x - x, altar.y - y) <= 260) {
+      previews.push({ x: altar.x, y: altar.y, color: "#c99eff", label: "Học Viện Thánh Điện (+1.2M/s)" });
+    }
+    return previews;
+  }
+
+  const api = {
+    BLESSING_DEFS,
+    BLESSING_ORDER,
+    SYNERGY_RULES,
+    sanitizeBlessings,
+    computeBlessingBonuses,
+    rollBlessingChoices,
+    computeBuildingSynergies,
+    previewBlueprintSynergies,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+  if (global) {
+    global.BW2Blessings = api;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

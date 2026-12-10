@@ -2625,8 +2625,21 @@
       this.btnSpellLightning = document.getElementById("btnSpellLightning");
       this.btnSpellShield = document.getElementById("btnSpellShield");
       this.btnSpellMeteor = document.getElementById("btnSpellMeteor");
+      this.btnWolfLv7Skill = document.getElementById("btnWolfLv7Skill");
       this.btnWolfUlt = document.getElementById("btnWolfUlt");
       this.btnCallWave = document.getElementById("btnCallWave");
+      this.mindBlessingsList = document.getElementById("mindBlessingsList");
+      this.mindBlessingCount = document.getElementById("mindBlessingCount");
+      this.btnDrawBlessing = document.getElementById("btnDrawBlessing");
+      this.blessingDraftModal = document.getElementById("blessingDraftModal");
+      this.blessingCardsGrid = document.getElementById("blessingCardsGrid");
+      this.blessingDraftSub = document.getElementById("blessingDraftSub");
+      this.btnRerollBlessings = document.getElementById("btnRerollBlessings");
+      this.btnCloseBlessingDraft = document.getElementById("btnCloseBlessingDraft");
+      this.altarDefeatModal = document.getElementById("altarDefeatModal");
+      this.altarDefeatSummary = document.getElementById("altarDefeatSummary");
+      this.btnRebuildAltar = document.getElementById("btnRebuildAltar");
+      this.btnDefeatReset = document.getElementById("btnDefeatReset");
       this.guideBanner = document.getElementById("guideBanner");
       this.guideStepBadge = document.getElementById("guideStepBadge");
       this.guideStepText = document.getElementById("guideStepText");
@@ -2880,6 +2893,12 @@
       this.island = new IslandWorld();
       this.camera = new GodCamera(CANVAS_W, CANVAS_H, WORLD_W, WORLD_H);
       this.particles = new ParticleSystem();
+      this.protonLightning =
+        window.BW2ProtonLightning && typeof window.BW2ProtonLightning.ProtonLightningFX === "function"
+          ? new window.BW2ProtonLightning.ProtonLightningFX()
+          : null;
+      this.particles.protonLightning = this.protonLightning;
+      this._protonAuraTimer = 0;
       this.hand = new DivineHand();
       this.tools = new ToolManager();
 
@@ -2973,6 +2992,18 @@
         moved: false,
       };
       this._longPressTimer = null;
+      this.orientationPaused = false;
+      this.blessingDraftOpen = false;
+      this.blessingDraftAllowClose = false;
+      this.blessingPendingCost = null; // null | "free" | "paid"
+      this.currentBlessingChoices = [];
+      this.freeBlessingDraws = 1;
+      this.altarDefeatOpen = false;
+      this._lastBlessingSig = "";
+      this._lastLv7SkillHtml = "";
+      this.portraitLockOverlay = document.getElementById("portraitLockOverlay");
+      this.btnTryLockLandscape = document.getElementById("btnTryLockLandscape");
+      this.portraitLockStatus = document.getElementById("portraitLockStatus");
 
       // Đóng mặc định ngăn kéo Tâm Trí Sói lúc khởi đầu để lộ trọn bản đồ hòn đảo
       if (this.mindPanel) {
@@ -2980,6 +3011,7 @@
       }
       this.syncDrawerButtons();
       this.initWorkforceState();
+      this.syncOrientationLock();
 
       // Tự động căn chỉnh độ phân giải logic của Canvas khớp tỉ lệ khung nhìn toàn màn hình
       this.resizeCanvas();
@@ -3075,6 +3107,31 @@
 
     isLandscapeRailHud() {
       return window.innerHeight <= 540 && window.innerWidth <= 980 && window.innerWidth > window.innerHeight;
+    }
+
+    syncOrientationLock() {
+      const helper = window.BW2OrientationLock;
+      const shouldLock = helper
+        ? helper.shouldLockPortrait(helper.readViewportMetrics(window))
+        : false;
+      const wasLocked = Boolean(this.orientationPaused);
+      this.orientationPaused = shouldLock;
+      if (document.body) {
+        document.body.dataset.orientationLocked = shouldLock ? "true" : "false";
+      }
+      if (this.portraitLockOverlay) {
+        this.portraitLockOverlay.classList.toggle("hidden", !shouldLock);
+      }
+      if (shouldLock && this.portraitLockStatus && !wasLocked) {
+        this.portraitLockStatus.textContent = "";
+      }
+      if (wasLocked && !shouldLock) {
+        this.lastTime = performance.now();
+        this.resizeCanvas();
+        if (this.camera) this.camera.clamp();
+        this.syncTouchModeChip();
+      }
+      return shouldLock;
     }
 
     setResTagExpanded(expanded) {
@@ -3195,7 +3252,7 @@
     }
 
     isMobileWorkforceLayout() {
-      return window.innerWidth <= 900 || (window.innerHeight <= 500 && window.innerWidth <= 960);
+      return window.innerWidth <= 920 || (window.innerHeight <= 540 && window.innerWidth <= 980);
     }
 
     initWorkforceState() {
@@ -3280,7 +3337,264 @@
       if (this.activeMindTab) {
         this.setMindTab(this.activeMindTab);
       }
+      this.syncBlessingsUI();
       this.syncUpgradeUI();
+    }
+
+    syncBlessingsUI() {
+      const c = this.creature;
+      const api = window.BW2Blessings;
+      if (!c || !api) return;
+      const owned = api.sanitizeBlessings(c.blessings);
+      const entries = Object.entries(owned);
+      const totalStacks = entries.reduce((sum, [, lv]) => sum + lv, 0);
+      const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
+      const mana = Math.floor(this.village ? this.village.mana : 0);
+      const essence = Math.floor(c.equipment ? c.equipment.essence : 0);
+      const canPay = freeDraws > 0 || (mana >= 30 && essence >= 8);
+      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|${freeDraws}|${canPay ? 1 : 0}`;
+      if (this._lastBlessingSig === sig) return;
+      this._lastBlessingSig = sig;
+
+      if (this.mindBlessingCount) {
+        this.mindBlessingCount.textContent = String(totalStacks);
+      }
+      if (this.btnDrawBlessing) {
+        if (freeDraws > 0) {
+          this.btnDrawBlessing.textContent = freeDraws > 1 ? `🎲 Rút (Miễn phí ×${freeDraws})` : "🎲 Rút (Miễn phí)";
+          this.btnDrawBlessing.classList.remove("is-dim");
+        } else {
+          this.btnDrawBlessing.textContent = "🎲 Rút (30M·8💎)";
+          this.btnDrawBlessing.classList.toggle("is-dim", !canPay);
+        }
+      }
+      if (this.mindBlessingsList) {
+        if (entries.length === 0) {
+          this.mindBlessingsList.innerHTML =
+            '<span class="blessing-empty">Chiến thắng Đợt quái hoặc bấm Rút để chọn ngẫu nhiên 1 trong 7 Cổ Ngữ Chiến Đấu!</span>';
+        } else {
+          this.mindBlessingsList.innerHTML = entries
+            .map(([id, lv]) => {
+              const def = api.BLESSING_DEFS[id];
+              if (!def) return "";
+              return `<span class="blessing-chip" style="border-color:${def.accent}" title="${def.name}: ${def.describeCurrent(lv)}">${def.icon} ${def.shortName} <strong class="blessing-chip-lv">Lv.${lv}</strong></span>`;
+            })
+            .join("");
+        }
+      }
+    }
+
+    openBlessingDraft(opts = {}) {
+      const api = window.BW2Blessings;
+      if (!api || !this.blessingDraftModal || !this.blessingCardsGrid) return false;
+      const choices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
+      if (!choices.length) return false;
+
+      this.currentBlessingChoices = choices;
+      this.blessingDraftOpen = true;
+      this.blessingDraftAllowClose = Boolean(opts.allowClose);
+      this.blessingPendingCost = opts.pendingCost || null;
+      if (this.blessingDraftSub) {
+        this.blessingDraftSub.textContent =
+          opts.reason || "Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên để cường hóa Sói Thần vĩnh viễn (trò chơi tạm dừng an toàn).";
+      }
+      if (this.btnCloseBlessingDraft) {
+        this.btnCloseBlessingDraft.classList.toggle("hidden", !this.blessingDraftAllowClose);
+      }
+      this.renderBlessingDraftCards();
+      this.blessingDraftModal.classList.remove("hidden");
+      if (this.sfx && typeof this.sfx.levelUp === "function") this.sfx.levelUp();
+      return true;
+    }
+
+    renderBlessingDraftCards() {
+      if (!this.blessingCardsGrid) return;
+      this.blessingCardsGrid.innerHTML = "";
+      for (const ch of this.currentBlessingChoices) {
+        const def = ch.def || (window.BW2Blessings && window.BW2Blessings.BLESSING_DEFS[ch.id]);
+        if (!def) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "blessing-choice-card";
+        btn.style.setProperty("--blessing-accent", def.accent || "#f0ca6b");
+        btn.dataset.blessingId = ch.id;
+        const rankText = ch.isMaxed
+          ? `MAX · Lv.${def.maxStack}`
+          : ch.currentLevel > 0
+            ? `Lv.${ch.currentLevel} → Lv.${ch.nextLevel}`
+            : `Mới · Lv.1/${def.maxStack}`;
+        btn.innerHTML = `
+          <div class="blessing-card-top">
+            <span class="blessing-card-icon" aria-hidden="true">${def.icon}</span>
+            <span class="blessing-card-rank">${rankText}</span>
+          </div>
+          <strong class="blessing-card-name">${def.name}</strong>
+          <span class="blessing-card-short">${def.shortName}</span>
+          <p class="blessing-card-desc">${ch.nextEffectText}</p>
+          <span class="blessing-card-cta">✦ Chọn Cổ Ngữ</span>
+        `;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.selectBlessingChoice(ch.id);
+        });
+        this.blessingCardsGrid.appendChild(btn);
+      }
+      if (this.btnRerollBlessings) {
+        const canReroll = (this.village ? this.village.mana : 0) >= 15;
+        this.btnRerollBlessings.classList.toggle("is-dim", !canReroll);
+      }
+    }
+
+    selectBlessingChoice(id) {
+      if (!this.blessingDraftOpen || !this.creature) return false;
+      if (this.blessingPendingCost === "free") {
+        this.freeBlessingDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0) - 1);
+      } else if (this.blessingPendingCost === "paid") {
+        const essence = this.creature.equipment ? this.creature.equipment.essence : 0;
+        if (this.village.mana < 30 || essence < 8) {
+          this.sfx.error();
+          this.closeBlessingDraft();
+          return false;
+        }
+        this.village.mana = Math.max(0, this.village.mana - 30);
+        this.creature.equipment.essence = Math.max(0, essence - 8);
+      }
+      const res = this.creature.addBlessing(id, this.village, this.particles, this.sfx);
+      this.closeBlessingDraft();
+      if (res && res.ok) {
+        this.saveProgress();
+        this.syncHUD();
+        this.syncBlessingsUI();
+      }
+      return Boolean(res && res.ok);
+    }
+
+    closeBlessingDraft() {
+      this.blessingDraftOpen = false;
+      this.blessingDraftAllowClose = false;
+      this.blessingPendingCost = null;
+      this.currentBlessingChoices = [];
+      if (this.blessingDraftModal) this.blessingDraftModal.classList.add("hidden");
+    }
+
+    rerollBlessingDraft() {
+      const api = window.BW2Blessings;
+      if (!this.blessingDraftOpen || !api) return false;
+      if (!this.village || this.village.mana < 15) {
+        this.sfx.error();
+        if (this.blessingDraftSub) {
+          this.blessingDraftSub.textContent = "Cần 15 Niềm Tin (Mana) để đổi ngẫu nhiên 3 Cổ Ngữ mới!";
+        }
+        return false;
+      }
+      this.village.mana = Math.max(0, this.village.mana - 15);
+      const prevIds = this.currentBlessingChoices.map((c) => c.id).join(",");
+      let nextChoices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
+      for (let attempt = 0; attempt < 3 && nextChoices.map((c) => c.id).join(",") === prevIds; attempt++) {
+        nextChoices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
+      }
+      this.currentBlessingChoices = nextChoices;
+      this.sfx.pickup();
+      this.renderBlessingDraftCards();
+      this.syncHUD();
+      return true;
+    }
+
+    triggerManualBlessingDraw() {
+      if (this.blessingDraftOpen || this.altarDefeatOpen) return false;
+      const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
+      if (freeDraws > 0) {
+        return this.openBlessingDraft({
+          reason: "Lượt rút Cổ Ngữ miễn phí! Chọn 1 trong 3 hiệu ứng ngẫu nhiên cho Sói Thần:",
+          allowClose: true,
+          pendingCost: "free",
+        });
+      }
+      const essence = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
+      if (this.village.mana < 30 || essence < 8) {
+        this.sfx.error();
+        this.particles.spawnText(
+          this.creature.x,
+          this.creature.y - this.creature.drawHeight - 16,
+          "Cần 30 Niềm Tin & 8💎 để rút Cổ Ngữ!",
+          "#ff9b8a",
+          20
+        );
+        return false;
+      }
+      return this.openBlessingDraft({
+        reason: "Rút Cổ Ngữ Thần Lực (trừ 30 Niềm Tin & 8💎 khi chọn thẻ):",
+        allowClose: true,
+        pendingCost: "paid",
+      });
+    }
+
+    triggerLv7Skill() {
+      if (!this.creature || this.blessingDraftOpen || this.altarDefeatOpen) return false;
+      const res = this.creature.castLv7Skill({
+        village: this.village,
+        enemies: this.waves.getAliveEnemies(),
+        particles: this.particles,
+        sfx: this.sfx,
+        triggerShake: (m, d) => this.triggerShake(m, d),
+        onEnemyKilled: (en, src) => this.handleEnemyKilled(en, src),
+      });
+      if (!res || !res.ok) {
+        this.sfx.error();
+        this.particles.spawnText(
+          this.creature.x,
+          this.creature.y - this.creature.drawHeight - 16,
+          (res && res.reason) || "Kỹ năng mở khóa ở Mức 7!",
+          "#ffe27a",
+          19
+        );
+        return false;
+      }
+      this.syncHUD();
+      return true;
+    }
+
+    openAltarDefeatModal() {
+      if (this.altarDefeatOpen || !this.altarDefeatModal) return;
+      this.altarDefeatOpen = true;
+      this.closeBlessingDraft();
+      if (this.altarDefeatSummary) {
+        this.altarDefeatSummary.textContent = `Hải Quái đã đánh sập Đền Thờ tại Đợt ${Math.max(1, this.waves.waveNumber)} (đã vượt ${this.waves.wavesCleared} đợt · diệt ${this.waves.totalKilled} quái). Bạn có thể tái thiết Đền Thờ để tiếp tục hoặc chơi lại từ đầu.`;
+      }
+      this.altarDefeatModal.classList.remove("hidden");
+      if (this.sfx && typeof this.sfx.error === "function") this.sfx.error();
+    }
+
+    rebuildAltarAndContinue() {
+      if (!this.altar) return;
+      this.altarDefeatOpen = false;
+      if (this.altarDefeatModal) this.altarDefeatModal.classList.add("hidden");
+      this.altar.hp = Math.round((this.altar.maxHp || 600) * 0.6);
+      this.altar.hitFlash = 0;
+      this.altar.shakeTimer = 0;
+      // Đẩy lùi & xóa quái đang vây quanh Đền Thờ để tránh bị đánh sập ngay lập tức
+      if (this.waves) {
+        for (const e of this.waves.enemies) {
+          if (e.alive && Math.hypot(e.x - this.altar.x, e.y - this.altar.y) < 340) {
+            e.alive = false;
+            this.particles.spawnBurst(e.x, e.y - 12, 8, "#7cf5ff");
+          }
+        }
+        if (this.waves.getAliveEnemies().length === 0 && this.waves.state === "ACTIVE") {
+          this.waves.state = "COUNTDOWN";
+          this.waves.countdown = 35;
+        }
+      }
+      if (this.creature) {
+        this.creature.hp = Math.max(this.creature.hp, Math.round(this.creature.maxHp * 0.65));
+        this.creature.stunTimer = 0;
+      }
+      this.particles.spawnRuneCircle(this.altar.x, this.altar.y - 24, { radius: 150, color: "#ffe27a", secondary: "#7cf5ff", duration: 2.4 });
+      this.particles.spawnText(this.altar.x, this.altar.y - 96, "✨ TÁI THIẾT ĐỀN THỜ THÀNH CÔNG! (60% HP)", "#ffe27a", 24);
+      if (this.sfx && typeof this.sfx.creatureBless === "function") this.sfx.creatureBless();
+      this.saveProgress();
+      this.syncHUD();
     }
 
     setDockTab(tabName) {
@@ -4560,7 +4874,7 @@
         .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
         .slice(0, 4);
       for (const en of targets) {
-        this.lightningBolts.push(new LightningBolt(en.x, en.y));
+        this.spawnLightningBolt(en.x, en.y);
         const ang = Math.atan2(en.y - y, en.x - x);
         en.takeDamage(78, {
           particles: this.particles,
@@ -5228,7 +5542,7 @@
           if (!target) continue;
           const bx = target.x + (Math.random() - 0.5) * 28;
           const by = target.y + (Math.random() - 0.5) * 18;
-          this.lightningBolts.push(new LightningBolt(bx, by));
+          this.spawnLightningBolt(bx, by);
           this.particles.spawnRuneCircle(bx, by, { radius: 82, color: "#ffe27a", secondary: "#7cf5ff", duration: 1.5, glyphs: 8, starPoints: 6 });
           if (target.alive) {
             const ang = Math.atan2(target.y - this.altar.y, target.x - this.altar.x);
@@ -5258,7 +5572,7 @@
           const ang = (i / 5) * Math.PI * 2;
           const bx = this.altar.x + Math.cos(ang) * 145;
           const by = this.altar.y + Math.sin(ang) * 88;
-          this.lightningBolts.push(new LightningBolt(bx, by));
+          this.spawnLightningBolt(bx, by);
         }
         if (this.creature && this.creature.equipment) {
           this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 18;
@@ -5989,6 +6303,13 @@
       // Mục 5: Kiểm tra thỉnh cầu xin mưa tưới ruộng
       this.checkPetitionRain(x, y);
 
+      if (this.altar && Math.hypot(this.altar.x - x, this.altar.y - y) <= 220 && this.altar.hp < this.altar.maxHp) {
+        const healedAltar = this.altar.repair(45, this.particles);
+        if (healedAltar > 0) {
+          this.particles.spawnText(this.altar.x, this.altar.y - 82, `⛩ Mưa Thánh sửa Đền +${healedAltar} HP`, "#8ef7c8", 18);
+        }
+      }
+
       this.sproutUnderRain(x, y, 110);
       this.syncHUD();
     }
@@ -6049,7 +6370,7 @@
 
       this.skyFlash = 0.22;
       this.triggerShake(10, 0.26);
-      this.lightningBolts.push(new LightningBolt(x, y));
+      this.spawnLightningBolt(x, y);
       this.particles.spawnRuneCircle(x, y, { radius: Math.round(radius * 0.88), color: "#ffe27a", secondary: "#8cf4ff", duration: 1.9, glyphs: 10, starPoints: 8, speed: 1.35 });
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
@@ -6080,7 +6401,7 @@
           .filter((e) => e.alive && Math.hypot(e.x - x, e.y - y) > radius && Math.hypot(e.x - x, e.y - y) <= 320)
           .slice(0, chainCount);
         for (const et of extraTargets) {
-          this.lightningBolts.push(new LightningBolt(et.x, et.y));
+          this.spawnLightningBolt(et.x, et.y);
           et.takeDamage(Math.round(dmg * 0.68), {
             particles: this.particles,
             sfx: null,
@@ -6309,13 +6630,22 @@
       }
     }
 
+    spawnLightningBolt(x, y, opts = {}) {
+      const bolt = new LightningBolt(x, y);
+      this.lightningBolts.push(bolt);
+      if (this.protonLightning) {
+        this.protonLightning.emitStrike(x, y, Object.assign({ points: bolt.mainPoints }, opts));
+      }
+      return bolt;
+    }
+
     castLightning(x, y) {
       if (!this.village.spendManaForSpell("lightning", x, y, this.particles, this.sfx)) return;
 
       this.sfx.thunder();
       this.skyFlash = 0.28;
       this.triggerShake(14, 0.35);
-      this.lightningBolts.push(new LightningBolt(x, y));
+      this.spawnLightningBolt(x, y);
       this.particles.spawnRuneCircle(x, y, { radius: 98, color: "#ffe27a", secondary: "#8cf4ff", duration: 1.9, glyphs: 10, starPoints: 8, speed: 1.4 });
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
@@ -6440,6 +6770,10 @@
           b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.45));
           healedBlds++;
         }
+      }
+      if (this.altar && Math.hypot(this.altar.x - x, this.altar.y - y) <= 240 && this.altar.hp < this.altar.maxHp) {
+        const repairedAltar = this.altar.repair(85, this.particles);
+        if (repairedAltar > 0) healedBlds++;
       }
       this.sfx.creatureBless();
       this.particles.spawnRuneCircle(x, y, { radius: 140, color: "#8ceeff", secondary: "#ffe27a", duration: 2.4, glyphs: 10, starPoints: 6 });
@@ -7180,6 +7514,49 @@
           this.hapticPulse(10);
         });
       }
+      if (this.btnWolfLv7Skill) {
+        this.btnWolfLv7Skill.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.triggerLv7Skill();
+        });
+      }
+      if (this.btnDrawBlessing) {
+        this.btnDrawBlessing.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.triggerManualBlessingDraw();
+        });
+      }
+      if (this.btnRerollBlessings) {
+        this.btnRerollBlessings.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.rerollBlessingDraft();
+        });
+      }
+      if (this.btnCloseBlessingDraft) {
+        this.btnCloseBlessingDraft.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (this.blessingDraftAllowClose) this.closeBlessingDraft();
+        });
+      }
+      if (this.btnRebuildAltar) {
+        this.btnRebuildAltar.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.rebuildAltarAndContinue();
+        });
+      }
+      if (this.btnDefeatReset) {
+        this.btnDefeatReset.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.altarDefeatOpen = false;
+          if (this.altarDefeatModal) this.altarDefeatModal.classList.add("hidden");
+          this.resetProgressInPlace({ announce: true });
+        });
+      }
       if (this.btnWolfUlt) {
         this.btnWolfUlt.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -7284,6 +7661,14 @@
         this.btnContinueEndless.addEventListener("click", () => {
           if (this.victoryModal) this.victoryModal.classList.add("hidden");
           this.particles.spawnText(this.altar.x, this.altar.y - 72, "♾ CHẾ ĐỘ VÔ TẬN BẮT ĐẦU!", "#ffe27a", 25);
+          if (this._pendingPostVictoryDraft) {
+            this._pendingPostVictoryDraft = false;
+            this.openBlessingDraft({
+              reason: "Chinh phục Đợt 10! Chọn 1 Cổ Ngữ Thần Lực bước vào Chế Độ Vô Tận:",
+              allowClose: false,
+              pendingCost: null,
+            });
+          }
         });
       }
 
@@ -7831,18 +8216,57 @@
       }
 
       const scheduleViewportResize = () => {
+        this.syncOrientationLock();
         this.resizeCanvas();
         clearTimeout(this._orientResizeTimer);
         this._orientResizeTimer = setTimeout(() => {
+          this.syncOrientationLock();
           this.resizeCanvas();
           this.syncTouchModeChip();
-        }, 140);
+        }, 160);
       };
-      window.addEventListener("resize", () => this.resizeCanvas());
+      window.addEventListener("resize", () => {
+        this.syncOrientationLock();
+        this.resizeCanvas();
+      });
       window.addEventListener("orientationchange", scheduleViewportResize);
       if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", () => this.resizeCanvas());
+        window.visualViewport.addEventListener("resize", () => {
+          this.syncOrientationLock();
+          this.resizeCanvas();
+        });
       }
+      if (this.btnTryLockLandscape) {
+        this.btnTryLockLandscape.addEventListener("click", async () => {
+          const helper = window.BW2OrientationLock;
+          let locked = false;
+          try {
+            if (document.documentElement && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+              await document.documentElement.requestFullscreen();
+            }
+          } catch (_err) {
+            // iOS Safari does not expose standard requestFullscreen on non-video elements
+          }
+          if (helper) {
+            locked = await helper.tryLockScreenLandscape();
+          }
+          this.syncOrientationLock();
+          if (this.portraitLockStatus && this.orientationPaused) {
+            this.portraitLockStatus.textContent = locked
+              ? "Đang chuyển sang màn hình ngang..."
+              : "iPhone Safari yêu cầu bạn xoay ngang thân máy (hãy tắt Khóa hướng dọc ở Trung tâm điều khiển).";
+          }
+        });
+      }
+      window.addEventListener(
+        "pointerdown",
+        () => {
+          if (window.BW2OrientationLock && this.isCompactMobileHud()) {
+            window.BW2OrientationLock.tryLockScreenLandscape();
+          }
+        },
+        { once: true, passive: true }
+      );
       if (typeof ResizeObserver === "function") {
         this._hudMetricsRaf = 0;
         this._hudResizeObserver = new ResizeObserver(() => {
@@ -7862,6 +8286,12 @@
         this.sfx.ensureContext();
         const curLv = typeof this.creature.getStageLevel === "function" ? this.creature.getStageLevel() : 1;
         this.creature.setStageLevel(curLv + delta, this.particles, this.sfx);
+        if (typeof this.creature.syncCombatStats === "function") {
+          this.creature.syncCombatStats(this.village);
+        }
+        if (this.village && typeof this.village.recalculateMaxMana === "function") {
+          this.village.recalculateMaxMana(this.creature);
+        }
         this.syncHUD();
         this.syncMindPanel();
         this.saveProgress();
@@ -8322,7 +8752,9 @@
           e.preventDefault();
         }
         if (e.code === "Escape") {
-          if (this.directingBeast) {
+          if (this.blessingDraftOpen && this.blessingDraftAllowClose) {
+            this.closeBlessingDraft();
+          } else if (this.directingBeast) {
             this.setDirectingBeast(false);
           } else if (this.beastPopupOpen) {
             this.closeBeastCommandPopup();
@@ -8366,6 +8798,8 @@
         } else if (e.code === "Digit4") {
           this.setBlueprintMode(null);
           this.setTouchMode("meteor");
+        } else if (e.code === "KeyQ") {
+          this.triggerLv7Skill();
         } else if (e.code === "KeyR" && this.btnWolfUlt) {
           this.btnWolfUlt.click();
         } else if (e.code === "KeyH") {
@@ -8766,6 +9200,26 @@
       if (this.btnSpellMeteor) {
         this.btnSpellMeteor.classList.toggle("is-dim", this.village.mana < 35);
       }
+      if (this.btnWolfLv7Skill && typeof c.getLv7SkillMeta === "function") {
+        const meta = c.getLv7SkillMeta();
+        const cd = Math.ceil(c.lv7SkillCooldown || 0);
+        const ready = meta.unlocked && cd <= 0 && !c.isStunned();
+        this.btnWolfLv7Skill.classList.toggle("is-ready", ready);
+        this.btnWolfLv7Skill.classList.toggle("is-dim", !ready);
+        this.btnWolfLv7Skill.classList.toggle("is-evil", meta.unlocked && meta.mode === "evil");
+        this.btnWolfLv7Skill.title = meta.unlocked
+          ? `${meta.icon} ${meta.name}: ${meta.desc} [Phím Q]`
+          : `🔒 Mở khóa kỹ năng chủ động khi Sói đạt Mức 7 (2 Chân) [Phím Q]`;
+        const lv7Html = !meta.unlocked
+          ? '<span class="lbl-full">🔒 Kỹ năng Lv7</span><span class="lbl-short">🔒 Lv7</span>'
+          : cd > 0
+            ? `<span class="lbl-full">${meta.icon} ${meta.shortName} <small>${cd}s</small></span><span class="lbl-short">${meta.icon} ${cd}s</span>`
+            : `<span class="lbl-full">${meta.icon} ${meta.shortName}!</span><span class="lbl-short">${meta.icon} Q!</span>`;
+        if (this._lastLv7SkillHtml !== lv7Html) {
+          this._lastLv7SkillHtml = lv7Html;
+          this.btnWolfLv7Skill.innerHTML = lv7Html;
+        }
+      }
       if (this.btnWolfUlt) {
         const ultPct = Math.floor(c.ultCharge || 0);
         const ready = ultPct >= 100;
@@ -8784,6 +9238,7 @@
           this.btnWolfUlt.innerHTML = ultHtml;
         }
       }
+      this.syncBlessingsUI();
       if (this.btnAltarBloom) {
         this.btnAltarBloom.classList.toggle("is-dim", this.village.mana < 15);
       }
@@ -9055,9 +9510,17 @@
         wonder: "+45% Tráng lệ & tốc độ hồi Mana Đền",
       };
       if (this.buInfo) {
-        this.buInfo.textContent = cost
+        const baseText = cost
           ? benefitMap[bld.type] || "Tăng HP và sức mạnh công trình."
           : "★★★ Công trình đã đạt cấp độ Tối Thượng!";
+        const syn = this.village && typeof this.village.getBuildingSynergy === "function"
+          ? this.village.getBuildingSynergy(bld)
+          : null;
+        if (syn && Array.isArray(syn.labels) && syn.labels.length > 0) {
+          this.buInfo.innerHTML = `${baseText}<div class="bu-synergy">✦ Cộng hưởng: ${syn.labels.join(" · ")}</div>`;
+        } else {
+          this.buInfo.textContent = baseText;
+        }
       }
       if (this.btnConfirmBuildUpgrade) {
         if (!cost) {
@@ -10025,6 +10488,7 @@
             activeArchetypeId: c.activeArchetypeId || "origin",
             spellKnowledge: c.spellKnowledge,
             apexUpgrades: c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 },
+            blessings: c.blessings || {},
             equipment: eq
               ? {
                   equipped: eq.equipped,
@@ -10041,6 +10505,7 @@
             stone: this.village.stone,
             grain: this.village.grain,
             mana: this.village.mana,
+            altarHp: this.altar ? Math.round(this.altar.hp) : 600,
             festivalBlessing: this.village.festivalBlessing || 0,
             festivalTimer: this.village.festivalTimer || 0,
             festivalsHeld: this.village.festivalsHeld || 0,
@@ -10066,6 +10531,7 @@
             timeMode: this.timeMode || "auto",
             guideDismissed: Boolean(this.guideDismissed),
             victoryShown: Boolean(this.victoryShown),
+            freeBlessingDraws: Math.max(0, Math.floor(this.freeBlessingDraws || 0)),
             firstArtifactGuaranteed: Boolean(this._firstArtifactGuaranteed),
             militiaDesired: Math.max(0, Math.floor(this.militiaDesired || 0)),
             autoMilitiaAnnounced: Boolean(this._autoMilitiaAnnounced),
@@ -10224,6 +10690,13 @@
           if (data.creature.apexUpgrades && typeof data.creature.apexUpgrades === "object") {
             c.apexUpgrades = Object.assign({ hp: 0, atk: 0, speed: 0, magic: 0 }, data.creature.apexUpgrades);
           }
+          if (data.creature.blessings && typeof data.creature.blessings === "object") {
+            c.blessings = window.BW2Blessings
+              ? window.BW2Blessings.sanitizeBlessings(data.creature.blessings)
+              : Object.assign({}, data.creature.blessings);
+          } else {
+            c.blessings = {};
+          }
           if (data.creature.equipment && c.equipment) {
             const deq = data.creature.equipment;
             if (deq.equipped) c.equipment.equipped = Object.assign({ armor: null, crest: null, claw: null, collar: null }, deq.equipped);
@@ -10232,9 +10705,21 @@
             if (Number.isFinite(deq.nonBossDryKills)) c.equipment.nonBossDryKills = deq.nonBossDryKills;
             if (Number.isFinite(deq.bossDryMythic)) c.equipment.bossDryMythic = deq.bossDryMythic;
             if (typeof deq.firstBossDropped === "boolean") c.equipment.firstBossDropped = deq.firstBossDropped;
+            if (typeof c.equipment.syncNextUidFromState === "function") {
+              c.equipment.syncNextUidFromState();
+            }
           }
           c.spriteKey = c.isEvil() ? "wolf_evil" : "wolf_good";
           c.updateGrowthScale(false);
+          if (typeof this.village.refreshSynergies === "function") {
+            this.village.refreshSynergies();
+          }
+          if (this.altar && typeof this.altar.syncMaxHp === "function") {
+            this.altar.syncMaxHp(this.village.buildings);
+            if (data.village && Number.isFinite(data.village.altarHp)) {
+              this.altar.hp = Math.max(1, Math.min(this.altar.maxHp, data.village.altarHp));
+            }
+          }
           c.syncCombatStats(this.village);
           if (Number.isFinite(data.creature.hp)) {
             c.hp = Math.max(1, Math.min(c.maxHp, data.creature.hp));
@@ -10307,6 +10792,9 @@
           }
           if (typeof data.meta.guideDismissed === "boolean") this.guideDismissed = data.meta.guideDismissed;
           if (typeof data.meta.victoryShown === "boolean") this.victoryShown = data.meta.victoryShown;
+          if (Number.isFinite(data.meta.freeBlessingDraws)) {
+            this.freeBlessingDraws = Math.max(0, Math.floor(data.meta.freeBlessingDraws));
+          }
           if (Number.isFinite(data.meta.militiaDesired)) {
             this.militiaDesired = Math.max(0, Math.min(6, Math.floor(data.meta.militiaDesired)));
           }
@@ -10370,6 +10858,12 @@
       if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
       if (this.victoryModal) this.victoryModal.classList.add("hidden");
       if (this.islandEventBanner) this.islandEventBanner.classList.add("hidden");
+      this.closeBlessingDraft();
+      this.altarDefeatOpen = false;
+      this.freeBlessingDraws = 1;
+      this._pendingPostVictoryDraft = false;
+      this._lastBlessingSig = "";
+      if (this.altarDefeatModal) this.altarDefeatModal.classList.add("hidden");
 
       // Dọn sạch các nút cảnh báo ven màn hình còn sót
       if (this._edgeAlertNodes) {
@@ -10382,6 +10876,12 @@
 
       // Khởi tạo mới toàn bộ phân hệ & thực thể đảo
       this.particles = new ParticleSystem();
+      if (this.protonLightning) {
+        this.protonLightning.clear();
+      } else if (window.BW2ProtonLightning && typeof window.BW2ProtonLightning.ProtonLightningFX === "function") {
+        this.protonLightning = new window.BW2ProtonLightning.ProtonLightningFX();
+      }
+      this.particles.protonLightning = this.protonLightning;
       this.hand = new DivineHand();
       this.tools = new ToolManager();
       this.altar = new TownAltar(this.island.centerX, this.island.centerY - 96, this.villageSprites);
@@ -10510,6 +11010,9 @@
     }
 
     update(dt) {
+      if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen) {
+        return;
+      }
       this.elapsed += dt;
       if (this.sessionState !== "PLAYING") {
         // Khi đang hiện bảng chọn Tiếp tục / Chơi mới: chỉ chạy nền biển & mây êm dịu, khóa mô phỏng và khóa tự lưu
@@ -10568,6 +11071,22 @@
       for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
         if (!this.lightningBolts[i].update(dt)) this.lightningBolts.splice(i, 1);
       }
+      if (this.protonLightning) {
+        this.protonLightning.update(dt);
+        if (this.creature && this.creature.actionAnim) {
+          const ak = this.creature.actionAnim.key;
+          if (ak === "wolf_attack_lightning" || ak === "wolf_roar_howl" || ak === "wolf_titan_burst") {
+            this._protonAuraTimer = (this._protonAuraTimer || 0) - dt;
+            if (this._protonAuraTimer <= 0) {
+              this._protonAuraTimer = 0.085;
+              this.protonLightning.emitElectricAura(
+                this.creature.x,
+                this.creature.y - (this.creature.drawHeight || 110) * 0.45
+              );
+            }
+          }
+        }
+      }
 
       if (this.ready) {
         // 0. Sinh con tự nhiên từ các cặp nam-nữ khi có đủ Lúa (>= 35) và còn chỗ ở!
@@ -10589,6 +11108,8 @@
             sfx: this.sfx,
             triggerShake: (m, d) => this.triggerShake(m, d),
             onSplashInSea: (ent) => this.handleSplashInSea(ent),
+            onEnemyKilled: (en, src) => this.handleEnemyKilled(en, src),
+            onAltarDestroyed: () => this.openAltarDefeatModal(),
             onWaveCleared: () => {
               // Pacing Director: mở khoảng nghỉ an toàn 20 giây sau mỗi đợt quái để xây nhà, Thỉnh Ý & dạy phép!
               this.postWaveSafeTimer = 20.0;
@@ -10601,8 +11122,31 @@
                 });
                 if (startedFest) this.recordEndlessBounty("festival", 1);
               }
+              const clearedNum = this.waves.wavesCleared;
+              if (clearedNum > 10 && this.creature && this.creature.equipment) {
+                this.creature.equipment.essence += 15;
+                this.particles.spawnText(
+                  this.altar.x,
+                  this.altar.y - 98,
+                  `🏆 VIỄN CHINH ĐỢT ${clearedNum}: +15💎 & CỔ NGỮ!`,
+                  "#7cf5ff",
+                  24
+                );
+              }
               this.syncAutoTrials();
               this.saveProgress();
+              if (clearedNum === 10 && !this.victoryShown) {
+                this._pendingPostVictoryDraft = true;
+              } else {
+                this.openBlessingDraft({
+                  reason:
+                    clearedNum > 10
+                      ? `Chiến thắng Viễn Chinh Đợt ${clearedNum} (+15💎)! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên:`
+                      : `Chiến thắng Đợt ${clearedNum}! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên cho Sói Thần:`,
+                  allowClose: false,
+                  pendingCost: null,
+                });
+              }
             },
             onVillagerDevoured: (predator, victim) => {
               if (this.village && typeof this.village.addFestivalBlessing === "function") {
@@ -10619,13 +11163,15 @@
           this.showVictoryModal();
         }
 
-        // 2. Công trình Phòng thủ & Bổ trợ: Tháp Canh Cấp 1-3 (Cấp 3 bắn 2 tia cùng lúc!) & Đài Chiến Thần
+        // 2. Công trình Phòng thủ & Bổ trợ: Tháp Canh Cấp 1-3 (Cấp 3 bắn 2 tia cùng lúc! + Cộng hưởng Đài Thần bắn sét nảy) & Đài Chiến Thần
         this.shrineHealBeams = [];
         const aliveEnemies = this.waves.getAliveEnemies();
         for (const b of this.village.buildings) {
           if (!b.alive || !b.built) continue;
           if (b.type === "tower" && b.fireCooldown <= 0 && aliveEnemies.length > 0) {
             const lvl = b.level || 1;
+            const syn = typeof this.village.getBuildingSynergy === "function" ? this.village.getBuildingSynergy(b) : null;
+            const arcane = Boolean(syn && syn.towerArcane);
             const range = (b.def.range || 275) + (lvl - 1) * 28;
             const inRange = aliveEnemies
               .filter((e) => e.alive && !e.isHeld)
@@ -10634,7 +11180,8 @@
               .sort((a, z) => a.d - z.d);
             const shots = lvl >= 3 ? 2 : 1;
             if (inRange.length > 0) {
-              b.fireCooldown = Math.max(0.55, (b.def.fireRate || 1.1) * (lvl === 1 ? 1 : lvl === 2 ? 0.8 : 0.72));
+              const baseRate = (b.def.fireRate || 1.1) * (lvl === 1 ? 1 : lvl === 2 ? 0.8 : 0.72);
+              b.fireCooldown = Math.max(0.42, baseRate * (arcane ? 0.8 : 1));
               const dmg = Math.round((b.def.damage || 16) * (1 + (lvl - 1) * 0.45));
               for (let s = 0; s < Math.min(shots, inRange.length); s++) {
                 this.projectiles.push(
@@ -10644,7 +11191,8 @@
                     target: inRange[s].e,
                     damage: dmg,
                     speed: 460,
-                    color: lvl >= 3 ? "#ffe27a" : "#7cf5ff",
+                    color: arcane ? "#c49bff" : lvl >= 3 ? "#ffe27a" : "#7cf5ff",
+                    chainArc: arcane,
                   })
                 );
               }
@@ -10668,14 +11216,15 @@
           }
         }
 
-        // Cập nhật mũi tên ánh sáng Tháp Canh
+        // Cập nhật mũi tên ánh sáng Tháp Canh (hỗ trợ tia sét nảy từ Cộng Hưởng Đài Chiến Thần)
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
           const alive = this.projectiles[i].update(
             dt,
             this.particles,
             this.sfx,
             this.village,
-            (en, src) => this.handleEnemyKilled(en, src)
+            (en, src) => this.handleEnemyKilled(en, src),
+            aliveEnemies
           );
           if (!alive) this.projectiles.splice(i, 1);
         }
@@ -11105,6 +11654,36 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Vẽ tia cộng hưởng quy hoạch làng khi đặt gần công trình liên kết
+      let synergyLinks = [];
+      if (valid && window.BW2Blessings && typeof window.BW2Blessings.previewBlueprintSynergies === "function") {
+        synergyLinks = window.BW2Blessings.previewBlueprintSynergies(
+          this.placingBlueprint,
+          x,
+          y,
+          this.village.buildings,
+          this.altar
+        );
+        for (const lnk of synergyLinks) {
+          const tx = Number.isFinite(lnk.x) ? lnk.x : lnk.tx;
+          const ty = Number.isFinite(lnk.y) ? lnk.y : lnk.ty;
+          ctx.save();
+          ctx.strokeStyle = lnk.color || "#ffe27a";
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(x, y - 16);
+          ctx.lineTo(tx, ty - 16);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = lnk.color || "#ffe27a";
+          ctx.beginPath();
+          ctx.arc(tx, ty - 16, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       ctx.globalAlpha = valid ? 0.72 : 0.42;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
@@ -11123,6 +11702,12 @@
         ? `Nhấp trái đặt ${def.name} · Phải/Esc hủy`
         : invalidHint;
       ctx.fillText(bpHint, x, y - def.h - 10);
+      if (synergyLinks.length > 0) {
+        const synNames = [...new Set(synergyLinks.map((l) => l.label))].join(" · ");
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
+        ctx.fillStyle = "#ffe27a";
+        ctx.fillText(`✦ ${synNames}`, x, y - def.h - 28);
+      }
       ctx.restore();
     }
 
@@ -11245,6 +11830,7 @@
       for (const proj of this.projectiles) proj.render(ctx);
       for (const rain of this.rainMiracles) rain.render(ctx);
       for (const bolt of this.lightningBolts) bolt.render(ctx);
+      if (this.protonLightning) this.protonLightning.render(ctx);
 
       this.particles.render(ctx);
       if (this.ready) {

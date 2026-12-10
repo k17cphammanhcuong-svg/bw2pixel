@@ -2,7 +2,9 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
   <title>Đấu Trường Sói Tuyết — Tiến Hóa Lv 1–10 · Proton &amp; Pathfinding</title>
   <style>
     * {
@@ -157,6 +159,38 @@
       pointer-events: none;
       z-index: 5;
     }
+    .demo-portrait-lock {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 30%, #152b40 0%, #07101a 100%);
+      text-align: center;
+    }
+    .demo-portrait-lock.is-visible {
+      display: flex;
+    }
+    .demo-portrait-card {
+      max-width: 330px;
+      padding: 22px 18px;
+      border-radius: 6px;
+      border: 1.5px solid #d4a64a;
+      background: #0d1c2b;
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.7);
+    }
+    .demo-portrait-card h2 {
+      color: #ffe27a;
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+    .demo-portrait-card p {
+      color: #cfe4f5;
+      font-size: 13px;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -193,9 +227,17 @@
     </div>
   </div>
 
+  <div id="demoPortraitLock" class="demo-portrait-lock" role="dialog" aria-modal="true">
+    <div class="demo-portrait-card">
+      <h2>🔄 Xoay ngang iPhone để chơi</h2>
+      <p>Đấu Trường Sói Tuyết khóa ở màn hình ngang để điều khiển và quan sát hoạt ảnh trọn vẹn. Vui lòng xoay ngang điện thoại.</p>
+    </div>
+  </div>
+
   <script src="libs/proton.min.js"></script>
   <script src="libs/pathfinding-browser.min.js"></script>
-  <script src="js/snow_wolf_animator.js?v=20261210a"></script>
+  <script src="js/orientation_lock.js?v=20261210b"></script>
+  <script src="js/snow_wolf_animator.js?v=20261210b"></script>
   <script>
     (function () {
       "use strict";
@@ -291,8 +333,29 @@
       let frameCount = 0;
       let fpsTimer = 0;
       let currentFPS = 60;
+      let demoPortraitLocked = false;
+      const demoLockEl = document.getElementById("demoPortraitLock");
+
+      function syncDemoOrientationLock() {
+        const helper = window.BW2OrientationLock;
+        const locked = helper ? helper.shouldLockPortrait(helper.readViewportMetrics(window)) : false;
+        demoPortraitLocked = locked;
+        if (demoLockEl) demoLockEl.classList.toggle("is-visible", locked);
+        if (!locked) lastTime = performance.now();
+      }
+      window.addEventListener("resize", syncDemoOrientationLock);
+      window.addEventListener("orientationchange", () => setTimeout(syncDemoOrientationLock, 120));
+      window.addEventListener("pointerdown", () => {
+        if (window.BW2OrientationLock) window.BW2OrientationLock.tryLockScreenLandscape();
+      }, { once: true, passive: true });
+      syncDemoOrientationLock();
 
       function gameLoop(currentTime) {
+        if (demoPortraitLocked) {
+          lastTime = currentTime;
+          requestAnimationFrame(gameLoop);
+          return;
+        }
         const deltaTime = Math.min(0.05, Math.max(0.001, (currentTime - lastTime) / 1000));
         lastTime = currentTime;
 
