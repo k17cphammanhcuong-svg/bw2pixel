@@ -10,6 +10,7 @@
 
   const ASSET_MANIFEST = {
     snow_wolf_master: "assets/snow_wolf_master_4frames.png",
+    wolf_good_master: "assets/wolf_good_master_4frames.png",
     wolf_good: "assets/wolf_good.png",
     wolf_evil: "assets/wolf_evil.png",
     villager_male: "assets/villager_male.png",
@@ -272,7 +273,7 @@
 
     _processLoadedSprite(key, img, tolerance = 30) {
       if (!img) return null;
-      const isSheet = key.includes("snow_wolf") || key.includes("spritesheet");
+      const isSheet = key.includes("snow_wolf") || key.includes("master") || key.includes("spritesheet");
       const processed = isSheet
         ? { canvas: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height }
         : removeBackground(img, tolerance, false);

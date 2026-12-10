@@ -30,6 +30,11 @@
 (function (global) {
   "use strict";
 
+  // Chuẩn hóa biến toàn cục Proton nếu nạp dạng bundle module (Proton.default)
+  if (global.Proton && typeof global.Proton !== "function" && global.Proton.default) {
+    global.Proton = global.Proton.default;
+  }
+
   // Cấu hình kỹ thuật sprite sheet 4-frame chuẩn xác
   const SHEET_CONFIG = {
     FRAME_W: 384,
@@ -68,7 +73,19 @@
      * @param {Object} options Tùy chọn kích thước hiển thị, vận tốc di chuyển, canvas hiệu ứng
      */
     constructor(spriteImage = null, options = {}) {
-      this.image = spriteImage;
+      // Cấp độ nhân vật (Lv 1–10: Lv 1–6 dạng 4 chân, Lv 7–10 dạng 2 chân chiến binh)
+      this.level = Math.max(1, Math.min(10, options.level || 1));
+      this.fourLeggedImage = options.fourLeggedImage || null;
+      this.twoLeggedImage = options.twoLeggedImage || null;
+      if (spriteImage) {
+        if (!this.fourLeggedImage && !this.twoLeggedImage) {
+          if (this.level >= 7) this.twoLeggedImage = spriteImage;
+          else this.fourLeggedImage = spriteImage;
+        }
+      }
+      this.image = spriteImage || (this.level >= 7 ? this.twoLeggedImage : this.fourLeggedImage);
+      this.onLevelChange = options.onLevelChange || null;
+
       this.displayW = options.displayWidth || SHEET_CONFIG.DEFAULT_DISPLAY_W;
       this.displayH = options.displayHeight || SHEET_CONFIG.DEFAULT_DISPLAY_H;
 
@@ -118,6 +135,62 @@
     /** Đổi ảnh sprite sheet nếu nạp bất đồng bộ */
     setImage(image) {
       this.image = image;
+      if (this.level >= 7) this.twoLeggedImage = image;
+      else this.fourLeggedImage = image;
+    }
+
+    /** Thiết lập 2 sprite sheet riêng biệt cho 2 dạng tiến hóa */
+    setImages({ fourLegged = null, twoLegged = null } = {}) {
+      if (fourLegged) this.fourLeggedImage = fourLegged;
+      if (twoLegged) this.twoLeggedImage = twoLegged;
+      this.image = this.level >= 7
+        ? (this.twoLeggedImage || this.fourLeggedImage || this.image)
+        : (this.fourLeggedImage || this.twoLeggedImage || this.image);
+    }
+
+    /**
+     * Thiết lập cấp độ nhân vật (Lv 1–10).
+     * Khi vượt mốc Lv 6 <-> Lv 7 (tiến hóa), giữ nguyên tọa độ và trạng thái anim,
+     * đồng thời kích hoạt 1 đợt nổ hạt ánh sáng/sét từ Proton quanh nhân vật.
+     * @param {number} newLevel Cấp độ (1–10)
+     * @returns {number} Cấp độ mới
+     */
+    setLevel(newLevel) {
+      const target = Math.max(1, Math.min(10, Math.round(newLevel)));
+      const oldForm = this.level >= 7 ? "two_legged" : "four_legged";
+      const newForm = target >= 7 ? "two_legged" : "four_legged";
+      const evolved = oldForm !== newForm;
+      this.level = target;
+
+      if (evolved) {
+        this.triggerEvolutionBurst();
+      }
+
+      if (typeof this.onLevelChange === "function") {
+        this.onLevelChange(this.level, evolved, newForm);
+      }
+      return this.level;
+    }
+
+    /**
+     * Nổ đợt hạt ánh sáng & hào quang sét Proton quanh nhân vật khi tiến hóa qua mốc Lv 6 <-> Lv 7
+     */
+    triggerEvolutionBurst() {
+      if (!this.proton) return;
+      try {
+        if (this.auraCircleZone && this.auraEmitter) {
+          this.auraCircleZone.x = this.x;
+          this.auraCircleZone.y = this.y - 48;
+          this.auraEmitter.emit("once", 55);
+        }
+        if (this.sparkEmitter) {
+          this.sparkEmitter.p.x = this.x;
+          this.sparkEmitter.p.y = this.y - 44;
+          this.sparkEmitter.emit("once", 35);
+        }
+      } catch (err) {
+        console.warn("Proton evolution burst warning:", err);
+      }
     }
 
     /**
@@ -125,38 +198,50 @@
      * @param {HTMLCanvasElement} fxCanvas Thẻ canvas lớp phủ bên trên
      */
     initProton(fxCanvas) {
-      const ProtonLib = global.Proton;
+      let ProtonLib = global.Proton;
       if (!ProtonLib || !fxCanvas) return;
+      if (typeof ProtonLib !== "function" && ProtonLib.default) {
+        ProtonLib = ProtonLib.default;
+        if (typeof global.Proton !== "function") {
+          global.Proton = ProtonLib;
+        }
+      }
+      if (typeof ProtonLib !== "function") return;
 
-      this.fxCanvas = fxCanvas;
-      this.proton = new ProtonLib();
-      const renderer = new ProtonLib.CanvasRenderer(fxCanvas);
-      this.proton.addRenderer(renderer);
+      try {
+        this.fxCanvas = fxCanvas;
+        this.proton = new ProtonLib();
+        const renderer = new ProtonLib.CanvasRenderer(fxCanvas);
+        this.proton.addRenderer(renderer);
 
-      // Emitter 1: Tụ hào quang điện quanh thân nhân vật (CircleZone + RandomDrift khi Roar)
-      this.auraEmitter = new ProtonLib.Emitter();
-      this.auraEmitter.rate = new ProtonLib.Rate(new ProtonLib.Span(10, 20), 0.08);
-      this.auraEmitter.addInitialize(new ProtonLib.Mass(1));
-      this.auraEmitter.addInitialize(new ProtonLib.Life(0.35, 0.7));
-      this.auraEmitter.addInitialize(new ProtonLib.Radius(2, 5));
-      this.auraCircleZone = new ProtonLib.CircleZone(this.x, this.y - 48, 42);
-      this.auraEmitter.addInitialize(new ProtonLib.Position(this.auraCircleZone));
-      this.auraEmitter.addBehaviour(new ProtonLib.Color(['#7cf5ff', '#c4f8ff', '#ffe27a', '#ffffff']));
-      this.auraEmitter.addBehaviour(new ProtonLib.Alpha(1, 0.05));
-      this.auraEmitter.addBehaviour(new ProtonLib.RandomDrift(24, 24, 0.05));
-      this.auraEmitter.addBehaviour(new ProtonLib.Scale(1.2, 0.25));
-      this.proton.addEmitter(this.auraEmitter);
+        // Emitter 1: Tụ hào quang điện quanh thân nhân vật (CircleZone + RandomDrift khi Roar)
+        this.auraEmitter = new ProtonLib.Emitter();
+        this.auraEmitter.rate = new ProtonLib.Rate(new ProtonLib.Span(10, 20), 0.08);
+        this.auraEmitter.addInitialize(new ProtonLib.Mass(1));
+        this.auraEmitter.addInitialize(new ProtonLib.Life(0.35, 0.7));
+        this.auraEmitter.addInitialize(new ProtonLib.Radius(2, 5));
+        this.auraCircleZone = new ProtonLib.CircleZone(this.x, this.y - 48, 42);
+        this.auraEmitter.addInitialize(new ProtonLib.Position(this.auraCircleZone));
+        this.auraEmitter.addBehaviour(new ProtonLib.Color(['#7cf5ff', '#c4f8ff', '#ffe27a', '#ffffff']));
+        this.auraEmitter.addBehaviour(new ProtonLib.Alpha(1, 0.05));
+        this.auraEmitter.addBehaviour(new ProtonLib.RandomDrift(24, 24, 0.05));
+        this.auraEmitter.addBehaviour(new ProtonLib.Scale(1.2, 0.25));
+        this.proton.addEmitter(this.auraEmitter);
 
-      // Emitter 2: Bắn tia lửa sét theo hướng quay mặt (Velocity chế độ "polar" + emit("once"))
-      this.sparkEmitter = new ProtonLib.Emitter();
-      this.sparkEmitter.rate = new ProtonLib.Rate(1, 0.1);
-      this.sparkEmitter.addInitialize(new ProtonLib.Mass(1));
-      this.sparkEmitter.addInitialize(new ProtonLib.Life(0.2, 0.45));
-      this.sparkEmitter.addInitialize(new ProtonLib.Radius(2, 6));
-      this.sparkEmitter.addBehaviour(new ProtonLib.Color(['#9ef7ff', '#7cf5ff', '#ffffff', '#ffd764']));
-      this.sparkEmitter.addBehaviour(new ProtonLib.Alpha(1, 0.1));
-      this.sparkEmitter.addBehaviour(new ProtonLib.Scale(1.4, 0.2));
-      this.proton.addEmitter(this.sparkEmitter);
+        // Emitter 2: Bắn tia lửa sét theo hướng quay mặt (Velocity chế độ "polar" + emit("once"))
+        this.sparkEmitter = new ProtonLib.Emitter();
+        this.sparkEmitter.rate = new ProtonLib.Rate(1, 0.1);
+        this.sparkEmitter.addInitialize(new ProtonLib.Mass(1));
+        this.sparkEmitter.addInitialize(new ProtonLib.Life(0.2, 0.45));
+        this.sparkEmitter.addInitialize(new ProtonLib.Radius(2, 6));
+        this.sparkEmitter.addBehaviour(new ProtonLib.Color(['#9ef7ff', '#7cf5ff', '#ffffff', '#ffd764']));
+        this.sparkEmitter.addBehaviour(new ProtonLib.Alpha(1, 0.1));
+        this.sparkEmitter.addBehaviour(new ProtonLib.Scale(1.4, 0.2));
+        this.proton.addEmitter(this.sparkEmitter);
+      } catch (err) {
+        console.warn("Failed to initialize Proton VFX:", err);
+        this.proton = null;
+      }
     }
 
     /**
@@ -164,31 +249,39 @@
      */
     triggerProtonSparks() {
       if (!this.proton || !this.sparkEmitter || !global.Proton) return;
-      const ProtonLib = global.Proton;
+      let ProtonLib = global.Proton;
+      if (typeof ProtonLib !== "function" && ProtonLib.default) {
+        ProtonLib = ProtonLib.default;
+      }
+      if (typeof ProtonLib !== "function") return;
 
-      let angleDeg = 90; // "down"
-      if (this.facing === "right") angleDeg = 0;
-      else if (this.facing === "up") angleDeg = 270;
-      else if (this.facing === "left") angleDeg = 180;
+      try {
+        let angleDeg = 90; // "down"
+        if (this.facing === "right") angleDeg = 0;
+        else if (this.facing === "up") angleDeg = 270;
+        else if (this.facing === "left") angleDeg = 180;
 
-      // Đặt vị trí xuất phát tia sét tại ngực/vuốt Sói
-      this.sparkEmitter.p.x = this.x;
-      this.sparkEmitter.p.y = this.y - 44;
+        // Đặt vị trí xuất phát tia sét tại ngực/vuốt Sói
+        this.sparkEmitter.p.x = this.x;
+        this.sparkEmitter.p.y = this.y - 44;
 
-      // Xóa các Velocity cũ và áp dụng Velocity 'polar' mới theo góc hướng mặt
-      this.sparkEmitter.initializes = this.sparkEmitter.initializes.filter(
-        (init) => !(init instanceof ProtonLib.Velocity)
-      );
-      this.sparkEmitter.addInitialize(
-        new ProtonLib.Velocity(
-          new ProtonLib.Span(180, 320),
-          new ProtonLib.Span(angleDeg - 22, angleDeg + 22),
-          "polar"
-        )
-      );
+        // Xóa các Velocity cũ và áp dụng Velocity 'polar' mới theo góc hướng mặt
+        this.sparkEmitter.initializes = this.sparkEmitter.initializes.filter(
+          (init) => !(init instanceof ProtonLib.Velocity)
+        );
+        this.sparkEmitter.addInitialize(
+          new ProtonLib.Velocity(
+            new ProtonLib.Span(180, 320),
+            new ProtonLib.Span(angleDeg - 22, angleDeg + 22),
+            "polar"
+          )
+        );
 
-      // Bắn 1 chùm 22 tia lửa điện
-      this.sparkEmitter.emit("once", 22);
+        // Bắn 1 chùm 22 tia lửa điện
+        this.sparkEmitter.emit("once", 22);
+      } catch (err) {
+        console.warn("Proton sparks warning:", err);
+      }
     }
 
     /**
@@ -196,9 +289,13 @@
      */
     triggerProtonAura() {
       if (!this.proton || !this.auraEmitter || !this.auraCircleZone) return;
-      this.auraCircleZone.x = this.x;
-      this.auraCircleZone.y = this.y - 48;
-      this.auraEmitter.emit("once", 36);
+      try {
+        this.auraCircleZone.x = this.x;
+        this.auraCircleZone.y = this.y - 48;
+        this.auraEmitter.emit("once", 36);
+      } catch (err) {
+        console.warn("Proton aura warning:", err);
+      }
     }
 
     /**
@@ -418,6 +515,14 @@
         case "Numpad5":
           this.triggerEmote("work");
           break;
+        case "Equal":
+        case "NumpadAdd":
+          this.setLevel(this.level + 1);
+          break;
+        case "Minus":
+        case "NumpadSubtract":
+          this.setLevel(this.level - 1);
+          break;
       }
     }
 
@@ -584,7 +689,13 @@
      * @param {Object} options Tùy chọn: displayWidth, displayHeight, alpha, shadow
      */
     draw(ctx, x = this.x, y = this.y, options = {}) {
-      const img = this.image;
+      // Tự động chọn sprite sheet theo cấp độ: Lv 1–6 (4 chân), Lv 7–10 (2 chân chiến binh)
+      let img = this.image;
+      if (this.level >= 7) {
+        img = this.twoLeggedImage || this.image;
+      } else {
+        img = this.fourLeggedImage || this.image;
+      }
       if (!img) return;
 
       const anim = ANIMATIONS[this.currentAnim] || ANIMATIONS.walk_down;

@@ -23,6 +23,7 @@ app.use((req, res, next) => {
   ) {
     return res.status(404).end();
   }
+  res.set("Cache-Control", "no-cache, no-store, must-revalidate");
   next();
 });
 

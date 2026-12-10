@@ -3544,9 +3544,13 @@
         this.refugeeTimer = 0;
       }
 
+      if (!freeHouses.length || !males.length || !females.length) return;
+
       const house = freeHouses[0];
       const dad = males[0];
       const mom = females[0];
+      if (!dad || !mom || !house) return;
+
       dad.breedingState = "GOING_TO_HOUSE";
       mom.breedingState = "GOING_TO_HOUSE";
       dad.breedingHouse = house;
@@ -8340,6 +8344,20 @@
         } else if (e.code === "Digit0" || e.code === "Numpad0") {
           this.syncHudLayoutMetrics();
           this.camera.resetOverview();
+        } else if (e.code === "Equal" || e.code === "NumpadAdd") {
+          if (this.creature) {
+            const nextGrowth = Math.min(100, (this.creature.growth || 0) + 10);
+            this.creature.growth = nextGrowth;
+            this.creature.updateGrowthScale(true, this.particles, this.sfx);
+            this.pushLog(`[Tiến hóa] Tăng cấp Sói Thần -> Cấp ${this.creature.stageLevel}/10 (${this.creature.stageLevel >= 7 ? "2 chân chiến binh" : "4 chân"})`);
+          }
+        } else if (e.code === "Minus" || e.code === "NumpadSubtract") {
+          if (this.creature) {
+            const nextGrowth = Math.max(0, (this.creature.growth || 0) - 10);
+            this.creature.growth = nextGrowth;
+            this.creature.updateGrowthScale(true, this.particles, this.sfx);
+            this.pushLog(`[Tiến hóa] Giảm cấp Sói Thần -> Cấp ${this.creature.stageLevel}/10 (${this.creature.stageLevel >= 7 ? "2 chân chiến binh" : "4 chân"})`);
+          }
         }
       });
 

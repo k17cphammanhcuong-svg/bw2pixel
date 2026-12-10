@@ -156,11 +156,14 @@
 
     <div class="hud-overlay">
       <div class="badge">
-        <strong>🐺 Sói Băng Tối Thượng (4 Frame/Animation)</strong><br>
+        <strong>🐺 Sói Băng Tối Thượng — Hệ Thống Tiến Hóa (Lv 1–10)</strong><br>
+        Cấp độ: <span id="statLevel" style="color: #ffe27a; font-weight: bold;">Lv 1</span> (<span id="statForm" style="color: #7cf5ff; font-weight: 500;">4 chân</span>)<br>
         Hoạt ảnh: <span id="statAnim" style="color: #ffe27a">walk_down</span> (Frame: <span id="statFrame">0/3</span>)<br>
         Tọa độ chân: <span id="statPos">X: 480, Y: 360</span> · Chế độ: <span id="statMode" style="color: #7cf5ff">Đứng yên</span>
       </div>
       <div class="quick-bar">
+        <button type="button" style="background: rgba(35, 45, 60, 0.9); border-color: #8bb3e8; color: #d0e4ff;" onclick="window.wolfGame.setLevel(window.wolfGame.level - 1)">[-] Giảm Lv</button>
+        <button type="button" style="background: linear-gradient(180deg, #1d463b 0%, #0e2b24 100%); border-color: #7affc0; color: #dcffe9; font-weight: bold;" onclick="window.wolfGame.setLevel(window.wolfGame.level + 1)">[+] Tăng Lv (Mốc Lv 7)</button>
         <button type="button" class="btn-roar" onclick="window.wolfGame.triggerEmote('roar')">⚡ 2: Gầm Sét (Proton Aura)</button>
         <button type="button" class="btn-attack" onclick="window.wolfGame.attack()">⚔ Chém Sét (Space 12 FPS)</button>
         <button type="button" onclick="window.wolfGame.triggerEmote('wonder')">1: Thắc mắc</button>
@@ -171,9 +174,10 @@
     </div>
 
     <div class="instructions">
+      <span class="key-tag"><kbd>+</kbd> / <kbd>-</kbd> Tăng/Giảm Cấp độ (Tiến hóa Lv 6 ↔ Lv 7)</span>
       <span class="key-tag">🖱 <strong>Click chuột</strong>: Tìm đường A* né vật cản (PF.js)</span>
       <span class="key-tag"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Đi 4 hướng</span>
-      <span class="key-tag"><kbd>Space</kbd> Chém vuốt sét (Proton Polar 12 FPS)</span>
+      <span class="key-tag"><kbd>Space</kbd> Chém vuốt sét (12 FPS)</span>
       <span class="key-tag"><kbd>2</kbd> Gào thét tụ hào quang điện (CircleZone)</span>
     </div>
   </div>
@@ -193,6 +197,8 @@
       const fxCanvas = document.getElementById("fxCanvas");
 
       // Cập nhật thông số HUD
+      const statLevel = document.getElementById("statLevel");
+      const statForm = document.getElementById("statForm");
       const statAnim = document.getElementById("statAnim");
       const statFrame = document.getElementById("statFrame");
       const statPos = document.getElementById("statPos");
@@ -231,15 +237,26 @@
         }
       }
 
-      // ==================== 2. NẠP SPRITE SHEET 4 FRAME (3072 × 1792 px) ====================
-      const spriteSheet = new Image();
-      spriteSheet.src = "assets/snow_wolf_master_4frames.png";
-      spriteSheet.onerror = () => {
-        spriteSheet.src = "public/assets/aistudio/snow_wolf_master_4frames_ab6cfe85.png";
+      // ==================== 2. NẠP CẢ 2 SPRITE SHEET TIẾN HÓA (3072 × 1792 px) ====================
+      // Lv 1–6: Dạng 4 chân (wolf_good_master_4frames.png)
+      const img4Leg = new Image();
+      img4Leg.src = "assets/wolf_good_master_4frames.png";
+      img4Leg.onerror = () => {
+        img4Leg.src = "public/assets/aistudio/wolf_good_master_4frames_c70d1d71.png";
       };
 
-      // Khởi tạo Bộ điều khiển Sói Băng tích hợp cả Proton.js (fxCanvas) và Pathfinding.js (pfGrid)
-      const wolf = new SnowWolfAnimator(spriteSheet, {
+      // Lv 7–10: Dạng 2 chân chiến binh (snow_wolf_master_4frames.png)
+      const img2Leg = new Image();
+      img2Leg.src = "assets/snow_wolf_master_4frames.png";
+      img2Leg.onerror = () => {
+        img2Leg.src = "public/assets/aistudio/snow_wolf_master_4frames_ab6cfe85.png";
+      };
+
+      // Khởi tạo Bộ điều khiển Sói Băng tích hợp cả Proton.js (fxCanvas), Pathfinding.js (pfGrid) và 2 dạng tiến hóa
+      const wolf = new SnowWolfAnimator(null, {
+        fourLeggedImage: img4Leg,
+        twoLeggedImage: img2Leg,
+        level: 1,
         x: gameCanvas.width / 2,
         y: gameCanvas.height / 2 + 130,
         displayWidth: 192,  // Scale 0.5 (384 * 0.5 = 192, 256 * 0.5 = 128)
@@ -428,6 +445,11 @@
         wolf.draw(ctx);
 
         // 6. Cập nhật HUD
+        if (statLevel) statLevel.textContent = `Lv ${wolf.level}`;
+        if (statForm) {
+          statForm.textContent = wolf.level >= 7 ? "2 chân chiến binh" : "4 chân";
+          statForm.style.color = wolf.level >= 7 ? "#ffe27a" : "#7cf5ff";
+        }
         statAnim.textContent = wolf.currentAnim;
         statFrame.textContent = `${wolf.frameIndex + 1}/4`;
         statPos.textContent = `X: ${Math.round(wolf.x)}, Y: ${Math.round(wolf.y)}`;
@@ -436,11 +458,8 @@
         requestAnimationFrame(gameLoop);
       }
 
-      if (spriteSheet.complete) {
-        requestAnimationFrame(gameLoop);
-      } else {
-        spriteSheet.onload = () => requestAnimationFrame(gameLoop);
-      }
+      // Khởi động vòng lặp game
+      requestAnimationFrame(gameLoop);
     })();
   </script>
 </body>
