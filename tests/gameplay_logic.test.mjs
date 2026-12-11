@@ -1193,6 +1193,58 @@ test("Creature Animation Juice: step dust cadence, elemental slashArcs (max 4), 
   assert.equal(wolf._slashFxTimer, 0.12, "Kraken melee attack triggers strike squash timer");
 });
 
+test("Wolf autonomously hunts FishSchool at hunger >= 14 ignoring oracleCooldown, while honoring FISH_AT_BEACH forbid", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, FishSchool } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getIslandField: () => 0.5,
+    getRandomWalkablePoint: () => ({ x: 520, y: 520 }),
+  };
+
+  const school = new FishSchool({ standX: 700, standY: 500, waterX: 760, waterY: 500, ttl: 55 });
+
+  // Force Math.random inside sandbox to 0.5 (below 0.90) so test is deterministic
+  const origRandom = sb.Math.random;
+  sb.Math.random = () => 0.5;
+  try {
+    const wolf = new Creature(500, 500);
+    wolf.hunger = 15; // Below old 32 threshold, above new 14 threshold
+    wolf.oracleCooldown = 90; // Active oracle cooldown must NOT block FishSchool hunting
+    wolf.decideNextBehavior([], [], null, island, [], null, school);
+
+    assert.equal(wolf.aiState, "THINKING");
+    assert.equal(wolf.thinking && wolf.thinking.action, "FISH_AT_BEACH");
+    assert.equal(wolf.thinking && wolf.thinking.targetPoint && wolf.thinking.targetPoint.fishSchool, school);
+
+    // When FISH_AT_BEACH is explicitly forbidden by player decree, Wolf must NOT hunt FishSchool
+    const wolfForbidden = new Creature(500, 500);
+    wolfForbidden.hunger = 25;
+    wolfForbidden.oracleCooldown = 0;
+    wolfForbidden.habitDecrees.FISH_AT_BEACH = "forbid";
+    wolfForbidden.decideNextBehavior([], [], null, island, [], null, school);
+    assert.notEqual(
+      wolfForbidden.thinking && wolfForbidden.thinking.action,
+      "FISH_AT_BEACH",
+      "Forbidden FISH_AT_BEACH must still block autonomous FishSchool hunting"
+    );
+  } finally {
+    sb.Math.random = origRandom;
+  }
+});
+
+
 
 
 

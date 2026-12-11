@@ -2529,13 +2529,14 @@
         return;
       }
 
-      // Phép cá nhân (Mưa, Sét) sau khi học xong từ Thần -> Sói tự niệm thẳng, KHÔNG hỏi Thỉnh Ý!
+      // Phép cá nhân (Mưa, Sét) sau khi học xong từ Thần, hoặc săn Luồng Cá Thần -> Sói tự hành động thẳng, KHÔNG bị kẹt Thỉnh Ý!
       const isAutonomousPersonalSpell =
         (act === "CAST_RAIN" && this.spellKnowledge.rain >= 100) ||
         (act === "CAST_LIGHTNING" && this.spellKnowledge.lightning >= 100);
+      const isAutonomousFishSchool = Boolean(act === "FISH_AT_BEACH" && plan.targetPoint && plan.targetPoint.fishSchool);
 
       // Lần đầu tiên thực hiện hành vi này -> chỉ dừng Thỉnh Ý khi hết thời gian nghỉ (tránh hỏi liên tục!)
-      if (act && !this.habitDecrees[act] && !isAutonomousPersonalSpell) {
+      if (act && !this.habitDecrees[act] && !isAutonomousPersonalSpell && !isAutonomousFishSchool) {
         if ((this.oracleCooldown || 0) > 0) {
           this.aiState = "IDLE";
           this.decisionCooldown = 1.6;
@@ -4265,13 +4266,13 @@
       const canAskOracle = (this.oracleCooldown || 0) <= 0;
       const canRunAct = (act) => !this.isActionForbidden(act) && (canAskOracle || Boolean(this.habitDecrees[act]));
 
-      // 00. Ưu tiên săn Luồng Cá Thần khi Sói đang đói (>= 32) và không bị cấm FISH_AT_BEACH
+      // 00. Ưu tiên săn Luồng Cá Thần khi Sói hơi đói/tò mò (>= 14) và không bị cấm FISH_AT_BEACH
       if (
         fishSchool &&
         fishSchool.alive &&
-        this.hunger >= 32 &&
-        canRunAct("FISH_AT_BEACH") &&
-        Math.random() < 0.72
+        this.hunger >= 14 &&
+        !this.isActionForbidden("FISH_AT_BEACH") &&
+        Math.random() < 0.9
       ) {
         this.enterThinking({
           nextState: "MOVE_TO_ISLAND_ACT",

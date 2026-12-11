@@ -1289,8 +1289,18 @@
       }
 
       if (candidates.length === 0) return null;
-      candidates.sort((a, b) => a.dist - b.dist);
-      const topPool = candidates.slice(0, Math.min(3, candidates.length));
+      const oceanCandidates = candidates.filter((c) => c.source === "ocean");
+      const streamCandidates = candidates.filter((c) => c.source === "stream");
+      let poolCandidates = candidates;
+      if (oceanCandidates.length > 0 && streamCandidates.length > 0) {
+        poolCandidates = Math.random() < 0.65 ? oceanCandidates : streamCandidates;
+      } else if (oceanCandidates.length > 0) {
+        poolCandidates = oceanCandidates;
+      } else {
+        poolCandidates = streamCandidates;
+      }
+      poolCandidates.sort((a, b) => a.dist - b.dist);
+      const topPool = poolCandidates.slice(0, Math.min(3, poolCandidates.length));
       const picked = topPool[Math.floor(Math.random() * topPool.length)];
       return {
         x: picked.x,
@@ -2977,7 +2987,7 @@
       this.altarBloomBoostTimer = 0;
       this.marketDiamondTimer = 0;
       this.fishSchool = null;
-      this.fishSchoolTimer = 40 + Math.random() * 25;
+      this.fishSchoolTimer = 24 + Math.random() * 16;
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
@@ -3026,6 +3036,7 @@
       this.fps = 60;
       this.lastTime = 0;
       this.showDebug = false;
+      this.debugMode = false;
       this.ready = false;
       this.touchMode = "hand"; // "hand" | "rain" | "lightning" | "shield" | "meteor"
       this.spellLockContinuous = false; // Mặc định niệm 1 lần tự trả về Bàn Tay (nháy đúp hoặc giữ Shift để khóa niệm liên tục)
@@ -9041,6 +9052,7 @@
 
       const toggleDebug = () => {
         this.showDebug = !this.showDebug;
+        this.debugMode = this.showDebug;
         this.btnDebug.classList.toggle("is-active", this.showDebug);
         this.debugOnlyEls.forEach((el) => el.classList.toggle("hidden", !this.showDebug));
       };
@@ -9376,6 +9388,8 @@
           cycleTimeMode();
         } else if (e.code === "F3") {
           toggleDebug();
+        } else if (e.code === "KeyK" && (this.showDebug || this.debugMode)) {
+          this.spawnKrakenNear({ shoreX: this.creature.x, shoreY: this.creature.y });
         } else if (e.code === "KeyM") {
           toggleMuteSound();
         } else if (e.code === "Digit1") {
@@ -10400,7 +10414,7 @@
       this.syncHUD();
     }
 
-    /** Sinh 1 điểm Luồng Cá Thần ngoài mép biển (tồn tại 35s) */
+    /** Sinh 1 điểm Luồng Cá Thần ngoài mép biển (tồn tại 55s) */
     spawnFishSchool() {
       if (!FishSchool || (this.fishSchool && this.fishSchool.alive)) return null;
       const spot = typeof this.island.getOceanFishSchoolSpot === "function" ? this.island.getOceanFishSchoolSpot() : null;
@@ -10411,7 +10425,7 @@
         waterX: spot.waterX,
         waterY: spot.waterY,
         angle: spot.angle,
-        ttl: 35.0,
+        ttl: 55.0,
       });
       if (this.particles) {
         this.particles.spawnRing(spot.waterX, spot.waterY, 72, "#7cf5ff");
@@ -10423,6 +10437,12 @@
           21
         );
       }
+      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+        this.islandEventTitle.textContent = "🐟 LUỒNG CÁ THẦN";
+        this.islandEventDesc.textContent = "🐟 LUỒNG CÁ THẦN xuất hiện ngoài bờ biển! (Bấm 👆 Chỉ Định Sói ra săn)";
+        this.islandEventBanner.classList.remove("hidden");
+        this.islandEventBannerTimer = 8.0;
+      }
       if (this.sfx) this.sfx.pickup();
       return this.fishSchool;
     }
@@ -10431,7 +10451,7 @@
     handleOceanFishing(info = {}, sunState = null) {
       const dockCount = this.village ? this.village.getBuiltCount("dock") : 0;
       const isNight = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
-      const baseGain = info.isFishSchool ? 42 : 24;
+      const baseGain = info.isFishSchool ? 65 : 40;
       const gain = (baseGain + dockCount * 8) * (isNight ? 1.3 : 1.0);
       this.seaDisturbance = (this.seaDisturbance || 0) + gain;
 
@@ -10439,7 +10459,7 @@
       if (this.kraken && this.kraken.alive) return false;
       if (hasWaveBoss) return false;
 
-      const shouldSpawn = this.seaDisturbance >= 100 || (info.isFishSchool && Math.random() < 0.42);
+      const shouldSpawn = this.seaDisturbance >= 100 || (info.isFishSchool && Math.random() < 0.7);
       if (!shouldSpawn) return false;
 
       this.seaDisturbance = 0;
@@ -12057,7 +12077,7 @@
       this.beachTreasureTimer = 14.0;
       this.beachPlayCooldown = 0;
       this.fishSchool = null;
-      this.fishSchoolTimer = 40 + Math.random() * 25;
+      this.fishSchoolTimer = 24 + Math.random() * 16;
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
@@ -12648,14 +12668,29 @@
           if (this.spellZones[i].ttl <= 0) this.spellZones.splice(i, 1);
         }
         this.updateBeachEcosystem(dt);
-        // Cập nhật Luồng Cá Thần ven biển (sinh mỗi 40–65s khi không có Boss đợt sóng) & Thủy Quái Kraken
+        // Cập nhật Luồng Cá Thần ven biển (sinh mỗi 24–40s khi không có Boss đợt sóng) & Thủy Quái Kraken
+        const hasActiveBossOrKraken = Boolean(this.waves.getActiveBoss() || (this.kraken && this.kraken.alive));
         if (this.fishSchool) {
           if (!this.fishSchool.update(dt)) this.fishSchool = null;
-        } else if (!this.waves.getActiveBoss() && !(this.kraken && this.kraken.alive)) {
-          this.fishSchoolTimer = (this.fishSchoolTimer || 45) - dt;
+        } else if (!hasActiveBossOrKraken) {
+          this.fishSchoolTimer = (Number.isFinite(this.fishSchoolTimer) ? this.fishSchoolTimer : 28) - dt;
           if (this.fishSchoolTimer <= 0) {
             this.spawnFishSchool();
-            this.fishSchoolTimer = 40 + Math.random() * 25;
+            this.fishSchoolTimer = 24 + Math.random() * 16;
+          }
+        }
+        // Thủy Quái rình rập Bến Thuyền: tích tụ động tĩnh biển thụ động khi đảo có ít nhất 1 Bến Thuyền đã xây
+        if (!hasActiveBossOrKraken && this.village) {
+          const builtDocks = this.village.buildings.filter((b) => b.alive && b.built && b.type === "dock");
+          if (builtDocks.length > 0) {
+            const isNightSea = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
+            this.seaDisturbance =
+              (this.seaDisturbance || 0) + dt * (0.55 * builtDocks.length) * (isNightSea ? 1.4 : 1.0);
+            if (this.seaDisturbance >= 100) {
+              this.seaDisturbance = 0;
+              const targetDock = builtDocks[Math.floor(Math.random() * builtDocks.length)];
+              this.spawnKrakenNear({ shoreX: targetDock.x, shoreY: targetDock.y });
+            }
           }
         }
         if (this.kraken) {
