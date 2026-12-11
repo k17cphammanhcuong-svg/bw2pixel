@@ -492,7 +492,6 @@
       // Khóa chiến đấu tuyệt đối & Động học di chuyển mượt / Thế chiến đấu
       this.waveCombatLock = false;
       this.combatStanceBlend = 0; // 0 (bình thường) -> 1 (Thế Chiến Đấu sẵn sàng suốt đợt quái)
-      this.turnLean = 0; // Nghiêng thân động học theo góc cua khi đổi hướng
       this.prevMoveAngle = null;
       this.sprintDustTimer = 0;
 
@@ -5571,34 +5570,6 @@
         this.isMoving = true;
         this._moveSpeedRatio = Math.max(0.6, Math.min(1.4, effSpd / Math.max(60, this.getRegalWalkSpeed(1.0))));
         this.updateDirection(vx, vy);
-
-        // Nghiêng thân động học theo góc cua & gia tốc chạy (giúp Sói rẽ hướng mềm mượt, không cứng góc!)
-        const moveAng = Math.atan2(vy, vx);
-        let angDiff = 0;
-        if (this.prevMoveAngle !== null) {
-          angDiff = Math.atan2(Math.sin(moveAng - this.prevMoveAngle), Math.cos(moveAng - this.prevMoveAngle));
-        }
-        this.prevMoveAngle = moveAng;
-        const speedNorm = Math.min(1.25, effSpd / Math.max(60, this.speed || 110));
-        const targetLean = Math.max(
-          -0.11,
-          Math.min(0.11, (vx / Math.max(1, effSpd)) * (isCombat ? 0.055 : 0.025) * speedNorm + angDiff * 0.26)
-        );
-        this.turnLean += (targetLean - this.turnLean) * Math.min(1, dt * 11);
-
-        
-              this.x - (vx / Math.max(1, effSpd)) * (10 + k * 5) + (Math.random() - 0.5) * 14,
-              this.y + 2 + (Math.random() - 0.5) * 6,
-              {
-                vx: -vx * (0.14 + Math.random() * 0.1) + (Math.random() - 0.5) * 28,
-                vy: -12 - Math.random() * 18,
-                size: this.isBiped() ? 4 : 3,
-                color: k === 0 && (isCombat || this.getStageLevel() >= 7) ? accentCol : dustCol,
-                life: 0.34 + Math.random() * 0.14,
-              }
-            );
-          }
-        }
 
         // Chu kỳ bước chân chuẩn hóa: giảm ~30% nhịp cho 2 chân để sải bước đầm chắc, hãm tốc khi mặc đồ cộng tốc độ
         const prevHalf = Math.floor(this.walkCycle * 2);

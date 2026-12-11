@@ -61,88 +61,6 @@
     return (source.width || 0) > 0 && (source.height || 0) > 0;
   }
 
-  function normalizeMasterSheet(img, cols = 8, rows = 7, footAnchorRatioY = 243 / 256) {
-    if (!img) return { canvas: img, width: img ? (img.naturalWidth || img.width) : 0, height: img ? (img.naturalHeight || img.height) : 0 };
-    const w = img.naturalWidth || img.width || 3072;
-    const h = img.naturalHeight || img.height || 1792;
-    try {
-      const srcCanvas = document.createElement("canvas");
-      srcCanvas.width = w;
-      srcCanvas.height = h;
-      const sCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
-      sCtx.drawImage(img, 0, 0, w, h);
-
-      const outCanvas = document.createElement("canvas");
-      outCanvas.width = w;
-      outCanvas.height = h;
-      const oCtx = outCanvas.getContext("2d");
-
-      const cellW = w / cols;
-      const cellH = h / rows;
-
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const cx = Math.round(c * cellW);
-          const cy = Math.round(r * cellH);
-          const cw = Math.round(cellW);
-          const ch = Math.round(cellH);
-
-          const idata = sCtx.getImageData(cx, cy, cw, ch);
-          const data = idata.data;
-
-          let minX = cw, maxX = -1, minY = ch, maxY = -1;
-          for (let y = 0; y < ch; y++) {
-            for (let x = 0; x < cw; x++) {
-              const alpha = data[(y * cw + x) * 4 + 3];
-              if (alpha > 24) {
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-              }
-            }
-          }
-
-          if (maxX < minX || maxY < minY) {
-            oCtx.drawImage(srcCanvas, cx, cy, cw, ch, cx, cy, cw, ch);
-            continue;
-          }
-
-          const footTopY = Math.max(minY, maxY - Math.max(8, Math.round((maxY - minY) * 0.28)));
-          let footSumX = 0;
-          let footCount = 0;
-          let footMinX = cw, footMaxX = -1;
-
-          for (let y = footTopY; y <= maxY; y++) {
-            for (let x = minX; x <= maxX; x++) {
-              const alpha = data[(y * cw + x) * 4 + 3];
-              if (alpha > 24) {
-                footSumX += x;
-                footCount++;
-                if (x < footMinX) footMinX = x;
-                if (x > footMaxX) footMaxX = x;
-              }
-            }
-          }
-
-          const footCenterX = footCount > 0 ? (footSumX / footCount) : (footMinX <= footMaxX ? (footMinX + footMaxX) / 2 : (minX + maxX) / 2);
-
-          let shiftX = Math.round(cellW * 0.5 - footCenterX);
-          let shiftY = Math.round(cellH * footAnchorRatioY - maxY);
-
-          shiftX = Math.max(-minX, Math.min(cw - 1 - maxX, shiftX));
-          shiftY = Math.max(-minY, Math.min(ch - 1 - maxY, shiftY));
-
-          oCtx.drawImage(srcCanvas, cx, cy, cw, ch, cx + shiftX, cy + shiftY, cw, ch);
-        }
-      }
-      return { canvas: outCanvas, width: w, height: h };
-    } catch (err) {
-      console.warn("[Assets] normalizeMasterSheet fallback do lỗi CORS/Taint:", err);
-      return { canvas: img, width: w, height: h };
-    }
-  }
-
   /**
    * Tách nền tự động cho ảnh sprite Pixel Art:
    * - Lấy màu tại pixel góc trên cùng bên trái (0, 0).
@@ -357,7 +275,7 @@
       if (!img) return null;
       const isSheet = key.includes("snow_wolf") || key.includes("wolf_good_master") || key.includes("master") || key.includes("spritesheet");
       const processed = isSheet
-        ? normalizeMasterSheet(img)
+        ? { canvas: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height }
         : removeBackground(img, tolerance, false);
       if (!processed || !isDrawableReady(processed.canvas)) return null;
 

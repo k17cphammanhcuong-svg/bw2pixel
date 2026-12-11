@@ -2598,7 +2598,6 @@
       this.roleStepButtons = Array.from(document.querySelectorAll("[data-role-job][data-role-delta]"));
       this.roleStepGroups = Array.from(document.querySelectorAll("[data-job-group]"));
 
-      this.villagerRolePopup = null;
       this.vpTitle = null;
       this.btnCloseVillagerPopup = null;
       this.vpJobButtons = [];
@@ -3623,16 +3622,7 @@
       if (next) this.syncSaveTimeMeta();
     }
 
-    openVillagerRolePopup() {
-      // Đã vô hiệu hóa tương tác trực tiếp dân làng: chỉ điều chỉnh nghề qua thanh Nhân Lực [− / +]
-    }
 
-    closeVillagerRolePopup() {
-      this.selectedVillager = null;
-      if (this.villagerRolePopup) this.villagerRolePopup.classList.add("hidden");
-    }
-
-    updateVillagerPopupPosition() {}
 
     /** Tăng (+) hoặc giảm (−) 1 dân làng ở nghề chỉ định thông qua thanh Công Cụ Đặt Nghề */
     adjustJobRole(job, delta) {
@@ -7330,7 +7320,6 @@
           moveDist < 10 &&
           now - this.hand.downTime < 280
         ) {
-          this.closeVillagerRolePopup();
           this.closeBuildingUpgradePopup();
           const clickedBeachTr = this.findBeachTreasureAt(w.x, w.y, 10);
           if (clickedBeachTr) {
@@ -7420,7 +7409,7 @@
       });
 
       // Ẩn con trỏ vẽ trên Canvas khi chuột đi vào khung UI nổi để tránh 2 con trỏ chồng nhau
-      [this.oracleModal, this.villagerRolePopup, this.mindPanel].forEach((panel) => {
+      [this.oracleModal, this.mindPanel].forEach((panel) => {
         if (!panel) return;
         panel.addEventListener("mouseenter", () => {
           this.hand.inside = false;
@@ -8079,7 +8068,6 @@
           if (this.directingBeast) {
             this.handleDirectBeastTarget(w.x, w.y);
           } else {
-            this.closeVillagerRolePopup();
             this.closeBuildingUpgradePopup();
             const tappedBeachTr = this.findBeachTreasureAt(w.x, w.y, 18);
             if (tappedBeachTr) {
@@ -8800,7 +8788,6 @@
           } else if (this.settingsPopover && !this.settingsPopover.classList.contains("hidden")) {
             this.setSettingsOpen(false);
           } else if (this.selectedBuilding) this.closeBuildingUpgradePopup();
-          else if (this.selectedVillager) this.closeVillagerRolePopup();
           else if (this.tools.popupOpen) this.setToolPopupOpen(false);
           else if (this.placingBlueprint) this.setBlueprintMode(null);
           else if (this.tools.isTrainingTool()) this.selectTool("hand");
@@ -11446,9 +11433,6 @@
 
       if (this.tools.popupOpen) {
         this.updateToolPopupPosition();
-      }
-      if (this.selectedVillager) {
-        this.updateVillagerPopupPosition();
       }
       if (this.selectedBuilding) {
         this.updateBuildingUpgradePopupPosition();
