@@ -1024,6 +1024,98 @@ test("Đợt 2 balance: Miner +25% stone bonus, Dock+Market trade bonus, Early W
   assert.ok(floatTexts.some((t) => t.includes("🔥 ĐẠI THỬ THÁCH ĐỢT 15!")));
 });
 
+test("SoundFX.updateAmbience synthesizes Day/Night/Combat/Kraken audio only when unlocked and stops immediately on mute", () => {
+  const sb = loadBrowserScripts(["js/assets.js"]);
+  const { SoundFX } = sb.BW2;
+
+  const sfx = new SoundFX();
+  // Before AudioContext is unlocked, updateAmbience must not create nodes or throw
+  sfx.updateAmbience(0.1, { isNight: false, isCombat: false, hasKraken: false });
+  assert.equal(sfx.ambienceNodes, null);
+
+  // Inject mock running Web AudioContext
+  const events = { oscStarts: [], gainTargets: [], masterInstant: [] };
+  const makeParam = (tag) => ({
+    value: 0,
+    setValueAtTime(v) {
+      this.value = v;
+      if (tag === "master") events.masterInstant.push(v);
+    },
+    setTargetAtTime(v) {
+      this.value = v;
+      events.gainTargets.push({ tag, v });
+    },
+    linearRampToValueAtTime(v) { this.value = v; },
+    exponentialRampToValueAtTime(v) { this.value = v; },
+    cancelScheduledValues() {},
+  });
+
+  let gainIdx = 0;
+  const gainTags = ["master", "ocean", "wind"];
+  sfx.ctx = {
+    state: "running",
+    currentTime: 1.0,
+    sampleRate: 8000,
+    destination: {},
+    resume() { return Promise.resolve(); },
+    createBuffer(ch, len) {
+      const data = new Float32Array(len);
+      return { getChannelData: () => data };
+    },
+    createBufferSource() {
+      return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+    },
+    createBiquadFilter() {
+      return { type: "lowpass", frequency: makeParam("freq"), Q: makeParam("q"), connect() {} };
+    },
+    createGain() {
+      const tag = gainTags[gainIdx++] || "temp";
+      return { gain: makeParam(tag), connect() {} };
+    },
+    createOscillator() {
+      const osc = {
+        type: "sine",
+        frequency: makeParam("oscFreq"),
+        connect() {},
+        start() { events.oscStarts.push({ type: osc.type, freq: osc.frequency.value }); },
+        stop() {},
+      };
+      return osc;
+    },
+  };
+
+  // Day peaceful: initializes ocean + wind nodes, ocean > wind
+  sfx.updateAmbience(0.1, { isNight: false, isCombat: false, hasKraken: false });
+  assert.ok(sfx.ambienceNodes !== null, "Ambience nodes initialize when AudioContext is running");
+  assert.equal(sfx._lastAmbienceMode, "day");
+  assert.ok(sfx.ambienceNodes.oceanGain.gain.value > sfx.ambienceNodes.windGain.gain.value);
+
+  // Night peaceful: ocean softens, wind rises, cricket chirps after timer
+  sfx.ambienceCricketTimer = 0.05;
+  sfx.updateAmbience(0.1, { isNight: true, isCombat: false, hasKraken: false });
+  assert.equal(sfx._lastAmbienceMode, "night");
+  assert.ok(events.oscStarts.some((o) => o.freq >= 3500), "Night ambience triggers soft cricket chirp");
+
+  // Combat drum pulse
+  events.oscStarts.length = 0;
+  sfx.ambienceDrumTimer = 0.05;
+  sfx.updateAmbience(0.1, { isNight: false, isCombat: true, hasKraken: false });
+  assert.equal(sfx._lastAmbienceMode, "combat");
+  assert.ok(events.oscStarts.some((o) => o.freq <= 40), "Combat ambience triggers low sine kick pulse");
+
+  // Kraken deeper drum + sub pulse
+  events.oscStarts.length = 0;
+  sfx.ambienceDrumTimer = 0.05;
+  sfx.updateAmbience(0.1, { isNight: true, isCombat: true, hasKraken: true });
+  assert.equal(sfx._lastAmbienceMode, "kraken");
+  assert.ok(events.oscStarts.length >= 2, "Kraken ambience layers deep kick + sub harmonic");
+
+  // Mute immediately silences masterGain
+  const muted = sfx.toggleMute();
+  assert.equal(muted, true);
+  assert.equal(sfx.ambienceNodes.masterGain.gain.value, 0.0001, "toggleMute silences ambience immediately");
+});
+
 
 
 

@@ -25,7 +25,7 @@
     rel="stylesheet"
   />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -61,10 +61,10 @@
           <span id="combatTacticsText" class="combat-tactics-text">☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh Vệ</span>
         </button>
 
-        <!-- Chỉ dẫn 3 bước khởi đầu -->
+        <!-- Chuỗi 4 bước hướng dẫn tương tác tân thủ -->
         <div id="guideBanner" class="guide-banner hidden" role="status" aria-live="polite">
-          <span id="guideStepBadge" class="guide-badge">BƯỚC 1/3</span>
-          <span id="guideStepText" class="guide-text">Bấm [+] / [−] ở thanh Nhân Lực để phân công dân làng làm Gỗ, Đá, Lúa!</span>
+          <span id="guideStepBadge" class="guide-badge">BƯỚC 1/4</span>
+          <span id="guideStepText" class="guide-text">✋ Bước 1/4: Nhấc 1 người dân thả vào Rừng hoặc Mỏ Đá để đổi nghề nhanh</span>
           <button id="btnDismissGuide" class="icon-close-btn" type="button" title="Ẩn chỉ dẫn" aria-label="Ẩn chỉ dẫn">×</button>
         </div>
 
@@ -150,6 +150,40 @@
             <div id="victoryStats" class="victory-stats"></div>
             <button id="btnContinueEndless" class="mythic-btn btn-gold victory-btn" type="button">
               ♾ Tiếp Tục Chế Độ Vô Tận
+            </button>
+          </div>
+        </div>
+
+        <!-- Bảng Kỷ Lục & Thành Tựu Đảo (lưu vĩnh viễn riêng khỏi file save đảo) -->
+        <div id="recordsModal" class="overlay-panel hidden" role="dialog" aria-modal="true" aria-labelledby="recordsModalTitle">
+          <div class="records-card">
+            <div class="records-head">
+              <h2 id="recordsModalTitle" class="records-title">🏆 KỶ LỤC &amp; THÀNH TỰU ĐẢO</h2>
+              <button id="btnCloseRecords" class="icon-close-btn" type="button" title="Đóng bảng Kỷ lục" aria-label="Đóng bảng Kỷ lục">×</button>
+            </div>
+            <div class="records-stats-grid">
+              <div class="record-stat-box">
+                <span class="record-stat-label">Đợt Sóng Cao Nhất</span>
+                <strong id="recBestWave" class="record-stat-val">Đợt 0</strong>
+              </div>
+              <div class="record-stat-box">
+                <span class="record-stat-label">Kraken Đã Đánh Lui</span>
+                <strong id="recTotalKraken" class="record-stat-val">0</strong>
+              </div>
+              <div class="record-stat-box">
+                <span class="record-stat-label">Tổng Quái Tiêu Diệt</span>
+                <strong id="recTotalKills" class="record-stat-val">0</strong>
+              </div>
+            </div>
+            <div class="records-arch-section">
+              <div class="records-arch-head">
+                <span>5 Hình Thái Thần Thú Đã Thức Tỉnh</span>
+                <strong id="recArchCount">0/5</strong>
+              </div>
+              <div id="recordsArchetypeGrid" class="records-arch-grid"></div>
+            </div>
+            <button id="btnCloseRecordsFoot" class="mythic-btn btn-gold records-close-btn" type="button">
+              Đóng
             </button>
           </div>
         </div>
@@ -339,11 +373,14 @@
                 <span class="settings-item-label">Chế độ Debug</span>
                 <kbd class="keycap">F3</kbd>
               </button>
+              <button id="btnRecords" class="settings-item" type="button" role="menuitem" title="Xem kỷ lục vĩnh viễn và 5 huy hiệu Hình Thái Sói Thần">🏆 Kỷ Lục &amp; Thành Tựu</button>
               <div class="settings-divider" role="separator"></div>
               <button id="btnManualSave" class="settings-item" type="button" role="menuitem" title="Lưu toàn bộ tiến trình hòn đảo ngay lập tức">
                 <span class="settings-item-label">💾 Lưu ngay</span>
                 <span id="saveTimeMeta" class="settings-item-meta">Chưa lưu</span>
               </button>
+              <button id="btnExportSave" class="settings-item" type="button" role="menuitem" title="Sao chép mã Save để chuyển sang máy khác">📤 Xuất mã Save</button>
+              <button id="btnImportSave" class="settings-item" type="button" role="menuitem" title="Dán mã Save đã sao lưu để khôi phục đảo">📥 Nhập mã Save</button>
               <button id="btnResetSave" class="settings-item settings-item-danger" type="button" role="menuitem" title="Mở xác nhận xóa bản lưu và chơi lại từ đầu">
                 <span class="settings-item-label">🔄 Chơi lại từ đầu</span>
               </button>
@@ -983,7 +1020,7 @@
   <script src="js/proton_lightning.js?v=20261210d"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
   <script src="js/blessings.js?v=20261210d"></script>
-  <script src="js/assets.js?v=4"></script>
+  <script src="js/assets.js?v=5"></script>
   <script src="js/village.js?v=8"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=7"></script>
@@ -991,6 +1028,18 @@
   <script src="js/combat.js?v=7"></script>
   <script src="js/snow_wolf_animator.js?v=5"></script>
   <script src="js/creature.js?v=7"></script>
-  <script src="js/main.js?v=9"></script>
+  <script src="js/main.js?v=11"></script>
+  <script>
+    if (
+      "serviceWorker" in navigator &&
+      (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")
+    ) {
+      window.addEventListener("load", function () {
+        try {
+          navigator.serviceWorker.register("./sw.js").catch(function () {});
+        } catch (_err) {}
+      });
+    }
+  </script>
 </body>
 </html>

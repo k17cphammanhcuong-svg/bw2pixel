@@ -340,6 +340,11 @@
       this.ctx = null;
       this.muted = false;
       this.noiseBuffer = null;
+      this.ambienceNodes = null;
+      this.ambienceTime = 0;
+      this.ambienceCricketTimer = 2.6;
+      this.ambienceDrumTimer = 0.25;
+      this._lastAmbienceMode = "idle";
     }
 
     ensureContext() {
@@ -647,8 +652,218 @@
       );
     }
 
+    /** Tạo lớp nhiễu sóng biển & gió đêm êm dịu (chỉ gọi khi AudioContext đã running) */
+    _initAmbienceNodes() {
+      if (this.ambienceNodes || !this.ctx || this.ctx.state !== "running") return this.ambienceNodes;
+      try {
+        const ctx = this.ctx;
+        const len = Math.floor(ctx.sampleRate * 2.0);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const out = buf.getChannelData(0);
+        // Pink noise (Paul Kellet filter) mềm mại, tự nhiên cho tiếng sóng & gió
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.055;
+          b6 = white * 0.115926;
+        }
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        masterGain.connect(ctx.destination);
+
+        // Kênh sóng biển (lowpass ấm)
+        const oceanSrc = ctx.createBufferSource();
+        oceanSrc.buffer = buf;
+        oceanSrc.loop = true;
+        const oceanFilter = ctx.createBiquadFilter();
+        oceanFilter.type = "lowpass";
+        oceanFilter.frequency.setValueAtTime(380, ctx.currentTime);
+        const oceanGain = ctx.createGain();
+        oceanGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        oceanSrc.connect(oceanFilter);
+        oceanFilter.connect(oceanGain);
+        oceanGain.connect(masterGain);
+        oceanSrc.start();
+
+        // Kênh gió đêm dịu nhẹ (bandpass hẹp)
+        const windSrc = ctx.createBufferSource();
+        windSrc.buffer = buf;
+        windSrc.loop = true;
+        const windFilter = ctx.createBiquadFilter();
+        windFilter.type = "bandpass";
+        windFilter.frequency.setValueAtTime(620, ctx.currentTime);
+        windFilter.Q.setValueAtTime(2.0, ctx.currentTime);
+        const windGain = ctx.createGain();
+        windGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        windSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(masterGain);
+        windSrc.start();
+
+        this.ambienceNodes = {
+          masterGain,
+          oceanSrc,
+          oceanFilter,
+          oceanGain,
+          windSrc,
+          windFilter,
+          windGain,
+        };
+      } catch {
+        this.ambienceNodes = null;
+      }
+      return this.ambienceNodes;
+    }
+
+    /** Tắt tiếng môi trường ngay lập tức (khi bấm Mute) */
+    stopAmbience(immediate = true) {
+      if (!this.ambienceNodes || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        const g = this.ambienceNodes.masterGain.gain;
+        g.cancelScheduledValues(now);
+        if (immediate) {
+          g.setValueAtTime(0.0001, now);
+        } else {
+          g.setTargetAtTime(0.0001, now, 0.08);
+        }
+      } catch {}
+    }
+
+    /** Tiếng dế đêm rất dịu cách quãng (không chói) */
+    _playCricketChirp() {
+      if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+      try {
+        const ctx = this.ctx;
+        const baseFreq = 3550 + Math.random() * 420;
+        const pulses = Math.random() < 0.5 ? 2 : 3;
+        for (let i = 0; i < pulses; i++) {
+          const start = ctx.currentTime + i * 0.068;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(baseFreq, start);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.03, start + 0.042);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(0.0085, start + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.048);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.055);
+        }
+      } catch {}
+    }
+
+    /** Nhịp trống trầm khi có Đợt Quái hoặc Thủy Quái Kraken */
+    _playCombatDrum(isKraken = false) {
+      if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+      try {
+        const ctx = this.ctx;
+        const start = ctx.currentTime;
+        const dur = isKraken ? 0.26 : 0.19;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(isKraken ? 68 : 88, start);
+        osc.frequency.exponentialRampToValueAtTime(isKraken ? 27 : 36, start + dur);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(isKraken ? 0.052 : 0.036, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+
+        if (isKraken) {
+          const sub = ctx.createOscillator();
+          const subGain = ctx.createGain();
+          sub.type = "triangle";
+          sub.frequency.setValueAtTime(44, start);
+          sub.frequency.exponentialRampToValueAtTime(24, start + 0.3);
+          subGain.gain.setValueAtTime(0.001, start);
+          subGain.gain.linearRampToValueAtTime(0.024, start + 0.018);
+          subGain.gain.exponentialRampToValueAtTime(0.0008, start + 0.3);
+          sub.connect(subGain);
+          subGain.connect(ctx.destination);
+          sub.start(start);
+          sub.stop(start + 0.32);
+        }
+      } catch {}
+    }
+
+    /** Cập nhật âm thanh môi trường động theo Ngày/Đêm & Chiến đấu/Kraken */
+    updateAmbience(dt, state = {}) {
+      const { isNight = false, isCombat = false, hasKraken = false } = state || {};
+      this._lastAmbienceMode = hasKraken ? "kraken" : isCombat ? "combat" : isNight ? "night" : "day";
+
+      if (this.muted || !this.ctx || this.ctx.state !== "running") {
+        if (this.ambienceNodes) this.stopAmbience(true);
+        return;
+      }
+
+      const nodes = this._initAmbienceNodes();
+      if (!nodes) return;
+
+      const stepDt = Math.min(0.15, Math.max(0, dt || 0));
+      this.ambienceTime += stepDt;
+      const now = this.ctx.currentTime;
+      const waveLfo = 0.5 + 0.5 * Math.sin(this.ambienceTime * 0.45);
+      const breezeLfo = 0.5 + 0.5 * Math.sin(this.ambienceTime * 0.27 + 1.3);
+
+      try {
+        nodes.masterGain.gain.setTargetAtTime(1.0, now, 0.14);
+
+        if (isNight) {
+          // Ban đêm: giảm tiếng sóng, nổi gió đêm rất dịu + dế cách quãng
+          nodes.oceanGain.gain.setTargetAtTime(0.0045 + waveLfo * 0.0045, now, 0.22);
+          nodes.oceanFilter.frequency.setTargetAtTime(240 + waveLfo * 95, now, 0.25);
+          nodes.windGain.gain.setTargetAtTime(0.006 + breezeLfo * 0.0065, now, 0.25);
+          nodes.windFilter.frequency.setTargetAtTime(520 + breezeLfo * 210, now, 0.3);
+        } else {
+          // Ban ngày: sóng biển rì rào rất nhẹ dao động theo sin
+          nodes.oceanGain.gain.setTargetAtTime(0.011 + waveLfo * 0.013, now, 0.2);
+          nodes.oceanFilter.frequency.setTargetAtTime(340 + waveLfo * 185, now, 0.22);
+          nodes.windGain.gain.setTargetAtTime(0.0012 + breezeLfo * 0.0012, now, 0.25);
+          nodes.windFilter.frequency.setTargetAtTime(680, now, 0.3);
+        }
+      } catch {}
+
+      if (isNight && !isCombat && !hasKraken) {
+        this.ambienceCricketTimer -= stepDt;
+        if (this.ambienceCricketTimer <= 0) {
+          this._playCricketChirp();
+          this.ambienceCricketTimer = 3.2 + Math.random() * 2.8;
+        }
+      } else {
+        this.ambienceCricketTimer = Math.max(this.ambienceCricketTimer, 1.4);
+      }
+
+      if (isCombat || hasKraken) {
+        this.ambienceDrumTimer -= stepDt;
+        if (this.ambienceDrumTimer <= 0) {
+          this._playCombatDrum(Boolean(hasKraken));
+          this.ambienceDrumTimer = hasKraken ? 0.8 : 0.74;
+        }
+      } else {
+        this.ambienceDrumTimer = 0.25;
+      }
+    }
+
     toggleMute() {
       this.muted = !this.muted;
+      if (this.muted) {
+        this.stopAmbience(true);
+      } else if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
       return this.muted;
     }
   }
