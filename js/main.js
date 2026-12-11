@@ -5758,11 +5758,11 @@
       let actionLabel = "✨ Thực hiện";
       let evilLabel = "🔥 Ác ý";
 
+      let targetVillager = v;
+
       if (kind === "stranded") {
-        // Ưu tiên chọn dân nhàn rỗi hoặc tín đồ trước để không gián đoạn thợ chính
         const candidates = adults.filter((a) => !a.profession || a.profession === "worshipper");
         const picked = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : v;
-        // Di chuyển dân ra rìa bãi cát để người chơi bế về Đền Thờ hoặc cử Sói cứu
         for (let tries = 0; tries < 24; tries++) {
           const ang = Math.random() * Math.PI * 2;
           const sx = this.island.centerX + Math.cos(ang) * (this.island.rx * 0.78);
@@ -5778,22 +5778,26 @@
         picked.carrying = null;
         picked.target = null;
         picked.workTarget = null;
-        title = `🆘 ${picked.name} bị kẹt ở bãi đá!`;
+        targetVillager = picked;
+        title = `🆘 ${targetVillager.name} bị kẹt ở bãi đá!`;
         desc = "Dân đang mắc kẹt ngoài mép biển! Hãy bế dân về Đền Thờ hoặc cử Sói ra cứu (+18M, +8💎 & +12 Uy Danh).";
         actionLabel = "🐺 Gọi Sói cứu";
         evilLabel = "🔥 Bỏ mặc cướp (+14💎)";
       } else if (kind === "cheer") {
-        title = `💃 ${v.name} thỉnh cầu Thần Thú cổ vũ!`;
+        targetVillager = v;
+        title = `💃 ${targetVillager.name} thỉnh cầu Thần Thú cổ vũ!`;
         desc = "Đưa Sói Thần lại gần dân này để múa cổ vũ tinh thần làng (+16M, +6💎, +10% Lễ Hội).";
         actionLabel = "🐺 Gọi Sói tới";
         evilLabel = "🔥 Gầm dọa (+12💎)";
       } else if (kind === "grain_blessing") {
-        title = `🌾 ${v.name} cầu Mưa tưới ruộng!`;
+        targetVillager = v;
+        title = `🌾 ${targetVillager.name} cầu Mưa tưới ruộng!`;
         desc = "Gọi Phép Mưa gần dân này (hoặc Mưa Vàng) để mùa màng bội thu (+25 Lúa, +8💎, +12 Uy Danh).";
-        actionLabel = "☁ Gọi Mưa (15M)";
+        actionLabel = `☁ Gọi Mưa (${SPELL_COSTS.rain}M)`;
         evilLabel = "🔥 Thu thuế (+35 Lúa)";
       } else {
-        title = `🪵 ${v.name} xin tiếp tế 30 Gỗ sửa nhà!`;
+        targetVillager = v;
+        title = `🪵 ${targetVillager.name} xin tiếp tế 30 Gỗ sửa nhà!`;
         desc = "Thả khúc cây gần dân này hoặc bấm Ban 30 Gỗ để nhận +24M, +10💎 & +15 Uy Danh.";
         actionLabel = "✨ Ban 30 Gỗ";
         evilLabel = "🔥 Cưỡng thu (+35 Gỗ)";
@@ -5802,8 +5806,8 @@
       this.activePetition = {
         id: `pet_${Date.now()}`,
         kind,
-        villagerId: v.id,
-        villagerName: v.name,
+        villagerId: targetVillager.id,
+        villagerName: targetVillager.name,
         title,
         desc,
         actionLabel,
@@ -5811,11 +5815,11 @@
         duration: 45,
         timer: 45,
       };
-      v.showEmote("📜", "#ffe27a", 3.0);
+      targetVillager.showEmote("📜", "#ffe27a", 3.0);
       this.sfx.pickup();
       if (this.particles) {
-        this.particles.spawnRing(v.x, v.y - 6, 46, "#ffe27a");
-        this.particles.spawnText(v.x, v.y - 34, `📜 ${title}`, "#ffe88a", 18);
+        this.particles.spawnRing(targetVillager.x, targetVillager.y - 6, 46, "#ffe27a");
+        this.particles.spawnText(targetVillager.x, targetVillager.y - 34, `📜 ${title}`, "#ffe88a", 18);
       }
       this.syncHUD();
     }
@@ -5830,8 +5834,20 @@
         return;
       }
 
-      if (pet.kind === "stranded" || pet.kind === "cheer") {
-        // Điều hướng Sói Thần chạy thẳng đến chỗ dân đang thỉnh cầu
+      if (this.creature.isStunned() || this.creature.waveCombatLock) {
+        if (this.particles) {
+          this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 16, "Sói đang bận chiến đấu/choáng!", "#ff8a75", 21);
+        }
+        if (this.sfx) this.sfx.error();
+        return;
+      }
+
+      if (pet.kind === "cheer") {
+        this.creature.aiState = "ENTERTAIN_VILLAGERS";
+        this.creature.targetEntity = v;
+        this.creature.targetPoint = null;
+        this.camera.focusOn(v.x, v.y, Math.max(this.camera.fitZoom * 1.45, 0.72));
+      } else if (pet.kind === "stranded") {
         this.creature.commandMoveTo(v.x, v.y, this.particles, this.sfx);
         this.camera.focusOn(v.x, v.y, Math.max(this.camera.fitZoom * 1.45, 0.72));
       } else if (pet.kind === "grain_blessing") {
@@ -5971,6 +5987,11 @@
           const nearAltar = !v.isHeld && !v.isAirborne && Math.hypot(v.x - this.altar.x, v.y - this.altar.y) <= 180;
           const nearWolf = Math.hypot(v.x - this.creature.x, v.y - this.creature.y) <= 110;
           if (nearAltar || nearWolf) {
+            if (nearWolf && this.creature) {
+              this.creature.playActionAnim("wolf_happy_pet", 0.7);
+              v.x = this.altar.x + (Math.random() - 0.5) * 80;
+              v.y = this.altar.y + 70;
+            }
             v.isStranded = false;
             this.resolveActivePetition("good");
           }
@@ -6116,14 +6137,32 @@
       // 4. Banner Thỉnh Cầu Dân Làng
       if (this.petitionBanner) {
         const pet = this.activePetition;
-        const show = Boolean(pet && !this.hudHidden && this.sessionState === "PLAYING");
+        const show = Boolean(pet && !this.hudHidden && this.sessionState === "PLAYING" && !this.isCombatBusy());
         this.petitionBanner.classList.toggle("hidden", !show);
         if (show) {
           if (this.petitionTitle) this.petitionTitle.textContent = pet.title;
-          if (this.petitionTimer) this.petitionTimer.textContent = `${Math.ceil(Math.max(0, pet.timer))}s`;
+          if (this.petitionTimer) {
+            this.petitionTimer.textContent = `${Math.ceil(Math.max(0, pet.timer))}s`;
+            this.petitionTimer.style.color = pet.timer <= 10 ? "#ff7c5c" : "";
+          }
           if (this.petitionDesc) this.petitionDesc.textContent = pet.desc;
-          if (this.btnPetitionAction) this.btnPetitionAction.textContent = pet.actionLabel;
-          if (this.btnPetitionEvil) this.btnPetitionEvil.textContent = pet.evilLabel;
+          if (this.btnPetitionAction) {
+            this.btnPetitionAction.textContent = pet.actionLabel;
+            this.btnPetitionAction.classList.remove("hidden");
+            if (pet.kind === "grain_blessing") {
+              this.btnPetitionAction.disabled = (this.village ? this.village.mana : 0) < SPELL_COSTS.rain;
+            } else if (pet.kind === "supply_drop") {
+              this.btnPetitionAction.disabled = (this.village ? this.village.wood : 0) < 30;
+            } else if (pet.kind === "stranded" || pet.kind === "cheer") {
+              this.btnPetitionAction.disabled = !this.creature || this.creature.isStunned() || this.creature.waveCombatLock;
+            } else {
+              this.btnPetitionAction.disabled = false;
+            }
+          }
+          if (this.btnPetitionEvil) {
+            this.btnPetitionEvil.textContent = pet.evilLabel;
+            this.btnPetitionEvil.classList.remove("hidden");
+          }
         }
       }
 

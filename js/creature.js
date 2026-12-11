@@ -217,21 +217,6 @@
   // Bố cục lưới chuẩn 8 cột × 7 hàng (13 hoạt ảnh × 4 khung hình) dùng chung cho cả Sói 4 chân & Sói 2 chân
   const MASTER_SHEET_COLS = 8;
   const MASTER_SHEET_ROWS = 7;
-  const MASTER_WOLF_ANIMATIONS = {
-    walk_down:    { row: 0, cols: [0, 1, 2, 3], fps: 6.5 },
-    walk_up:      { row: 0, cols: [4, 5, 6, 7], fps: 6.5 },
-    walk_right:   { row: 1, cols: [0, 1, 2, 3], fps: 7.0 },
-    walk_left:    { row: 1, cols: [4, 5, 6, 7], fps: 7.0 },
-    attack_down:  { row: 2, cols: [0, 1, 2, 3], fps: 10.0 },
-    attack_up:    { row: 2, cols: [4, 5, 6, 7], fps: 10.0 },
-    attack_right: { row: 3, cols: [0, 1, 2, 3], fps: 10.0 },
-    attack_left:  { row: 3, cols: [4, 5, 6, 7], fps: 10.0 },
-    wonder:       { row: 4, cols: [0, 1, 2, 3], fps: 3.5 },
-    roar:         { row: 4, cols: [4, 5, 6, 7], fps: 7.0 },
-    eat:          { row: 5, cols: [0, 1, 2, 3], fps: 5.5 },
-    sleep:        { row: 5, cols: [4, 5, 6, 7], fps: 2.2 },
-    work:         { row: 6, cols: [0, 1, 2, 3], fps: 6.0 },
-  };
 
   const WORK_AURAS = {
     farm: {
@@ -3985,6 +3970,9 @@
           : resources.filter(
               (r) => r.alive && r.kind === "grain" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
             );
+      const farmGrains = resources.filter(
+        (r) => r.alive && r.kind === "grain" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+      );
       const trees = resources.filter(
         (r) => r.alive && r.kind === "tree" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
       );
@@ -4169,7 +4157,7 @@
         if (needBuild.length > 0) {
           lifeOpts.push({ key: "HELP_BUILD", weight: baseHelp * 1.45 });
         }
-        if (grains.length > 0) {
+        if (farmGrains.length > 0) {
           const lack = village && village.grain < 45 ? 1.5 : 0.85;
           lifeOpts.push({ key: "HELP_FARM", weight: baseHelp * lack });
         }
@@ -4222,8 +4210,8 @@
           duration: 2.6,
           thought: `Đang suy nghĩ... có nên qua phụ xây ${target.name} không?`,
         });
-      } else if (chosen === "HELP_FARM" && grains.length > 0) {
-        const target = this.findNearest(grains);
+      } else if (chosen === "HELP_FARM" && farmGrains.length > 0) {
+        const target = this.findNearest(farmGrains);
         this.enterThinking({
           nextState: "HELP_FARM",
           action: "HELP_VILLAGE",
@@ -5947,7 +5935,11 @@
 
       const evilBlend = this.getEvilVisualBlend();
       const bbox = refSprite.bbox || { x: 0, y: 0, w: refSprite.width, h: refSprite.height };
-      const aspect = this._usingMasterSheet ? 1.15 : (bbox.w / Math.max(1, bbox.h));
+      const sheetW = masterSprite ? (masterSprite.canvas.width || masterSprite.width || 3072) : 3072;
+      const sheetH = masterSprite ? (masterSprite.canvas.height || masterSprite.height || 1792) : 1792;
+      const swCell = sheetW / 8;
+      const shCell = sheetH / 7;
+      const aspect = this._usingMasterSheet ? (swCell / Math.max(1, shCell)) : (bbox.w / Math.max(1, bbox.h));
       const destH = Math.max(12, Math.round(this.drawHeight * this.growScale));
       const destW = Math.max(12, Math.round(destH * aspect));
       const visH = destH;
@@ -6164,11 +6156,13 @@
                 isOneShot: isMeleeStrike,
               };
 
-        // Đặt lại đồng hồ khung hình về 0 mỗi khi đổi trạng thái hoạt ảnh để luôn bắt đầu mượt từ Frame 0
-        if (this._masterAnimName !== resolved.animName) {
-          this._masterAnimName = resolved.animName;
+        // Không reset _masterAnimTime khi chuyển hướng walk_* để bước chân không bị giật về frame 0
+        const oldGroup = (this._masterAnimName || "").startsWith("walk_") ? "walk" : this._masterAnimName;
+        const newGroup = resolved.animName.startsWith("walk_") ? "walk" : resolved.animName;
+        if (oldGroup !== newGroup) {
           this._masterAnimTime = 0;
         }
+        this._masterAnimName = resolved.animName;
 
         const animCols = resolved.cols;
         const frameIdx =
@@ -6212,6 +6206,8 @@
         const masterDx = Math.round(-masterDw * slice.anchorRatioX);
         const masterDy = Math.round(-masterDh * slice.anchorRatioY);
 
+        scaleX += (this.stepSquash || 0);
+        scaleY -= (this.stepSquash || 0);
         ctx.scale(scaleX, scaleY);
 
         // Hiệu ứng Sói Lửa (Evil Blend): nhuộm màu trên canvas đệm bằng source-atop để chỉ ăn vào pixel Sói, không lem nền đất

@@ -292,6 +292,7 @@
 
       // Trạng thái hoạt ảnh
       this.facing = "down";
+      this.lastHorizontalFacing = 1;
       this.currentAnim = "walk_down";
       this.frameIndex = 0;
       this.frameTimer = 0;
@@ -482,6 +483,10 @@
       const clamped = clampLevel(nextLevel);
       if (clamped === prevLevel) return this.level;
       this.level = clamped;
+      const activeCols = this._getActiveCols(this.currentAnim);
+      if (this.frameIndex >= activeCols.length) {
+        this.frameIndex = Math.max(0, activeCols.length - 1);
+      }
 
       if (didCrossEvolution(prevLevel, clamped)) {
         this.evolveFlashTimer = 0.75;
@@ -646,8 +651,11 @@
           const vy = (dy / len) * this.speed;
           this.x += vx * dt;
           this.y += vy * dt;
-          const dirRes = resolveDirectionWithHysteresis(vx, vy, this.facing, this.facing === "left" ? -1 : 1);
+          const dirRes = resolveDirectionWithHysteresis(vx, vy, this.facing, this.lastHorizontalFacing);
           this.facing = dirRes.moveDir;
+          if (this.facing === "left" || this.facing === "right") {
+            this.lastHorizontalFacing = this.facing === "left" ? -1 : 1;
+          }
           this.setAnim(`walk_${this.facing}`, false);
         } else if (this.path.length > 0 && this.pathIndex < this.path.length) {
           const wp = this.path[this.pathIndex];
