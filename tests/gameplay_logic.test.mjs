@@ -425,4 +425,87 @@ test("ProtonLightningFX initializes with real libs/proton.min.js and emits/updat
   assert.equal(fx.arcs.length, 0);
 });
 
+test("Creature Apex unlocks at stage 10 (>=90% growth) and caps speed at maxLevel 13", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  village.mana = 50000;
+  const wolf = new Creature(520, 520);
+  wolf.equipment.essence = 50000;
+
+  wolf.growth = 89;
+  assert.equal(wolf.isApexUnlocked(), false, "Locked below 90% growth (stage < 10)");
+
+  wolf.growth = 90;
+  assert.equal(wolf.isApexUnlocked(), true, "Unlocks at 90% growth (stage 10)");
+
+  const defs = wolf.getApexUpgradeDefs();
+  assert.equal(defs.speed.maxLevel, 13);
+
+  wolf.apexUpgrades.speed = 12;
+  const ok13 = wolf.upgradeApexStat("speed", village);
+  assert.equal(ok13.ok, true);
+  assert.equal(wolf.apexUpgrades.speed, 13);
+
+  const blocked14 = wolf.upgradeApexStat("speed", village);
+  assert.equal(blocked14.ok, false);
+  assert.equal(blocked14.reason, "Đã đạt cấp tối đa!");
+});
+
+test("Creature.updateDirection locks axis switches for 0.20s (allowing 180-deg flips) and moveToward slides along shoreline", () => {
+  const sb = loadBrowserScripts([
+    "js/snow_wolf_animator.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature } = sb.BW2;
+  const wolf = new Creature(500, 500);
+  wolf.moveDir = "right";
+  wolf.facing = 1;
+  wolf._dirLockTimer = 0;
+
+  // Switch horizontal -> vertical succeeds and sets 0.20s lock
+  wolf.updateDirection(10, -25);
+  assert.equal(wolf.moveDir, "up");
+  assert.ok(wolf._dirLockTimer >= 0.19);
+
+  // Immediate switch back to horizontal is blocked while lock active
+  wolf.updateDirection(30, -2);
+  assert.equal(wolf.moveDir, "up", "Should hold vertical direction during 0.20s lock");
+
+  // 180-deg flip (up -> down) is allowed immediately despite lock
+  wolf.updateDirection(2, 30);
+  assert.equal(wolf.moveDir, "down", "180-degree flip must bypass axis lock");
+
+  // After 0.21s lock expires, horizontal switch succeeds
+  wolf._dirLockTimer = 0;
+  wolf.updateDirection(-30, 2);
+  assert.equal(wolf.moveDir, "left");
+
+  // Shoreline sliding: diagonal (nx, ny) is water, but horizontal slide (nx, y) is land
+  const shoreIsland = {
+    isOnLand: (x, y) => y >= 498 && x >= 400 && x <= 700,
+    getZoneAt: () => "town",
+    getIslandField: () => 0.86,
+  };
+  wolf.x = 500;
+  wolf.y = 500;
+  const stopped = wolf.moveToward(600, 420, 120, 0.1, shoreIsland, null);
+  assert.equal(stopped, false, "Wolf should slide along shoreline instead of stopping");
+  assert.ok(wolf.x > 500, "Wolf should advance along X axis");
+  assert.equal(wolf.y, 500, "Wolf should stay on land Y coordinate");
+});
 

@@ -76,8 +76,8 @@
     }
 
     const wasVertical = prevDir === "up" || prevDir === "down";
-    // Hysteresis: nếu đang đi dọc thì giữ dọc trừ khi ngang trội hơn 1.2x; nếu đang đi ngang thì cần dọc trội hơn 1.25x mới đổi
-    const verticalThreshold = wasVertical ? 0.85 : 1.25;
+    // Hysteresis: nếu đang đi dọc thì giữ dọc trừ khi ngang trội rõ; nếu đang đi ngang thì cần dọc trội > 1.38x mới đổi
+    const verticalThreshold = wasVertical ? 0.72 : 1.38;
     if (ady > 5 && ady > adx * verticalThreshold) {
       moveDir = dy > 0 ? "down" : "up";
     } else if (adx > 3) {

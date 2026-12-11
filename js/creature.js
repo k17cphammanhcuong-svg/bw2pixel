@@ -494,6 +494,7 @@
       this.combatStanceBlend = 0; // 0 (bình thường) -> 1 (Thế Chiến Đấu sẵn sàng suốt đợt quái)
       this.prevMoveAngle = null;
       this.sprintDustTimer = 0;
+      this._dirLockTimer = 0;
 
       // Hào quang màu công việc (Vàng/Xanh/Xám/Nâu/Đỏ), Quan sát học hỏi (💡), Khoe công (★)
       this.workAura = null;
@@ -704,7 +705,7 @@
     }
 
     isApexUnlocked() {
-      return (this.growth || 0) >= 100;
+      return this.getStageLevel() >= 10 || (this.growth || 0) >= 90;
     }
 
     getApexUpgradeDefs() {
@@ -738,6 +739,7 @@
           stepMana: 18,
           baseDiamond: 14,
           stepDiamond: 10,
+          maxLevel: 13,
         },
         magic: {
           key: "magic",
@@ -784,11 +786,15 @@
 
     upgradeApexStat(statKey, village, particles = null, sfx = null) {
       if (!this.isApexUnlocked()) {
-        return { ok: false, reason: "Cần đạt Mức 10 (100% Trưởng Thành)!" };
+        return { ok: false, reason: "Cần đạt Mức 10 (≥90% Trưởng Thành)!" };
       }
       const defs = this.getApexUpgradeDefs();
       const def = defs[statKey];
       if (!def) return { ok: false, reason: "Chỉ số không hợp lệ." };
+      const curLv = Math.max(0, Math.floor((this.apexUpgrades && this.apexUpgrades[statKey]) || 0));
+      if (def.maxLevel && curLv >= def.maxLevel) {
+        return { ok: false, reason: "Đã đạt cấp tối đa!" };
+      }
       const cost = this.getApexUpgradeCost(statKey);
       const curMana = village ? Math.floor(village.mana) : 0;
       const curDiamond = this.equipment ? this.equipment.essence : 0;
@@ -1869,28 +1875,43 @@
       return true;
     }
 
-    /** Cập nhật hướng cử động kèm trễ (hysteresis) tránh giật hướng khi đi chéo */
+    /** Cập nhật hướng cử động kèm trễ (hysteresis) và khóa trục 0.20s tránh giật hướng khi đi chéo */
     updateDirection(dx, dy = 0) {
+      let nextDir = this.moveDir;
+      let nextFacing = this.facing;
       if (global.WolfAnimCore && typeof global.WolfAnimCore.resolveDirectionWithHysteresis === "function") {
         const res = global.WolfAnimCore.resolveDirectionWithHysteresis(dx, dy, this.moveDir, this.facing);
-        this.moveDir = res.moveDir;
-        this.facing = res.facing;
-        return;
+        nextDir = res.moveDir;
+        nextFacing = res.facing;
+      } else {
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        if (ady < 4 && adx < 4) return;
+        if (adx > 3 && (ady <= adx * 1.45 || adx > 16)) {
+          if (dx > 0) nextFacing = 1;
+          else if (dx < 0) nextFacing = -1;
+        }
+        const wasVertical = this.moveDir === "up" || this.moveDir === "down";
+        const threshold = wasVertical ? 0.72 : 1.38;
+        if (ady > 5 && ady > adx * threshold) {
+          nextDir = dy > 0 ? "down" : "up";
+        } else if (adx > 3) {
+          nextDir = nextFacing === -1 ? "left" : "right";
+        }
       }
-      const adx = Math.abs(dx);
-      const ady = Math.abs(dy);
-      if (ady < 4 && adx < 4) return;
-      if (adx > 3 && (ady <= adx * 1.45 || adx > 16)) {
-        if (dx > 0) this.facing = 1;
-        else if (dx < 0) this.facing = -1;
+
+      if (nextDir !== this.moveDir) {
+        const prevVert = this.moveDir === "up" || this.moveDir === "down";
+        const nextVert = nextDir === "up" || nextDir === "down";
+        if (prevVert !== nextVert) {
+          if ((this._dirLockTimer || 0) > 0) {
+            return;
+          }
+          this._dirLockTimer = 0.2;
+        }
       }
-      const wasVertical = this.moveDir === "up" || this.moveDir === "down";
-      const threshold = wasVertical ? 0.85 : 1.25;
-      if (ady > 5 && ady > adx * threshold) {
-        this.moveDir = dy > 0 ? "down" : "up";
-      } else if (adx > 3) {
-        this.moveDir = this.facing === -1 ? "left" : "right";
-      }
+      this.moveDir = nextDir;
+      this.facing = nextFacing;
     }
 
     /** Kích hoạt chuỗi hoạt ảnh hành động (tự động khớp 4 hoặc 8 khung hình + đường cong tốc độ uy lực) */
@@ -4400,6 +4421,7 @@
       } = ctxObj;
 
       if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
+      if (this._dirLockTimer > 0) this._dirLockTimer = Math.max(0, this._dirLockTimer - dt);
 
       // Gầm cảnh báo dân làng khi phát hiện đợt quái biển sắp đổ bộ (WARNING)
       if (
@@ -5564,12 +5586,33 @@
       const nx = this.x + vx * dt;
       const ny = this.y + vy * dt;
 
-      if (island.isOnLand(nx, ny)) {
-        this.x = nx;
-        this.y = ny;
+      let stepX = nx;
+      let stepY = ny;
+      let effVx = vx;
+      let effVy = vy;
+      let canStep = island.isOnLand(nx, ny);
+      if (!canStep) {
+        const canSlideX = Math.abs(vx) > 4 && island.isOnLand(nx, this.y);
+        const canSlideY = Math.abs(vy) > 4 && island.isOnLand(this.x, ny);
+        if (canSlideX && (!canSlideY || Math.abs(vx) >= Math.abs(vy))) {
+          stepX = nx;
+          stepY = this.y;
+          effVy = 0;
+          canStep = true;
+        } else if (canSlideY) {
+          stepX = this.x;
+          stepY = ny;
+          effVx = 0;
+          canStep = true;
+        }
+      }
+
+      if (canStep) {
+        this.x = stepX;
+        this.y = stepY;
         this.isMoving = true;
         this._moveSpeedRatio = Math.max(0.6, Math.min(1.4, effSpd / Math.max(60, this.getRegalWalkSpeed(1.0))));
-        this.updateDirection(vx, vy);
+        this.updateDirection(effVx, effVy);
 
         // Chu kỳ bước chân chuẩn hóa: giảm ~30% nhịp cho 2 chân để sải bước đầm chắc, hãm tốc khi mặc đồ cộng tốc độ
         const prevHalf = Math.floor(this.walkCycle * 2);

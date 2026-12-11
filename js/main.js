@@ -2599,7 +2599,6 @@
       this.roleStepGroups = Array.from(document.querySelectorAll("[data-job-group]"));
 
       this.vpTitle = null;
-      this.btnCloseVillagerPopup = null;
       this.vpJobButtons = [];
       this.selectedVillager = null;
 
@@ -2958,8 +2957,9 @@
         lastHarsh: null,
       };
 
-      // Mục 4: Hồi chiêu Đại Lễ Kì Tích Đền Thờ
+      // Mục 4: Hồi chiêu Đại Lễ Kì Tích Đền Thờ & Hiến Tế
       this.miracleCooldowns = { storm: 0, goldRain: 0, titan: 0 };
+      this.offeringCooldown = 0;
 
       // Mục 5: Nhiệm Vụ Thỉnh Cầu Trực Tiếp Từ Dân Làng & Bộ Điều Phối Nhịp Chơi (Pacing Director)
       this.activePetition = null;
@@ -8363,17 +8363,20 @@
       if (this.apexUpgradeList) {
         this.apexUpgradeList.addEventListener("click", (e) => {
           const btn = e.target.closest("[data-apex-stat]");
-          if (!btn) return;
+          if (!btn || btn.disabled) return;
           e.stopPropagation();
           this.sfx.ensureContext();
           const statKey = btn.dataset.apexStat;
           const res = this.creature.upgradeApexStat(statKey, this.village, this.particles, this.sfx);
           if (res.ok) {
+            const warnEl = this.apexUnlockedBox && this.apexUnlockedBox.querySelector(".apex-inline-warn");
+            if (warnEl) warnEl.classList.add("hidden");
             this.saveProgress();
             this.syncHUD();
             this.syncUpgradeUI();
           } else {
             this.sfx.error();
+            this.showApexNotice(res.reason);
             this.particles.spawnText(
               this.creature.x,
               this.creature.y - this.creature.drawHeight - 16,
@@ -9269,8 +9272,12 @@
         this.btnAltarBloom.classList.toggle("is-dim", this.village.mana < 15);
       }
       if (this.btnOffering) {
-        const canOffer = this.village.wood >= 40 && this.village.stone >= 25 && this.village.grain >= 25;
+        const cd = Math.ceil(this.offeringCooldown || 0);
+        const canOffer = cd <= 0 && this.village.wood >= 40 && this.village.stone >= 25 && this.village.grain >= 25;
         this.btnOffering.classList.toggle("is-dim", !canOffer);
+        this.btnOffering.disabled = cd > 0;
+        const sm = this.btnOffering.querySelector("small");
+        if (sm) sm.textContent = cd > 0 ? `Hồi ${cd}s` : "40G·25Đ·25L";
       }
       if (this.btnTradeSurplus) {
         const hasMarket = this.village.getBuiltCount("market") > 0;
@@ -9335,7 +9342,31 @@
       }
     }
 
-    /** Đồng bộ Tab Nâng Cấp Thần Lực Cự Thú (Mở khóa duy nhất tại Mức 10 — 100%) */
+    /** Hiện dòng cảnh báo ngắn ngay trong bảng Nâng Cấp Sói (tự ẩn sau 2s) */
+    showApexNotice(msg) {
+      if (!this.apexUnlockedBox || !msg) return;
+      let el = this.apexUnlockedBox.querySelector(".apex-inline-warn");
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "apex-inline-warn";
+        el.setAttribute("role", "alert");
+        el.style.cssText =
+          "margin:6px 0 8px;padding:6px 10px;border-radius:6px;background:rgba(165,36,24,0.28);border:1px solid rgba(255,124,97,0.55);color:#ffd2c7;font-size:12px;font-weight:600;text-align:center;";
+        if (this.apexUpgradeList && this.apexUpgradeList.parentNode === this.apexUnlockedBox) {
+          this.apexUnlockedBox.insertBefore(el, this.apexUpgradeList);
+        } else {
+          this.apexUnlockedBox.appendChild(el);
+        }
+      }
+      el.textContent = `⚠ ${msg}`;
+      el.classList.remove("hidden");
+      if (this._apexWarnTimer) clearTimeout(this._apexWarnTimer);
+      this._apexWarnTimer = setTimeout(() => {
+        if (el) el.classList.add("hidden");
+      }, 2000);
+    }
+
+    /** Đồng bộ Tab Nâng Cấp Thần Lực Cự Thú (Mở khóa tại Mức 10 — ≥90% Trưởng Thành) */
     syncUpgradeUI() {
       const c = this.creature;
       if (!c) return;
@@ -9344,9 +9375,9 @@
       if (this.apexUnlockedBox) this.apexUnlockedBox.classList.toggle("hidden", !unlocked);
 
       if (!unlocked) {
-        const pct = Math.min(100, Math.max(0, c.growth || 0));
-        if (this.apexUnlockPct) this.apexUnlockPct.textContent = `${pct.toFixed(1)}% / 100%`;
-        if (this.apexUnlockFill) this.apexUnlockFill.style.width = `${pct}%`;
+        const pct = Math.min(90, Math.max(0, c.growth || 0));
+        if (this.apexUnlockPct) this.apexUnlockPct.textContent = `${pct.toFixed(1)}% / 90%`;
+        if (this.apexUnlockFill) this.apexUnlockFill.style.width = `${Math.min(100, (pct / 90) * 100)}%`;
         return;
       }
 
@@ -9359,11 +9390,21 @@
       if (!this.apexUpgradeList) return;
       const defs = c.getApexUpgradeDefs();
       const up = c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
-      const bonuses = c.getApexBonuses();
-      const sig = `${curMana}|${maxMana}|${curDiamond}|${up.hp}|${up.atk}|${up.speed}|${up.magic}`;
+      const order = ["hp", "atk", "speed", "magic"];
+      const items = order.map((key) => {
+        const def = defs[key];
+        const lv = Math.max(0, Math.floor(up[key] || 0));
+        const isMax = Boolean(def.maxLevel && lv >= def.maxLevel);
+        const cost = c.getApexUpgradeCost(key);
+        const canAfford = !isMax && curMana >= cost.mana && curDiamond >= cost.diamond;
+        return { key, def, lv, isMax, cost, canAfford };
+      });
+
+      const sig = items.map((it) => `${it.key}:${it.lv}:${it.isMax ? 1 : 0}:${it.canAfford ? 1 : 0}`).join("|");
       if (this._lastApexSig === sig) return;
       this._lastApexSig = sig;
 
+      const bonuses = c.getApexBonuses();
       const bonusSummaries = {
         hp: `Đang cộng: +${bonuses.hpBonus} HP · +${bonuses.hpRegenBonus.toFixed(1)} HP/s`,
         atk: `Đang cộng: +${bonuses.atkBonus} ATK · +${bonuses.critBonus.toFixed(1)}% Chí mạng`,
@@ -9371,23 +9412,19 @@
         magic: `Đang cộng: +${bonuses.spellPowerBonus}% Uy lực Phép · +${bonuses.ultChargeBonus}% Nạp Tuyệt Kỹ`,
       };
 
-      const order = ["hp", "atk", "speed", "magic"];
-      this.apexUpgradeList.innerHTML = order
-        .map((key) => {
-          const def = defs[key];
-          const lv = up[key] || 0;
-          const cost = c.getApexUpgradeCost(key);
-          const canAfford = curMana >= cost.mana && curDiamond >= cost.diamond;
+      this.apexUpgradeList.innerHTML = items
+        .map(({ key, def, lv, isMax, cost, canAfford }) => {
+          const lvLabel = def.maxLevel ? `Cấp +${lv}/${def.maxLevel}` : `Cấp +${lv}`;
           return `
             <div class="apex-card">
               <div class="apex-card-head">
                 <span class="apex-card-name">${def.icon} ${def.name}</span>
-                <span class="apex-card-lv">Cấp +${lv}</span>
+                <span class="apex-card-lv">${lvLabel}</span>
               </div>
               <div class="apex-card-bonus">${bonusSummaries[key]}</div>
               <div class="apex-card-next">Mỗi cấp: ${def.perLevelText}</div>
-              <button class="mythic-btn ${canAfford ? "btn-gold" : "is-dim"} apex-card-btn" type="button" data-apex-stat="${key}">
-                ⬆ Nâng Cấp (${cost.mana}✦ · ${cost.diamond}💎)
+              <button class="mythic-btn ${!isMax && canAfford ? "btn-gold" : "is-dim"} apex-card-btn" type="button" data-apex-stat="${key}" ${isMax ? "disabled" : ""}>
+                ${isMax ? "★ TỐI ĐA" : `⬆ Nâng Cấp (${cost.mana}✦ · ${cost.diamond}💎)`}
               </button>
             </div>
           `;
@@ -9583,7 +9620,6 @@
     openBeastCommandPopup() {
       if (!this.beastCommandPopup || !this.creature) return;
       this.closeBuildingUpgradePopup();
-      this.closeVillagerRolePopup();
       const arch = typeof this.creature.getArchetype === "function" ? this.creature.getArchetype() : null;
       if (this.bcTitle) {
         this.bcTitle.textContent = arch ? `${arch.icon} ${arch.name.toUpperCase()}` : "🐺 SÓI THẦN";
@@ -10201,9 +10237,20 @@
       return spawnedAny > 0;
     }
 
-    /** Hiến tế tài nguyên dư thừa tại Đền Thờ -> Mana + Tinh Hoa Biển + Trưởng Thành */
+    /** Hiến tế tài nguyên dư thừa tại Đền Thờ -> Mana + Kim Cương + Trưởng Thành (hồi chiêu 8s) */
     performAltarOffering() {
       const v = this.village;
+      if ((this.offeringCooldown || 0) > 0) {
+        this.sfx.error();
+        this.particles.spawnText(
+          this.altar.x,
+          this.altar.y - 68,
+          `⛩ Hiến Tế đang hồi (${Math.ceil(this.offeringCooldown)}s)!`,
+          "#ffd29c",
+          20
+        );
+        return false;
+      }
       if (v.wood < 40 || v.stone < 25 || v.grain < 25) {
         this.sfx.error();
         this.particles.spawnText(this.altar.x, this.altar.y - 68, "Cần 40 Gỗ · 25 Đá · 25 Lúa để Hiến Tế!", "#ff7c61", 21);
@@ -10212,21 +10259,32 @@
       v.wood -= 40;
       v.stone -= 25;
       v.grain -= 25;
+      this.offeringCooldown = 8;
       v.addMana(45);
-      if (this.creature.equipment) this.creature.equipment.essence += 18;
-      this.creature.addGrowth(2.0, this.particles, this.sfx);
+
+      const isMaxGrowth = (this.creature.growth || 0) >= 100;
+      const bonusDiamonds = isMaxGrowth ? 6 : 0;
+      if (this.creature.equipment) this.creature.equipment.essence += 18 + bonusDiamonds;
+      if (!isMaxGrowth) {
+        this.creature.addGrowth(2.0, this.particles, this.sfx, { raw: true });
+      }
+
       if (typeof v.addFestivalBlessing === "function") {
-        v.addFestivalBlessing(22, {
+        const started = v.addFestivalBlessing(22, {
           creature: this.creature,
           particles: this.particles,
           sfx: this.sfx,
           onSpawnFeast: (fx, fy) => this.spawnResource("feast", fx, fy, true),
         });
+        if (started) this.recordEndlessBounty("festival", 1);
       }
       this.sfx.growUp();
       this.particles.spawnRing(this.altar.x, this.altar.y - 24, 150, "#ffe27a");
-      this.particles.spawnText(this.altar.x, this.altar.y - 78, "⛩ HIẾN TẾ THÀNH CÔNG! +45 Niềm Tin · +18💎 · +22% Lễ Hội", "#ffe27a", 24);
-      this.creature.pushLog("⛩ Hiến tế tại Đền Thờ (+45 Niềm Tin, +18 Kim Cương, +2% Lớn, +22% Phúc Lành).");
+      const rewardNote = isMaxGrowth
+        ? `+45 Niềm Tin · +${18 + bonusDiamonds}💎 (bù +6💎) · +22% Lễ Hội`
+        : "+45 Niềm Tin · +18💎 · +2% Lớn · +22% Lễ Hội";
+      this.particles.spawnText(this.altar.x, this.altar.y - 78, `⛩ HIẾN TẾ THÀNH CÔNG! ${rewardNote}`, "#ffe27a", 24);
+      this.creature.pushLog(`⛩ Hiến tế tại Đền Thờ (${rewardNote}).`);
       this.saveProgress();
       this.syncHUD();
       return true;
@@ -10962,6 +11020,7 @@
         lastHarsh: null,
       };
       this.miracleCooldowns = { storm: 0, goldRain: 0, titan: 0 };
+      this.offeringCooldown = 0;
       this.activePetition = null;
       this.petitionCooldown = 28;
       if (this.petitionBanner) this.petitionBanner.classList.add("hidden");
@@ -11352,6 +11411,9 @@
         this.updateMilitia(dt);
         this.updateWeatherSystem(dt);
         this.updateMiracleCooldowns(dt);
+        if (this.offeringCooldown > 0) {
+          this.offeringCooldown = Math.max(0, this.offeringCooldown - dt);
+        }
         this.updateVillagerPetitions(dt);
         this.resources = this.resources.filter((r) => r.alive);
         this.lootDrops = this.lootDrops.filter((d) => d.alive);
