@@ -4536,9 +4536,7 @@
 
       this.syncCombatStats(village);
       if (this.morphFlash > 0) this.morphFlash = Math.max(0, this.morphFlash - dt);
-      if (this.slapFlash > 0) this.slapFlash = Math.max(0, this.slapFlash - dt);
-      if (this.happyTimer > 0) this.happyTimer = Math.max(0, this.happyTimer - dt);
-      if (this.danceTimer > 0) this.danceTimer = Math.max(0, this.danceTimer - dt);
+    
       if (this.shameTimer > 0) this.shameTimer = Math.max(0, this.shameTimer - dt);
       if (this.shockTimer > 0) this.shockTimer = Math.max(0, this.shockTimer - dt);
       if (this.helpCooldown > 0) this.helpCooldown = Math.max(0, this.helpCooldown - dt);
@@ -5588,17 +5586,7 @@
         );
         this.turnLean += (targetLean - this.turnLean) * Math.min(1, dt * 11);
 
-        // Bụi chân / sóng cát & tia linh khí bám gót khi chạy nước rút hoặc cua gắt (mọi cấp độ 1–10)
-        const sharpTurn = Math.abs(angDiff) > 0.42;
-        if (particles && (isCombat || sharpTurn) && this.sprintDustTimer <= 0) {
-          this.sprintDustTimer = sharpTurn ? 0.05 : isCombat ? 0.095 : 0.16;
-          const fieldVal = island && typeof island.getIslandField === "function" ? island.getIslandField(this.x, this.y) : 0.4;
-          const dustCol = fieldVal > 0.82 ? "#e8d8a8" : "#c7c0a3";
-          const evilGlow = this.getEvilVisualBlend() >= 0.5;
-          const accentCol = evilGlow ? "#ff6c36" : "#9af7ff";
-          const puffCount = sharpTurn ? 3 : 2;
-          for (let k = 0; k < puffCount; k++) {
-            particles.spawn(
+        
               this.x - (vx / Math.max(1, effSpd)) * (10 + k * 5) + (Math.random() - 0.5) * 14,
               this.y + 2 + (Math.random() - 0.5) * 6,
               {
