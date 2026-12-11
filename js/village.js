@@ -19,6 +19,18 @@
     lightning: 25,
   };
 
+  const MAX_TOTAL_POP = 45;
+  const BUILDING_LIMITS = {
+    house: 6,
+    granary: 3,
+    dock: 3,
+    tower: 4,
+    shrine: 3,
+    market: 3,
+    school: 2,
+    wonder: 1,
+  };
+
   const BUILDING_DEFS = {
     house: {
       type: "house",
@@ -1475,6 +1487,30 @@
       };
     }
 
+    getBuildingCount(type) {
+      return this.buildings.filter((b) => b && b.alive && b.type === type).length;
+    }
+
+    getBuildingLimit(type) {
+      return BUILDING_LIMITS[type] || 99;
+    }
+
+    canBuildMore(type) {
+      return this.getBuildingCount(type) < this.getBuildingLimit(type);
+    }
+
+    getDemolishRefund(bld) {
+      const def = (bld && bld.def) || (bld && BUILDING_DEFS[bld.type]) || null;
+      if (!def) return { wood: 0, stone: 0, mana: 0 };
+      const lvl = Math.max(1, Math.floor(bld.level || 1));
+      const rate = lvl >= 2 ? 0.75 : 0.5;
+      return {
+        wood: Math.round((def.woodCost || 0) * rate),
+        stone: Math.round((def.stoneCost || 0) * rate),
+        mana: Math.round((def.manaCost || 0) * rate),
+      };
+    }
+
     getMaxPop() {
       let cap = this.basePop;
       for (const b of this.buildings) {
@@ -1483,7 +1519,7 @@
           cap += b.def.popBonus + (b.def.popBonus > 0 ? (lvl - 1) * 2 : 0);
         }
       }
-      return cap;
+      return Math.min(MAX_TOTAL_POP, cap);
     }
 
     /** Tổng dân số thực tế của làng = dân đang hiển thị trên đảo + dân hậu phương */
@@ -1578,6 +1614,14 @@
     placeBlueprint(type, x, y, particles, sfx) {
       const def = BUILDING_DEFS[type];
       if (!def) return null;
+      if (!this.canBuildMore(type)) {
+        const limit = this.getBuildingLimit(type);
+        if (sfx) sfx.error();
+        if (particles) {
+          particles.spawnText(x, y - 28, `Đã đạt giới hạn tối đa (${limit})!`, "#ff7c61", 20);
+        }
+        return false;
+      }
       const stoneNeed = def.stoneCost || 0;
       if (!this.canAffordBuilding(type)) {
         if (sfx) sfx.error();
@@ -1609,6 +1653,67 @@
         particles.spawnText(x, y - 54, `Đặt bản thiết kế ${def.name}!`, "#9ef4ff", 20);
       }
       return bld;
+    }
+
+    demolishBuilding(bld, particles, sfx, villagers = null) {
+      if (!bld || !bld.alive) return null;
+      const refund = this.getDemolishRefund(bld);
+      const bx = bld.x;
+      const by = bld.y;
+
+      bld.alive = false;
+      this.buildings = this.buildings.filter((b) => b && b !== bld && b.alive);
+
+      if (refund.wood > 0) this.addWood(refund.wood);
+      if (refund.stone > 0) this.addStone(refund.stone);
+      if (refund.mana > 0) this.addMana(refund.mana);
+
+      if (sfx && typeof sfx.hit === "function") sfx.hit(false);
+      if (particles) {
+        if (typeof particles.spawnRing === "function") {
+          particles.spawnRing(bx, by - 12, 68, "#f0b878");
+        }
+        for (let i = 0; i < 16; i++) {
+          particles.spawn(bx + (Math.random() - 0.5) * 44, by - 14 - Math.random() * 34, {
+            vx: (Math.random() - 0.5) * 120,
+            vy: -36 - Math.random() * 72,
+            size: 4,
+            color: i % 3 === 0 ? "#d9b88c" : i % 3 === 1 ? "#8a98a0" : "#7a5436",
+            life: 0.62,
+            gravity: 210,
+          });
+        }
+        const parts = [];
+        if (refund.wood > 0) parts.push(`+${refund.wood} Gỗ`);
+        if (refund.stone > 0) parts.push(`+${refund.stone} Đá`);
+        if (refund.mana > 0) parts.push(`+${refund.mana} Mana`);
+        const refundText = parts.length > 0 ? parts.join(" · ") : "+0";
+        particles.spawnText(bx, by - (bld.h || 72) - 4, `🔨 Đã phá dỡ (${refundText})`, "#ffd6a0", 21);
+      }
+
+      if (typeof this.recalcImpressiveness === "function") {
+        this.recalcImpressiveness();
+      }
+      if (typeof this.refreshSynergies === "function") {
+        this.refreshSynergies();
+      }
+      if (this.altar && typeof this.altar.syncMaxHp === "function") {
+        this.altar.syncMaxHp(this.buildings);
+      }
+
+      const newMaxPop = this.getMaxPop();
+      const visibleAlive = Array.isArray(villagers)
+        ? villagers.filter((v) => v && v.alive).length
+        : 0;
+      const reserve = Math.max(0, Math.floor(this.reservePop || 0));
+      if (reserve > 0) {
+        const maxAllowedReserve = Math.max(0, newMaxPop - visibleAlive);
+        if (reserve > maxAllowedReserve) {
+          this.reservePop = maxAllowedReserve;
+        }
+      }
+
+      return refund;
     }
 
     canCastSpell(spellKey) {
@@ -1724,6 +1829,8 @@
 
   global.BW2 = global.BW2 || {};
   global.BW2.SPELL_COSTS = SPELL_COSTS;
+  global.BW2.MAX_TOTAL_POP = MAX_TOTAL_POP;
+  global.BW2.BUILDING_LIMITS = BUILDING_LIMITS;
   global.BW2.BUILDING_DEFS = BUILDING_DEFS;
   global.BW2.PROFESSION_INFO = PROFESSION_INFO;
   global.BW2.createVillageSprites = createVillageSprites;

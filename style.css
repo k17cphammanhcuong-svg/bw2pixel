@@ -453,6 +453,26 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.mythic-btn .bld-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.mythic-btn .bld-cap {
+  font-family: var(--font-num);
+  font-size: 0.74em;
+  font-weight: 600;
+  color: rgba(232, 245, 224, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
+.mythic-btn .bld-cap.is-max {
+  color: #ff9c8a;
+  font-weight: 700;
+}
+
 .mythic-btn:hover {
   border-color: var(--bronze-bright);
   filter: brightness(1.1);

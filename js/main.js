@@ -2671,7 +2671,9 @@
       this.buTitle = document.getElementById("buTitle");
       this.buInfo = document.getElementById("buInfo");
       this.btnConfirmBuildUpgrade = document.getElementById("btnConfirmBuildUpgrade");
+      this.btnDemolishBuilding = document.getElementById("btnDemolishBuilding");
       this.btnCloseBuildUpgrade = document.getElementById("btnCloseBuildUpgrade");
+      this._demolishConfirmId = null;
       this.beastCommandPopup = document.getElementById("beastCommandPopup");
       this.bcTitle = document.getElementById("bcTitle");
       this.bcMoodHint = document.getElementById("bcMoodHint");
@@ -4384,6 +4386,15 @@
     }
 
     setBlueprintMode(type) {
+      if (type && this.village && typeof this.village.canBuildMore === "function" && !this.village.canBuildMore(type)) {
+        if (this.sfx) this.sfx.error();
+        const tx = this.altar ? this.altar.x : this.island ? this.island.centerX : 1440;
+        const ty = this.altar ? this.altar.y - 78 : this.island ? this.island.centerY - 78 : 780;
+        if (this.particles) {
+          this.particles.spawnText(tx, ty, "Đã đạt giới hạn tối đa cho công trình này!", "#ff7c61", 22);
+        }
+        return;
+      }
       this.placingBlueprint = this.placingBlueprint === type ? null : type;
       if (this.placingBlueprint) {
         this.setDirectingBeast(false);
@@ -7807,6 +7818,38 @@
           }
         });
       }
+      if (this.btnDemolishBuilding) {
+        this.btnDemolishBuilding.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          const bld = this.selectedBuilding;
+          if (!bld || !bld.alive) {
+            this.closeBuildingUpgradePopup();
+            return;
+          }
+          if (this._demolishConfirmId !== bld.id) {
+            this._demolishConfirmId = bld.id;
+            const refund = this.village.getDemolishRefund(bld);
+            const parts = [];
+            if (refund.wood > 0) parts.push(`+${refund.wood} Gỗ`);
+            if (refund.stone > 0) parts.push(`+${refund.stone} Đá`);
+            if (refund.mana > 0) parts.push(`+${refund.mana} Mana`);
+            const refundLabel = parts.length > 0 ? parts.join(" · ") : "+0";
+            this.btnDemolishBuilding.textContent = `⚠ Bấm lần nữa để phá (${refundLabel})`;
+            this.btnDemolishBuilding.style.background = "rgba(210,48,48,0.48)";
+            return;
+          }
+          const ok = this.village.demolishBuilding(bld, this.particles, this.sfx, this.villagers);
+          if (ok) {
+            if (this.creature && typeof this.creature.syncCombatStats === "function") {
+              this.creature.syncCombatStats(this.village);
+            }
+            this.saveProgress();
+            this.closeBuildingUpgradePopup();
+            this.syncHUD();
+          }
+        });
+      }
       if (this.btnContinueEndless) {
         this.btnContinueEndless.addEventListener("click", () => {
           if (this.victoryModal) this.victoryModal.classList.add("hidden");
@@ -9163,14 +9206,38 @@
       }
 
       this.syncAutoTrials();
-      this.btnBuildHouse.classList.toggle("is-dim", !this.village.canAffordBuilding("house"));
-      this.btnBuildGranary.classList.toggle("is-dim", !this.village.canAffordBuilding("granary"));
-      if (this.btnBuildDock) this.btnBuildDock.classList.toggle("is-dim", !this.village.canAffordBuilding("dock"));
-      if (this.btnBuildMarket) this.btnBuildMarket.classList.toggle("is-dim", !this.village.canAffordBuilding("market"));
-      if (this.btnBuildSchool) this.btnBuildSchool.classList.toggle("is-dim", !this.village.canAffordBuilding("school"));
-      if (this.btnBuildTower) this.btnBuildTower.classList.toggle("is-dim", !this.village.canAffordBuilding("tower"));
-      if (this.btnBuildShrine) this.btnBuildShrine.classList.toggle("is-dim", !this.village.canAffordBuilding("shrine"));
-      this.btnBuildWonder.classList.toggle("is-dim", !this.village.canAffordBuilding("wonder"));
+      const buildBtnPairs = [
+        [this.btnBuildHouse, "house"],
+        [this.btnBuildGranary, "granary"],
+        [this.btnBuildDock, "dock"],
+        [this.btnBuildMarket, "market"],
+        [this.btnBuildSchool, "school"],
+        [this.btnBuildTower, "tower"],
+        [this.btnBuildShrine, "shrine"],
+        [this.btnBuildWonder, "wonder"],
+      ];
+      for (let i = 0; i < buildBtnPairs.length; i++) {
+        const btn = buildBtnPairs[i][0];
+        const bType = buildBtnPairs[i][1];
+        if (!btn) continue;
+        if (!btn.dataset.baseTitle) {
+          btn.dataset.baseTitle = btn.title || "";
+        }
+        const cur = this.village.getBuildingCount(bType);
+        const max = this.village.getBuildingLimit(bType);
+        const canMore = cur < max;
+        const capEl = btn.querySelector(".bld-cap");
+        if (capEl) {
+          const capText = `${cur}/${max}`;
+          if (capEl.textContent !== capText) capEl.textContent = capText;
+          capEl.classList.toggle("is-max", !canMore);
+        }
+        btn.classList.toggle("is-dim", !canMore || !this.village.canAffordBuilding(bType));
+        const nextTitle = canMore
+          ? btn.dataset.baseTitle
+          : `Đã đạt tối đa (${max}/${max}) — hãy nâng cấp công trình hiện có hoặc phá dỡ để xây mới`;
+        if (btn.title !== nextTitle) btn.title = nextTitle;
+      }
       this.btnSpellRain.classList.toggle("is-dim", !this.village.canCastSpell("rain"));
       this.btnSpellLightning.classList.toggle("is-dim", !this.village.canCastSpell("lightning"));
       if (this.btnCallWave) {
@@ -9723,12 +9790,23 @@
           this.btnConfirmBuildUpgrade.textContent = `⬆ Nâng Cấp (${cost.wood}G·${cost.stone}Đ${cost.essence ? `·${cost.essence}💎` : ""})`;
         }
       }
+      this._demolishConfirmId = null;
+      if (this.btnDemolishBuilding) {
+        const pct = (bld.level || 1) >= 2 ? "75%" : "50%";
+        this.btnDemolishBuilding.textContent = `🔨 Phá Dỡ (Hoàn ${pct})`;
+        this.btnDemolishBuilding.style.background = "rgba(160,40,40,0.28)";
+      }
       this.buildingUpgradePopup.classList.remove("hidden");
       this.updateBuildingUpgradePopupPosition();
     }
 
     closeBuildingUpgradePopup() {
       this.selectedBuilding = null;
+      this._demolishConfirmId = null;
+      if (this.btnDemolishBuilding) {
+        this.btnDemolishBuilding.textContent = "🔨 Phá Dỡ (Hoàn 50%)";
+        this.btnDemolishBuilding.style.background = "rgba(160,40,40,0.28)";
+      }
       if (this.buildingUpgradePopup) this.buildingUpgradePopup.classList.add("hidden");
     }
 
@@ -9736,7 +9814,7 @@
       if (!this.selectedBuilding || !this.selectedBuilding.alive || !this.buildingUpgradePopup) return;
       const sp = this.camera.worldToScreen(this.selectedBuilding.x, this.selectedBuilding.y - this.selectedBuilding.h - 14);
       const pw = 228;
-      const ph = 140;
+      const ph = 186;
       const safe = this.getHudSafeInsets();
       const maxX = Math.max(14, CANVAS_W - safe.rightSafe - pw);
       const px = Math.max(14, Math.min(maxX, sp.x - pw / 2));

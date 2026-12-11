@@ -727,5 +727,97 @@ test("FishSchool grants enhanced hunting rewards and KrakenBoss handles 4-leg gr
   assert.equal(k2.defeated, true);
 });
 
+test("Village enforces MAX_TOTAL_POP (45), BUILDING_LIMITS, and demolishBuilding refund + reservePop trim", () => {
+  const sb = loadBrowserScripts(["js/village.js"]);
+  const { VillageManager, Building, TownAltar, BUILDING_LIMITS, MAX_TOTAL_POP } = sb.BW2;
+
+  assert.equal(MAX_TOTAL_POP, 45);
+  assert.deepEqual(
+    { ...BUILDING_LIMITS },
+    { house: 6, granary: 3, dock: 3, tower: 4, shrine: 3, market: 3, school: 2, wonder: 1 }
+  );
+
+  const sprites = { altar: { canvas: {} }, house: { canvas: {} }, scaffold: { canvas: {} }, wonder: { canvas: {} } };
+  const altar = new TownAltar(500, 500, sprites);
+  const village = new VillageManager(altar, sprites);
+  village.wood = 9999;
+  village.stone = 9999;
+  village.mana = 250;
+
+  // 6 Lv3 houses would yield 6 + 6*(4+4) = 54, clamped to MAX_TOTAL_POP = 45
+  for (let i = 0; i < 6; i++) {
+    village.buildings.push(new Building({ type: "house", x: 300 + i * 50, y: 400, sprites, built: true, level: 3 }));
+  }
+  assert.equal(village.getBuildingCount("house"), 6);
+  assert.equal(village.getBuildingLimit("house"), 6);
+  assert.equal(village.canBuildMore("house"), false);
+  assert.equal(village.getMaxPop(), 45);
+
+  // placeBlueprint rejects when at limit (including unbuilt blueprints)
+  const texts = [];
+  let errCount = 0;
+  let hitCount = 0;
+  const particles = {
+    spawn() {},
+    spawnRing() {},
+    spawnText(_x, _y, text) { texts.push(text); },
+  };
+  const sfx = {
+    error() { errCount++; },
+    blueprint() {},
+    hit() { hitCount++; },
+  };
+
+  const wonderBp = village.placeBlueprint("wonder", 600, 600, particles, sfx);
+  assert.ok(wonderBp && wonderBp.type === "wonder" && wonderBp.built === false);
+  assert.equal(village.getBuildingCount("wonder"), 1, "unbuilt blueprint counts toward limit");
+  assert.equal(village.canBuildMore("wonder"), false);
+
+  const blockedWonder = village.placeBlueprint("wonder", 650, 600, particles, sfx);
+  assert.equal(blockedWonder, false);
+  assert.equal(errCount, 1);
+  assert.ok(texts.some((t) => t.includes("Đã đạt giới hạn tối đa (1)!")));
+
+  // Demolish Lv1 granary -> refunds 50% (28 wood, 8 stone)
+  const granary = new Building({ type: "granary", x: 420, y: 420, sprites, built: true, level: 1 });
+  village.buildings.push(granary);
+  const woodBefore1 = village.wood;
+  const stoneBefore1 = village.stone;
+  const refund1 = village.demolishBuilding(granary, particles, sfx);
+  assert.deepEqual({ ...refund1 }, { wood: 28, stone: 8, mana: 0 });
+  assert.equal(village.wood, woodBefore1 + 28);
+  assert.equal(village.stone, stoneBefore1 + 8);
+  assert.equal(granary.alive, false);
+  assert.equal(village.getBuildingCount("granary"), 0);
+  assert.equal(hitCount, 1);
+  assert.ok(texts.some((t) => t.includes("🔨 Đã phá dỡ (+28 Gỗ · +8 Đá)")));
+
+  // Demolish Lv2 wonder -> refunds 75% (68 wood, 38 stone, 45 mana)
+  wonderBp.built = true;
+  wonderBp.level = 2;
+  village.mana = 100;
+  const woodBefore2 = village.wood;
+  const stoneBefore2 = village.stone;
+  const manaBefore2 = village.mana;
+  const refund2 = village.demolishBuilding(wonderBp, particles, sfx);
+  assert.deepEqual({ ...refund2 }, { wood: 68, stone: 38, mana: 45 });
+  assert.equal(village.wood, woodBefore2 + 68);
+  assert.equal(village.stone, stoneBefore2 + 38);
+  assert.equal(village.mana, manaBefore2 + 45);
+  assert.equal(village.canBuildMore("wonder"), true);
+
+  // Demolishing a house trims excess reservePop without killing visible villagers
+  village.buildings = [
+    new Building({ type: "house", x: 300, y: 400, sprites, built: true, level: 1 }),
+    new Building({ type: "house", x: 360, y: 400, sprites, built: true, level: 1 }),
+  ]; // maxPop = 6 + 4 + 4 = 14
+  const fakeVillagers = Array.from({ length: 8 }, () => ({ alive: true }));
+  village.reservePop = 6; // total = 14
+  village.demolishBuilding(village.buildings[1], particles, sfx, fakeVillagers); // new maxPop = 10
+  assert.equal(village.getMaxPop(), 10);
+  assert.equal(fakeVillagers.filter((v) => v.alive).length, 8, "visible villagers must not be killed");
+  assert.equal(village.reservePop, 2, "reservePop trimmed to newMaxPop - visibleAlive");
+});
+
 
 

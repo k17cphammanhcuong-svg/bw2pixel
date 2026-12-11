@@ -25,7 +25,7 @@
     rel="stylesheet"
   />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -138,6 +138,7 @@
           </div>
           <p id="buInfo" class="bu-info">Tăng HP, sức mạnh và hiệu ứng công trình.</p>
           <button id="btnConfirmBuildUpgrade" class="mythic-btn btn-gold bu-btn" type="button">⬆ Nâng Cấp</button>
+          <button id="btnDemolishBuilding" class="mythic-btn bu-btn" type="button" style="background:rgba(160,40,40,0.28);border-color:#ff7b7b;color:#ffd0d0;margin-top:6px;">🔨 Phá Dỡ (Hoàn 50%)</button>
         </div>
 
         <!-- Bảng Vinh Danh Thần Thú (Hoàn thành Đợt 10 -> Chế độ Vô Tận) -->
@@ -755,29 +756,29 @@
         <div class="dock-tab-panels">
           <!-- Tab 1: Xây Dựng -->
           <div id="dockPanelBuild" class="dock-panel" data-dock-panel="build" role="tabpanel">
-            <button id="btnBuildHouse" class="mythic-btn btn-build" type="button" title="Nhà Dân (+4 Dân tối đa, +18 Tráng lệ)">
-              Nhà Dân <small>40G</small>
+            <button id="btnBuildHouse" class="mythic-btn btn-build" type="button" title="Nhà Dân (+4 Dân tối đa, +18 Tráng lệ · Tối đa 6 nhà)">
+              <span class="bld-title">Nhà Dân <span class="bld-cap">1/6</span></span> <small>40G</small>
             </button>
-            <button id="btnBuildGranary" class="mythic-btn btn-build" type="button" title="Kho Lương Thực (55 Gỗ + 15 Đá · +45% sản lượng lúa)">
-              Kho Lúa <small>55G·15Đ</small>
+            <button id="btnBuildGranary" class="mythic-btn btn-build" type="button" title="Kho Lương Thực (55 Gỗ + 15 Đá · +45% sản lượng lúa · Tối đa 3)">
+              <span class="bld-title">Kho Lúa <span class="bld-cap">0/3</span></span> <small>55G·15Đ</small>
             </button>
-            <button id="btnBuildDock" class="mythic-btn btn-cyan" type="button" title="Bến Thuyền Đánh Cá (50 Gỗ + 15 Đá · đặt ở bãi cát ven biển: tự đánh cá tăng Lương Thực & tăng cơ hội thấy Rương Kho Báu, nhưng dễ thu hút Hải Quái)">
-              ⛵ Bến Thuyền <small>50G·15Đ</small>
+            <button id="btnBuildDock" class="mythic-btn btn-cyan" type="button" title="Bến Thuyền Đánh Cá (50 Gỗ + 15 Đá · đặt ở bãi cát ven biển: tự đánh cá tăng Lương Thực & tăng cơ hội thấy Rương Kho Báu, nhưng dễ thu hút Hải Quái · Tối đa 3)">
+              <span class="bld-title">⛵ Bến Thuyền <span class="bld-cap">0/3</span></span> <small>50G·15Đ</small>
             </button>
-            <button id="btnBuildMarket" class="mythic-btn btn-gold" type="button" title="Chợ Đảo (60 Gỗ + 25 Đá · giao thương tạo Kim Cương 💎 định kỳ)">
-              🏪 Chợ <small>60G·25Đ</small>
+            <button id="btnBuildMarket" class="mythic-btn btn-gold" type="button" title="Chợ Đảo (60 Gỗ + 25 Đá · giao thương tạo Kim Cương 💎 định kỳ · Tối đa 3)">
+              <span class="bld-title">🏪 Chợ <span class="bld-cap">0/3</span></span> <small>60G·25Đ</small>
             </button>
-            <button id="btnBuildSchool" class="mythic-btn btn-cyan" type="button" title="Trường Học (55 Gỗ + 35 Đá + 15 Mana · tăng tốc độ dân làm việc & giúp Sói học phép nhanh hơn)">
-              🏫 Trường <small>55G·35Đ·15M</small>
+            <button id="btnBuildSchool" class="mythic-btn btn-cyan" type="button" title="Trường Học (55 Gỗ + 35 Đá + 15 Mana · tăng tốc độ dân làm việc & giúp Sói học phép nhanh hơn · Tối đa 2)">
+              <span class="bld-title">🏫 Trường <span class="bld-cap">0/2</span></span> <small>55G·35Đ·15M</small>
             </button>
-            <button id="btnBuildTower" class="mythic-btn btn-defense" type="button" title="Tháp Canh phòng thủ (45 Gỗ + 25 Đá · tự động bắn tên ánh sáng tầm 275px)">
-              🗼 Tháp Canh <small>45G·25Đ</small>
+            <button id="btnBuildTower" class="mythic-btn btn-defense" type="button" title="Tháp Canh phòng thủ (45 Gỗ + 25 Đá · tự động bắn tên ánh sáng tầm 275px · Tối đa 4)">
+              <span class="bld-title">🗼 Tháp Canh <span class="bld-cap">0/4</span></span> <small>45G·25Đ</small>
             </button>
-            <button id="btnBuildShrine" class="mythic-btn btn-shrine" type="button" title="Đài Chiến Thần (35 Gỗ + 45 Đá + 25 Mana · +60 HP & +12 ATK cho Sói + hồi máu khi đứng gần)">
-              ⛩ Đài Thần <small>35G·45Đ·25M</small>
+            <button id="btnBuildShrine" class="mythic-btn btn-shrine" type="button" title="Đài Chiến Thần (35 Gỗ + 45 Đá + 25 Mana · +60 HP & +12 ATK cho Sói + hồi máu khi đứng gần · Tối đa 3)">
+              <span class="bld-title">⛩ Đài Thần <span class="bld-cap">0/3</span></span> <small>35G·45Đ·25M</small>
             </button>
-            <button id="btnBuildWonder" class="mythic-btn btn-gold" type="button" title="Tượng Thần / Kỳ Quan (90 Gỗ + 50 Đá + 60 Mana · +140 Tráng lệ)">
-              Tượng Thần <small>90G·50Đ·60M</small>
+            <button id="btnBuildWonder" class="mythic-btn btn-gold" type="button" title="Tượng Thần / Kỳ Quan (90 Gỗ + 50 Đá + 60 Mana · +140 Tráng lệ · Tối đa 1)">
+              <span class="bld-title">Tượng Thần <span class="bld-cap">0/1</span></span> <small>90G·50Đ·60M</small>
             </button>
           </div>
 
@@ -982,13 +983,13 @@
   <script src="js/orientation_lock.js?v=20261210d"></script>
   <script src="js/blessings.js?v=20261210d"></script>
   <script src="js/assets.js?v=4"></script>
-  <script src="js/village.js?v=20261210d"></script>
+  <script src="js/village.js?v=7"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=5"></script>
   <script src="js/equipment.js?v=20261210d"></script>
   <script src="js/combat.js?v=6"></script>
   <script src="js/snow_wolf_animator.js?v=5"></script>
   <script src="js/creature.js?v=6"></script>
-  <script src="js/main.js?v=6"></script>
+  <script src="js/main.js?v=7"></script>
 </body>
 </html>
