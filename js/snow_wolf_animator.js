@@ -192,6 +192,8 @@
       } else if (animName === "wonder") {
         cols = [0, 1, 3];
         fps = 3.2;
+      } else if (animName === "attack_up") {
+        cols = [4, 5, 7];
       } else if (animName === "walk_down" || animName === "walk_up") {
         fps = isCombatSprint ? 8.5 : 6.5;
       }
@@ -624,6 +626,7 @@
         if (animName === "walk_right") return [1, 2, 3];
         if (animName === "walk_left") return [5, 6, 7];
         if (animName === "wonder") return [0, 1, 3];
+        if (animName === "attack_up") return [4, 5, 7];
       }
       return def.cols;
     }

@@ -485,9 +485,9 @@
           <div class="section-row-head">
             <span id="mindStage" class="stage-name">Mức 1/10 · Ấu Lang</span>
             <div class="lv-step-group" role="group" aria-label="Thử cấp tiến hóa Sói (Lv 1-10)">
-              <button id="btnWolfLvDown" class="lv-step-btn" type="button" title="Giảm 1 cấp Sói (Phím -)">−</button>
+              <button id="btnWolfLvDown" class="lv-step-btn debug-only hidden" type="button" title="Giảm 1 cấp Sói (Phím -)">−</button>
               <strong id="mindGrowthPct" class="growth-pct">5.0%</strong>
-              <button id="btnWolfLvUp" class="lv-step-btn" type="button" title="Tăng 1 cấp Sói qua mốc tiến hóa Lv 7 (Phím +)">+</button>
+              <button id="btnWolfLvUp" class="lv-step-btn debug-only hidden" type="button" title="Tăng 1 cấp Sói qua mốc tiến hóa Lv 7 (Phím +)">+</button>
             </div>
           </div>
           <div class="stat-bar stat-bar-lg" title="10 Mức Trưởng Thành (mỗi 10% = 1 Mức) · Mức 7 (60%): Hóa Hình Đứng 2 Chân Cơ Bắp!">
@@ -799,14 +799,14 @@
 
           <!-- Tab 3: Đền Thờ -->
           <div id="dockPanelAltar" class="dock-panel hidden" data-dock-panel="altar" role="tabpanel">
-            <button id="btnAltarBloom" class="mythic-btn btn-bloom" type="button" title="Đền Thờ ban phước sinh sôi tức thì (+3 Lúa · +3 Cây · +2 Vỉa Đá) — cũng có thể bấm thẳng vào Đền Thờ!">
+            <button id="btnAltarBloom" class="mythic-btn btn-bloom" type="button" title="Đền Thờ ban phước sinh sôi (15M): hồi +25% HP mọi công trình &amp; Đền Thờ, đồng thời tăng x2 tốc độ sinh sản &amp; trẻ trưởng thành trong 20s!">
               🌿 Sinh Sôi <small>15M</small>
             </button>
             <button id="btnOffering" class="mythic-btn btn-gold" type="button" title="Hiến tế 40 Gỗ · 25 Đá · 25 Lúa tại Đền Thờ -> +45 Niềm Tin · +18 Kim Cương · +2% Lớn · +22% Phúc Lành">
               ⛩ Hiến Tế <small>40G·25Đ·25L</small>
             </button>
-            <button id="btnTradeSurplus" class="mythic-btn btn-cyan" type="button" title="Đổi Gỗ &amp; Lúa dư (90 Gỗ · 80 Lúa) lấy +35 Đá · +12 Kim Cương · +15% Phúc Lành Lễ Hội (giảm 20% chi phí khi có Chợ Đảo)">
-              ⚖ Đổi Hàng <small>90G·80L</small>
+            <button id="btnTradeSurplus" class="mythic-btn btn-cyan is-dim" type="button" title="Yêu cầu đã xây Chợ Giao Thương: đổi 72 Gỗ · 64 Lúa lấy +42 Đá · +15 Kim Cương · +15% Lễ Hội (mỗi Chợ còn tự sinh +1 Kim Cương mỗi 35s)">
+              ⚖ Đổi Hàng <small>🔒 Cần Chợ</small>
             </button>
             <button id="btnFestival" class="mythic-btn btn-festival" type="button" title="Phúc Lành Lễ Hội Làng: đạt 100% tự mở Lễ Hội 22s, hoặc bấm khi ≥60% kèm 80 Lúa để mở Lễ Hội sớm ngay lập tức!">
               🏮 Lễ Hội <small id="festivalPctText">0%</small>
@@ -984,11 +984,11 @@
   <script src="js/assets.js?v=4"></script>
   <script src="js/village.js?v=20261210d"></script>
   <script src="js/tools.js?v=20261210d"></script>
-  <script src="js/entities.js?v=20261210d"></script>
+  <script src="js/entities.js?v=5"></script>
   <script src="js/equipment.js?v=20261210d"></script>
-  <script src="js/combat.js?v=20261210d"></script>
-  <script src="js/snow_wolf_animator.js?v=4"></script>
-  <script src="js/creature.js?v=4"></script>
-  <script src="js/main.js?v=4"></script>
+  <script src="js/combat.js?v=6"></script>
+  <script src="js/snow_wolf_animator.js?v=5"></script>
+  <script src="js/creature.js?v=6"></script>
+  <script src="js/main.js?v=6"></script>
 </body>
 </html>

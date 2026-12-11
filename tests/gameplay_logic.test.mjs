@@ -44,6 +44,7 @@ function loadBrowserScripts(scriptFiles) {
           ellipse() {},
           moveTo() {},
           lineTo() {},
+          quadraticCurveTo() {},
           closePath() {},
           fill() {},
           stroke() {},
@@ -508,4 +509,223 @@ test("Creature.updateDirection locks axis switches for 0.20s (allowing 180-deg f
   assert.ok(wolf.x > 500, "Wolf should advance along X axis");
   assert.equal(wolf.y, 500, "Wolf should stay on land Y coordinate");
 });
+
+test("Shield reflects 35% melee damage and HOWL_AT_NIGHT grants +50% buff duration & +10 Mana at night", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Enemy, TownAltar, VillageManager } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(500, 500);
+  wolf.tauntShieldTimer = 10;
+
+  const attacker = new Enemy({
+    kind: "raider",
+    x: 520,
+    y: 500,
+    sprites: {},
+    landingTarget: { x: 520, y: 500 },
+  });
+  const hpBefore = attacker.hp;
+  wolf.takeDamage(100, { attacker, village });
+  assert.equal(attacker.hp, hpBefore - 35, "Active Shield must reflect 35% of melee damage to attacker");
+
+  // Daytime HOWL_AT_NIGHT -> 25s buff, +0 mana
+  const manaBeforeDay = village.mana;
+  wolf.executeIslandInteraction({ action: "HOWL_AT_NIGHT", targetPoint: { x: 500, y: 500 } }, {
+    village,
+    enemies: [],
+    sunState: { nightFactor: 0.1 },
+  });
+  assert.equal(wolf.nightAtkBuffTimer, 25);
+  assert.equal(village.mana, manaBeforeDay);
+
+  // Nighttime HOWL_AT_NIGHT -> 37.5s (+50%) buff, +10 mana
+  const manaBeforeNight = village.mana;
+  wolf.executeIslandInteraction({ action: "HOWL_AT_NIGHT", targetPoint: { x: 500, y: 500 } }, {
+    village,
+    enemies: [],
+    sunState: { nightFactor: 0.85 },
+  });
+  assert.equal(wolf.nightAtkBuffTimer, 37.5);
+  assert.equal(village.mana, manaBeforeNight + 10);
+});
+
+test("Night speeds up sea predator spawn timer by 25%, wetTimer decays, and Altar Bloom accelerates villager growth", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/combat.js"]);
+  const { Enemy, Villager, WaveManager } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.3,
+    getRandomWalkablePoint: () => ({ x: 510, y: 510 }),
+  };
+  const v1 = new Villager({ id: "v1", gender: "male", x: 500, y: 500 });
+  const v2 = new Villager({ id: "v2", gender: "female", x: 520, y: 500, isChild: true });
+  v1.breedCooldown = 10;
+  v2.childAgeTimer = 20;
+
+  // With bloomBoostMult = 2.0, breedCooldown and childAgeTimer decrease twice as fast
+  v1.update(1.0, { island, villagers: [v1, v2], village: { buildings: [] }, enemies: [], resources: [], bloomBoostMult: 2.0 });
+  v2.update(1.0, { island, villagers: [v1, v2], village: { buildings: [] }, enemies: [], resources: [], bloomBoostMult: 2.0 });
+  assert.equal(v1.breedCooldown, 8);
+  assert.equal(v2.childAgeTimer, 18);
+
+  // Enemy wetTimer decays cleanly in update
+  const en = new Enemy({ kind: "raider", x: 500, y: 500, sprites: {}, landingTarget: { x: 500, y: 500 } });
+  en.hasLanded = true;
+  en.wetTimer = 8.0;
+  en.update(1.5, { island, creature: null, villagers: [], village: { buildings: [], altar: { x: 800, y: 800 } }, resources: [], militia: [] });
+  assert.equal(en.wetTimer, 6.5);
+
+  // WaveManager predatorTimer decays 25% faster at night
+  const wm = new WaveManager(island);
+  wm.state = "COUNTDOWN";
+  wm.countdown = 60;
+  wm.predatorTimer = 40;
+  const ctxBase = {
+    island,
+    creature: null,
+    villagers: [v1, v2],
+    village: { buildings: [], altar: { x: 500, y: 500 } },
+    resources: [],
+    militia: [],
+  };
+  wm.update(4.0, { ...ctxBase, isNight: false });
+  assert.equal(wm.predatorTimer, 36, "Daytime predatorTimer decreases at 1.0x");
+
+  wm.predatorTimer = 40;
+  wm.update(4.0, { ...ctxBase, isNight: true });
+  assert.equal(wm.predatorTimer, 35, "Nighttime predatorTimer decreases at 1.25x (4 * 1.25 = 5)");
+});
+
+test("FishSchool grants enhanced hunting rewards and KrakenBoss handles 4-leg grab/rescue, 2-leg duel, and post-Kraken Oracle", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, FishSchool, KrakenBoss } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(700, 500);
+  wolf.hunger = 80;
+  wolf.growth = 10; // Lv 2 (4-legged)
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.85,
+  };
+
+  // 1. FishSchool lifecycle, hitTest, render, and enhanced FISH_AT_BEACH reward
+  const school = new FishSchool({ standX: 700, standY: 500, waterX: 760, waterY: 500, ttl: 35 });
+  assert.equal(school.hitTest(755, 505), true);
+  const mockCtx = sb.document.createElement("canvas").getContext("2d");
+  assert.doesNotThrow(() => school.render(mockCtx));
+
+  let oceanFishingCalled = null;
+  const grainBefore = village.grain;
+  const growthBefore = wolf.growth;
+  wolf.executeIslandInteraction(
+    {
+      action: "FISH_AT_BEACH",
+      targetPoint: { x: 700, y: 500, waterX: 760, waterY: 500, source: "ocean", fishSchool: school },
+    },
+    {
+      village,
+      enemies: [],
+      onOceanFishing: (info) => {
+        oceanFishingCalled = info;
+      },
+    }
+  );
+  assert.equal(school.alive, false, "FishSchool should be consumed after successful hunt");
+  assert.equal(wolf.hunger, 20, "FishSchool should reduce hunger by 60");
+  assert.equal(village.grain, grainBefore + 30, "FishSchool should award +30 grain");
+  assert.ok(Math.abs(wolf.growth - (growthBefore + 2.5)) < 0.01, "FishSchool should add +2.5% raw growth");
+  assert.equal(oceanFishingCalled && oceanFishingCalled.isFishSchool, true);
+
+  // 2. Kraken telegraph (+1.5s with upgraded Dock Lv >= 2) and 4-legged Wolf grab + Lightning 2x rescue
+  const kDock = new KrakenBoss({ shoreX: 700, shoreY: 500, waterX: 780, waterY: 500, hasUpgradedDock: true });
+  assert.ok(Math.abs(kDock.telegraphDuration - 4.3) < 0.01, "Upgraded Dock adds +1.5s to 2.8s telegraph");
+
+  const kraken = new KrakenBoss({ shoreX: 700, shoreY: 500, waterX: 780, waterY: 500, hasUpgradedDock: false });
+  assert.ok(Math.abs(kraken.telegraphDuration - 2.8) < 0.01);
+  assert.doesNotThrow(() => kraken.render(mockCtx, wolf));
+
+  // Finish telegraph -> Kraken emerges, sets hasMetKraken, and grabs 4-legged Wolf inside whirlpool
+  kraken.update(2.9, { creature: wolf, island });
+  assert.equal(kraken.phase, "active");
+  assert.equal(wolf.hasMetKraken, true);
+  assert.equal(kraken.grabActive, true);
+  assert.equal(wolf.krakenGrabbed, true);
+  assert.doesNotThrow(() => kraken.render(mockCtx, wolf));
+  assert.doesNotThrow(() => kraken.renderGrabOverlay(mockCtx, wolf));
+
+  // Drain 10% maxHp/sec without instant-killing
+  const hpBeforeGrab = wolf.hp;
+  kraken.update(1.0, { creature: wolf, island });
+  assert.ok(wolf.hp < hpBeforeGrab && wolf.hp >= 1, "Tentacles drain 10% maxHp/s without instant kill");
+
+  // Lightning deals 2x damage, stuns, releases 4-legged Wolf, and drives Kraken back
+  const kHpBefore = kraken.hp;
+  const dealt = kraken.takeDamage(95, { source: "lightning", creature: wolf, island });
+  assert.equal(dealt, 190, "Lightning must deal 2x damage to Kraken in water");
+  assert.equal(kraken.hp, kHpBefore - 190);
+  assert.equal(wolf.krakenGrabbed, false, "Lightning must immediately release grabbed Wolf");
+  assert.equal(kraken.phase, "retreating", "Lightning drives Kraken back when rescuing 4-legged Wolf");
+
+  // 3. Post-Kraken Oracle triggers FISH_AT_BEACH with exact Kraken warning text
+  assert.equal(
+    wolf.getQuestionText("FISH_AT_BEACH"),
+    "Ngoài biển sâu có Thủy Quái khổng lồ, con có nên tiếp tục mạo hiểm ra biển săn cá thưởng lớn không?"
+  );
+  kraken.alive = false;
+  wolf.update(0.1, { island, resources: [], villagers: [], village, enemies: [], kraken: null });
+  assert.equal(wolf.aiState, "WAITING_DECREE");
+  assert.equal(wolf.pendingQuestion && wolf.pendingQuestion.action, "FISH_AT_BEACH");
+  assert.ok(wolf.pendingQuestion.questionText.includes("Thủy Quái khổng lồ"));
+
+  // 4. 2-legged Wolf (Lv 7+) auto-fights Kraken and defeats it
+  const bipedWolf = new Creature(700, 500);
+  bipedWolf.growth = 68; // Lv 7
+  bipedWolf.syncCombatStats(village);
+  const k2 = new KrakenBoss({ shoreX: 700, shoreY: 500, waterX: 780, waterY: 500 });
+  k2.hp = 60;
+  k2.update(2.9, { creature: bipedWolf, island });
+  assert.equal(k2.grabActive, false, "Kraken must NOT grab 2-legged Wolf");
+  assert.equal(bipedWolf.krakenTarget, k2, "2-legged Wolf auto-targets Kraken");
+
+  let defeatedFired = false;
+  bipedWolf.krakenAttackCooldown = 0;
+  bipedWolf.update(0.1, {
+    island,
+    resources: [],
+    villagers: [],
+    village,
+    enemies: [],
+    kraken: k2,
+    onKrakenDefeated: () => {
+      defeatedFired = true;
+    },
+  });
+  assert.equal(defeatedFired, true, "2-legged Wolf defeating Kraken must fire onKrakenDefeated");
+  assert.equal(k2.defeated, true);
+});
+
+
 

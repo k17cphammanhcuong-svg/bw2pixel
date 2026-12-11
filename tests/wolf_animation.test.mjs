@@ -139,6 +139,25 @@ test("resolveCreatureMasterAnim maps idle directions, all emotes, and 4-legged w
 
   const build = WolfAnimCore.resolveCreatureMasterAnim({ actKey: "wolf_build", isMoving: false });
   assert.equal(build.animName, "work");
+
+  // 4-legged attack_up drops misdrawn col 6 -> [4, 5, 7]; 2-legged keeps [4, 5, 6, 7]
+  const attackUp4Leg = WolfAnimCore.resolveCreatureMasterAnim({
+    actKey: "wolf_attack_bite",
+    moveDir: "up",
+    facing: 1,
+    usingBipedSheet: false,
+  });
+  assert.equal(attackUp4Leg.animName, "attack_up");
+  assert.deepEqual(attackUp4Leg.cols, [4, 5, 7]);
+
+  const attackUp2Leg = WolfAnimCore.resolveCreatureMasterAnim({
+    actKey: "wolf_attack_bite",
+    moveDir: "up",
+    facing: 1,
+    usingBipedSheet: true,
+  });
+  assert.equal(attackUp2Leg.animName, "attack_up");
+  assert.deepEqual(attackUp2Leg.cols, [4, 5, 6, 7]);
 });
 
 test("selectFrameIndex is deterministic and clamps one-shot attacks without wrap-around", () => {

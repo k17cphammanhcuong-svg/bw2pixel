@@ -552,6 +552,7 @@
       this.hitFlash = 0;
       this.stunTimer = 0;
       this.slowTimer = 0;
+      this.wetTimer = 0;
       this.aggroWolfTimer = 0;
       this.knockVx = 0;
       this.knockVy = 0;
@@ -895,6 +896,23 @@
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       if (this.aggroWolfTimer > 0) this.aggroWolfTimer = Math.max(0, this.aggroWolfTimer - dt);
       if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+      if (this.wetTimer > 0) {
+        this.wetTimer = Math.max(0, this.wetTimer - dt);
+        if (particles && Math.random() < dt * 5.0) {
+          particles.spawn(
+            this.x + (Math.random() - 0.5) * 18,
+            this.y - this.drawHeight * (0.25 + Math.random() * 0.5),
+            {
+              vx: (Math.random() - 0.5) * 16,
+              vy: 24 + Math.random() * 24,
+              size: 2.5,
+              color: "#7cf5ff",
+              life: 0.42,
+              gravity: 135,
+            }
+          );
+        }
+      }
       if (this.bossShieldTimer > 0) this.bossShieldTimer = Math.max(0, this.bossShieldTimer - dt);
 
       // Vật lý trục Z (cho phép Bàn Tay Thần nhặt & ném Yêu Tinh Hải Tặc xuống biển!)
@@ -1396,6 +1414,18 @@
         ctx.restore();
       }
 
+      // Biểu tượng giọt nước khi quái bị ƯỚT (dẫn Sét 1.5x & Sét Lan)
+      if (this.wetTimer > 0) {
+        ctx.save();
+        const bob = Math.sin(this.animTime * 8) * 2;
+        const wy = Math.round(this.y - this.z - this.drawHeight - (this.isBossLike() ? 30 : 18) + bob);
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#7cf5ff";
+        ctx.fillText("💧", Math.round(this.x + (this.isBossLike() ? 66 : 18)), wy);
+        ctx.restore();
+      }
+
       // Vòng giáp vỏ Boss / Thần Thú Địch
       if (this.isBossLike() && this.bossShieldTimer > 0) {
         ctx.save();
@@ -1877,8 +1907,13 @@
       const aliveVillagers = villagers ? villagers.filter((v) => v.alive && !v.inHouse).length : 0;
       const dockCount = village ? village.buildings.filter((b) => b.alive && b.built && b.type === "dock").length : 0;
       if (!suppressPredators && !hasActiveBoss && aliveVillagers >= 2 && this.seaPredators.length < (dockCount >= 2 ? 2 : 1)) {
-        // Bến Thuyền tạo mùi cá nên rút ngắn nhẹ chu kỳ Hải Quái rình bờ
-        const rateMult = 1 + Math.min(0.45, dockCount * 0.16);
+        // Bến Thuyền tạo mùi cá nên rút ngắn nhẹ chu kỳ Hải Quái rình bờ; ban đêm tiến nhanh hơn +25%
+        const isNight = Boolean(
+          ctxObj.isNight ||
+            (ctxObj.sunState && (ctxObj.sunState.nightFactor > 0.45 || ctxObj.sunState.nightRatio > 0.35))
+        );
+        let rateMult = 1 + Math.min(0.45, dockCount * 0.16);
+        if (isNight) rateMult *= 1.25;
         this.predatorTimer -= dt * rateMult;
         if (this.predatorTimer <= 0) {
           this.spawnSeaPredator(ctxObj);
@@ -2254,6 +2289,674 @@
     }
   }
 
+  /**
+   * Luồng Cá Thần ven mép biển (tồn tại 35 giây):
+   * Vẽ bằng Canvas 2D gọn nhẹ (vòng sóng lấp lánh + 3 bóng cá bơi vòng tròn).
+   */
+  class FishSchool {
+    constructor(opts = {}) {
+      this.standX = Math.round(opts.standX || opts.x || 0);
+      this.standY = Math.round(opts.standY || opts.y || 0);
+      this.waterX = Math.round(opts.waterX || this.standX);
+      this.waterY = Math.round(opts.waterY || this.standY);
+      this.x = this.standX;
+      this.y = this.standY;
+      this.angle = Number.isFinite(opts.angle) ? opts.angle : 0;
+      this.ttl = Number.isFinite(opts.ttl) ? opts.ttl : 35.0;
+      this.maxTtl = this.ttl;
+      this.time = Math.random() * 6;
+      this.alive = true;
+      this.source = "ocean";
+    }
+
+    update(dt) {
+      if (!this.alive) return false;
+      this.time += dt;
+      this.ttl -= dt;
+      if (this.ttl <= 0) {
+        this.alive = false;
+        return false;
+      }
+      return true;
+    }
+
+    hitTest(wx, wy, pad = 42) {
+      if (!this.alive) return false;
+      return (
+        Math.hypot(wx - this.waterX, wy - this.waterY) <= 58 + pad ||
+        Math.hypot(wx - this.standX, wy - this.standY) <= 46 + pad
+      );
+    }
+
+    render(ctx) {
+      if (!this.alive) return;
+      const cx = Math.round(this.waterX);
+      const cy = Math.round(this.waterY);
+      const fade = this.ttl < 4.0 ? Math.max(0.2, this.ttl / 4.0) : 1.0;
+
+      ctx.save();
+      ctx.globalAlpha = fade;
+
+      // Vòng sóng lấp lánh đồng tâm ngoài mép nước
+      for (let i = 0; i < 2; i++) {
+        const phase = (this.time * 0.9 + i * 0.5) % 1;
+        const rx = 20 + phase * 30;
+        const ry = rx * 0.56;
+        ctx.strokeStyle = i === 0 ? `rgba(124, 245, 255, ${(1 - phase) * 0.78})` : `rgba(255, 232, 128, ${(1 - phase) * 0.65})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Đĩa nước ánh ngọc lam nổi bật
+      ctx.fillStyle = "rgba(56, 208, 232, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 34, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3 bóng cá thần bơi vòng tròn (pixel-art gọn nhẹ)
+      for (let i = 0; i < 3; i++) {
+        const a = this.time * 2.15 + (i * Math.PI * 2) / 3;
+        const rOrbit = 16 + (i % 2) * 7;
+        const fx = cx + Math.cos(a) * rOrbit;
+        const fy = cy + Math.sin(a) * rOrbit * 0.55;
+        const dir = Math.atan2(Math.cos(a) * 0.55, -Math.sin(a));
+        const tailWag = Math.sin(this.time * 13 + i * 2) * 0.28;
+
+        ctx.save();
+        ctx.translate(Math.round(fx), Math.round(fy));
+        ctx.rotate(dir);
+        ctx.fillStyle = i === 0 ? "#ffe478" : "#8cf6ff";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(-11, -3.5 + tailWag * 5);
+        ctx.lineTo(-11, 3.5 + tailWag * 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 4 hạt lấp lánh vàng-ngọc trên mặt nước
+      for (let s = 0; s < 4; s++) {
+        const sp = Math.sin(this.time * 5.2 + s * 1.9);
+        if (sp > 0.2) {
+          const sx = cx + Math.cos(s * 1.6 + this.time * 0.4) * 26;
+          const sy = cy + Math.sin(s * 2.1) * 12;
+          ctx.fillStyle = s % 2 === 0 ? "#fff5b8" : "#c8fbff";
+          ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 3, 3);
+        }
+      }
+
+      // Nhãn gọn Luồng Cá Thần + thời gian còn lại
+      const bob = Math.sin(this.time * 4) * 2;
+      ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "rgba(8, 22, 34, 0.9)";
+      ctx.lineWidth = 3;
+      const lbl = `🐟 Luồng Cá Thần (${Math.ceil(this.ttl)}s)`;
+      ctx.strokeText(lbl, cx, Math.round(cy - 24 + bob));
+      ctx.fillStyle = "#ffe888";
+      ctx.fillText(lbl, cx, Math.round(cy - 24 + bob));
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Thủy Quái Khổng Lồ — Kraken (Bạch Tuộc/Mực khổng lồ, to ~2.5–3x Thần Thú):
+   * - Pha 1 "telegraph" (2.8s, +1.5s nếu có Bến Thuyền Lv >= 2): xoáy nước đen tím + cảnh báo.
+   * - Pha 2 "active":
+   *   + Sói 4 chân (Lv 1–6): bị xúc tu quấn giữ 4s (-10% maxHp/s, không giết tức thì);
+   *     cứu bằng Bàn Tay Thần nhấc Sói, ⚡ Phép Sét (x2 ST + choáng + đẩy lui), hoặc 🛡 Khiên Thánh.
+   *   + Sói 2 chân (Lv 7–10): tự động phản công chém đứt xúc tu để hạ Kraken nhận thưởng lớn + Ấn Ký Hiếm/Sử Thi.
+   * - Pha 3 "retreating": lặn xuống biển sâu.
+   */
+  class KrakenBoss {
+    constructor(opts = {}) {
+      this.shoreX = Math.round(opts.shoreX || 0);
+      this.shoreY = Math.round(opts.shoreY || 0);
+      this.waterX = Math.round(opts.waterX || this.shoreX);
+      this.waterY = Math.round(opts.waterY || this.shoreY);
+      this.x = this.waterX;
+      this.y = this.waterY;
+      this.angle = Number.isFinite(opts.angle)
+        ? opts.angle
+        : Math.atan2(this.waterY - this.shoreY, this.waterX - this.shoreX);
+      this.waveNumber = Math.max(0, opts.waveNumber || 0);
+      this.hasUpgradedDock = Boolean(opts.hasUpgradedDock);
+
+      this.phase = "telegraph"; // "telegraph" | "active" | "retreating"
+      this.telegraphDuration = 2.8 + (this.hasUpgradedDock ? 1.5 : 0);
+      this.telegraphTimer = this.telegraphDuration;
+      this.activeTimer = 24.0;
+      this.submergeTimer = 1.25;
+      this.submergeDuration = 1.25;
+
+      this.maxHp = Math.round(380 + this.waveNumber * 35);
+      this.hp = this.maxHp;
+      this.alive = true;
+      this.defeated = false;
+
+      this.grabActive = false;
+      this.grabTimer = 0;
+      this.grabDuration = 4.0;
+      this.stunTimer = 0;
+      this.hitFlash = 0;
+      this.attackCooldown = 1.5;
+      this.animTime = 0;
+      this.drawHeight = 148;
+      this._metHandled = false;
+    }
+
+    isInWhirlpool(px, py) {
+      return (
+        Math.hypot(px - this.shoreX, py - this.shoreY) <= 135 ||
+        Math.hypot(px - this.waterX, py - this.waterY) <= 155
+      );
+    }
+
+    releaseWolf(reason, creature, particles = null, sfx = null, island = null) {
+      if (this.grabActive) {
+        this.grabActive = false;
+        this.grabTimer = 0;
+      }
+      if (creature) {
+        creature.krakenGrabbed = false;
+        creature.krakenRef = null;
+        if (reason === "hand" || reason === "lightning" || reason === "shield") {
+          // Đưa Sói lùi nhẹ vào bờ an toàn hướng về tâm đảo
+          if (island) {
+            const dx = island.centerX - creature.x;
+            const dy = island.centerY - creature.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const safeX = creature.x + (dx / len) * 68;
+            const safeY = creature.y + (dy / len) * 68;
+            if (island.isOnLand(safeX, safeY)) {
+              creature.x = safeX;
+              creature.y = safeY;
+            }
+          }
+          creature.aiState = "IDLE";
+          creature.decisionCooldown = 1.8;
+          creature.playActionAnim("wolf_happy_pet", 0.7);
+          creature.currentThought =
+            reason === "hand"
+              ? "✋ Cảm ơn Thần đã nhấc con thoát khỏi xúc tu!"
+              : reason === "lightning"
+              ? "⚡ Sét giật tê liệt Thủy Quái rồi!"
+              : "🛡 Khiên Thánh đã phá tan vòng trói xúc tu!";
+        }
+      }
+      if (particles && creature) {
+        particles.spawnRing(creature.x, creature.y - 12, 95, "#8ef7ff");
+        const msg =
+          reason === "hand"
+            ? "✋ CỨU SÓI KHỎI KRAKEN!"
+            : reason === "lightning"
+            ? "⚡ SÉT TÊ LIỆT XÚC TU · GIẢI CỨU SÓI!"
+            : reason === "shield"
+            ? "🛡 KHIÊN PHÁ TRÓI · SÓI THOÁT HIỂM!"
+            : "🐙 Sói vùng thoát khỏi xúc tu!";
+        particles.spawnText(creature.x, creature.y - (creature.drawHeight || 64) - 24, msg, "#8ef7ff", 23);
+      }
+      if (sfx && reason !== "timeout") sfx.growUp();
+      // Nếu Sói 4 chân đã được cứu bằng Khiên hoặc Bàn Tay hoặc Sét -> Kraken rút lui dần
+      if (
+        creature &&
+        creature.getStageLevel() < 7 &&
+        (reason === "lightning" || reason === "shield" || reason === "hand") &&
+        this.phase === "active"
+      ) {
+        this.phase = "retreating";
+        this.submergeTimer = this.submergeDuration;
+      }
+    }
+
+    takeDamage(amount, opts = {}) {
+      if (!this.alive || this.phase === "retreating") return 0;
+      const {
+        source = "wolf",
+        creature = null,
+        particles = null,
+        sfx = null,
+        island = null,
+        onKrakenDefeated = null,
+      } = opts;
+      const isLightning = source === "lightning";
+      const finalDmg = Math.max(4, Math.round(amount * (isLightning ? 2.0 : 1.0)));
+      this.hp = Math.max(0, this.hp - finalDmg);
+      this.hitFlash = 0.22;
+
+      if (isLightning) {
+        this.stunTimer = Math.max(this.stunTimer, 2.6);
+        if (this.grabActive) {
+          this.releaseWolf("lightning", creature, particles, sfx, island);
+        } else if (creature && creature.getStageLevel() < 7 && this.phase === "active") {
+          this.phase = "retreating";
+          this.submergeTimer = this.submergeDuration;
+        }
+        if (particles) {
+          particles.spawnRing(this.waterX, this.waterY - 12, 130, "#7cf5ff");
+          particles.spawnText(
+            this.waterX,
+            this.waterY - 110,
+            `⚡ NƯỚC DẪN ĐIỆN x2! (-${finalDmg} · CHOÁNG KRAKEN)`,
+            "#7cf5ff",
+            24
+          );
+        }
+      } else if (particles) {
+        particles.spawnText(
+          this.waterX + (Math.random() - 0.5) * 44,
+          this.waterY - 82,
+          `-${finalDmg}`,
+          "#ffe27a",
+          24
+        );
+      }
+
+      if (sfx && !isLightning) sfx.hit(finalDmg >= 45);
+
+      if (this.hp <= 0 && !this.defeated) {
+        this.defeated = true;
+        if (this.grabActive) {
+          this.releaseWolf("defeated", creature, particles, sfx, island);
+        }
+        if (creature && creature.krakenTarget === this) {
+          creature.krakenTarget = null;
+        }
+        this.phase = "retreating";
+        this.submergeTimer = this.submergeDuration;
+        if (typeof onKrakenDefeated === "function") {
+          onKrakenDefeated(this);
+        }
+      }
+      return finalDmg;
+    }
+
+    update(dt, ctxObj = {}) {
+      if (!this.alive) return false;
+      const { creature = null, island = null, particles = null, sfx = null, triggerShake = null } = ctxObj;
+      this.animTime += dt;
+      if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+      if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
+
+      if (this.phase === "telegraph") {
+        this.telegraphTimer -= dt;
+        if (particles && Math.random() < dt * 16) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 24 + Math.random() * 68;
+          particles.spawn(this.waterX + Math.cos(a) * r, this.waterY + Math.sin(a) * r * 0.55, {
+            vx: -Math.sin(a) * 55,
+            vy: -25 - Math.random() * 35,
+            size: 3.5,
+            color: Math.random() < 0.5 ? "#7a4cff" : "#a8f0ff",
+            life: 0.55,
+            gravity: 65,
+          });
+        }
+        if (this.telegraphTimer <= 0) {
+          this.phase = "active";
+          if (triggerShake) triggerShake(13, 0.42);
+          if (sfx) sfx.warHorn();
+          if (particles) {
+            particles.spawnRing(this.waterX, this.waterY, 165, "#8b5cf6");
+            particles.spawnText(this.waterX, this.waterY - 96, "🐙 KRAKEN ĐẠI DƯƠNG TRỒI LÊN!", "#d8b4fe", 26);
+          }
+
+          if (creature && !this._metHandled) {
+            this._metHandled = true;
+            if (typeof creature.onMeetKraken === "function") {
+              creature.onMeetKraken({ particles, sfx });
+            }
+            const isBiped = typeof creature.getStageLevel === "function" && creature.getStageLevel() >= 7;
+            if (isBiped) {
+              creature.krakenTarget = this;
+              creature.currentThought = "🐙 Thủy Quái dám nổi lên sao?! Ta sẽ chém đứt xúc tu ngươi!";
+              creature.playActionAnim("wolf_roar_howl", 0.8);
+            } else if (this.isInWhirlpool(creature.x, creature.y)) {
+              if ((creature.tauntShieldTimer || 0) > 0) {
+                this.releaseWolf("shield", creature, particles, sfx, island);
+              } else {
+                this.grabActive = true;
+                this.grabTimer = this.grabDuration;
+                creature.krakenGrabbed = true;
+                creature.krakenRef = this;
+                creature.isMoving = false;
+                creature.currentThought = "🐙 Xúc tu quấn chặt quá! Cứu con với Thần ơi!";
+                if (particles) {
+                  particles.spawnText(
+                    creature.x,
+                    creature.y - (creature.drawHeight || 60) - 24,
+                    "🐙 SÓI BỊ XÚC TU QUẤN! (✋ Nhấc · ⚡ Sét · 🛡 Khiên)",
+                    "#ff7a90",
+                    22
+                  );
+                }
+              }
+            }
+          }
+        }
+        return true;
+      }
+
+      if (this.phase === "active") {
+        this.activeTimer -= dt;
+
+        // Xúc tu quấn giữ Sói 4 chân (4s, rút 10% maxHp/s, KHÔNG giết ngay lập tức)
+        if (this.grabActive && creature) {
+          if ((creature.tauntShieldTimer || 0) > 0) {
+            this.releaseWolf("shield", creature, particles, sfx, island);
+            return true;
+          }
+          // Giữ Sói sát mép nước nơi xúc tu siết
+          creature.x += (this.shoreX - creature.x) * Math.min(1, dt * 7);
+          creature.y += (this.shoreY - creature.y) * Math.min(1, dt * 7);
+          const drain = creature.maxHp * 0.1 * dt;
+          creature.hp = Math.max(1, creature.hp - drain);
+          this.grabTimer -= dt;
+          if (particles && Math.random() < dt * 7) {
+            particles.spawn(creature.x + (Math.random() - 0.5) * 32, creature.y - 18, {
+              vx: (Math.random() - 0.5) * 45,
+              vy: -30 - Math.random() * 35,
+              size: 3,
+              color: "#ff5c7a",
+              life: 0.45,
+              gravity: 90,
+            });
+          }
+          if (this.grabTimer <= 0) {
+            this.releaseWolf("timeout", creature, particles, sfx, island);
+            this.phase = "retreating";
+            this.submergeTimer = this.submergeDuration;
+          }
+          return true;
+        }
+
+        // Giao chiến với Sói 2 chân (Lv 7–10): vung xúc tu phản đòn định kỳ
+        if (this.stunTimer <= 0 && creature && creature.getStageLevel() >= 7 && !creature.isStunned()) {
+          const distWolf = Math.hypot(creature.x - this.shoreX, creature.y - this.shoreY);
+          this.attackCooldown -= dt;
+          if (distWolf <= 175 && this.attackCooldown <= 0) {
+            this.attackCooldown = 1.75;
+            const slapDmg = 20 + this.waveNumber * 3;
+            creature.takeDamage(slapDmg, {
+              particles,
+              sfx,
+              triggerShake,
+              attacker: null,
+            });
+            if (particles) {
+              particles.spawnRing(creature.x, creature.y - 10, 62, "#a855f7");
+            }
+          }
+        }
+
+        if (this.activeTimer <= 0) {
+          this.phase = "retreating";
+          this.submergeTimer = this.submergeDuration;
+        }
+        return true;
+      }
+
+      // Pha "retreating"
+      this.submergeTimer -= dt;
+      if (this.submergeTimer <= 0) {
+        if (creature && creature.krakenTarget === this) creature.krakenTarget = null;
+        if (creature && creature.krakenRef === this) {
+          creature.krakenGrabbed = false;
+          creature.krakenRef = null;
+        }
+        this.alive = false;
+        return false;
+      }
+      return true;
+    }
+
+    render(ctx, creature = null) {
+      if (!this.alive) return;
+      const cx = Math.round(this.waterX);
+      const cy = Math.round(this.waterY);
+      const sx = Math.round(this.shoreX);
+      const sy = Math.round(this.shoreY);
+
+      ctx.save();
+
+      // 1. Vùng xoáy nước đen tím (hiện ở cả telegraph và active)
+      const sinkRatio =
+        this.phase === "retreating" ? Math.max(0, this.submergeTimer / this.submergeDuration) : 1.0;
+      const whirlR = this.phase === "telegraph" ? 62 + Math.sin(this.animTime * 9) * 8 : 88 * sinkRatio;
+
+      ctx.globalAlpha = 0.85 * sinkRatio;
+      ctx.fillStyle = "rgba(18, 10, 38, 0.72)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 4, whirlR * 1.15, whirlR * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let r = 0; r < 3; r++) {
+        const rot = this.animTime * (2.6 + r * 0.6) * (r % 2 === 0 ? 1 : -1);
+        ctx.strokeStyle = r === 0 ? "rgba(168, 85, 247, 0.75)" : "rgba(124, 245, 255, 0.55)";
+        ctx.lineWidth = r === 0 ? 3.5 : 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 4, whirlR * (0.55 + r * 0.25), whirlR * (0.3 + r * 0.14), 0, rot, rot + Math.PI * 1.35);
+        ctx.stroke();
+      }
+
+      if (this.phase === "telegraph") {
+        // Bóng đen khổng lồ đang trồi từ đáy biển + thanh đếm ngược cảnh báo
+        const prog = Math.max(0, Math.min(1, 1 - this.telegraphTimer / Math.max(0.1, this.telegraphDuration)));
+        ctx.fillStyle = `rgba(38, 16, 68, ${0.35 + prog * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 46 + prog * 28, 28 + prog * 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bw = 136;
+        const bh = 8;
+        const bx = cx - bw / 2;
+        const by = cy - 68;
+        ctx.fillStyle = "rgba(12, 8, 24, 0.92)";
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = "#c084fc";
+        ctx.fillRect(bx, by, Math.round(bw * prog), bh);
+
+        ctx.font = '800 13px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "rgba(8, 6, 18, 0.95)";
+        ctx.lineWidth = 3.5;
+        const warnText = `🐙 THỦY QUÁI ĐANG TRỒI LÊN! (${this.telegraphTimer.toFixed(1)}s)`;
+        ctx.strokeText(warnText, cx, by - 7);
+        ctx.fillStyle = "#ffd86b";
+        ctx.fillText(warnText, cx, by - 7);
+        ctx.restore();
+        return;
+      }
+
+      // 2. Thân / Đầu Kraken khổng lồ màu tím mực đậm nửa chìm nửa nổi (to ~2.5–3x Thần Thú)
+      const riseOffset = (1 - sinkRatio) * 58;
+      const bob = Math.sin(this.animTime * 2.8) * 4;
+      const bodyX = cx;
+      const bodyY = cy - 26 + bob + riseOffset;
+
+      if (this.hitFlash > 0) {
+        ctx.filter = "brightness(2.1) saturate(1.4)";
+      } else if (this.stunTimer > 0) {
+        ctx.filter = "hue-rotate(150deg) brightness(1.3)";
+      }
+
+      // 4 xúc tu lớn uốn lượn vươn vào mép bờ theo Math.sin
+      const dxShore = sx - bodyX;
+      const dyShore = sy - bodyY;
+      const baseAng = Math.atan2(dyShore, dxShore);
+      const tentacleCount = 4;
+      for (let i = 0; i < tentacleCount; i++) {
+        const spread = (i - (tentacleCount - 1) / 2) * 0.42;
+        const tAng = baseAng + spread;
+        const len = (118 + (i % 2) * 28) * sinkRatio;
+        const sway = Math.sin(this.animTime * (this.stunTimer > 0 ? 18 : 4.6) + i * 1.45) * 22;
+        const perpX = -Math.sin(tAng);
+        const perpY = Math.cos(tAng);
+
+        const p0x = bodyX + Math.cos(tAng) * 34;
+        const p0y = bodyY + 18 + Math.sin(tAng) * 16;
+        let p2x = bodyX + Math.cos(tAng) * len + perpX * sway;
+        let p2y = bodyY + 14 + Math.sin(tAng) * len * 0.72 + perpY * sway * 0.6;
+        if (this.grabActive && creature && (i === 1 || i === 2)) {
+          p2x = creature.x + (i === 1 ? -14 : 14);
+          p2y = creature.y - 16 + Math.sin(this.animTime * 9 + i) * 5;
+        }
+        const p1x = (p0x + p2x) * 0.5 + perpX * sway * 0.9;
+        const p1y = (p0y + p2y) * 0.5 - 24 + perpY * sway * 0.45;
+
+        // Viền tối xúc tu
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#1d0c36";
+        ctx.lineWidth = 22 * sinkRatio;
+        ctx.beginPath();
+        ctx.moveTo(p0x, p0y);
+        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+        ctx.stroke();
+
+        // Thân xúc tu tím mực đậm
+        ctx.strokeStyle = "#4c1d7a";
+        ctx.lineWidth = 15 * sinkRatio;
+        ctx.beginPath();
+        ctx.moveTo(p0x, p0y);
+        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+        ctx.stroke();
+
+        // Giác hút tím sáng dọc theo xúc tu
+        ctx.fillStyle = "#c084fc";
+        for (let k = 1; k <= 4; k++) {
+          const t = k / 5;
+          const omt = 1 - t;
+          const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
+          const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
+          ctx.beginPath();
+          ctx.arc(qx, qy + 3, 3.2 * sinkRatio, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Đầu / thân tròn khổng lồ nửa chìm nửa nổi
+      ctx.fillStyle = "#2b104d";
+      ctx.strokeStyle = "#16072b";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(bodyX, bodyY - 12, 62 * sinkRatio, 54 * sinkRatio, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(bodyX + 66 * sinkRatio, bodyY + 18 * sinkRatio);
+      ctx.ellipse(bodyX, bodyY + 18 * sinkRatio, 66 * sinkRatio, 24 * sinkRatio, 0, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Mảng khối ánh sáng pixel trên chỏm đầu
+      ctx.fillStyle = "#5b2491";
+      ctx.beginPath();
+      ctx.ellipse(bodyX - 14 * sinkRatio, bodyY - 32 * sinkRatio, 26 * sinkRatio, 16 * sinkRatio, -0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#7e3bc4";
+      ctx.fillRect(Math.round(bodyX - 24 * sinkRatio), Math.round(bodyY - 40 * sinkRatio), 10, 6);
+      ctx.fillRect(Math.round(bodyX + 18 * sinkRatio), Math.round(bodyY - 28 * sinkRatio), 8, 6);
+
+      // 2 mắt vàng phát sáng dữ tợn
+      const eyeLookX = creature ? Math.max(-4, Math.min(4, (creature.x - bodyX) * 0.025)) : 0;
+      const eyeLookY = creature ? Math.max(-2, Math.min(3, (creature.y - bodyY) * 0.02)) : 0;
+      const eyeY = bodyY - 6 * sinkRatio;
+      for (const side of [-1, 1]) {
+        const ex = bodyX + side * 24 * sinkRatio;
+        ctx.fillStyle = "rgba(255, 214, 68, 0.35)";
+        ctx.beginPath();
+        ctx.arc(ex, eyeY, 14 * sinkRatio, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffe047";
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY, 9.5 * sinkRatio, 7.5 * sinkRatio, side * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Con ngươi dọc màu đen
+        ctx.fillStyle = "#140621";
+        ctx.fillRect(Math.round(ex + eyeLookX - 2), Math.round(eyeY + eyeLookY - 5), 4, 10);
+      }
+
+      // Vòng bọt nước trắng ôm quanh chân đầu Kraken (hiệu ứng nửa chìm nửa nổi)
+      ctx.filter = "none";
+      ctx.strokeStyle = "rgba(196, 245, 255, 0.78)";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(bodyX, bodyY + 22 * sinkRatio, 72 * sinkRatio, 23 * sinkRatio, 0, 0.08, Math.PI - 0.08);
+      ctx.stroke();
+
+      // Thanh HP Kraken & nhãn cứu Sói khi đang quấn
+      if (this.phase === "active") {
+        const bw = 132;
+        const bh = 9;
+        const bx = bodyX - bw / 2;
+        const by = bodyY - 76;
+        ctx.fillStyle = "rgba(10, 8, 22, 0.92)";
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = this.stunTimer > 0 ? "#7cf5ff" : "#c084fc";
+        ctx.fillRect(bx, by, Math.round(bw * Math.max(0, this.hp / this.maxHp)), bh);
+
+        ctx.font = '800 12px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "rgba(8, 6, 18, 0.95)";
+        ctx.lineWidth = 3;
+        const title =
+          this.stunTimer > 0
+            ? `⚡ KRAKEN CHOÁNG (${this.hp}/${this.maxHp})`
+            : `🐙 THỦY QUÁI KRAKEN (${this.hp}/${this.maxHp})`;
+        ctx.strokeText(title, bodyX, by - 6);
+        ctx.fillStyle = "#f3d5ff";
+        ctx.fillText(title, bodyX, by - 6);
+
+        if (this.grabActive && creature) {
+          const hint = `🐙 ĐANG QUẤN SÓI (${this.grabTimer.toFixed(1)}s) · ✋ Nhấc Sói | ⚡ Sét | 🛡 Khiên!`;
+          ctx.strokeText(hint, Math.round(creature.x), Math.round(creature.y - (creature.drawHeight || 64) - 34));
+          ctx.fillStyle = "#ffe880";
+          ctx.fillText(hint, Math.round(creature.x), Math.round(creature.y - (creature.drawHeight || 64) - 34));
+        }
+      }
+
+      ctx.restore();
+    }
+
+    /** Vẽ lớp xúc tu siết đè lên thân Sói sau drawList để tạo cảm giác quấn chặt thực sự */
+    renderGrabOverlay(ctx, creature) {
+      if (!this.alive || !this.grabActive || !creature) return;
+      const wx = Math.round(creature.x);
+      const wy = Math.round(creature.y - (creature.drawHeight || 56) * 0.35);
+      const pulse = Math.sin(this.animTime * 11) * 3;
+      ctx.save();
+      for (let band = 0; band < 2; band++) {
+        const yOff = wy + (band === 0 ? -8 : 8) + pulse * (band === 0 ? 1 : -1);
+        ctx.strokeStyle = "#1c0a34";
+        ctx.lineWidth = 11;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.ellipse(wx, yOff, 26, 9, band === 0 ? 0.16 : -0.14, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#5b218e";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.ellipse(wx, yOff, 26, 9, band === 0 ? 0.16 : -0.14, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+
+        ctx.fillStyle = "#d8b4fe";
+        ctx.beginPath();
+        ctx.arc(wx - 10, yOff + 6, 2.5, 0, Math.PI * 2);
+        ctx.arc(wx + 8, yOff + 7, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
   global.BW2 = global.BW2 || {};
   global.BW2.ENEMY_DEFS = ENEMY_DEFS;
   global.BW2.createEnemySprites = createEnemySprites;
@@ -2261,4 +2964,6 @@
   global.BW2.MilitiaUnit = MilitiaUnit;
   global.BW2.Projectile = Projectile;
   global.BW2.WaveManager = WaveManager;
+  global.BW2.FishSchool = FishSchool;
+  global.BW2.KrakenBoss = KrakenBoss;
 })(window);

@@ -736,13 +736,14 @@
         onLandedOnLand,
         onPlantGrain,
         onBuildingComplete,
+        bloomBoostMult = 1,
       } = ctxObj;
 
       if (!this.alive) return;
       this._schoolSpeedMult =
         village && typeof village.getSchoolSpeedMult === "function" ? village.getSchoolSpeedMult() : 1;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
-      if (this.breedCooldown > 0) this.breedCooldown = Math.max(0, this.breedCooldown - dt);
+      if (this.breedCooldown > 0) this.breedCooldown = Math.max(0, this.breedCooldown - dt * bloomBoostMult);
       if (this.workBoostTimer > 0) {
         this.workBoostTimer = Math.max(0, this.workBoostTimer - dt);
         if (this.workBoostTimer <= 0) this.workBoostKind = null;
@@ -812,9 +813,9 @@
         }
       }
 
-      // Quá trình em bé lớn lên thành dân trưởng thành (sau ~25 giây, nhanh hơn khi có Trường Học!)
+      // Quá trình em bé lớn lên thành dân trưởng thành (sau ~25 giây, nhanh hơn khi có Trường Học & Phước Sinh Sôi!)
       if (this.isChild) {
-        this.childAgeTimer -= dt * this._schoolSpeedMult;
+        this.childAgeTimer -= dt * this._schoolSpeedMult * bloomBoostMult;
         const growRatio = Math.max(0, Math.min(1, 1 - this.childAgeTimer / 25.0));
         this.drawHeight = Math.round(11 + growRatio * 5);
         if (this.childAgeTimer <= 0) {
