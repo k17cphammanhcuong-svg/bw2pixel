@@ -453,6 +453,15 @@
 
       // Cơ chế chờ Khen/Phạt đã loại bỏ hoàn toàn (thay bằng Thỉnh Ý Thần Linh 1 lần)
       this.learningWindow = null;
+      // Cửa sổ 8 giây ghi nhớ lời khen khi vuốt ve Sói sau hành động tốt/hữu ích
+      this.recentGoodAction = null;
+      this.actionTendencies = {
+        HELP_VILLAGE: 50,
+        DEFEND_VILLAGE: 50,
+        ENTERTAIN_VILLAGERS: 50,
+        EAT_GRAIN: 50,
+        CAST_RAIN: 50,
+      };
       this.currentThought = "Tò mò khám phá hòn đảo...";
       this.memoryLog = ["Khởi đầu: Sói Con háo hức khám phá hòn đảo cùng 2 cặp nông dân."];
 
@@ -1312,10 +1321,43 @@
       return wasEvil !== nowEvil;
     }
 
+    /** Ghi nhận hành động tốt/hữu ích vừa hoàn thành để thưởng thêm +12 xu hướng nếu Thần vuốt ve trong 8 giây */
+    recordHelpfulAction(action, label = null) {
+      if (!action) return;
+      this.recentGoodAction = {
+        action,
+        label: label || ACTION_LABELS[action] || action,
+        timer: 8.0,
+      };
+    }
+
+    /** Kích hoạt thưởng lời khen khi vuốt ve trong vòng 8 giây sau hành động tốt/hữu ích */
+    applyPetPraiseBonus(particles, sfx) {
+      if (!this.recentGoodAction || this.recentGoodAction.timer <= 0) return false;
+      const act = this.recentGoodAction.action;
+      if (!this.actionTendencies) this.actionTendencies = {};
+      this.actionTendencies[act] = Math.min(100, (this.actionTendencies[act] || 50) + 12);
+      if (this.weights && typeof this.weights[act] === "number") {
+        this.weights[act] = Math.min(3.0, Number((this.weights[act] + 0.36).toFixed(2)));
+      }
+      this.shiftPersonality({ kindness: +3, diligence: +3 }, particles, null);
+      this.recentGoodAction = null;
+      if (sfx) sfx.learn(true);
+      if (particles) {
+        particles.spawnText(this.x, this.y - this.drawHeight - 20, "✨ Sói ghi nhớ lời khen!", "#ffe880", 23);
+      }
+      this.currentThought = "Thần khen ngợi đúng lúc — con sẽ ghi nhớ và chăm làm việc tốt này hơn!";
+      this.pushLog(`✨ Sói ghi nhớ lời khen! (+12 xu hướng ${ACTION_LABELS[act] || act})`);
+      return true;
+    }
+
     /** Đã loại bỏ hoàn toàn cơ chế chờ Khen/Phạt sau hành động (thay bằng Thỉnh Ý 1 lần) */
-    openLearningWindow() {
+    openLearningWindow(action) {
       this.learningWindow = null;
       this.decisionCooldown = Math.min(this.decisionCooldown || 2.5, 3.5);
+      if (action && ["HELP_VILLAGE", "DEFEND_VILLAGE", "ENTERTAIN_VILLAGERS", "CAST_RAIN"].includes(action)) {
+        this.recordHelpfulAction(action);
+      }
     }
 
     shiftPersonality(deltas = {}, particles = null, sfx = null) {
@@ -3485,6 +3527,10 @@
         return;
       }
 
+      if (this.applyPetPraiseBonus(particles, sfx)) {
+        return;
+      }
+
       if (this.learningWindow && this.learningWindow.timer > 0) {
         const act = this.learningWindow.action;
         this.weights[act] = Math.min(3.0, Number((this.weights[act] + 0.45).toFixed(2)));
@@ -3624,6 +3670,10 @@
           this.heal(25);
           this.addGrowth(2.5, particles, sfx);
           this.resolveThinking(true, ctxObj);
+          return true;
+        }
+
+        if (this.applyPetPraiseBonus(particles, sfx)) {
           return true;
         }
 
@@ -4720,6 +4770,10 @@
       if (this.shameTimer > 0) this.shameTimer = Math.max(0, this.shameTimer - dt);
       if (this.shockTimer > 0) this.shockTimer = Math.max(0, this.shockTimer - dt);
       if (this.helpCooldown > 0) this.helpCooldown = Math.max(0, this.helpCooldown - dt);
+      if (this.recentGoodAction) {
+        this.recentGoodAction.timer -= dt;
+        if (this.recentGoodAction.timer <= 0) this.recentGoodAction = null;
+      }
       if (this.miracleCooldown > 0) this.miracleCooldown = Math.max(0, this.miracleCooldown - dt);
       if (this.spellCooldown > 0) this.spellCooldown = Math.max(0, this.spellCooldown - dt);
       if (this.observeSpellTimer > 0) this.observeSpellTimer = Math.max(0, this.observeSpellTimer - dt);
@@ -4849,6 +4903,7 @@
               onKrakenDefeated,
             });
             this.addUltCharge(9);
+            this.recordHelpfulAction("DEFEND_VILLAGE", "đánh Thủy Quái Kraken");
             if (triggerShake) triggerShake(isCrit ? 8 : 5, 0.16);
           }
         }

@@ -819,5 +819,212 @@ test("Village enforces MAX_TOTAL_POP (45), BUILDING_LIMITS, and demolishBuilding
   assert.equal(village.reservePop, 2, "reservePop trimmed to newMaxPop - visibleAlive");
 });
 
+test("Villager Builder Smart Fallback, School speed & emote, Kraken flee, and Wolf 8s pet praise window", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Villager, Resource, Building, TownAltar, VillageManager, KrakenBoss, Creature } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getZoneAt: () => "town",
+    getIslandField: () => 0.4,
+    getRandomWalkablePoint: () => ({ x: 520, y: 520 }),
+  };
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+
+  // 1. School work-speed boost (+20% Lv1, +30% Lv2) & 📖 emote
+  const farmer = new Villager({ id: "v_school", gender: "female", x: 520, y: 500, profession: "farmer" });
+  farmer.update(0.1, { island, villagers: [farmer], village, enemies: [], resources: [] });
+  assert.equal(farmer.getWorkSpeedMult(), 1.0, "Base work speed is 1.0 without school");
+
+  const school = new Building({ type: "school", x: 540, y: 500, sprites: {}, built: true, level: 1 });
+  village.buildings.push(school);
+  farmer._schoolEmoteTimer = 0.05;
+  farmer.update(0.1, { island, villagers: [farmer], village, enemies: [], resources: [] });
+  assert.ok(Math.abs(farmer.getWorkSpeedMult() - 1.2) < 0.001, "1 Lv1 school grants +20% work speed");
+  assert.equal(farmer.emote && farmer.emote.symbol, "📖", "Villager shows 📖 emote when school exists");
+
+  school.level = 2;
+  farmer.update(0.1, { island, villagers: [farmer], village, enemies: [], resources: [] });
+  assert.ok(Math.abs(farmer.getWorkSpeedMult() - 1.3) < 0.001, "Lv2 school grants +30% work speed");
+
+  // 2. Builder Smart Fallback: when all buildings are built & healthy, builder harvests nearby grain
+  const builder = new Villager({ id: "v_builder", gender: "male", x: 600, y: 500, profession: "builder" });
+  const grainNode = new Resource({ id: "r_grain", kind: "grain", x: 612, y: 500, sprites: {} });
+  const villageGrainBefore = village.grain;
+  for (let i = 0; i < 4; i++) {
+    builder.update(0.5, { island, villagers: [builder], village, enemies: [], resources: [grainNode] });
+  }
+  assert.ok(
+    builder.carrying === "grain" || village.grain > villageGrainBefore,
+    "Idle builder with no unbuilt/damaged buildings must harvest nearby grain"
+  );
+
+  // 3. Coastal Kraken flee (< 180px) moves villager inland toward centerX/centerY with '!' emote
+  const coastalVillager = new Villager({ id: "v_coast", gender: "male", x: 760, y: 500, profession: "lumberjack" });
+  const kraken = new KrakenBoss({ shoreX: 820, shoreY: 500, waterX: 880, waterY: 500 });
+  const xBefore = coastalVillager.x;
+  coastalVillager.update(0.25, { island, villagers: [coastalVillager], village, enemies: [], resources: [], kraken });
+  assert.ok(coastalVillager.x < xBefore, "Villager within 180px of Kraken must run inland toward island center");
+  assert.equal(coastalVillager.emote && coastalVillager.emote.symbol, "!", "Fleeing villager displays panic '!' emote");
+
+  // 4. Wolf 8-second pet praise window adds +12 tendency, floats praise text, and expires after 8s
+  const wolf = new Creature(500, 500);
+  const floatTexts = [];
+  const particles = {
+    spawn() {},
+    spawnRing() {},
+    spawnText(_x, _y, text) { floatTexts.push(text); },
+  };
+  const sfx = { praise() {}, pet() {}, good() {}, chime() {}, reward() {}, learn() {} };
+
+  wolf.recordHelpfulAction("HELP_VILLAGE", "giúp dân");
+  assert.ok(wolf.recentGoodAction && wolf.recentGoodAction.timer === 8.0);
+  const tendBefore = wolf.actionTendencies.HELP_VILLAGE || 50;
+  wolf.onPet(particles, sfx);
+  assert.equal(wolf.actionTendencies.HELP_VILLAGE, tendBefore + 12, "Petting within 8s grants +12 tendency");
+  assert.equal(wolf.recentGoodAction, null, "Praise window clears after being claimed");
+  assert.ok(floatTexts.some((t) => t.includes("✨ Sói ghi nhớ lời khen!")), "Floats praise memory text");
+
+  // Expiry after 8s
+  wolf.recordHelpfulAction("DEFEND_VILLAGE", "bảo vệ làng");
+  const tendDefBefore = wolf.actionTendencies.DEFEND_VILLAGE || 50;
+  wolf.update(8.5, { island, resources: [], villagers: [], village, enemies: [], kraken: null });
+  assert.equal(wolf.recentGoodAction, null, "Praise window expires after 8 seconds");
+  wolf.onPet(particles, sfx);
+  assert.equal(wolf.actionTendencies.DEFEND_VILLAGE || 50, tendDefBefore, "Petting after 8s does not grant +12 bonus");
+});
+
+test("Đợt 2 balance: Miner +25% stone bonus, Dock+Market trade bonus, Early Wave +10💎, and Endless Grand Trial", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Villager, Building, TownAltar, VillageManager, WaveManager, Creature } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getZoneAt: () => "town",
+    getIslandField: () => 0.4,
+    getRandomWalkablePoint: () => ({ x: 520, y: 520 }),
+  };
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(520, 520);
+
+  const floatTexts = [];
+  const particles = {
+    spawn() {},
+    spawnBurst() {},
+    spawnRing() {},
+    spawnText(_x, _y, text) { floatTexts.push(text); },
+  };
+  const sfx = { pickup() {}, warHorn() {}, victory() {} };
+
+  // 1. Miner stone delivery: 18 baseline, 23 (+25%) with School or Granary Lv >= 2
+  const miner = new Villager({ id: "v_miner", gender: "male", x: 545, y: 514, profession: "miner" });
+  miner.carrying = "stone";
+  village.stone = 0;
+  miner.update(0.2, { island, villagers: [miner], village, enemies: [], resources: [], particles, sfx });
+  assert.equal(village.stone, 18, "Base miner delivery awards 18 stone");
+
+  const granary = new Building({ type: "granary", x: 600, y: 500, sprites: {}, built: true, level: 2 });
+  village.buildings.push(granary);
+  miner.x = 545;
+  miner.y = 514;
+  miner.carrying = "stone";
+  village.stone = 0;
+  miner.update(0.2, { island, villagers: [miner], village, enemies: [], resources: [], particles, sfx });
+  assert.equal(village.stone, 23, "Granary Lv2 grants +25% stone delivery (23)");
+
+  // 2. Dock + Market 30% fish trade bonus (+4 Stone or +2 Diamonds)
+  const dock = new Building({ type: "dock", x: 700, y: 500, sprites: {}, built: true, level: 1 });
+  const market = new Building({ type: "market", x: 650, y: 500, sprites: {}, built: true, level: 1 });
+  village.buildings.push(dock, market);
+
+  // Roll Stone (+4)
+  dock.dockTimer = 0.05;
+  village.stone = 10;
+  const seqStone = [0.1, 0.2];
+  let idxS = 0;
+  dock.update(0.1, particles, { village, creature: wolf, sfx, weatherKind: "sunny", rng: () => seqStone[idxS++] ?? 0.9 });
+  assert.equal(village.stone, 14, "Dock + Market trade roll grants +4 Stone");
+
+  // Roll Diamonds (+2)
+  dock.dockTimer = 0.05;
+  wolf.equipment.essence = 10;
+  const seqDia = [0.1, 0.8];
+  let idxD = 0;
+  dock.update(0.1, particles, { village, creature: wolf, sfx, weatherKind: "sunny", rng: () => seqDia[idxD++] ?? 0.9 });
+  assert.equal(wolf.equipment.essence, 12, "Dock + Market trade roll grants +2 Diamonds");
+
+  // 3. Early wave call (> 15s remaining -> +15 Mana & +10 Diamonds)
+  const wm = new WaveManager(island);
+  wm.state = "COUNTDOWN";
+  wm.countdown = 42;
+  village.mana = 20;
+  wolf.equipment.essence = 5;
+  floatTexts.length = 0;
+  wm.callWaveNow(village, particles, sfx, wolf);
+  assert.equal(village.mana, 35, "Early wave call awards +15 Mana");
+  assert.equal(wolf.equipment.essence, 15, "Early wave call (>15s) awards +10 Diamonds");
+  assert.ok(floatTexts.some((t) => t === "⚔ Gọi đợt sớm! +15 Niềm Tin · +10💎"));
+
+  // Late call (<= 15s remaining -> +15 Mana, +0 Diamonds)
+  wm.state = "COUNTDOWN";
+  wm.countdown = 12;
+  wolf.equipment.essence = 5;
+  wm.callWaveNow(village, particles, sfx, wolf);
+  assert.equal(wolf.equipment.essence, 5, "Wave call with <=15s remaining does not award +10 Diamonds");
+
+  // 4. Endless Grand Trial every 5 waves from wave 15
+  assert.equal(wm.isGrandTrialWave(10), false);
+  assert.equal(wm.isGrandTrialWave(14), false);
+  assert.equal(wm.isGrandTrialWave(15), true);
+  assert.equal(wm.isGrandTrialWave(20), true);
+  assert.equal(wm.isGrandTrialWave(21), false);
+
+  wm.waveNumber = 15;
+  wm.state = "WARNING";
+  wm.warningTimer = 0.05;
+  wm.activeBeach = wm.beaches[0];
+  let startedPayload = null;
+  floatTexts.length = 0;
+  wm.update(0.1, {
+    island,
+    creature: wolf,
+    villagers: [],
+    village,
+    resources: [],
+    militia: [],
+    particles,
+    sfx,
+    onWaveStarted: (waveNum, info) => {
+      startedPayload = { waveNum, info };
+    },
+  });
+  assert.ok(startedPayload && startedPayload.waveNum === 15 && startedPayload.info.isGrandTrial === true);
+  assert.ok(floatTexts.some((t) => t.includes("🔥 ĐẠI THỬ THÁCH ĐỢT 15!")));
+});
+
+
+
 
 

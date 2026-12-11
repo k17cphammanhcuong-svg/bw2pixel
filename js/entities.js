@@ -557,6 +557,7 @@
       this.breedingPartner = null;
       this.breedingTimeout = 0;
       this._schoolSpeedMult = 1;
+      this._schoolEmoteTimer = 6 + Math.random() * 8;
       this.isStranded = false;
     }
 
@@ -633,7 +634,7 @@
       return false;
     }
 
-    setProfession(job, particles, sfx) {
+    setProfession(job, particles, sfx, opts = null) {
       if (this.isChild) {
         if (particles) particles.spawnText(this.x, this.y - 22, "Em bé cần lớn trước!", "#ffe27a", 18);
         return;
@@ -667,7 +668,8 @@
       if (sfx) sfx.assignJob();
       if (particles) {
         particles.spawnRing(this.x, this.y, 38, info.color);
-        particles.spawnText(this.x, this.y - this.drawHeight - 18, info.label.toUpperCase() + "!", info.color, 20);
+        const labelText = opts && opts.customText ? opts.customText : info.label.toUpperCase() + "!";
+        particles.spawnText(this.x, this.y - this.drawHeight - 18, labelText, info.color, 20);
       }
     }
 
@@ -730,6 +732,7 @@
         village,
         resources,
         enemies = [],
+        kraken = null,
         particles,
         sfx,
         onSplashInSea,
@@ -740,8 +743,35 @@
       } = ctxObj;
 
       if (!this.alive) return;
-      this._schoolSpeedMult =
+      // Hiệu ứng Trường Học: +20% tốc độ làm việc cơ bản + 10% mỗi cấp Trường học (Lv 1 -> 1.2x, Lv 2 -> 1.3x, Lv 3 -> 1.4x)
+      let schoolBonus = 0;
+      let builtSchools = null;
+      if (village && Array.isArray(village.buildings)) {
+        builtSchools = village.buildings.filter((b) => b && b.alive && b.built && b.type === "school");
+        if (builtSchools.length > 0) {
+          let maxSchoolLv = 1;
+          for (const sc of builtSchools) {
+            maxSchoolLv = Math.max(maxSchoolLv, Math.max(1, Math.floor(sc.level || 1)));
+          }
+          schoolBonus = Math.min(0.75, 0.2 + (maxSchoolLv - 1) * 0.1 + Math.max(0, builtSchools.length - 1) * 0.1);
+        }
+      }
+      const villageSchoolMult =
         village && typeof village.getSchoolSpeedMult === "function" ? village.getSchoolSpeedMult() : 1;
+      this._schoolSpeedMult = Math.max(1 + schoolBonus, villageSchoolMult);
+      const workDt = dt * this.getWorkSpeedMult();
+      if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
+        const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);
+        if (this.profession || nearSchool) {
+          this._schoolEmoteTimer = (this._schoolEmoteTimer || 8) - dt * (nearSchool ? 2.2 : 1.0);
+          if (this._schoolEmoteTimer <= 0) {
+            this._schoolEmoteTimer = 11 + Math.random() * 10;
+            if (!this.emote) {
+              this.showEmote("📖", "#8ceeff", 1.7);
+            }
+          }
+        }
+      }
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.breedCooldown > 0) this.breedCooldown = Math.max(0, this.breedCooldown - dt * bloomBoostMult);
       if (this.workBoostTimer > 0) {
@@ -864,6 +894,36 @@
         }
       }
 
+      // Dân ven biển hoảng hốt chạy lùi vào trong đảo khi Thủy Quái Kraken cảnh báo hoặc trồi lên gần bờ (< 180px)
+      const kPhase = kraken && (kraken.phase || kraken.state);
+      if (kraken && kraken.alive && (kPhase === "telegraph" || kPhase === "active" || kPhase === "grabbing" || kraken.grabActive)) {
+        const kx = Number.isFinite(kraken.shoreX) ? kraken.shoreX : kraken.waterX;
+        const ky = Number.isFinite(kraken.shoreY) ? kraken.shoreY : kraken.waterY;
+        const distK = Math.hypot(this.x - kx, this.y - ky);
+        if (distK < 180) {
+          const toCenterAng = Math.atan2((island.centerY || 864) - this.y, (island.centerX || 1440) - this.x);
+          const awayAng = Math.atan2(this.y - ky, this.x - kx);
+          const fleeVx = Math.cos(toCenterAng) * 0.72 + Math.cos(awayAng) * 0.28;
+          const fleeVy = Math.sin(toCenterAng) * 0.72 + Math.sin(awayAng) * 0.28;
+          const fleeAng = Math.atan2(fleeVy, fleeVx);
+          const spd = this.speed * 1.48;
+          const nx = this.x + Math.cos(fleeAng) * spd * dt;
+          const ny = this.y + Math.sin(fleeAng) * spd * dt;
+          if (island.isOnLand(nx, ny)) {
+            this.x = nx;
+            this.y = ny;
+            this.isMoving = true;
+            this.updateFacing(Math.cos(fleeAng) * spd);
+          } else {
+            this.moveStep(island.centerX || 1440, island.centerY || 864, spd, dt, island);
+          }
+          if (!this.emote || this.emote.symbol !== "!") {
+            this.showEmote("!", "#d08cff", 1.2);
+          }
+          return;
+        }
+      }
+
       // Lễ Hội Làng: dân rảnh hoặc tín đồ tụ tập nhảy múa hân hoan quanh Đền Thờ sinh thêm Niềm Tin!
       if (!this.isChild && village && village.festivalTimer > 0 && village.altar && (!this.profession || this.profession === "worshipper")) {
         const altar = village.altar;
@@ -954,7 +1014,7 @@
           } else {
             this.isMoving = false;
             this.updateFacing(tr.x - this.x);
-            this.workTick += dt;
+            this.workTick += workDt;
             if (this.workTick >= 0.5) {
               this.workTick = 0;
               tr.chopHp -= 1;
@@ -992,9 +1052,24 @@
           const dropY = altar.y + 14;
           if (this.moveStep(dropX, dropY, this.speed * 1.12, dt, island)) {
             this.carrying = null;
-            village.addStone(18);
+            const hasStoneBonus =
+              village &&
+              Array.isArray(village.buildings) &&
+              village.buildings.some(
+                (b) => b && b.alive && b.built && (b.type === "school" || (b.type === "granary" && (b.level || 1) >= 2))
+              );
+            const stoneYield = hasStoneBonus ? Math.round(18 * 1.25) : 18;
+            village.addStone(stoneYield);
             if (sfx) sfx.pickup();
-            if (particles) particles.spawnText(altar.x, altar.y - 84, "+18 Đá", "#b8dcf5", 20);
+            if (particles) {
+              particles.spawnText(
+                altar.x,
+                altar.y - 84,
+                hasStoneBonus ? `+${stoneYield} Đá (+25%)` : `+${stoneYield} Đá`,
+                "#b8dcf5",
+                20
+              );
+            }
           }
           return;
         }
@@ -1016,7 +1091,7 @@
           } else {
             this.isMoving = false;
             this.updateFacing(ore.x - this.x);
-            this.workTick += dt;
+            this.workTick += workDt;
             if (this.workTick >= 0.55) {
               this.workTick = 0;
               this.mineHits = (this.mineHits || 0) + 1;
@@ -1091,7 +1166,7 @@
           } else {
             this.isMoving = false;
             this.updateFacing(gr.x - this.x);
-            this.workTick += dt;
+            this.workTick += workDt;
             if (this.workTick >= 1.1) {
               this.workTick = 0;
               // Thu hoạch hạt lúa & gieo lại 1 bó mới gần đó nếu còn ít lúa
@@ -1152,41 +1227,127 @@
         return;
       }
 
-      /* -------------------- NGHỀ 4: THỢ XÂY (BUILDER — XÂY MỚI & SỬA CHỮA) -------------------- */
+      /* -------------------- NGHỀ 4: THỢ XÂY (BUILDER — XÂY MỚI, SỬA CHỮA & PHỤ VIỆC KHI RẢNH) -------------------- */
       if (this.profession === "builder") {
-        const targetInvalid =
-          !this.workTarget ||
-          !this.workTarget.alive ||
-          (this.workTarget.built && this.workTarget.hp >= this.workTarget.maxHp);
-        if (targetInvalid) {
-          const sites = village.buildings.filter((b) => b.alive && !b.built);
-          const damaged = village.buildings.filter((b) => b.alive && b.built && b.hp < b.maxHp);
-          this.workTarget = sites.length > 0 ? this.findNearest(sites) : this.findNearest(damaged);
-          this.workTick = 0;
-        }
-
-        if (this.workTarget) {
-          const site = this.workTarget;
-          const bx = site.x + (this.x < site.x ? -44 : 44);
-          const by = site.y + 8;
-          if (Math.hypot(bx - this.x, by - this.y) > 16) {
-            this.moveStep(bx, by, this.speed * 1.2, dt, island);
-          } else {
-            this.isMoving = false;
-            this.updateFacing(site.x - this.x);
-            this.workTick += dt;
-            if (this.workTick >= 0.45) {
-              this.workTick = 0;
-              const done = !site.built
-                ? site.addBuildWork(particles, sfx, onBuildingComplete)
-                : site.repair(22, particles, sfx);
-              if (done) {
-                this.workTarget = null;
-                this.showEmote("★", "#9ef5c8", 1.8);
-              }
-            }
+        // Nếu đang mang tài nguyên phụ việc về kho/đền thì giao xong trước
+        if (this.carrying === "grain") {
+          const granaries = village.buildings.filter((b) => b.alive && b.built && b.type === "granary");
+          const depot = granaries.length > 0 ? this.findNearest(granaries) : village.altar;
+          const dropX = depot.x + (this.x < depot.x ? -44 : 44);
+          const dropY = depot.y + 12;
+          if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
+            this.carrying = null;
+            const gained = Math.round(20 * village.getGrainMultiplier());
+            village.addGrain(20);
+            if (sfx) sfx.pickup();
+            if (particles) particles.spawnText(depot.x, depot.y - 78, `+${gained} Lúa`, "#ffe27a", 19);
           }
           return;
+        }
+        if (this.carrying === "wood") {
+          const altar = village.altar;
+          const dropX = altar.x + (this.x < altar.x ? -46 : 46);
+          const dropY = altar.y + 14;
+          if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
+            this.carrying = null;
+            village.addWood(25);
+            if (sfx) sfx.pickup();
+            if (particles) particles.spawnText(altar.x, altar.y - 84, "+25 Gỗ", "#e8be72", 19);
+          }
+          return;
+        }
+
+        const sites = village.buildings.filter((b) => b.alive && !b.built);
+        const damaged = village.buildings.filter((b) => b.alive && b.built && b.hp < b.maxHp);
+        const hasBuildWork = sites.length > 0 || damaged.length > 0;
+
+        if (hasBuildWork) {
+          const isBuildTarget =
+            this.workTarget &&
+            this.workTarget.entityType !== "resource" &&
+            this.workTarget.alive &&
+            (!this.workTarget.built || this.workTarget.hp < this.workTarget.maxHp);
+          if (!isBuildTarget) {
+            this.workTarget = sites.length > 0 ? this.findNearest(sites) : this.findNearest(damaged);
+            this.workTick = 0;
+          }
+          if (this.workTarget) {
+            const site = this.workTarget;
+            const bx = site.x + (this.x < site.x ? -44 : 44);
+            const by = site.y + 8;
+            if (Math.hypot(bx - this.x, by - this.y) > 16) {
+              this.moveStep(bx, by, this.speed * 1.2, dt, island);
+            } else {
+              this.isMoving = false;
+              this.updateFacing(site.x - this.x);
+              this.workTick += workDt;
+              if (this.workTick >= 0.45) {
+                this.workTick = 0;
+                const done = !site.built
+                  ? site.addBuildWork(particles, sfx, onBuildingComplete)
+                  : site.repair(22, particles, sfx);
+                if (done) {
+                  this.workTarget = null;
+                  this.showEmote("★", "#9ef5c8", 1.8);
+                }
+              }
+            }
+            return;
+          }
+        } else {
+          // Smart Fallback: Thợ Xây không có công trình -> tự đi thu hoạch Lúa hoặc chặt Gỗ gần nhất
+          const validRes =
+            this.workTarget &&
+            this.workTarget.entityType === "resource" &&
+            this.workTarget.alive &&
+            !this.workTarget.isHeld &&
+            !this.workTarget.isAirborne &&
+            (this.workTarget.kind === "grain" || this.workTarget.kind === "tree");
+          if (!validRes) {
+            const gatherables = resources.filter(
+              (r) =>
+                r.alive &&
+                (r.kind === "grain" || r.kind === "tree") &&
+                !r.isHeld &&
+                !r.isAirborne &&
+                r.growScale >= 0.8
+            );
+            this.workTarget = this.findNearest(gatherables);
+            this.workTick = 0;
+          }
+          if (this.workTarget) {
+            const res = this.workTarget;
+            const dist = Math.hypot(res.x - this.x, res.y - this.y);
+            const reach = res.kind === "tree" ? 34 : 28;
+            if (dist > reach) {
+              this.moveStep(res.x, res.y, this.speed * 1.12, dt, island);
+            } else {
+              this.isMoving = false;
+              this.updateFacing(res.x - this.x);
+              this.workTick += workDt;
+              if (res.kind === "grain") {
+                if (this.workTick >= 1.1) {
+                  this.workTick = 0;
+                  res.shakeTimer = 0.2;
+                  this.carrying = "grain";
+                  this.workTarget = null;
+                  this.showEmote("🌾", "#ffe27a", 1.1);
+                }
+              } else if (this.workTick >= 0.5) {
+                this.workTick = 0;
+                res.chopHp -= 1;
+                res.shakeTimer = 0.18;
+                if (sfx) sfx.chop();
+                if (res.chopHp <= 0) {
+                  res.alive = false;
+                  this.workTarget = null;
+                  this.carrying = "wood";
+                  this.showEmote("🪵", "#d9a466", 1.1);
+                }
+              }
+            }
+            return;
+          }
         }
       }
 

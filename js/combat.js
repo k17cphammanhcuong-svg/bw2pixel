@@ -1740,24 +1740,37 @@
       return predator;
     }
 
-    /** Gọi đợt xâm lăng sớm để thử thách hoặc nhận thưởng +15 Mana */
-    callWaveNow(village, particles, sfx) {
+    /** Kiểm tra xem đợt hiện tại có phải Đại Thử Thách Chế Độ Vô Tận (đợt >= 15 và chia hết cho 5) không */
+    isGrandTrialWave(w = this.waveNumber) {
+      return w >= 15 && w % 5 === 0;
+    }
+
+    /** Gọi đợt xâm lăng sớm để thử thách hoặc nhận thưởng +15 Mana (+10 Kim Cương nếu còn > 15s) */
+    callWaveNow(village, particles, sfx, creature = null) {
       if (this.state === "ACTIVE") return false;
       if (this.state === "COUNTDOWN") {
+        const earlyDiamondBonus = this.countdown > 15;
         this.waveNumber += 1;
         this.activeBeach = this.pickBeach();
         this.state = "WARNING";
         this.warningTimer = 3.5; // Cảnh báo nhanh 3.5s khi chủ động gọi đợt!
         if (village) village.addMana(15);
+        if (earlyDiamondBonus && creature && creature.equipment) {
+          creature.equipment.essence = (creature.equipment.essence || 0) + 10;
+        }
         if (sfx) sfx.warHorn();
         if (particles && this.activeBeach) {
           particles.spawnRing(this.activeBeach.spawnX, this.activeBeach.spawnY, 130, "#ff5c47");
+          const tx = village && village.altar ? village.altar.x : this.activeBeach.inlandX;
+          const ty = village && village.altar ? village.altar.y - 96 : this.activeBeach.inlandY - 40;
           particles.spawnText(
-            this.activeBeach.inlandX,
-            this.activeBeach.inlandY - 40,
-            `GỌI ĐỢT ${this.waveNumber} SỚM! (+15 MANA)`,
-            "#ffe27a",
-            28
+            tx,
+            ty,
+            earlyDiamondBonus
+              ? "⚔ Gọi đợt sớm! +15 Niềm Tin · +10💎"
+              : `GỌI ĐỢT ${this.waveNumber} SỚM! (+15 MANA)`,
+            earlyDiamondBonus ? "#9be8ff" : "#ffe27a",
+            26
           );
         }
         return true;
@@ -1769,7 +1782,7 @@
       return false;
     }
 
-    spawnWaveEnemies(particles, sfx) {
+    spawnWaveEnemies(particles, sfx, onWaveStarted = null) {
       const w = this.waveNumber;
       const beach = this.activeBeach || this.beaches[0];
       const hpScale = 1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.08;
@@ -1839,12 +1852,15 @@
       });
 
       this.state = "ACTIVE";
+      const isGrandTrial = this.isGrandTrialWave(w);
       if (sfx) sfx.warHorn();
       if (particles) {
         const isTiger = isBossWave && bossKind === "rival_tiger";
         const isBear = isBossWave && bossKind === "rival_bear";
-        const ringCol = isTiger ? "#ff7a38" : isBear ? "#66e8ff" : isBossWave ? "#ff3b6b" : "#ff6838";
-        const bannerTxt = isTiger
+        const ringCol = isGrandTrial ? "#ff5277" : isTiger ? "#ff7a38" : isBear ? "#66e8ff" : isBossWave ? "#ff3b6b" : "#ff6838";
+        const bannerTxt = isGrandTrial
+          ? `🔥 ĐẠI THỬ THÁCH ĐỢT ${w}!`
+          : isTiger
           ? `🔥 ĐỢT ${w}: SỨ GIẢ THẦN THÚ ĐỊCH — HỔ LỬA VÔ DIỆN ĐỔ BỘ!`
           : isBear
             ? `❄️ ĐỢT ${w}: SỨ GIẢ THẦN THÚ ĐỊCH — GẤU BĂNG BẮC CỰC ĐỔ BỘ!`
@@ -1853,14 +1869,17 @@
               : isBossWave
                 ? `⚠ ĐỢT ${w}: BOSS HẢI QUÁI CỰ THÚ ĐỔ BỘ!`
               : `⚠ ĐỢT ${w} ĐỔ BỘ TẠI ${beach.name.toUpperCase()}!`;
-        particles.spawnRing(beach.spawnX, beach.spawnY, isBossWave ? 200 : 130, ringCol);
+        particles.spawnRing(beach.spawnX, beach.spawnY, isGrandTrial ? 230 : isBossWave ? 200 : 130, ringCol);
         particles.spawnText(
           beach.inlandX,
           beach.inlandY - 56,
           bannerTxt,
           ringCol,
-          isBossWave ? 29 : 26
+          isGrandTrial ? 31 : isBossWave ? 29 : 26
         );
+      }
+      if (typeof onWaveStarted === "function") {
+        onWaveStarted(w, { isGrandTrial, isBossWave, bossKind });
       }
     }
 
@@ -1889,7 +1908,7 @@
     }
 
     update(dt, ctxObj) {
-      const { village, creature, villagers, particles, sfx, onWaveCleared } = ctxObj;
+      const { village, creature, villagers, particles, sfx, onWaveCleared, onWaveStarted } = ctxObj;
 
       // Cập nhật Hải Quái Ăn Thịt ngẫu nhiên ven biển (độc lập với đợt sóng chính)
       for (const p of this.seaPredators) {
@@ -1942,7 +1961,7 @@
       } else if (this.state === "WARNING") {
         this.warningTimer -= dt;
         if (this.warningTimer <= 0) {
-          this.spawnWaveEnemies(particles, sfx);
+          this.spawnWaveEnemies(particles, sfx, onWaveStarted);
         }
       } else if (this.state === "ACTIVE") {
         const spawnedExtras = [];

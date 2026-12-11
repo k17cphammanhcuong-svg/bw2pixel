@@ -1072,6 +1072,25 @@ button:focus-visible {
   display: contents;
 }
 
+#btnWorkforceAuto {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 3px 9px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border-color: rgba(162, 128, 70, 0.72);
+  background: rgba(24, 20, 14, 0.92);
+  color: #efe2c0;
+}
+
+#btnWorkforceAuto.is-active {
+  border-color: #7cf0a2;
+  background: linear-gradient(180deg, rgba(38, 102, 68, 0.94) 0%, rgba(22, 66, 44, 0.96) 100%);
+  color: #e6ffef;
+  box-shadow: inset 0 0 0 1px rgba(142, 247, 200, 0.45), 0 0 10px rgba(124, 240, 162, 0.28);
+}
+
 .workforce-meta-group {
   display: contents;
 }
@@ -4751,6 +4770,31 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   .altar-defeat-card {
     padding: 14px 16px;
     gap: 7px;
+  }
+}
+
+/* Mobile landscape (max-height: 520px): thu gọn nút Zoom (chỉ giữ Toàn đảo) & thu nhỏ/mờ nút Kỹ năng Lv7 khi chưa mở khóa */
+@media (max-height: 520px) and (orientation: landscape) {
+  .dock-fixed-right .zoom-cluster {
+    display: inline-flex;
+    justify-content: center;
+  }
+  #btnZoomOut,
+  #btnZoomIn {
+    display: none;
+  }
+  #btnZoomReset {
+    min-height: 28px;
+    min-width: 44px;
+    padding: 2px 6px;
+    font-size: 0.64rem;
+  }
+  #btnWolfLv7Skill.is-locked,
+  #btnWolfLv7Skill.is-dim:not(.is-ready) {
+    min-height: 24px;
+    padding: 2px 5px;
+    font-size: 0.6rem;
+    opacity: 0.48;
   }
 }
 

@@ -1095,6 +1095,28 @@
                 19
               );
             }
+            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +2 Kim Cương
+            const hasMarket =
+              village &&
+              Array.isArray(village.buildings) &&
+              village.buildings.some((b) => b && b.alive && b.built && b.type === "market");
+            if (hasMarket) {
+              const rand = typeof ctxObj.rng === "function" ? ctxObj.rng : Math.random;
+              if (rand() < 0.3) {
+                const tradeStone = rand() < 0.5 || !(ctxObj.creature && ctxObj.creature.equipment);
+                if (tradeStone) {
+                  village.addStone(4);
+                  if (particles) {
+                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +4 Đá", "#c5e4ff", 16);
+                  }
+                } else {
+                  ctxObj.creature.equipment.essence = (ctxObj.creature.equipment.essence || 0) + 2;
+                  if (particles) {
+                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +2💎", "#9be8ff", 16);
+                  }
+                }
+              }
+            }
           }
         }
       }
