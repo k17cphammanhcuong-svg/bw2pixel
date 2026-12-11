@@ -450,6 +450,12 @@
       this.krakenRef = null;
       this.krakenTarget = null;
       this.krakenAttackCooldown = 0;
+      // Animation Juice: bụi chân, nhún đàn hồi khi đánh & vệt chém bán nguyệt đổi màu theo Ấn Ký
+      this._stepDustTimer = 0;
+      this._slashFxTimer = 0;
+      this._slashFxDirX = 1;
+      this._slashFxDirY = 0;
+      this.slashArcs = [];
 
       // Cơ chế chờ Khen/Phạt đã loại bỏ hoàn toàn (thay bằng Thỉnh Ý Thần Linh 1 lần)
       this.learningWindow = null;
@@ -2129,6 +2135,7 @@
 
         const isHeavyHit = isCrit || isWarWave || st.isHeavySlam || (killed && target.kind === "boss");
         this.spawnClawSlash(target.x, target.y, ang, evil, isHeavyHit, particles);
+        this.pushSlashArc(target.x, target.y, ang, isCrit);
 
         if (st.isHeavySlam) {
           this.stepSquash = -0.105;
@@ -2295,6 +2302,67 @@
     }
 
     /** Tạo 3 vệt móng vuốt phát sáng + Hit-Stop sắc gọn + Impact Flash (giữ Sói đứng cố định tại chỗ) */
+    /** Xác định màu vệt chém bán nguyệt theo hệ nguyên tố của Ấn Ký đang mặc */
+    getSlashColor() {
+      const eq = this.equipStats || {};
+      const equippedMap = this.equipment && this.equipment.equipped ? this.equipment.equipped : null;
+      const slotOrder = ["claw", "amulet", "armor", "collar"];
+      let flameCount = 0;
+      let seaCount = 0;
+      let hasLightning = Boolean(eq.affixes && eq.affixes.has("lightning_chain"));
+      let clawElement = null;
+
+      if (equippedMap) {
+        for (const slot of slotOrder) {
+          const item = equippedMap[slot];
+          if (!item) continue;
+          const el = item.element;
+          if (slot === "claw") clawElement = el;
+          if (el === "lightning" || el === "thunder" || el === "storm") {
+            hasLightning = true;
+          } else if (el === "flame") {
+            flameCount += 1;
+          } else if (el === "sea") {
+            seaCount += 1;
+          }
+          if (item.affix && item.affix.id === "lightning_chain") {
+            hasLightning = true;
+          }
+        }
+      }
+
+      if (hasLightning) return "#c084fc";
+      if (clawElement === "flame") return "#ff6b3d";
+      if (clawElement === "sea") return "#4de8ff";
+      if (flameCount > 0 && flameCount >= seaCount) return "#ff6b3d";
+      if (seaCount > 0) return "#4de8ff";
+      return this.isEvil() ? "#ff4d6d" : "#fff2b2";
+    }
+
+    /** Đẩy 1 vệt chém bán nguyệt (tối đa 4 phần tử) và kích hoạt giãn nhẹ Squash & Stretch 0.12s */
+    pushSlashArc(tx, ty, angle, isCrit = false) {
+      const ang = Number.isFinite(angle) ? angle : this.facing >= 0 ? 0 : Math.PI;
+      this._slashFxTimer = 0.12;
+      this._slashFxDirX = Math.cos(ang);
+      this._slashFxDirY = Math.sin(ang);
+
+      if (!Array.isArray(this.slashArcs)) this.slashArcs = [];
+      const radius = Math.round(Math.max(28, (this.drawHeight || 96) * (isCrit ? 0.56 : 0.42)));
+      this.slashArcs.push({
+        x: Math.round(tx - Math.cos(ang) * 6),
+        y: Math.round(ty - 24 - Math.sin(ang) * 4),
+        angle: ang,
+        radius,
+        color: this.getSlashColor(),
+        isCrit: Boolean(isCrit),
+        life: 0.22,
+        maxLife: 0.22,
+      });
+      while (this.slashArcs.length > 4) {
+        this.slashArcs.shift();
+      }
+    }
+
     spawnClawSlash(tx, ty, ang, isEvil, isCrit = false, particles = null) {
       this.lungeX = 0;
       this.lungeY = 0;
@@ -4717,6 +4785,13 @@
         this.afterimages[i].life -= dt;
         if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
       }
+      if (this._slashFxTimer > 0) this._slashFxTimer = Math.max(0, this._slashFxTimer - dt);
+      if (Array.isArray(this.slashArcs) && this.slashArcs.length > 0) {
+        for (let i = this.slashArcs.length - 1; i >= 0; i--) {
+          this.slashArcs[i].life -= dt;
+          if (this.slashArcs[i].life <= 0) this.slashArcs.splice(i, 1);
+        }
+      }
       for (let i = this.clawVfx.length - 1; i >= 0; i--) {
         this.clawVfx[i].timer -= dt;
         if (this.clawVfx[i].timer <= 0) this.clawVfx.splice(i, 1);
@@ -4902,6 +4977,8 @@
               island,
               onKrakenDefeated,
             });
+            const krAng = Math.atan2(kr.waterY - this.y, kr.waterX - this.x);
+            this.pushSlashArc((kr.shoreX + kr.waterX) * 0.5, (kr.shoreY + kr.waterY) * 0.5, krAng, isCrit);
             this.addUltCharge(9);
             this.recordHelpfulAction("DEFEND_VILLAGE", "đánh Thủy Quái Kraken");
             if (triggerShake) triggerShake(isCrit ? 8 : 5, 0.16);
@@ -5897,6 +5974,30 @@
         this._moveSpeedRatio = Math.max(0.6, Math.min(1.4, effSpd / Math.max(60, this.getRegalWalkSpeed(1.0))));
         this.updateDirection(effVx, effVy);
 
+        // Bụi chân theo nhịp bước (nhẹ, chạy mượt 60fps trên di động)
+        this._stepDustTimer = (this._stepDustTimer || 0) - dt;
+        if (this.isMoving && this._stepDustTimer <= 0) {
+          this._stepDustTimer = this.waveCombatLock ? 0.16 : 0.28;
+          if (particles && typeof particles.spawn === "function") {
+            const dustCount = 2 + (Math.random() < 0.5 ? 1 : 0);
+            const dirX = dist > 1 ? dx / dist : this.facing || 1;
+            const dirY = dist > 1 ? dy / dist : 0;
+            for (let dIdx = 0; dIdx < dustCount; dIdx++) {
+              particles.spawn(
+                this.x + (Math.random() - 0.5) * 14,
+                this.y + 4 + (Math.random() - 0.5) * 3,
+                {
+                  vx: -dirX * (18 + Math.random() * 18) + (Math.random() - 0.5) * 14,
+                  vy: -dirY * 10 - 6 - Math.random() * 10,
+                  size: 2.5 + Math.random() * 1.5,
+                  color: dIdx % 2 === 0 ? "#d8cfa8" : "#b7b18e",
+                  life: 0.35,
+                }
+              );
+            }
+          }
+        }
+
         // Chu kỳ bước chân chuẩn hóa: giảm ~30% nhịp cho 2 chân để sải bước đầm chắc, hãm tốc khi mặc đồ cộng tốc độ
         const prevHalf = Math.floor(this.walkCycle * 2);
         const isSprinting = isCombat && this.moveDir !== "up" && this.moveDir !== "down" && !this.carryingType;
@@ -6493,6 +6594,24 @@
 
         scaleX += (this.stepSquash || 0);
         scaleY -= (this.stepSquash || 0);
+        // Nhún nhẹ Squash & Stretch bám theo FOOT_ANCHOR khi chạy & khi vừa tung đòn
+        if (this.isMoving) {
+          const phase = (this.walkCycle || 0) * Math.PI * 2;
+          const sq = Math.sin(phase) * 0.025;
+          scaleX *= 1 + sq;
+          scaleY *= 1 - sq;
+        }
+        if ((this._slashFxTimer || 0) > 0) {
+          const fxRatio = Math.min(1, this._slashFxTimer / 0.12);
+          const horiz = Math.abs(this._slashFxDirX || 0) >= Math.abs(this._slashFxDirY || 0);
+          if (horiz) {
+            scaleX *= 1 + 0.06 * fxRatio;
+            scaleY *= 1 - 0.05 * fxRatio;
+          } else {
+            scaleX *= 1 - 0.05 * fxRatio;
+            scaleY *= 1 + 0.06 * fxRatio;
+          }
+        }
         ctx.scale(scaleX, scaleY);
 
         // Hiệu ứng Sói Lửa (Evil Blend): nhuộm màu trên canvas đệm bằng source-atop để chỉ ăn vào pixel Sói, không lem nền đất
@@ -6534,7 +6653,20 @@
           ctx.restore();
         }
       } else {
-        ctx.scale(flipX * scaleX, scaleY);
+        let fbSx = scaleX;
+        let fbSy = scaleY;
+        if (this.isMoving) {
+          const phase = (this.walkCycle || 0) * Math.PI * 2;
+          const sq = Math.sin(phase) * 0.025;
+          fbSx *= 1 + sq;
+          fbSy *= 1 - sq;
+        }
+        if ((this._slashFxTimer || 0) > 0) {
+          const fxRatio = Math.min(1, this._slashFxTimer / 0.12);
+          fbSx *= 1 + 0.06 * fxRatio;
+          fbSy *= 1 - 0.05 * fxRatio;
+        }
+        ctx.scale(flipX * fbSx, fbSy);
         this.drawStaticWolfSprite(ctx, goodSprite, evilSprite, evilBlend, dx, dy, destW, destH, 1);
 
         // 4b. Chớp sáng biến hình / bị tát
@@ -7148,6 +7280,57 @@
 
       // Ánh chớp biến hình / bị tát đã được vẽ trực tiếp bằng lớp Additive trên sprite trong renderAnimatedWolf (bỏ ctx.filter nặng!)
       this.renderAnimatedWolf(ctx, assets, showDebug);
+
+      // Vệt chém bán nguyệt đổi màu theo hệ Ấn Ký & Chớp sáng Chí Mạng (X-slash + hit-flash)
+      if (Array.isArray(this.slashArcs) && this.slashArcs.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+        for (const arc of this.slashArcs) {
+          const p = Math.max(0, Math.min(1, arc.life / (arc.maxLife || 0.22)));
+          if (p <= 0) continue;
+          const inv = 1 - p;
+          const angles = arc.isCrit ? [arc.angle - 0.52, arc.angle + 0.52] : [arc.angle];
+          const rBase = arc.radius * (arc.isCrit ? 1.16 : 1.0) * (0.86 + inv * 0.24);
+
+          for (const a of angles) {
+            ctx.save();
+            ctx.translate(arc.x, arc.y);
+            ctx.rotate(a);
+            ctx.globalAlpha = p * 0.92;
+            ctx.strokeStyle = arc.color;
+            ctx.lineWidth = Math.max(1.8, (arc.isCrit ? 7.5 : 5.5) * p);
+            ctx.beginPath();
+            ctx.arc(-6, 0, rBase, -1.02 + inv * 0.2, 1.02);
+            ctx.stroke();
+
+            ctx.globalAlpha = p * 0.95;
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = Math.max(1.1, (arc.isCrit ? 3.0 : 2.1) * p);
+            ctx.beginPath();
+            ctx.arc(-6, 0, rBase, -0.74 + inv * 0.2, 0.74);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (arc.isCrit) {
+            const flashR = 9 + inv * 20;
+            ctx.save();
+            ctx.globalAlpha = p * 0.85;
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(arc.x, arc.y, Math.max(3, 8 * p), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = arc.color;
+            ctx.lineWidth = Math.max(1.5, 4 * p);
+            ctx.beginPath();
+            ctx.arc(arc.x, arc.y, flashR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
 
       // Tia điện mini chạy quanh thân Sói khi bị Roi Sét kỷ luật
       if (this.shockTimer > 0) {

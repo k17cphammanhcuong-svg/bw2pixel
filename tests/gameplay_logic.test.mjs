@@ -1116,6 +1116,83 @@ test("SoundFX.updateAmbience synthesizes Day/Night/Combat/Kraken audio only when
   assert.equal(sfx.ambienceNodes.masterGain.gain.value, 0.0001, "toggleMute silences ambience immediately");
 });
 
+test("Creature Animation Juice: step dust cadence, elemental slashArcs (max 4), and strike squash timer", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js", "js/combat.js", "js/creature.js"]);
+  const { Creature, KrakenBoss } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    clampToLand: (x, y) => ({ x, y }),
+  };
+
+  const spawned = [];
+  const particles = {
+    spawn(x, y, opts) { spawned.push({ x, y, ...opts }); },
+    spawnRing() {},
+    spawnText() {},
+    spawnBurst() {},
+  };
+
+  const wolf = new Creature(500, 500);
+  // 1. Step dust in moveToward (walking vs waveCombatLock)
+  const isStepDust = (p) => (p.color === "#d8cfa8" || p.color === "#b7b18e") && p.life === 0.35 && p.size >= 2.5 && p.size <= 4.0;
+  wolf.waveCombatLock = false;
+  wolf._stepDustTimer = 0.01;
+  wolf.moveToward(640, 500, 120, 0.05, island, particles);
+  const walkDust = spawned.filter(isStepDust);
+  assert.ok(walkDust.length >= 2 && walkDust.length <= 3, "Spawns 2-3 dust particles on step");
+  assert.equal(wolf._stepDustTimer, 0.28, "Walking step dust interval is 0.28s");
+
+  spawned.length = 0;
+  wolf.waveCombatLock = true;
+  wolf._stepDustTimer = 0.01;
+  wolf.moveToward(720, 500, 150, 0.05, island, particles);
+  const combatDust = spawned.filter(isStepDust);
+  assert.equal(wolf._stepDustTimer, 0.16, "Combat step dust interval is 0.16s");
+  assert.ok(combatDust.length >= 2 && combatDust.length <= 3);
+
+  // 2. Elemental slash colors
+  wolf.alignment = 25; // Good default
+  assert.equal(wolf.getSlashColor(), "#fff2b2", "Good default slash color");
+  wolf.alignment = -40; // Evil default
+  assert.equal(wolf.getSlashColor(), "#ff4d6d", "Evil default slash color");
+
+  wolf.equipment.equipped.claw = { element: "flame" };
+  assert.equal(wolf.getSlashColor(), "#ff6b3d", "Flame imprint slash color");
+
+  wolf.equipment.equipped.claw = { element: "sea" };
+  assert.equal(wolf.getSlashColor(), "#4de8ff", "Sea imprint slash color");
+
+  wolf.equipment.equipped.amulet = { element: "light", affix: { id: "lightning_chain" } };
+  assert.equal(wolf.getSlashColor(), "#c084fc", "Lightning imprint/affix slash color");
+
+  // 3. pushSlashArc caps at 4, sets _slashFxTimer = 0.12, and decays in update(dt)
+  for (let i = 0; i < 6; i++) {
+    wolf.pushSlashArc(550 + i * 5, 500, 0.2, i === 5);
+  }
+  assert.equal(wolf.slashArcs.length, 4, "slashArcs capped at max 4 entries");
+  assert.equal(wolf._slashFxTimer, 0.12);
+  assert.equal(wolf.slashArcs[3].isCrit, true);
+
+  wolf.update(0.15, { island, resources: [], villagers: [], enemies: [], particles });
+  assert.equal(wolf._slashFxTimer, 0, "_slashFxTimer decays to 0 after 0.15s");
+  assert.ok(wolf.slashArcs.length === 4 && wolf.slashArcs[0].life < 0.1);
+  wolf.update(0.1, { island, resources: [], villagers: [], enemies: [], particles });
+  assert.equal(wolf.slashArcs.length, 0, "Expired slashArcs are removed");
+
+  // 4. Kraken melee strike spawns a slash arc
+  wolf.growth = 75; // Lv 8 biped
+  const kr = new KrakenBoss({ shoreX: wolf.x, shoreY: wolf.y, waterX: wolf.x + 80, waterY: wolf.y });
+  kr.phase = "active";
+  wolf.krakenTarget = kr;
+  wolf.krakenAttackCooldown = 0;
+  wolf.update(0.05, { island, resources: [], villagers: [], enemies: [], kraken: kr, particles });
+  assert.equal(wolf.slashArcs.length, 1, "Kraken melee attack pushes elemental slash arc");
+  assert.equal(wolf._slashFxTimer, 0.12, "Kraken melee attack triggers strike squash timer");
+});
+
 
 
 
