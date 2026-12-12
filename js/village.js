@@ -1628,6 +1628,13 @@
       return score;
     }
 
+    /** Trả về danh sách mốc Độ Tráng Lệ mới vượt qua mà chưa nhận thưởng */
+    getUnclaimedImpressMilestones(claimedList = []) {
+      const imp = this.getImpressiveness();
+      const claimed = new Set(Array.isArray(claimedList) ? claimedList.map((n) => Number(n)) : []);
+      return IMPRESSIVENESS_MILESTONES.filter((m) => imp >= m && !claimed.has(m));
+    }
+
     /** Hệ số mở rộng Vòng ảnh hưởng theo Độ tráng lệ (tăng rõ rệt khi có Kỳ quan!) */
     getInfluenceScale() {
       const imp = this.getImpressiveness();
@@ -1868,7 +1875,10 @@
     }
   }
 
+  const IMPRESSIVENESS_MILESTONES = [300, 600, 1000, 1500, 2200, 3000];
+
   global.BW2 = global.BW2 || {};
+  global.BW2.IMPRESSIVENESS_MILESTONES = IMPRESSIVENESS_MILESTONES;
   global.BW2.SPELL_COSTS = SPELL_COSTS;
   global.BW2.MAX_TOTAL_POP = MAX_TOTAL_POP;
   global.BW2.BUILDING_LIMITS = BUILDING_LIMITS;

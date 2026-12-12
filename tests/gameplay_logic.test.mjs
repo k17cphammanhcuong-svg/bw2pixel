@@ -1785,7 +1785,8 @@ test("Pincer 2-beach landings (even waves >= 6), Wave 5-10 steeper slope, tighte
     assert.ok(chosenDist + 0.01 >= d, "secondaryBeach must be farthest from primaryBeach");
   }
 
-  // 2. Inter-wave countdown tightens from Wave 5+ and never drops below 32s
+  // 2. Inter-wave countdown tightens from Wave 5+ in Nightmare mode and never drops below 32s
+  wm.difficulty = "nightmare";
   assert.equal(wm.getNextWaveCountdown(1), 80);
   assert.equal(wm.getNextWaveCountdown(3), 80);
   assert.equal(wm.getNextWaveCountdown(4), 64, "20% shorter heading into Wave 5");
@@ -1820,6 +1821,141 @@ test("Pincer 2-beach landings (even waves >= 6), Wave 5-10 steeper slope, tighte
   const kNight = new KrakenBoss({ waveNumber: 8, creatureAtk: 80, creatureMaxHp: 600, difficulty: "nightmare" });
   assert.equal(kNight.maxHp, Math.round(kNorm.maxHp * 1.35), "Nightmare Kraken HP must be 1.35x Normal");
 });
+
+test("Black & White 2 Peaceful Pacing: Normal 120s/140-155s timers, Peace Pause, Impressiveness Milestones, and Wolf Fetch", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/blessings.js", "js/village.js", "js/combat.js", "js/creature.js"]);
+  const { WaveManager, VillageManager, IMPRESSIVENESS_MILESTONES, Creature } = sb.BW2;
+
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+    clampToLand: (x, y) => ({ x, y }),
+    isInStream: () => false,
+    isInWater: () => false,
+  };
+  const particles = {
+    spawn() {},
+    spawnRing() {},
+    spawnText() {},
+    spawnBurst() {},
+  };
+  const sfx = {
+    warHorn() {},
+    pet() {},
+    play() {},
+  };
+
+  // 1. Relaxed Normal wave & predator timers + Peace Pause
+  const wm = new WaveManager(island);
+  assert.equal(wm.countdown, 120, "Normal Wave 1 opening countdown should be 120s");
+  assert.equal(wm.predatorTimer, 150, "Normal opening predatorTimer should be 150s");
+  for (const cleared of [1, 2, 3, 4, 5, 10]) {
+    const nextCd = wm.getNextWaveCountdown(cleared);
+    assert.ok(nextCd >= 140 && nextCd <= 155, `Normal post-wave ${cleared} countdown (${nextCd}s) must be in 140-155s`);
+  }
+
+  // Peace Pause freezes countdown and predatorTimer in Normal mode
+  const activeVillagers = [
+    { alive: true, inHouse: false },
+    { alive: true, inHouse: false },
+  ];
+  const startCd = wm.countdown;
+  const startPred = wm.predatorTimer;
+  wm.update(10.0, {
+    village: { buildings: [], villagers: activeVillagers, altarX: 1200, altarY: 900, getBuildingStats: () => ({}) },
+    villagers: activeVillagers,
+    creature: null,
+    particles,
+    sfx,
+    peacePause: true,
+  });
+  assert.equal(wm.countdown, startCd, "Peace Pause must freeze wave countdown in Normal mode");
+  assert.equal(wm.predatorTimer, startPred, "Peace Pause must freeze predatorTimer in Normal mode");
+
+  // Nightmare ignores Peace Pause
+  wm.difficulty = "nightmare";
+  wm.update(5.0, {
+    village: { buildings: [], villagers: activeVillagers, altarX: 1200, altarY: 900, getBuildingStats: () => ({}) },
+    villagers: activeVillagers,
+    creature: null,
+    particles,
+    sfx,
+    peacePause: true,
+  });
+  assert.ok(wm.countdown < startCd, "Nightmare mode must ignore Peace Pause");
+  assert.ok(wm.predatorTimer < startPred, "Nightmare mode must keep predatorTimer ticking");
+
+  // 2. Impressiveness Milestones
+  assert.deepEqual([...IMPRESSIVENESS_MILESTONES], [300, 600, 1000, 1500, 2200, 3000]);
+  const vm = new VillageManager(island);
+  vm.petitionImpressivenessBonus = 0;
+  assert.deepEqual([...vm.getUnclaimedImpressMilestones([])], []);
+  vm.petitionImpressivenessBonus = 650;
+  assert.deepEqual([...vm.getUnclaimedImpressMilestones([])], [300, 600]);
+  assert.deepEqual([...vm.getUnclaimedImpressMilestones([300])], [600]);
+  vm.petitionImpressivenessBonus = 3100;
+  assert.deepEqual([...vm.getUnclaimedImpressMilestones([300, 600, 1000])], [1500, 2200, 3000]);
+
+  // 3. Leisurely Wolf Fetch mini-game
+  const wolf = new Creature(1200, 900);
+  wolf.energy = 90;
+  wolf.hunger = 15;
+  wolf.mood = 50;
+  const startGrowth = wolf.growth;
+  let manaGained = 0;
+  const fakeVillage = {
+    altarX: 1200,
+    altarY: 900,
+    buildings: [],
+    villagers: [],
+    addMana(v) { manaGained += v; },
+    getBuildingStats() { return {}; },
+  };
+
+  // Reject too close (< 120px) and too far (> 420px)
+  const nearTree = { kind: "tree", alive: true, x: 1280, y: 900, isAirborne: false };
+  assert.equal(wolf.noticeThrownRock(nearTree, particles, { dist: 80 }), false);
+  const farWood = { kind: "wood", alive: true, x: 1700, y: 900, isAirborne: false };
+  assert.equal(wolf.noticeThrownRock(farWood, particles, { dist: 500 }), false);
+
+  // Accept thrown tree/wood/rock/stone/ore at 120-420px
+  const thrownTree = { kind: "tree", alive: true, x: 1420, y: 900, isAirborne: false };
+  assert.equal(wolf.noticeThrownRock(thrownTree, particles, { dist: 220 }), true);
+  assert.equal(wolf.aiState, "FETCH_ROCK");
+  assert.equal(wolf.currentThought, "🐾 Chơi nhặt đồ với Thần nào!");
+
+  // Move wolf right next to the landed item and step update() to complete Fetch
+  wolf.x = 1400;
+  wolf.y = 900;
+  wolf.update(0.1, {
+    island,
+    village: fakeVillage,
+    resources: [thrownTree],
+    hand: null,
+    particles,
+    sfx,
+    enemies: [],
+    kraken: null,
+    fishShoal: null,
+  });
+
+  assert.equal(wolf.aiState, "IDLE");
+  assert.equal(wolf.actionAnim && wolf.actionAnim.key, "wolf_happy_pet");
+  assert.ok(wolf.mood >= 68, `Expected +18 Mood (got ${wolf.mood})`);
+  assert.ok(wolf.growth >= startGrowth + 1.19, `Expected +1.2% Growth (got ${wolf.growth - startGrowth})`);
+  assert.equal(manaGained, 15, "Expected +15 Mana on Fetch completion");
+  assert.ok(wolf.fetchCooldown >= 19.5, `Expected 20s fetchCooldown (got ${wolf.fetchCooldown})`);
+
+  // Cooldown blocks immediate re-trigger
+  const anotherRock = { kind: "rock", alive: true, x: 1620, y: 900, isAirborne: false };
+  assert.equal(wolf.noticeThrownRock(anotherRock, particles, { dist: 220 }), false);
+});
+
 
 
 

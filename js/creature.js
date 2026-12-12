@@ -3709,17 +3709,35 @@
       return true;
     }
 
-    /** Nhận thấy người chơi ném tảng đá -> chạy đi nhặt chơi (Fetch!) */
-    noticeThrownRock(rock, particles) {
-      if (!rock || !rock.alive || rock.kind !== "rock") return;
-      if (this.aiState === "SLEEPING" || this.energy < 22 || this.hunger > 80) return;
+    /** Nhận thấy người chơi ném gỗ/cây/đá ra bãi đất trống (120–420px) -> chạy đi nhặt chơi (Fetch!) */
+    noticeThrownRock(item, particles, opts = {}) {
+      const toyKinds = ["rock", "stone", "ore", "tree", "wood"];
+      if (!item || !item.alive || !toyKinds.includes(item.kind)) return false;
+      if (
+        this.waveCombatLock ||
+        this.aiState === "COMBAT" ||
+        this.aiState === "SLEEPING" ||
+        this.energy < 18 ||
+        this.hunger > 85 ||
+        (this.fetchCooldown || 0) > 0
+      ) {
+        return false;
+      }
+      const targetX = Number.isFinite(opts.landX) ? opts.landX : item.x;
+      const targetY = Number.isFinite(opts.landY) ? opts.landY : item.y;
+      const dist = Math.hypot(targetX - this.x, targetY - this.y);
+      if (opts.checkRange !== false && (dist < 120 || dist > 420)) {
+        return false;
+      }
 
       this.aiState = "FETCH_ROCK";
-      this.targetEntity = rock;
-      this.currentThought = "Đuổi theo tảng đá Thần vừa ném!";
+      this.targetEntity = item;
+      this._fetchToyKind = item.kind;
+      this.currentThought = "🐾 Chơi nhặt đồ với Thần nào!";
       if (particles) {
-        particles.spawnText(this.x, this.y - this.drawHeight - 12, "Đuổi nhặt đá!", "#aef7ff", 22);
+        particles.spawnText(this.x, this.y - this.drawHeight - 14, "🐾 Chơi nhặt đồ với Thần nào!", "#aef7ff", 22);
       }
+      return true;
     }
 
     /** Tương tác VUỐT VE — Khí chất Thần Thú điềm tĩnh, gật đầu tôn kính thay vì nhảy nhót bắn tim */
@@ -5040,6 +5058,9 @@
           }
         }
       }
+      if (this.fetchCooldown > 0) {
+        this.fetchCooldown = Math.max(0, this.fetchCooldown - dt);
+      }
       if (this.thoughtFeedback) {
         this.thoughtFeedback.timer -= dt;
         if (this.thoughtFeedback.timer <= 0) this.thoughtFeedback = null;
@@ -6017,14 +6038,36 @@
           if (!rk || !rk.alive || !island.isOnLand(rk.x, rk.y)) {
             this.aiState = "IDLE";
             this.targetEntity = null;
-            this.decisionCooldown = 2.5;
-          } else if (!rk.isAirborne && Math.hypot(rk.x - this.x, rk.y - this.y) < 52) {
-            rk.grab();
+            this.decisionCooldown = 2.0;
+          } else if (!rk.isAirborne && Math.hypot(rk.x - this.x, rk.y - this.y) < 58) {
             rk.wasDroppedByHand = false;
-            this.carryingType = "rock";
-            this.aiState = "RETURN_ROCK";
-            if (sfx) sfx.fetch();
-            this.currentThought = "Đã ngoạm được tảng đá — mang về đền thờ.";
+            this.carryingType = null;
+            this.targetEntity = null;
+            this.aiState = "IDLE";
+            this.decisionCooldown = 3.2;
+            this.fetchCooldown = 20.0;
+            this.happyTimer = 0.95;
+            this.playActionAnim("wolf_happy_pet", 1.05);
+            this.showOffTimer = 2.0;
+            this.mood = Math.min(100, this.mood + 18);
+            this.bond = Math.min(100, this.bond + 10);
+            this.addGrowth(1.2, particles, null, { raw: true });
+            if (village && typeof village.addMana === "function") {
+              village.addMana(15);
+            }
+            if (sfx) sfx.pet();
+            if (particles) {
+              this.spawnNoblePraiseVfx(particles);
+              particles.spawnRing(this.x, this.y - 10, 62, "#aef7ff");
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 16,
+                "🐾 Nhặt đồ vui quá! +18 Tâm Trạng · +1.2% Lớn · +15M",
+                "#aef7ff",
+                22
+              );
+            }
+            this.pushLog("🐾 Chơi ném-nhặt đồ với Thần (+18 Tâm Trạng, +1.2% Lớn, +15 Niềm Tin).");
           } else {
             this.moveToward(rk.x, rk.y, this.speed * 1.22, dt, island, particles);
           }
@@ -6044,18 +6087,22 @@
               this.targetEntity = null;
               this.aiState = "IDLE";
               this.decisionCooldown = 4.0;
+              this.fetchCooldown = 20.0;
               this.happyTimer = 0.85;
               this.playActionAnim("wolf_happy_pet", 1.05);
               this.showOffTimer = 2.0;
               this.mood = Math.min(100, this.mood + 18);
               this.bond = Math.min(100, this.bond + 10);
-              this.addGrowth(1.2, particles, sfx);
+              this.addGrowth(1.2, particles, sfx, { raw: true });
+              if (village && typeof village.addMana === "function") {
+                village.addMana(15);
+              }
               if (sfx) sfx.pet();
               if (particles) {
                 this.spawnNoblePraiseVfx(particles);
-                particles.spawnText(this.x, this.y - this.drawHeight - 14, "NHẶT ĐÁ THÀNH CÔNG (+1.2% Lớn)", "#aef7ff", 22);
+                particles.spawnText(this.x, this.y - this.drawHeight - 14, "🐾 Nhặt đồ thành công! +1.2% Lớn · +15M", "#aef7ff", 22);
               }
-              this.pushLog("Chơi ném-nhặt đá vui vẻ (+Tâm trạng, +1.2% Lớn).");
+              this.pushLog("Chơi ném-nhặt đồ vui vẻ (+18 Tâm trạng, +1.2% Lớn, +15 Niềm Tin).");
             }
           }
         } else {

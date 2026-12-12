@@ -1647,16 +1647,17 @@
       this.sprites = createEnemySprites();
       this.enemies = [];
       this.seaPredators = []; // Quái Biển Ăn Thịt nổi lên ngẫu nhiên ngoài đợt sóng chính
-      this.predatorTimer = 54.0; // Thời gian khởi đầu an toàn trước lần đầu Hải Quái rình bờ
+      this.predatorTimer = 150.0; // Thời gian khởi đầu bình yên trước lần đầu Hải Quái rình bờ
 
       this.waveNumber = 0;
       this.wavesCleared = 0;
       this.totalKilled = 0;
 
       this.difficulty = "normal"; // "normal" | "nightmare"
+      this.peacePause = false; // Tạm dừng đồng hồ đợt quái & Hải Quái rình bờ ở chế độ Chuẩn
       // Trạng thái: "COUNTDOWN" | "WARNING" | "ACTIVE"
       this.state = "COUNTDOWN";
-      this.countdown = 48.0; // Nhịp mở màn gọn gàng (48s), đủ phân công dân & chuẩn bị phòng thủ
+      this.countdown = 120.0; // Nhịp mở màn bình yên 120s ở chế độ Chuẩn (Ác Mộng dùng 60s)
       this.warningTimer = 0;
       this.activeBeach = null;
       this.secondaryBeach = null;
@@ -1733,9 +1734,12 @@
       return w >= 6 && w % 2 === 0;
     }
 
-    /** Rút ngắn dần khoảng nghỉ giữa đợt khoảng 20% từ Đợt 5+ (không thấp hơn 32s) */
+    /** Thời gian bình yên giữa 2 đợt: chế độ Chuẩn 140-155s (kiểu B&W2); chế độ Ác Mộng giữ nhịp nhanh dồn dập */
     getNextWaveCountdown(clearedWave = this.waveNumber) {
       const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
+      if (this.difficulty !== "nightmare") {
+        return Math.min(155.0, 140.0 + (w % 4) * 5.0);
+      }
       if (w < 4) return 80.0;
       return Math.max(32.0, Math.round(64 - (w - 4) * 5));
     }
@@ -2102,9 +2106,12 @@
         this.totalKilled += prevPredLen - this.seaPredators.length;
       }
 
-      // Sinh Hải Quái Ăn Thịt ngẫu nhiên CHỈ ngoài đợt sóng chính, không có Boss & không trong thời gian hồi phục sau đợt
+      // Sinh Hải Quái Ăn Thịt ngẫu nhiên CHỈ ngoài đợt sóng chính, không có Boss, không bật Bình Yên & không trong thời gian hồi phục sau đợt
+      const peacePaused = Boolean((ctxObj.peacePause || this.peacePause) && this.difficulty !== "nightmare");
       const hasActiveBoss = Boolean(this.getActiveBoss());
-      const suppressPredators = Boolean(ctxObj.suppressPredators || this.state === "ACTIVE" || this.state === "WARNING");
+      const suppressPredators = Boolean(
+        peacePaused || ctxObj.suppressPredators || this.state === "ACTIVE" || this.state === "WARNING"
+      );
       const aliveVillagers = villagers ? villagers.filter((v) => v.alive && !v.inHouse).length : 0;
       const dockCount = village ? village.buildings.filter((b) => b.alive && b.built && b.type === "dock").length : 0;
       if (!suppressPredators && !hasActiveBoss && aliveVillagers >= 2 && this.seaPredators.length < (dockCount >= 2 ? 2 : 1)) {
@@ -2118,12 +2125,15 @@
         this.predatorTimer -= dt * rateMult;
         if (this.predatorTimer <= 0) {
           this.spawnSeaPredator(ctxObj);
-          this.predatorTimer = 54 + Math.random() * 26;
+          this.predatorTimer =
+            this.difficulty === "nightmare" ? 70 + Math.random() * 30 : 150 + Math.random() * 50;
         }
       }
 
       if (this.state === "COUNTDOWN") {
-        this.countdown -= dt;
+        if (!peacePaused) {
+          this.countdown -= dt;
+        }
         if (this.countdown <= 0) {
           this.waveNumber += 1;
           this.activeBeach = this.pickBeach();

@@ -5236,6 +5236,18 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   display: none;
 }
 
+.btn-peace {
+  border-color: rgba(126, 224, 178, 0.45);
+  color: #d6f5e6;
+}
+
+.btn-peace.is-active {
+  background: linear-gradient(180deg, rgba(28, 92, 68, 0.96) 0%, rgba(16, 56, 42, 0.98) 100%);
+  border-color: #8ef7c8;
+  color: #f0fff8;
+  box-shadow: 0 0 12px rgba(126, 224, 178, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
 /* ==================== TỐI ƯU THANH CÔNG CỤ PC (min-width: 961px & hover: hover) ==================== */
 @media (min-width: 961px) and (hover: hover) {
   #commandDock.command-dock {
@@ -5264,7 +5276,7 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     padding: 6px 10px;
     flex: 0 1 auto;
     min-width: 0;
-    max-width: calc(100% - 348px);
+    max-width: calc(100% - 412px);
     pointer-events: auto;
     background-color: var(--stone-surface);
     background-image:
