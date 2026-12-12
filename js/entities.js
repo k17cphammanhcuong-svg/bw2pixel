@@ -863,12 +863,12 @@
         }
       }
 
-      // Phản ứng hoảng sợ bỏ chạy khi quái vật xâm lăng / Hải Quái Ăn Thịt lại gần
+      // Phản ứng hoảng sợ bỏ chạy khi quái vật xâm lăng / Hải Quái Ăn Thịt lại gần (không hoảng sợ trước Đấu Tay Đôi Thần Thú 1v1)
       if (enemies.length > 0) {
         let threat = null;
         let threatDist = 155;
         for (const e of enemies) {
-          if (!e.alive || e.isHeld || e.isAirborne) continue;
+          if (!e.alive || e.isHeld || e.isAirborne || e.isDuelBoss) continue;
           const d = Math.hypot(e.x - this.x, e.y - this.y);
           const senseR = e.kind === "devourer" ? 155 : 135;
           if (d < senseR && d < threatDist) {
@@ -890,6 +890,48 @@
             this.isMoving = false;
           }
           if (!this.emote && Math.random() < dt * 2.5) this.showEmote("!", "#ff5c47", 1.1);
+          return;
+        }
+      }
+
+      // Cổ vũ Đấu Tay Đôi Thần Thú 1v1: dân gần đó chạy tới viền ngoài vòng võ đài vỗ tay cổ vũ Sói!
+      const duelArena = ctxObj.duelArena;
+      if (duelArena && duelArena.active && !this.isHeld && !this.isAirborne && !this.inHouse) {
+        const dxA = this.x - duelArena.x;
+        const dyA = this.y - duelArena.y;
+        const distA = Math.hypot(dxA, dyA);
+        if (distA <= 440) {
+          const seed = this.windPhase || 0.7;
+          const rimR = (duelArena.radius || 210) + 28 + (Math.abs(Math.sin(seed * 7.3)) * 28);
+          const ang = distA > 1 ? Math.atan2(dyA, dxA) : seed * 6.28;
+          const rimX = duelArena.x + Math.cos(ang) * rimR;
+          const rimY = duelArena.y + Math.sin(ang) * rimR * 0.72;
+          const dRim = Math.hypot(rimX - this.x, rimY - this.y);
+          if (distA < (duelArena.radius || 210) * 0.94 || dRim > 26) {
+            const moveSpd = this.speed * 1.18;
+            const stepAng = Math.atan2(rimY - this.y, rimX - this.x);
+            const nx = this.x + Math.cos(stepAng) * moveSpd * dt;
+            const ny = this.y + Math.sin(stepAng) * moveSpd * dt;
+            if (!island || island.isOnLand(nx, ny)) {
+              this.x = nx;
+              this.y = ny;
+              this.isMoving = true;
+              this.updateFacing(Math.cos(stepAng) * moveSpd);
+            } else {
+              this.isMoving = false;
+            }
+          } else {
+            this.isMoving = false;
+            this.updateFacing(duelArena.x - this.x);
+            if (!this.emote && Math.random() < dt * 0.9) {
+              this.showEmote("👏", "#ffe27a", 1.8);
+              const ref = duelArena.stateRef;
+              if (particles && ref && (ref.elapsed || 0) - (ref.lastCheerTextAt || -99) >= 3.2) {
+                ref.lastCheerTextAt = ref.elapsed || 0;
+                particles.spawnText(this.x, this.y - 34, "👏 Cổ vũ Thần Thú!", "#ffe896", 17);
+              }
+            }
+          }
           return;
         }
       }

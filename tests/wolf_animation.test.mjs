@@ -158,6 +158,68 @@ test("resolveCreatureMasterAnim maps idle directions, all emotes, and 4-legged w
   });
   assert.equal(attackUp2Leg.animName, "attack_up");
   assert.deepEqual(attackUp2Leg.cols, [4, 5, 6, 7]);
+
+  // 4-legged walk_down & walk_up lock to 2 same-direction frames by facing (no head-flipping)
+  const walkDownLeft4 = WolfAnimCore.resolveCreatureMasterAnim({
+    isMoving: true,
+    moveDir: "down",
+    facing: -1,
+    usingBipedSheet: false,
+    isCombatSprint: false,
+  });
+  assert.equal(walkDownLeft4.animName, "walk_down");
+  assert.deepEqual(walkDownLeft4.cols, [0, 1]);
+  assert.equal(walkDownLeft4.fps, 5.0);
+
+  const walkDownRight4Sprint = WolfAnimCore.resolveCreatureMasterAnim({
+    isMoving: true,
+    moveDir: "down",
+    facing: 1,
+    usingBipedSheet: false,
+    isCombatSprint: true,
+  });
+  assert.deepEqual(walkDownRight4Sprint.cols, [2, 3]);
+  assert.equal(walkDownRight4Sprint.fps, 6.5);
+
+  const walkUpLeft4 = WolfAnimCore.resolveCreatureMasterAnim({
+    isMoving: true,
+    moveDir: "up",
+    facing: -1,
+    usingBipedSheet: false,
+    isCombatSprint: false,
+  });
+  assert.equal(walkUpLeft4.animName, "walk_up");
+  assert.deepEqual(walkUpLeft4.cols, [4, 5]);
+  assert.equal(walkUpLeft4.fps, 5.0);
+
+  const walkUpRight4Sprint = WolfAnimCore.resolveCreatureMasterAnim({
+    isMoving: true,
+    moveDir: "up",
+    facing: 1,
+    usingBipedSheet: false,
+    isCombatSprint: true,
+  });
+  assert.deepEqual(walkUpRight4Sprint.cols, [6, 7]);
+  assert.equal(walkUpRight4Sprint.fps, 6.5);
+
+  // 2-legged walk_down & walk_up keep full 4 frames unchanged
+  const walkDown2Leg = WolfAnimCore.resolveCreatureMasterAnim({
+    isMoving: true,
+    moveDir: "down",
+    facing: -1,
+    usingBipedSheet: true,
+    isCombatSprint: false,
+  });
+  assert.deepEqual(walkDown2Leg.cols, [0, 1, 2, 3]);
+
+  const walkUp2Leg = WolfAnimCore.resolveCreatureMasterAnim({
+    isMoving: true,
+    moveDir: "up",
+    facing: 1,
+    usingBipedSheet: true,
+    isCombatSprint: false,
+  });
+  assert.deepEqual(walkUp2Leg.cols, [4, 5, 6, 7]);
 });
 
 test("selectFrameIndex is deterministic and clamps one-shot attacks without wrap-around", () => {

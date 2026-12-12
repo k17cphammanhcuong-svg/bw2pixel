@@ -534,10 +534,10 @@
       this.entityType = "enemy";
       this.kind = def.kind;
       this.def = def;
-      this.maxHp = scaledMaxHp;
-      this.hp = scaledMaxHp;
+      this.maxHp = Number.isFinite(opts.maxHp) ? Math.max(100, Math.round(opts.maxHp)) : scaledMaxHp;
+      this.hp = this.maxHp;
       const atkScale = opts.atkScale ?? (1 + (hpScale - 1) * 0.45);
-      this.atk = Math.round(def.atk * atkScale);
+      this.atk = Number.isFinite(opts.atk) ? Math.max(8, Math.round(opts.atk)) : Math.round(def.atk * atkScale);
       this.attackRange = def.attackRange;
       this.attackCadence = def.attackCadence;
       this.attackCooldown = 0.5 + Math.random() * 0.4;
@@ -547,7 +547,7 @@
 
       // Pha đổ bộ từ bờ biển lên đất liền
       this.landingTarget = opts.landingTarget || null;
-      this.hasLanded = false;
+      this.hasLanded = Boolean(opts.hasLanded || opts.isDuelBoss);
 
       this.hitFlash = 0;
       this.stunTimer = 0;
@@ -559,6 +559,8 @@
 
       // Kỹ năng cổ ngữ có tín hiệu báo trước cho Boss Hải Quái & Thần Thú Địch
       this.isRivalBeast = def.kind === "rival_tiger" || def.kind === "rival_bear";
+      this.isDuelBoss = Boolean(opts.isDuelBoss);
+      this.duelFadeAlpha = 1.0;
       this.bossSkillCooldown = this.isBossLike() ? 6.8 : 999;
       this.bossCastState = null; // null | "tidal_slam" | "tide_call" | "flame_leap" | "glacial_slam"
       this.bossCastTimer = 0;
@@ -763,6 +765,14 @@
     }
 
     findTarget(creature, villagers, village, resources, militia = []) {
+      // -2. Đấu Tay Đôi Thần Thú 1v1: chỉ giao đấu danh dự với Sói Thần, không bao giờ đánh dân hay phá nhà
+      if (this.isDuelBoss) {
+        if (creature && !creature.isStunned()) {
+          return { kind: "wolf", target: creature, dist: Math.hypot(creature.x - this.x, creature.y - this.y) };
+        }
+        return null;
+      }
+
       // -1. Khi Sói Thần bật Khiên Thánh / Khiêu Khích (tauntShieldTimer > 0), ép quái trong bán kính 420px tập trung đánh Sói!
       if (creature && !creature.isStunned() && (creature.tauntShieldTimer || 0) > 0) {
         const distTaunt = Math.hypot(creature.x - this.x, creature.y - this.y);
@@ -1117,7 +1127,7 @@
                   ? creature.getApexBonuses().auraWeakenPct || 0
                   : 0;
               const skillAuraMult = Math.max(0.7, 1 - auraWeakenPctSkill / 100);
-              if (village && village.buildings) {
+              if (!this.isDuelBoss && village && village.buildings) {
                 for (const b of village.buildings) {
                   if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= slamRadius) {
                     b.takeDamage(Math.round(skillAtk * 0.85 * skillAuraMult), particles, null);
@@ -1132,6 +1142,7 @@
                   attacker: this,
                   village,
                   onEnemyKilled: ctxObj.onEnemyKilled,
+                  onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
                 });
               }
             } else {
@@ -1240,6 +1251,7 @@
               attacker: this,
               village,
               onEnemyKilled: ctxObj.onEnemyKilled,
+              onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
             });
           } else if (chosen.kind === "militia") {
             t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
@@ -1299,9 +1311,11 @@
                 25
               );
             }
-            for (const b of village.buildings) {
-              if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= 165) {
-                b.takeDamage(Math.round(effAtk * 0.55), particles, null);
+            if (!this.isDuelBoss && village && village.buildings) {
+              for (const b of village.buildings) {
+                if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= 165) {
+                  b.takeDamage(Math.round(effAtk * 0.55), particles, null);
+                }
               }
             }
             if (creature && !creature.isStunned() && Math.hypot(creature.x - this.x, creature.y - this.y) <= 175) {
@@ -1312,6 +1326,7 @@
                 attacker: this,
                 village,
                 onEnemyKilled: ctxObj.onEnemyKilled,
+                onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
               });
             }
           }
@@ -1320,7 +1335,12 @@
     }
 
     render(ctx, assets, showDebug = false) {
-      if (!this.alive) return;
+      if (!this.alive && !(this.isDuelBoss && this.duelFadeAlpha > 0.02)) return;
+      const useFade = this.isDuelBoss && this.duelFadeAlpha < 0.999;
+      if (useFade) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, this.duelFadeAlpha));
+      }
 
       // Hào quang Đêm Huyết Nguyệt cho mọi quái
       if (this._bloodMoonActive && !this.isBossLike()) {
@@ -1452,13 +1472,14 @@
                   : "#ff5938";
         ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
         if (this.isRivalBeast) {
+          const title = this.isDuelBoss ? `⚔ ${this.def.name} (1v1)` : this.def.name;
           ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
           ctx.textAlign = "center";
           ctx.strokeStyle = "rgba(10, 12, 18, 0.92)";
           ctx.lineWidth = 3;
-          ctx.strokeText(this.def.name, Math.round(this.x), by - 5);
-          ctx.fillStyle = this.kind === "rival_tiger" ? "#ffd27a" : "#aef7ff";
-          ctx.fillText(this.def.name, Math.round(this.x), by - 5);
+          ctx.strokeText(title, Math.round(this.x), by - 5);
+          ctx.fillStyle = this.isDuelBoss ? "#ffe880" : this.kind === "rival_tiger" ? "#ffd27a" : "#aef7ff";
+          ctx.fillText(title, Math.round(this.x), by - 5);
         }
         ctx.restore();
       }
@@ -1578,7 +1599,7 @@
             let bestBounce = null;
             let bestD = 168;
             for (const other of aliveEnemies) {
-              if (!other || !other.alive || other === this.target || other.isHeld) continue;
+              if (!other || !other.alive || other === this.target || other.isHeld || other.isDuelBoss) continue;
               const d = Math.hypot(other.x - this.target.x, other.y - this.target.y);
               if (d < bestD) {
                 bestD = d;
@@ -2415,7 +2436,7 @@
       let target = null;
       let bestD = detectRange;
       for (const e of enemies) {
-        if (!e || !e.alive || e.isHeld || e.isAirborne) continue;
+        if (!e || !e.alive || e.isHeld || e.isAirborne || e.isDuelBoss) continue;
         const d = Math.hypot(e.x - this.x, e.y - this.y);
         if (d < bestD) {
           bestD = d;

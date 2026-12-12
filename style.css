@@ -4394,6 +4394,48 @@ button:focus-visible {
   color: #ffd4dc;
 }
 
+.season-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(255, 209, 230, 0.45);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: rgba(58, 28, 44, 0.78);
+  color: #ffe2f0;
+  cursor: help;
+  user-select: none;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.season-badge.is-spring {
+  background: rgba(62, 30, 48, 0.8);
+  border-color: rgba(255, 184, 218, 0.55);
+  color: #ffd9ec;
+}
+
+.season-badge.is-summer {
+  background: rgba(88, 56, 16, 0.82);
+  border-color: rgba(255, 214, 102, 0.6);
+  color: #fff0b8;
+}
+
+.season-badge.is-autumn {
+  background: rgba(84, 40, 14, 0.84);
+  border-color: rgba(245, 158, 11, 0.62);
+  color: #ffdcb0;
+}
+
+.season-badge.is-winter {
+  background: rgba(20, 48, 76, 0.84);
+  border-color: rgba(147, 213, 255, 0.65);
+  color: #dff4ff;
+}
+
 .role-stepper.is-militia {
   border-color: rgba(124, 245, 255, 0.42);
 }

@@ -1956,6 +1956,244 @@ test("Black & White 2 Peaceful Pacing: Normal 120s/140-155s timers, Peace Pause,
   assert.equal(wolf.noticeThrownRock(anotherRock, particles, { dist: 220 }), false);
 });
 
+test("SoundFX integrates libs/ZzFX.js across all 32 SFX methods with valid samples, throttling, mute safety, and fallback", async () => {
+  // Stub global AudioContext & StereoPannerNode so we can import the unmodified ES module libs/ZzFX.js in Node
+  const origAudioCtx = globalThis.AudioContext;
+  const origPanner = globalThis.StereoPannerNode;
+  class StubAudioContext {
+    constructor() {
+      this.state = "suspended";
+      this.sampleRate = 44100;
+      this.currentTime = 0;
+      this.destination = {};
+      this.resumedCount = 0;
+    }
+    resume() {
+      this.resumedCount += 1;
+      this.state = "running";
+      return Promise.resolve();
+    }
+    createBuffer(ch, len) {
+      const data = new Float32Array(len);
+      return { getChannelData: () => data };
+    }
+    createBufferSource() {
+      return { buffer: null, playbackRate: { value: 1 }, loop: false, connect() { return this; }, start() {}, stop() {} };
+    }
+    createGain() {
+      return { gain: { value: 1 }, connect() { return this; } };
+    }
+  }
+  class StubStereoPannerNode {
+    connect(dest) { return dest; }
+  }
+  globalThis.AudioContext = StubAudioContext;
+  globalThis.StereoPannerNode = StubStereoPannerNode;
+
+  let zzfxMod;
+  try {
+    zzfxMod = await import("../libs/ZzFX.js");
+  } finally {
+    if (origAudioCtx === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = origAudioCtx;
+    if (origPanner === undefined) delete globalThis.StereoPannerNode;
+    else globalThis.StereoPannerNode = origPanner;
+  }
+
+  const { ZZFX } = zzfxMod;
+  assert.equal(typeof zzfxMod.zzfx, "function");
+  assert.equal(typeof ZZFX.buildSamples, "function");
+
+  const sb = loadBrowserScripts(["js/assets.js"]);
+  const { SoundFX } = sb.BW2;
+
+  let fakeNow = 1000;
+  sb.performance = { now: () => fakeNow };
+  const scheduled = [];
+  sb.setTimeout = (fn, ms) => {
+    scheduled.push({ fn, ms });
+    return scheduled.length;
+  };
+
+  const calls = [];
+  sb.ZZFX = ZZFX;
+  sb.zzfx = (...params) => {
+    calls.push(params);
+    // Validate every emitted parameter vector through the REAL ZzFX v1.4.0 synth engine
+    const samples = ZZFX.buildSamples(...params);
+    assert.ok(samples instanceof Float32Array && samples.length > 0, "ZZFX.buildSamples must return non-empty Float32Array");
+    for (let i = 0; i < samples.length; i += Math.max(1, Math.floor(samples.length / 32))) {
+      assert.ok(Number.isFinite(samples[i]), `Sample ${i} must be finite (got ${samples[i]})`);
+    }
+    return {};
+  };
+
+  const sfx = new SoundFX();
+
+  // 1. Trigger all 32 SFX methods (including boolean variants)
+  const invocations = [
+    () => sfx.pickup(),
+    () => sfx.throwObj(),
+    () => sfx.bounce(0.8),
+    () => sfx.splash(),
+    () => sfx.pet(),
+    () => sfx.slap(),
+    () => sfx.eat(false),
+    () => sfx.eat(true),
+    () => sfx.learn(true),
+    () => sfx.learn(false),
+    () => sfx.morph(true),
+    () => sfx.morph(false),
+    () => sfx.chop(),
+    () => sfx.build(),
+    () => sfx.buildDone(),
+    () => sfx.rain(),
+    () => sfx.thunder(),
+    () => sfx.assignJob(),
+    () => sfx.blueprint(),
+    () => sfx.error(),
+    () => sfx.growUp(),
+    () => sfx.creatureBless(),
+    () => sfx.creatureInferno(),
+    () => sfx.dance(),
+    () => sfx.roar(),
+    () => sfx.wolfHowl(false),
+    () => sfx.wolfHowl(true),
+    () => sfx.heavyStep(false),
+    () => sfx.heavyStep(true),
+    () => sfx.fetch(),
+    () => sfx.treat(),
+    () => sfx.scold(),
+    () => sfx.whip(),
+    () => sfx.arrow(),
+    () => sfx.hit(false),
+    () => sfx.hit(true),
+    () => sfx.warHorn(),
+    () => sfx.victory(),
+  ];
+
+  for (const fn of invocations) {
+    fakeNow += 500;
+    const before = calls.length;
+    fn();
+    assert.ok(calls.length > before, "Each SFX method must trigger window.zzfx(...)");
+  }
+
+  // Run all scheduled multi-note sequence callbacks and confirm they also synthesize cleanly
+  assert.ok(scheduled.length >= 20, "Multi-note arpeggios/fanfares should schedule delayed ZzFX steps");
+  const callsBeforeSeq = calls.length;
+  for (const job of scheduled) job.fn();
+  assert.equal(calls.length, callsBeforeSeq + scheduled.length, "All scheduled ZzFX sequence notes must fire when unmuted");
+
+  // ensureContext should share & resume ZZFX.audioContext
+  assert.equal(sfx.ctx, ZZFX.audioContext, "SoundFX should share ZZFX.audioContext");
+  assert.ok(ZZFX.audioContext.resumedCount >= 1, "SoundFX.ensureContext must resume suspended ZZFX.audioContext");
+
+  // 2. Per-key spam throttling prevents distortion on rapid calls
+  fakeNow += 500;
+  const beforeSpam = calls.length;
+  sfx.chop();
+  sfx.chop();
+  sfx.chop();
+  assert.equal(calls.length, beforeSpam + 1, "Rapid duplicate chop() calls within minGapMs must be throttled");
+
+  // 3. Mute guard blocks both immediate SFX and pending delayed arpeggio notes
+  fakeNow += 500;
+  scheduled.length = 0;
+  sfx.victory();
+  const afterVictoryStart = calls.length;
+  sfx.toggleMute();
+  assert.equal(sfx.muted, true);
+  for (const job of scheduled) job.fn();
+  fakeNow += 500;
+  sfx.thunder();
+  sfx.slap();
+  assert.equal(calls.length, afterVictoryStart, "Muted SoundFX must block both new calls and pending sequence notes");
+
+  // 4. Graceful fallback to Web Audio playTone/playNoise if window.zzfx is unavailable
+  sfx.toggleMute();
+  delete sb.zzfx;
+  let fallbackTones = 0;
+  sfx.playTone = () => { fallbackTones += 1; };
+  sfx.playNoise = () => {};
+  fakeNow += 500;
+  sfx.pickup();
+  assert.ok(fallbackTones >= 1, "SoundFX must fall back to playTone when window.zzfx is unavailable");
+});
+
+test("4-Season Cycle modifiers: Summer Dock/Market +25%, Autumn Wood/Grain +30%, Winter Wolf +15% ATK/+15% Speed & Energy Regen", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/blessings.js", "js/village.js", "js/creature.js"]);
+  const { VillageManager, Building, Creature } = sb.BW2;
+
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+    clampToLand: (x, y) => ({ x, y }),
+    isInStream: () => false,
+    isInWater: () => false,
+  };
+  const altar = { x: 1200, y: 900, hp: 600, maxHp: 600, syncMaxHp() {} };
+  const village = new VillageManager(altar, null);
+  assert.equal(village.seasonId, "spring", "Village starts in Spring by default");
+
+  // 1. Autumn: +30% Wood & Grain delivery yield (and skipMultiplier bypasses it)
+  village.seasonId = "autumn";
+  const woodBefore = village.wood;
+  const grainBefore = village.grain;
+  village.addWood(20);
+  village.addGrain(20);
+  assert.equal(village.wood - woodBefore, 26, "Autumn adds +30% Wood delivery yield (20 -> 26)");
+  assert.equal(village.grain - grainBefore, 26, "Autumn adds +30% Grain delivery yield (20 -> 26)");
+  village.addWood(20, { skipMultiplier: true });
+  assert.equal(village.wood - woodBefore, 46, "skipMultiplier must bypass Autumn bonus");
+
+  // 2. Summer: +25% Dock fishing yield & +25% Market diamond timer speed
+  village.seasonId = "summer";
+  const market = new Building({ type: "market", x: 1250, y: 900, built: true });
+  market.marketTimer = 10.0;
+  market.update(4.0, null, { village, creature: null, villagers: [], sfx: null });
+  assert.equal(market.marketTimer, 5.0, "Summer speeds up Market timer by 1.25x (4s * 1.25 = 5s elapsed)");
+
+  const dock = new Building({ type: "dock", x: 1400, y: 900, built: true });
+  dock.dockTimer = 0.05;
+  const grainBeforeDock = village.grain;
+  dock.update(0.1, null, { village, creature: null, villagers: [], sfx: null, weatherKind: "sunny" });
+  assert.equal(village.grain - grainBeforeDock, 15, "Summer Dock Lv 1 fishing yields +25% (12 -> 15)");
+
+  // 3. Winter: Snow Wolf gets +15% ATK, +15% Speed, and passive Energy regen
+  const wolf = new Creature(1200, 900);
+  village.seasonId = "spring";
+  wolf.syncCombatStats(village);
+  const springAtk = wolf.atk;
+  const springSpeed = wolf.speed;
+
+  village.seasonId = "winter";
+  wolf.syncCombatStats(village);
+  assert.equal(wolf.atk, Math.round(springAtk * 1.15), "Winter boosts Wolf ATK by +15%");
+  assert.equal(wolf.speed, Math.round(springSpeed * 1.15), "Winter boosts Wolf Speed by +15%");
+
+  wolf.energy = 50;
+  wolf.hunger = 10;
+  wolf.update(1.0, {
+    island,
+    village,
+    seasonId: "winter",
+    resources: [],
+    villagers: [],
+    enemies: [],
+    particles: null,
+    sfx: null,
+  });
+  assert.ok(wolf.energy > 51.0, `Winter must regenerate Snow Wolf energy faster (got ${wolf.energy.toFixed(2)})`);
+});
+
+
+
 
 
 

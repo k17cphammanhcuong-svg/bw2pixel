@@ -48,6 +48,79 @@
   const ART_W = WORLD_W / PIXEL_SCALE;
   const MAX_VISIBLE_VILLAGERS = 20; // Số dân hiển thị & mô phỏng trực tiếp tối đa trên bản đồ
   const ART_H = WORLD_H / PIXEL_SCALE;
+  const SEASON_DURATION = 210; // 210 giây = 3.5 phút mỗi mùa
+  const SEASONS = [
+    {
+      id: "spring",
+      icon: "🌸",
+      shortName: "Xuân",
+      name: "Mùa Xuân",
+      bannerTitle: "🌸 MÙA XUÂN ĐÃ VỀ!",
+      bannerDesc: "Cánh hoa bay nhẹ — Lúa & Cây mọc lại +30%, sinh dân & trẻ lớn nhanh +20%",
+      tip: "🌸 Mùa Xuân: +30% tốc độ mọc lại Lúa & Cây · +20% tốc độ sinh dân và trẻ lớn",
+      grainRegrowMult: 1.3,
+      treeRegrowMult: 1.3,
+      breedMult: 1.2,
+      dockFishMult: 1.0,
+      marketSpeedMult: 1.0,
+      woodYieldMult: 1.0,
+      grainYieldMult: 1.0,
+      wolfWinterBuff: false,
+    },
+    {
+      id: "summer",
+      icon: "☀️",
+      shortName: "Hạ",
+      name: "Mùa Hạ",
+      bannerTitle: "☀️ MÙA HẠ RỰC NẮNG!",
+      bannerDesc: "Nắng ấm dịu — Sản lượng đánh cá Bến Thuyền & tốc độ Kim Cương Chợ +25%",
+      tip: "☀️ Mùa Hạ: +25% sản lượng đánh cá Bến Thuyền · +25% tốc độ sinh Kim Cương của Chợ",
+      grainRegrowMult: 1.0,
+      treeRegrowMult: 1.0,
+      breedMult: 1.0,
+      dockFishMult: 1.25,
+      marketSpeedMult: 1.25,
+      woodYieldMult: 1.0,
+      grainYieldMult: 1.0,
+      wolfWinterBuff: false,
+    },
+    {
+      id: "autumn",
+      icon: "🍂",
+      shortName: "Thu",
+      name: "Mùa Thu",
+      bannerTitle: "🍂 MÙA THU GẶT HÁI!",
+      bannerDesc: "Lá vàng rơi nhẹ — Nộp Lúa & Gỗ tăng +30% sản lượng để tích trữ trước Đông",
+      tip: "🍂 Mùa Thu: +30% sản lượng mỗi lượt nộp Lúa & Gỗ (mùa tích trữ trước Đông)",
+      grainRegrowMult: 1.0,
+      treeRegrowMult: 1.0,
+      breedMult: 1.0,
+      dockFishMult: 1.0,
+      marketSpeedMult: 1.0,
+      woodYieldMult: 1.3,
+      grainYieldMult: 1.3,
+      wolfWinterBuff: false,
+    },
+    {
+      id: "winter",
+      icon: "❄️",
+      shortName: "Đông",
+      name: "Mùa Đông",
+      bannerTitle: "❄️ MÙA ĐÔNG ĐÃ VỀ!",
+      bannerDesc: "Tuyết rơi — Sói Tuyết +15% ATK & Tốc độ, hồi Năng lượng nhanh, Lúa mọc chậm -35%",
+      tip: "❄️ Mùa Đông: Lúa mọc chậm -35% · Sói Tuyết nhận lợi thế sân nhà (+15% ATK, +15% Tốc độ, hồi Năng lượng nhanh)",
+      grainRegrowMult: 0.65,
+      treeRegrowMult: 1.0,
+      breedMult: 1.0,
+      dockFishMult: 1.0,
+      marketSpeedMult: 1.0,
+      woodYieldMult: 1.0,
+      grainYieldMult: 1.0,
+      wolfWinterBuff: true,
+    },
+  ];
+  global.BW2.SEASONS = SEASONS;
+  global.BW2.SEASON_DURATION = SEASON_DURATION;
 
   /* ==========================================================================
    * 0. CAMERA THẦN THÁNH (PAN + ZOOM TOÀN CẢNH / CẬN CẢNH)
@@ -2787,6 +2860,7 @@
       this.weatherChip = document.getElementById("weatherChip");
       this.weatherIcon = document.getElementById("weatherIcon");
       this.weatherLabel = document.getElementById("weatherLabel");
+      this.seasonBadge = document.getElementById("seasonBadge");
       this.militiaStepper = document.getElementById("militiaStepper");
       this.btnMilitiaMinus = document.getElementById("btnMilitiaMinus");
       this.btnMilitiaPlus = document.getElementById("btnMilitiaPlus");
@@ -3029,7 +3103,10 @@
       this.militiaRespawnTimer = 0;
       this._autoMilitiaAnnounced = false;
 
-      // Mục 3: Chuỗi Thời Tiết & Mùa Vụ
+      // Mục 3: Chuỗi Thời Tiết & Chu kỳ 4 Mùa (Xuân – Hạ – Thu – Đông)
+      this.seasonIndex = 0;
+      this.seasonTimer = SEASON_DURATION;
+      this._seasonParticles = this.createSeasonParticles();
       this.weather = {
         kind: "sunny",
         timer: 50,
@@ -4228,7 +4305,8 @@
         }
 
         if (dad.breedingState === "IN_HOUSE" && mom.breedingState === "IN_HOUSE") {
-          const bloomMult = (this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0;
+          const seasonBreedMult = this.getCurrentSeason().breedMult || 1.0;
+          const bloomMult = ((this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0) * seasonBreedMult;
           if (h.breedingTimer <= 0) h.breedingTimer = 3.2;
           h.breedingTimer -= dt * bloomMult;
           if (h.breedingTimer <= 0) {
@@ -4315,8 +4393,9 @@
         this.refugeeTimer = 0;
       }
 
-      // 2. Ghép cặp mới vào một Nhà Dân còn trống mỗi 3.0s (x2 tốc độ khi có Phước Sinh Sôi)
-      const bloomMult = (this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0;
+      // 2. Ghép cặp mới vào một Nhà Dân còn trống mỗi 3.0s (x2 tốc độ khi có Phước Sinh Sôi, +20% vào Mùa Xuân)
+      const seasonBreedMult = this.getCurrentSeason().breedMult || 1.0;
+      const bloomMult = ((this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0) * seasonBreedMult;
       this.breedingTimer -= dt * bloomMult;
       if (this.breedingTimer > 0) return;
       this.breedingTimer = 3.0;
@@ -5991,6 +6070,148 @@
     }
 
     /* ========================================================================
+     * CHU KỲ 4 MÙA (XUÂN – HẠ – THU – ĐÔNG)
+     * ======================================================================== */
+    getCurrentSeason() {
+      const idx = Number.isFinite(this.seasonIndex) ? ((Math.floor(this.seasonIndex) % SEASONS.length) + SEASONS.length) % SEASONS.length : 0;
+      return SEASONS[idx] || SEASONS[0];
+    }
+
+    createSeasonParticles() {
+      const list = [];
+      for (let i = 0; i < 28; i++) {
+        list.push({
+          x: Math.random() * CANVAS_W,
+          y: Math.random() * CANVAS_H,
+          size: 2.2 + (i % 4) * 0.9,
+          speedY: 16 + (i % 5) * 6.5,
+          speedX: 12 + (i % 4) * 5.5,
+          phase: Math.random() * Math.PI * 2,
+          tone: i % 2,
+        });
+      }
+      return list;
+    }
+
+    advanceSeason(announce = true) {
+      this.seasonIndex = ((Math.floor(this.seasonIndex || 0) + 1) % SEASONS.length + SEASONS.length) % SEASONS.length;
+      this.seasonTimer = SEASON_DURATION;
+      const season = this.getCurrentSeason();
+      if (this.village) this.village.seasonId = season.id;
+      if (this.creature) {
+        this.creature._seasonId = season.id;
+        this.creature.syncCombatStats(this.village);
+      }
+      if (announce) {
+        if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+          this.islandEventTitle.textContent = season.bannerTitle;
+          this.islandEventDesc.textContent = season.bannerDesc;
+          this.islandEventBanner.classList.remove("hidden");
+          this.islandEventBannerTimer = 8.5;
+        }
+        if (this.sfx) {
+          if (season.id === "spring") this.sfx.pet();
+          else if (season.id === "summer") this.sfx.assignJob();
+          else if (season.id === "autumn") this.sfx.fetch();
+          else this.sfx.rain();
+        }
+        if (this.creature) {
+          this.creature.pushLog(`${season.bannerTitle} ${season.bannerDesc}`);
+        }
+      }
+      this.syncHUD();
+      return season;
+    }
+
+    updateSeasonSystem(dt) {
+      this.seasonTimer = (Number.isFinite(this.seasonTimer) ? this.seasonTimer : SEASON_DURATION) - dt;
+      if (this.seasonTimer <= 0) {
+        this.advanceSeason(true);
+      }
+      const season = this.getCurrentSeason();
+      if (this.village) this.village.seasonId = season.id;
+
+      // Cập nhật mảng cố định 28 hạt thời tiết theo mùa (60fps nhẹ trên điện thoại)
+      if (!Array.isArray(this._seasonParticles) || this._seasonParticles.length === 0) {
+        this._seasonParticles = this.createSeasonParticles();
+      }
+      const list = this._seasonParticles;
+      const w = Math.max(320, CANVAS_W);
+      const h = Math.max(240, CANVAS_H);
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        p.phase += dt * 1.8;
+        if (season.id === "spring") {
+          p.x += p.speedX * 1.15 * dt;
+          p.y += p.speedY * 0.92 * dt;
+        } else if (season.id === "summer") {
+          p.x += Math.cos(p.phase * 0.6) * 5 * dt;
+          p.y -= p.speedY * 0.22 * dt;
+        } else if (season.id === "autumn") {
+          p.x += (p.speedX * 0.65 + Math.sin(p.phase) * 26) * dt;
+          p.y += p.speedY * 0.95 * dt;
+        } else {
+          p.x += Math.sin(p.phase * 0.7) * 14 * dt;
+          p.y += p.speedY * 0.8 * dt;
+        }
+        if (p.x > w + 16) p.x = -12;
+        else if (p.x < -16) p.x = w + 12;
+        if (p.y > h + 16) {
+          p.y = -10;
+          p.x = Math.random() * w;
+        } else if (p.y < -16) {
+          p.y = h + 10;
+          p.x = Math.random() * w;
+        }
+      }
+    }
+
+    renderSeasonOverlayScreen(ctx) {
+      const season = this.getCurrentSeason();
+      const list = this._seasonParticles;
+      if (!list || !list.length) return;
+
+      ctx.save();
+      if (season.id === "summer") {
+        ctx.fillStyle = "rgba(255, 224, 130, 0.035)";
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      } else if (season.id === "winter") {
+        ctx.fillStyle = "rgba(140, 195, 255, 0.06)";
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      }
+
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        if (season.id === "spring") {
+          ctx.fillStyle = p.tone === 0 ? "rgba(255, 209, 230, 0.78)" : "rgba(255, 255, 255, 0.72)";
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(Math.sin(p.phase) * 0.65 + 0.35);
+          ctx.fillRect(-p.size * 0.7, -p.size * 0.4, p.size * 1.4, p.size * 0.8);
+          ctx.restore();
+        } else if (season.id === "summer") {
+          if (i % 2 === 1) continue; // Đốm nắng ấm thưa và dịu mắt
+          const alpha = 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(p.phase * 1.3));
+          ctx.fillStyle = `rgba(255, 233, 168, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (season.id === "autumn") {
+          ctx.fillStyle = p.tone === 0 ? "rgba(245, 158, 11, 0.8)" : "rgba(234, 88, 12, 0.76)";
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(Math.sin(p.phase * 1.2) * 0.9);
+          ctx.fillRect(-p.size * 0.8, -p.size * 0.45, p.size * 1.6, p.size * 0.9);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = p.tone === 0 ? "rgba(224, 242, 254, 0.82)" : "rgba(255, 255, 255, 0.74)";
+          ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.size), Math.round(p.size));
+        }
+      }
+      ctx.restore();
+    }
+
+    /* ========================================================================
      * MỤC 4: ĐẠI LỄ KÌ TÍCH ĐỀN THỜ (GRAND TEMPLE MIRACLES)
      * ======================================================================== */
     updateMiracleCooldowns(dt) {
@@ -6603,6 +6824,19 @@
         this.weatherChip.classList.toggle("is-storm", this.weather.kind === "storm");
         this.weatherChip.classList.toggle("is-bloodmoon", this.weather.kind === "bloodmoon");
         this.weatherChip.title = meta.tip;
+      }
+
+      // 1b. Nhãn Chu kỳ 4 Mùa (#seasonBadge)
+      if (this.seasonBadge) {
+        const season = this.getCurrentSeason();
+        const remSec = Math.ceil(Math.max(0, Number.isFinite(this.seasonTimer) ? this.seasonTimer : SEASON_DURATION));
+        const label = `${season.icon} ${season.shortName}`;
+        if (this.seasonBadge.textContent !== label) this.seasonBadge.textContent = label;
+        this.seasonBadge.classList.toggle("is-spring", season.id === "spring");
+        this.seasonBadge.classList.toggle("is-summer", season.id === "summer");
+        this.seasonBadge.classList.toggle("is-autumn", season.id === "autumn");
+        this.seasonBadge.classList.toggle("is-winter", season.id === "winter");
+        this.seasonBadge.title = `${season.tip} · Còn ${remSec}s`;
       }
 
       // 2. Dân Quân (#militiaStepper)
@@ -12186,6 +12420,8 @@
           },
           difficulty: this.difficulty || "normal",
           peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare"),
+          seasonIndex: Math.max(0, Math.floor(this.seasonIndex || 0)) % SEASONS.length,
+          seasonTimer: Number((Number.isFinite(this.seasonTimer) ? this.seasonTimer : SEASON_DURATION).toFixed(1)),
           claimedImpressMilestones: Array.isArray(this.claimedImpressMilestones)
             ? this.claimedImpressMilestones.slice()
             : [],
@@ -12567,6 +12803,14 @@
         }
         this.difficulty = data.difficulty === "nightmare" ? "nightmare" : "normal";
         this.peacePause = this.difficulty !== "nightmare" && Boolean(data.peacePause);
+        this.seasonIndex = Number.isFinite(data.seasonIndex)
+          ? ((Math.floor(data.seasonIndex) % SEASONS.length) + SEASONS.length) % SEASONS.length
+          : 0;
+        this.seasonTimer = Number.isFinite(data.seasonTimer)
+          ? Math.max(1, Math.min(SEASON_DURATION, Number(data.seasonTimer)))
+          : SEASON_DURATION;
+        if (this.village) this.village.seasonId = this.getCurrentSeason().id;
+        if (this.creature) this.creature._seasonId = this.getCurrentSeason().id;
         this.claimedImpressMilestones = Array.isArray(data.claimedImpressMilestones)
           ? data.claimedImpressMilestones.map((n) => Number(n)).filter((n) => Number.isFinite(n))
           : [];
@@ -12741,6 +12985,11 @@
       this.militiaDesired = 0;
       this.militiaRespawnTimer = 0;
       this._autoMilitiaAnnounced = false;
+      this.seasonIndex = 0;
+      this.seasonTimer = SEASON_DURATION;
+      if (this.village) this.village.seasonId = "spring";
+      if (this.creature) this.creature._seasonId = "spring";
+      this._seasonParticles = this.createSeasonParticles();
       this.weather = {
         kind: "sunny",
         timer: 50,
@@ -12876,7 +13125,8 @@
         this.villagers,
         this.sfx,
         (fx, fy) => this.spawnResource("feast", fx, fy, true),
-        this.weather ? this.weather.kind : "sunny"
+        this.weather ? this.weather.kind : "sunny",
+        this.getCurrentSeason().id
       );
       this.hand.update(dt, this.camera);
       this.tools.update(dt);
@@ -13156,6 +13406,7 @@
           handWorldX: this.hand.inside ? this.hand.wx : null,
           handWorldY: this.hand.inside ? this.hand.wy : null,
           sunState,
+          seasonId: this.getCurrentSeason().id,
           waveState: this.waves.state,
           waveNumber: this.waves.waveNumber,
           fishSchool: this.fishSchool,
@@ -13204,7 +13455,7 @@
           onLandedOnLand: (ent) => this.assignDiscipleByProximity(ent),
           onPlantGrain: (gx, gy) => this.spawnResource("grain", gx, gy, true),
           onBuildingComplete: (bld) => this.onBuildingCompleted(bld),
-          bloomBoostMult: (this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0,
+          bloomBoostMult: ((this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0) * (this.getCurrentSeason().breedMult || 1.0),
         };
 
         for (const v of this.villagers) {
@@ -13231,6 +13482,7 @@
         this.replenishVisibleVillagers();
         this.updateReservePopulationWork(dt);
         this.updateMilitia(dt);
+        this.updateSeasonSystem(dt);
         this.updateWeatherSystem(dt);
         this.updateMiracleCooldowns(dt);
         if (this.offeringCooldown > 0) {
@@ -13239,10 +13491,11 @@
         if (this.altarBloomBoostTimer > 0) {
           this.altarBloomBoostTimer = Math.max(0, this.altarBloomBoostTimer - dt);
         }
-        // Chợ Giao Thương tự sinh +1 Kim Cương mỗi 35 giây (cộng dồn tối đa 3 Chợ)
+        const curSeason = this.getCurrentSeason();
+        // Chợ Giao Thương tự sinh +1 Kim Cương mỗi 35 giây (cộng dồn tối đa 3 Chợ · +25% tốc độ vào Mùa Hạ)
         const marketCount = Math.min(3, this.village.getBuiltCount("market"));
         if (marketCount > 0) {
-          this.marketDiamondTimer = (this.marketDiamondTimer || 0) + dt;
+          this.marketDiamondTimer = (this.marketDiamondTimer || 0) + dt * (curSeason.marketSpeedMult || 1.0);
           if (this.marketDiamondTimer >= 35.0) {
             this.marketDiamondTimer -= 35.0;
             if (this.creature && this.creature.equipment) {
@@ -13260,14 +13513,14 @@
         this.resources = this.resources.filter((r) => r.alive);
         this.lootDrops = this.lootDrops.filter((d) => d.alive);
 
-        // Tài nguyên tự sinh sôi động theo tổng dân số (không bao giờ cạn khi dân làng đông lên)
+        // Tài nguyên tự sinh sôi động theo tổng dân số & Chu kỳ 4 Mùa (Xuân +30%, Đông Lúa -35%)
         const caps = this.getDynamicResourceCaps();
         const popScale = Math.max(1, 1 + Math.max(0, this.getTotalPop() - 4) * 0.06);
         const droughtGrainMult = this.weather && this.weather.kind === "drought" ? 0.45 : 1.0;
 
         const grainCount = this.resources.filter((r) => r.kind === "grain").length;
         if (grainCount < caps.grain) {
-          this.grainRespawnTimer += dt * popScale * droughtGrainMult;
+          this.grainRespawnTimer += dt * popScale * droughtGrainMult * (curSeason.grainRegrowMult || 1.0);
           if (this.grainRespawnTimer >= 3.8) {
             this.grainRespawnTimer = 0;
             const fpt = this.findResourceSpawnSpot("grain");
@@ -13279,7 +13532,7 @@
 
         const treeCount = this.resources.filter((r) => r.kind === "tree").length;
         if (treeCount < caps.tree) {
-          this.forestRespawnTimer += dt * popScale;
+          this.forestRespawnTimer += dt * popScale * (curSeason.treeRegrowMult || 1.0);
           if (this.forestRespawnTimer >= 5.5) {
             this.forestRespawnTimer = 0;
             const tpt = this.findResourceSpawnSpot("tree");
@@ -13882,6 +14135,7 @@
         ctx.restore();
       }
 
+      this.renderSeasonOverlayScreen(ctx);
       this.renderWeatherOverlayScreen(ctx);
       this.renderCanvasHUD(ctx);
       if (this.hand.inside) {

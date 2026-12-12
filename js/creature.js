@@ -1199,9 +1199,18 @@
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
       const titanAtkMult = this.titanTimer > 0 ? 1.8 : 1.0;
-      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) * evilAtkMult * feralAtkMult * nightBuffMult * titanAtkMult;
+      const isWinterSeason = ((village && village.seasonId) || this._seasonId) === "winter";
+      const winterAtkMult = isWinterSeason ? 1.15 : 1.0;
+      const winterSpeedMult = isWinterSeason ? 1.15 : 1.0;
+      const baseAtk =
+        (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) *
+        evilAtkMult *
+        feralAtkMult *
+        nightBuffMult *
+        titanAtkMult *
+        winterAtkMult;
       this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * infinitePowerMult);
-      this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100));
+      this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult);
     }
 
     /** Mặc trang bị rơi trên đảo hoặc từ kho & phát hiệu ứng cổ ngữ */
@@ -1298,9 +1307,30 @@
         }
       }
 
-      if (attacker && attacker.alive && this.aiState !== "COMBAT" && !this.isActionForbidden("DEFEND_VILLAGE")) {
+      if (
+        attacker &&
+        attacker.alive &&
+        this.aiState !== "COMBAT" &&
+        (attacker.isDuelBoss || !this.isActionForbidden("DEFEND_VILLAGE"))
+      ) {
         this.aiState = "COMBAT";
         this.targetEntity = attacker;
+      }
+
+      // Đấu Tay Đôi Thần Thú 1v1: khi HP Sói tụt về <= 10%, tự dừng trận đấu (KHÔNG giết hay làm kiệt sức Sói)
+      if (attacker && attacker.isDuelBoss) {
+        const duelFloor = Math.max(1, Math.ceil(this.maxHp * 0.1));
+        if (this.hp <= duelFloor) {
+          this.hp = duelFloor;
+          this.pendingStrike = null;
+          this.pendingSpell = null;
+          this.aiState = "IDLE";
+          this.targetEntity = null;
+          if (typeof opts.onDuelWolfDefeated === "function") {
+            opts.onDuelWolfDefeated();
+          }
+          return false;
+        }
       }
 
       if (this.hp <= 0) {
@@ -5001,6 +5031,7 @@
         if (this.footprints[i].life <= 0) this.footprints.splice(i, 1);
       }
 
+      this._seasonId = (ctxObj && ctxObj.seasonId) || (village && village.seasonId) || this._seasonId || "spring";
       this.syncCombatStats(village);
       if (this.morphFlash > 0) this.morphFlash = Math.max(0, this.morphFlash - dt);
     
@@ -5026,6 +5057,9 @@
         }
         if (eq.energyRegen > 0 && this.energy < 100) {
           this.energy = Math.min(100, this.energy + eq.energyRegen * dt);
+        }
+        if (this._seasonId === "winter" && this.energy < 100) {
+          this.energy = Math.min(100, this.energy + 2.2 * dt);
         }
         // Trường Học: Khi Sói ở gần Trường Học đã xây, âm thầm tự lĩnh ngộ phép Mưa/Sét chưa đạt 100%
         if (village && typeof village.getSchoolSpellLearnMult === "function") {
@@ -5248,17 +5282,20 @@
         this.carryingType = null;
 
         const allowTacticalRetreat = this.aiState === "RETREAT_SHAME" && this.tacticalRetreatTimer > 0 && this.retreatPoint;
+        const duelBoss = activeEnemies.find((e) => e && e.isDuelBoss);
         if (
           this.aiState !== "COMBAT" &&
           this.aiState !== "COMMAND_MOVE" &&
           !allowTacticalRetreat &&
-          !this.isActionForbidden("DEFEND_VILLAGE")
+          (duelBoss || !this.isActionForbidden("DEFEND_VILLAGE"))
         ) {
           this.aiState = "COMBAT";
-          this.targetEntity = activeEnemies.length > 0 ? this.findNearest(activeEnemies) : null;
-          this.currentThought = this.isEvil()
-            ? "Kẻ xâm lăng dám bước lên đảo?! Hỏa Lang sẽ thiêu rụi chúng!"
-            : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
+          this.targetEntity = duelBoss || (activeEnemies.length > 0 ? this.findNearest(activeEnemies) : null);
+          this.currentThought = duelBoss
+            ? "⚔ Đấu tay đôi 1v1 Thần Thú! Hãy xem ai mới là Chúa Tể hòn đảo!"
+            : this.isEvil()
+              ? "Kẻ xâm lăng dám bước lên đảo?! Hỏa Lang sẽ thiêu rụi chúng!"
+              : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
         }
       } else if (this._pausedQuestion && !this.pendingQuestion && !this.isStunned()) {
         // Khôi phục lại câu hỏi Thỉnh Ý đã tạm ẩn trong lúc đánh quái

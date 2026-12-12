@@ -194,8 +194,12 @@
         fps = 3.2;
       } else if (animName === "attack_up") {
         cols = [4, 5, 7];
-      } else if (animName === "walk_down" || animName === "walk_up") {
-        fps = isCombatSprint ? 8.5 : 6.5;
+      } else if (animName === "walk_down") {
+        cols = facing === -1 ? [0, 1] : [2, 3];
+        fps = isCombatSprint ? 6.5 : 5.0;
+      } else if (animName === "walk_up") {
+        cols = facing === -1 ? [4, 5] : [6, 7];
+        fps = isCombatSprint ? 6.5 : 5.0;
       }
     } else if (animName.startsWith("walk_")) {
       fps = isCombatSprint ? 9.0 : 6.8;
@@ -623,6 +627,8 @@
       const def = ANIMS[animName] || ANIMS.walk_down;
       // Dùng 3 khung bước đều cho Sói 4 chân khi đi ngang để dáng đứng idle và bước đi tự nhiên
       if (this.level <= 6) {
+        if (animName === "walk_down") return this.lastHorizontalFacing === -1 ? [0, 1] : [2, 3];
+        if (animName === "walk_up") return this.lastHorizontalFacing === -1 ? [4, 5] : [6, 7];
         if (animName === "walk_right") return [1, 2, 3];
         if (animName === "walk_left") return [5, 6, 7];
         if (animName === "wonder") return [0, 1, 3];

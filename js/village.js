@@ -1032,7 +1032,8 @@
       // Chợ Giao Thương định kỳ tạo Kim Cương cho Đế chế (tăng mạnh theo Cấp 1-3, dân số & Cộng hưởng Nhà Dân)
       if (this.built && this.type === "market") {
         const { creature, villagers = [], sfx, village } = ctxObj;
-        this.marketTimer -= dt;
+        const seasonMarketMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
+        this.marketTimer -= dt * seasonMarketMult;
         if (this.marketTimer <= 0) {
           const lv = Math.max(1, Math.floor(this.level || 1));
           this.marketTimer = lv === 1 ? 22 : lv === 2 ? 18 : 15;
@@ -1079,7 +1080,8 @@
             this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
             const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
             const portMult = syn && syn.portBonus ? 1.25 : 1.0;
-            const fishYield = Math.round((lv === 1 ? 12 : lv === 2 ? 18 : 26) * portMult);
+            const seasonFishMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
+            const fishYield = Math.round((lv === 1 ? 12 : lv === 2 ? 18 : 26) * portMult * seasonFishMult);
             if (village) {
               village.addGrain(fishYield);
               if (typeof village.addFestivalBlessing === "function") {
@@ -1362,6 +1364,7 @@
       this.festivalsHeld = 0;
       this._apexSpellCostReducePct = 0;
       this._apexHarvestBonusPct = 0;
+      this.seasonId = "spring";
     }
 
     /** Cộng/trừ điểm Phúc Lành Lễ Hội (đạt 100% sẽ tự mở Lễ Hội Làng quanh Đền Thờ!) */
@@ -1780,7 +1783,8 @@
     }
 
     addWood(amount, opts = null) {
-      const mult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
+      const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
+      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
       this.wood += Math.round(amount * mult);
     }
 
@@ -1790,7 +1794,8 @@
     }
 
     addGrain(amount, opts = null) {
-      const harvestMult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
+      const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
+      const harvestMult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
       const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier() * harvestMult;
       this.grain += Math.round(amount * mult);
     }
@@ -1799,7 +1804,8 @@
       this.mana = Math.min(this.maxMana, this.mana + amount);
     }
 
-    update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny") {
+    update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny", seasonId = null) {
+      if (seasonId) this.seasonId = seasonId;
       if (creature) this.recalculateMaxMana(creature);
       const syn = this.refreshSynergies();
       if (this.altar) {

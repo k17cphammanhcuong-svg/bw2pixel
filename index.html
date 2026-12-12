@@ -25,7 +25,7 @@
     rel="stylesheet"
   />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -300,6 +300,7 @@
           <span id="weatherIcon" class="res-glyph" aria-hidden="true">☀</span>
           <strong id="weatherLabel" class="res-val">Quang</strong>
         </button>
+        <span id="seasonBadge" class="season-badge is-spring" title="Chu kỳ 4 mùa trên đảo">🌸 Xuân</span>
       </div>
 
       <!-- Cụm 3: Tag Thần Thú Hợp Nhất (Máu · Nộ · Đói + Tìm Sói) + Ẩn HUD + Menu Cài đặt -->
@@ -1069,15 +1070,21 @@
   <script src="js/proton_lightning.js?v=20261210d"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
   <script src="js/blessings.js?v=20261212b"></script>
-  <script src="js/assets.js?v=6"></script>
-  <script src="js/village.js?v=10"></script>
+  <script type="module">
+    import { zzfx, ZZFX } from "./libs/ZzFX.js";
+    ZZFX.volume = 0.28;
+    window.zzfx = zzfx;
+    window.ZZFX = ZZFX;
+  </script>
+  <script src="js/assets.js?v=7"></script>
+  <script src="js/village.js?v=11"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=7"></script>
   <script src="js/equipment.js?v=20261212b"></script>
   <script src="js/combat.js?v=11"></script>
-  <script src="js/snow_wolf_animator.js?v=5"></script>
-  <script src="js/creature.js?v=12"></script>
-  <script src="js/main.js?v=18"></script>
+  <script src="js/snow_wolf_animator.js?v=6"></script>
+  <script src="js/creature.js?v=13"></script>
+  <script src="js/main.js?v=19"></script>
   <script>
     if (
       "serviceWorker" in navigator &&
