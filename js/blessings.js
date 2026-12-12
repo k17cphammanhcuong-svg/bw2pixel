@@ -2,8 +2,8 @@
   "use strict";
 
   /**
-   * 7 Cổ Ngữ Chiến Đấu ngẫu nhiên cho Sói Thần:
-   * Đánh lan · Đánh giật sét · Tăng công · Tăng thủ · Tăng máu · Tăng tốc đánh · Tăng tỷ lệ Crit
+   * 13 Cổ Ngữ Chiến Đấu ngẫu nhiên cho Sói Thần (7 cốt lõi + 6 cơ chế mới)
+   * và 3 Thẻ Siêu Việt Vô Hạn khi các Cổ Ngữ thường đã đạt tối đa.
    */
   const BLESSING_DEFS = {
     cleave: {
@@ -87,6 +87,75 @@
       describeNext: (nextLv) => `+12% Tỷ lệ Crit & +15% ST Crit (Tổng +${nextLv * 12}% Crit · +${nextLv * 15}% ST)`,
       describeCurrent: (lv) => `+${lv * 12}% Crit · +${lv * 15}% ST`,
     },
+    lifesteal: {
+      id: "lifesteal",
+      name: "Huyết Thực Trảo",
+      shortName: "Hút Máu",
+      icon: "🩸",
+      accent: "#ff5c7c",
+      category: "Sinh Tồn",
+      maxStack: 5,
+      describeNext: (nextLv) => `Mỗi đòn đánh thường hồi ${nextLv * 5}% sát thương gây ra thành HP (+5%/cấp)`,
+      describeCurrent: (lv) => `Hút ${lv * 5}% HP mỗi đòn đánh`,
+    },
+    frost_bite: {
+      id: "frost_bite",
+      name: "Băng Ấn Hàn Phong",
+      shortName: "Hàn Phong",
+      icon: "❄",
+      accent: "#7ce8ff",
+      category: "Khống Chế",
+      maxStack: 5,
+      describeNext: (nextLv) => `Đòn đánh làm chậm địch ${nextLv * 12}% trong 2.5s (+12%/cấp)`,
+      describeCurrent: (lv) => `Làm chậm ${lv * 12}% trong 2.5s`,
+    },
+    burn_dot: {
+      id: "burn_dot",
+      name: "Hỏa Ngục Thiêu Đốt",
+      shortName: "Thiêu Đốt",
+      icon: "🔥",
+      accent: "#ff7a3d",
+      category: "Thiêu Đốt",
+      maxStack: 5,
+      describeNext: (nextLv) =>
+        `Đốt cháy mục tiêu gây ${(nextLv * 2.2).toFixed(1)}% Max HP/giây trong 3s (cực mạnh với Boss & Kraken)`,
+      describeCurrent: (lv) => `Đốt ${(lv * 2.2).toFixed(1)}% Max HP/s (3s)`,
+    },
+    ult_haste: {
+      id: "ult_haste",
+      name: "Nộ Khí Bùng Nổ",
+      shortName: "Tích Nộ",
+      icon: "⚡",
+      accent: "#c49bff",
+      category: "Tuyệt Kỹ",
+      maxStack: 5,
+      describeNext: (nextLv) => `+16% tốc độ tích Nộ Tuyệt Kỹ (Tổng +${nextLv * 16}% nạp Nộ)`,
+      describeCurrent: (lv) => `+${lv * 16}% tốc tích Nộ`,
+    },
+    loot_luck: {
+      id: "loot_luck",
+      name: "Tầm Bảo Thần Thú",
+      shortName: "Tầm Bảo",
+      icon: "💎",
+      accent: "#72f5ff",
+      category: "Tài Phú",
+      maxStack: 5,
+      describeNext: (nextLv) =>
+        `+${nextLv * 12}% Kim Cương rơi ra & tăng tỉ lệ rớt Ấn Ký Hiếm/Sử Thi (+12%/cấp)`,
+      describeCurrent: (lv) => `+${lv * 12}% 💎 & tăng tỉ lệ rớt đồ`,
+    },
+    combat_regen: {
+      id: "combat_regen",
+      name: "Hộ Mệnh Tái Sinh",
+      shortName: "Tái Sinh",
+      icon: "🛡",
+      accent: "#7df5b8",
+      category: "Bền Bỉ",
+      maxStack: 5,
+      describeNext: (nextLv) =>
+        `Hồi +${(nextLv * 2.5).toFixed(1)} HP/giây khi giao tranh & +${nextLv * 8}% phản đòn`,
+      describeCurrent: (lv) => `+${(lv * 2.5).toFixed(1)} HP/s giao tranh · +${lv * 8}% phản đòn`,
+    },
   };
 
   const BLESSING_ORDER = [
@@ -97,7 +166,48 @@
     "hp_up",
     "atk_speed",
     "crit_up",
+    "lifesteal",
+    "frost_bite",
+    "burn_dot",
+    "ult_haste",
+    "loot_luck",
+    "combat_regen",
   ];
+
+  const TRANSCENDENT_DEFS = {
+    transcend_power: {
+      id: "transcend_power",
+      name: "Huyết Ấn Vô Cực",
+      shortName: "Siêu Việt",
+      icon: "🔥",
+      accent: "#ff7847",
+      category: "Siêu Việt",
+      isInfinite: true,
+      describeNext: () => "Vĩnh viễn +4% ATK & +4% Max HP cho Sói Thần (cộng dồn vô hạn ở Chế Độ Vô Tận)",
+    },
+    transcend_vault: {
+      id: "transcend_vault",
+      name: "Kho Báu Cổ Thần",
+      shortName: "Kho Báu",
+      icon: "💎",
+      accent: "#72f5ff",
+      category: "Siêu Việt",
+      isInfinite: true,
+      describeNext: () => "Nhận ngay +45 Kim Cương và sinh 1 Ấn Ký cấp Sử Thi/Thần Thoại vào Kho Đền Thờ",
+    },
+    transcend_revive: {
+      id: "transcend_revive",
+      name: "Hồi Sinh Thần Lực",
+      shortName: "Hồi Sinh",
+      icon: "✨",
+      accent: "#ffe27a",
+      category: "Siêu Việt",
+      isInfinite: true,
+      describeNext: () => "Hồi 100% HP Sói, 100% HP Đền Thờ và nạp đầy 100% Nộ Tuyệt Kỹ ngay lập tức",
+    },
+  };
+
+  const TRANSCENDENT_ORDER = ["transcend_power", "transcend_vault", "transcend_revive"];
 
   function sanitizeBlessings(raw) {
     const clean = {};
@@ -119,10 +229,29 @@
     const hpLv = s.hp_up || 0;
     const spdLv = s.atk_speed || 0;
     const critLv = s.crit_up || 0;
+    const lifestealLv = s.lifesteal || 0;
+    const frostLv = s.frost_bite || 0;
+    const burnLv = s.burn_dot || 0;
+    const ultHasteLv = s.ult_haste || 0;
+    const lootLuckLv = s.loot_luck || 0;
+    const combatRegenLv = s.combat_regen || 0;
 
     return {
       stacks: s,
-      totalStacks: cleaveLv + chainLv + atkLv + defLv + hpLv + spdLv + critLv,
+      totalStacks:
+        cleaveLv +
+        chainLv +
+        atkLv +
+        defLv +
+        hpLv +
+        spdLv +
+        critLv +
+        lifestealLv +
+        frostLv +
+        burnLv +
+        ultHasteLv +
+        lootLuckLv +
+        combatRegenLv,
       cleaveLevel: cleaveLv,
       cleaveRadius: cleaveLv > 0 ? 115 + (cleaveLv - 1) * 12 : 0,
       cleaveDmgMult: cleaveLv > 0 ? 0.45 + (cleaveLv - 1) * 0.14 : 0,
@@ -132,27 +261,41 @@
       chainDmgMult: chainLv > 0 ? 0.42 + (chainLv - 1) * 0.12 : 0,
       atkPctMult: 1 + atkLv * 0.18,
       damageReduceBonus: Math.min(45, defLv * 9),
-      reflectBonus: defLv * 6,
+      reflectBonus: defLv * 6 + combatRegenLv * 8,
       hpPctMult: 1 + hpLv * 0.2,
       atkSpeedMult: 1 + spdLv * 0.18,
       critChanceBonus: critLv * 12,
       critDmgMultBonus: critLv * 0.15,
+      lifestealLevel: lifestealLv,
+      lifestealPct: lifestealLv * 5,
+      frostLevel: frostLv,
+      frostSlowPct: Math.min(60, frostLv * 12),
+      frostSlowDuration: frostLv > 0 ? 2.5 : 0,
+      burnLevel: burnLv,
+      burnPctPerSec: Math.round(burnLv * 2.2 * 10) / 10,
+      burnDuration: burnLv > 0 ? 3.0 : 0,
+      ultHasteLevel: ultHasteLv,
+      ultHastePct: ultHasteLv * 16,
+      lootLuckLevel: lootLuckLv,
+      diamondBonusPct: lootLuckLv * 12,
+      rareDropBonus: lootLuckLv * 0.04,
+      combatRegenLevel: combatRegenLv,
+      combatRegenPerSec: Math.round(combatRegenLv * 2.5 * 10) / 10,
     };
   }
 
   /**
-   * Bốc ngẫu nhiên `count` (mặc định 3) hiệu ứng Cổ Ngữ không trùng lặp,
-   * ưu tiên các hiệu ứng chưa đạt cấp tối đa.
+   * Bốc ngẫu nhiên `count` (mặc định 3) hiệu ứng Cổ Ngữ không trùng lặp:
+   * - Tầng 1: CHỈ lấy từ các Cổ Ngữ chưa đạt maxStack (không bao giờ hiện thẻ đã max).
+   * - Tầng 2: Nếu số thẻ chưa max < count (hoặc đã max sạch), điền các slot thiếu bằng 3 Thẻ Siêu Việt Vô Hạn.
    */
   function rollBlessingChoices(currentStacks = {}, count = 3, rng = Math.random) {
     const clean = sanitizeBlessings(currentStacks);
     const unmaxed = [];
-    const maxed = [];
     for (const id of BLESSING_ORDER) {
       const def = BLESSING_DEFS[id];
       const cur = clean[id] || 0;
       if (cur < def.maxStack) unmaxed.push(id);
-      else maxed.push(id);
     }
 
     const pickFrom = (pool, needed) => {
@@ -165,27 +308,40 @@
       return out;
     };
 
-    const chosenIds = pickFrom(unmaxed, count);
-    if (chosenIds.length < count && maxed.length > 0) {
-      chosenIds.push(...pickFrom(maxed, count - chosenIds.length));
-    }
-
-    return chosenIds.map((id) => {
+    const chosenNormal = pickFrom(unmaxed, count);
+    const results = chosenNormal.map((id) => {
       const def = BLESSING_DEFS[id];
       const currentLevel = clean[id] || 0;
-      const isMaxed = currentLevel >= def.maxStack;
       const nextLevel = Math.min(def.maxStack, currentLevel + 1);
       return {
         id,
         def,
         currentLevel,
         nextLevel,
-        isMaxed,
-        nextEffectText: isMaxed
-          ? `Đã tối đa (Cấp ${def.maxStack}) · Đổi ngay +18💎 & hồi 30% HP!`
-          : def.describeNext(nextLevel),
+        isMaxed: false,
+        isInfinite: false,
+        nextEffectText: def.describeNext(nextLevel),
       };
     });
+
+    if (results.length < count) {
+      const needed = count - results.length;
+      const chosenTranscendent = pickFrom(TRANSCENDENT_ORDER, needed);
+      for (const tid of chosenTranscendent) {
+        const tdef = TRANSCENDENT_DEFS[tid];
+        results.push({
+          id: tid,
+          def: tdef,
+          currentLevel: 0,
+          nextLevel: 1,
+          isMaxed: false,
+          isInfinite: true,
+          nextEffectText: tdef.describeNext(),
+        });
+      }
+    }
+
+    return results;
   }
 
   /**
@@ -358,6 +514,8 @@
   const api = {
     BLESSING_DEFS,
     BLESSING_ORDER,
+    TRANSCENDENT_DEFS,
+    TRANSCENDENT_ORDER,
     SYNERGY_RULES,
     sanitizeBlessings,
     computeBlessingBonuses,

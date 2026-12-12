@@ -235,36 +235,59 @@ test("WaveManager keeps boss-summoned minions on land even near the shoreline", 
   }
 });
 
-test("BW2Blessings provides all 7 combat effects and rolls 3 unique non-maxed choices", () => {
+test("BW2Blessings provides all 13 combat effects, prioritizes unmaxed cards, and backfills with 3 Transcendent cards", () => {
   const sb = loadBrowserScripts(["js/blessings.js"]);
-  const { BLESSING_DEFS, BLESSING_ORDER, rollBlessingChoices, computeBlessingBonuses } = sb.BW2Blessings;
+  const { BLESSING_DEFS, BLESSING_ORDER, TRANSCENDENT_DEFS, TRANSCENDENT_ORDER, rollBlessingChoices, computeBlessingBonuses } = sb.BW2Blessings;
 
   const ids = Object.keys(BLESSING_DEFS).sort();
   assert.deepEqual(ids, [
     "atk_speed",
     "atk_up",
+    "burn_dot",
     "chain_lightning",
     "cleave",
+    "combat_regen",
     "crit_up",
     "def_up",
+    "frost_bite",
     "hp_up",
+    "lifesteal",
+    "loot_luck",
+    "ult_haste",
   ]);
-  assert.equal(BLESSING_ORDER.length, 7);
+  assert.equal(BLESSING_ORDER.length, 13);
+  assert.deepEqual(Array.from(TRANSCENDENT_ORDER), ["transcend_power", "transcend_vault", "transcend_revive"]);
+  assert.equal(Object.keys(TRANSCENDENT_DEFS).length, 3);
 
   const choices = rollBlessingChoices({}, 3, () => 0.37);
   assert.equal(choices.length, 3);
   assert.equal(new Set(choices.map((c) => c.id)).size, 3, "Rolled choices must be unique");
+  assert.ok(choices.every((c) => !c.isInfinite), "Fresh draft draws from 13 regular blessings");
 
-  // Max out 4 blessings -> remaining 3 unmaxed should be prioritized
-  const owned = { cleave: 5, chain_lightning: 5, atk_up: 6, def_up: 5 };
-  const remaining = rollBlessingChoices(owned, 3, () => 0.5);
-  assert.equal(remaining.length, 3);
+  // Max out 11 blessings -> remaining 2 unmaxed + 1 infinite Transcendent backfill (never maxed normal cards)
+  const ownedElevenMax = {};
+  for (const id of BLESSING_ORDER) {
+    if (id !== "frost_bite" && id !== "burn_dot") {
+      ownedElevenMax[id] = BLESSING_DEFS[id].maxStack;
+    }
+  }
+  const partialRoll = rollBlessingChoices(ownedElevenMax, 3, () => 0.5);
+  assert.equal(partialRoll.length, 3);
   assert.deepEqual(
-    Array.from(remaining.map((c) => c.id)).sort(),
-    ["atk_speed", "crit_up", "hp_up"]
+    Array.from(partialRoll.filter((c) => !c.isInfinite).map((c) => c.id)).sort(),
+    ["burn_dot", "frost_bite"]
   );
+  assert.equal(partialRoll.filter((c) => c.isInfinite).length, 1);
 
-  // Verify bonuses calculation across all 7 blessings
+  // Max out all 13 blessings -> returns all 3 infinite Transcendent cards
+  const allMax = {};
+  for (const id of BLESSING_ORDER) allMax[id] = BLESSING_DEFS[id].maxStack;
+  const fullRoll = rollBlessingChoices(allMax, 3, () => 0.2);
+  assert.equal(fullRoll.length, 3);
+  assert.ok(fullRoll.every((c) => c.isInfinite === true));
+  assert.deepEqual(Array.from(fullRoll.map((c) => c.id)).sort(), ["transcend_power", "transcend_revive", "transcend_vault"]);
+
+  // Verify bonuses calculation across all 13 blessings
   const b = computeBlessingBonuses({
     cleave: 2,
     chain_lightning: 2,
@@ -273,6 +296,12 @@ test("BW2Blessings provides all 7 combat effects and rolls 3 unique non-maxed ch
     hp_up: 2,
     atk_speed: 3,
     crit_up: 2,
+    lifesteal: 3,
+    frost_bite: 2,
+    burn_dot: 3,
+    ult_haste: 2,
+    loot_luck: 4,
+    combat_regen: 2,
   });
   assert.equal(b.cleaveRadius, 127);
   assert.ok(Math.abs(b.cleaveDmgMult - 0.59) < 0.001);
@@ -280,11 +309,20 @@ test("BW2Blessings provides all 7 combat effects and rolls 3 unique non-maxed ch
   assert.equal(b.chainTargets, 4);
   assert.ok(Math.abs(b.atkPctMult - 1.54) < 0.001);
   assert.equal(b.damageReduceBonus, 18);
-  assert.equal(b.reflectBonus, 12);
+  assert.equal(b.reflectBonus, 12 + 16, "def_up (2*6) + combat_regen (2*8) reflect");
   assert.ok(Math.abs(b.hpPctMult - 1.4) < 0.001);
   assert.ok(Math.abs(b.atkSpeedMult - 1.54) < 0.001);
   assert.equal(b.critChanceBonus, 24);
   assert.ok(Math.abs(b.critDmgMultBonus - 0.3) < 0.001);
+  assert.equal(b.lifestealPct, 15);
+  assert.equal(b.frostSlowPct, 24);
+  assert.equal(b.frostSlowDuration, 2.5);
+  assert.ok(Math.abs(b.burnPctPerSec - 6.6) < 0.01);
+  assert.equal(b.burnDuration, 3.0);
+  assert.equal(b.ultHastePct, 32);
+  assert.equal(b.diamondBonusPct, 48);
+  assert.ok(Math.abs(b.rareDropBonus - 0.16) < 0.001);
+  assert.equal(b.combatRegenPerSec, 5);
 });
 
 test("Village building adjacency synergies and blueprint preview work for all 4 combos", () => {
@@ -426,7 +464,7 @@ test("ProtonLightningFX initializes with real libs/proton.min.js and emits/updat
   assert.equal(fx.arcs.length, 0);
 });
 
-test("Creature Apex unlocks at stage 10 (>=90% growth) and caps speed at maxLevel 13", () => {
+test("Creature Apex unlocks at stage 10 (>=90% growth) with 4 Divine Privileges capped at maxLevel 10", () => {
   const sb = loadBrowserScripts([
     "js/blessings.js",
     "js/entities.js",
@@ -450,16 +488,34 @@ test("Creature Apex unlocks at stage 10 (>=90% growth) and caps speed at maxLeve
   assert.equal(wolf.isApexUnlocked(), true, "Unlocks at 90% growth (stage 10)");
 
   const defs = wolf.getApexUpgradeDefs();
-  assert.equal(defs.speed.maxLevel, 13);
+  for (const key of ["hp", "atk", "speed", "magic"]) {
+    assert.equal(defs[key].maxLevel, 10, `${key} Divine Privilege must cap at maxLevel 10`);
+  }
+  assert.equal(defs.hp.name, "Uy Áp Cổ Vương");
+  assert.equal(defs.atk.name, "Sát Tinh Đại Dương");
+  assert.equal(defs.speed.name, "Cuồng Bạo Thức Tỉnh");
+  assert.equal(defs.magic.name, "Phước Lành Thần Đảo");
 
-  wolf.apexUpgrades.speed = 12;
-  const ok13 = wolf.upgradeApexStat("speed", village);
-  assert.equal(ok13.ok, true);
-  assert.equal(wolf.apexUpgrades.speed, 13);
+  wolf.apexUpgrades.speed = 9;
+  const ok10 = wolf.upgradeApexStat("speed", village);
+  assert.equal(ok10.ok, true);
+  assert.equal(wolf.apexUpgrades.speed, 10);
 
-  const blocked14 = wolf.upgradeApexStat("speed", village);
-  assert.equal(blocked14.ok, false);
-  assert.equal(blocked14.reason, "Đã đạt cấp tối đa!");
+  const blocked11 = wolf.upgradeApexStat("speed", village);
+  assert.equal(blocked11.ok, false);
+  assert.equal(blocked11.reason, "Đã đạt cấp tối đa!");
+
+  // Legacy save safety: speed=13 or undefined keys clamp cleanly with zero NaN
+  wolf.apexUpgrades = { hp: 5, atk: 4, speed: 13, magic: 5 };
+  const bonuses = wolf.getApexBonuses();
+  assert.equal(bonuses.allyDmgBonusPct, 40);
+  assert.equal(bonuses.auraWeakenPct, 15);
+  assert.equal(bonuses.bossDmgBonusPct, 60);
+  assert.equal(bonuses.bossDmgReducePct, 24);
+  assert.equal(bonuses.lv7CdReducePct, 50);
+  assert.equal(bonuses.ultPowerBonusPct, 120);
+  assert.equal(bonuses.spellCostReducePct, 20);
+  assert.equal(bonuses.harvestBonusPct, 40);
 });
 
 test("Creature.updateDirection locks axis switches for 0.20s (allowing 180-deg flips) and moveToward slides along shoreline", () => {
@@ -1243,6 +1299,214 @@ test("Wolf autonomously hunts FishSchool at hunger >= 14 ignoring oracleCooldown
     sb.Math.random = origRandom;
   }
 });
+
+test("EquipmentManager.compareItemToEquipped computes positive/negative stat diffs, lost stats, and 2/4 set notices", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js"]);
+  const { EquipmentManager } = sb.BW2;
+  const eq = new EquipmentManager();
+
+  // Equip 1 ocean_god armor and 1 war_wolf claw
+  const curArmor = {
+    uid: "eq_cur_armor",
+    slot: "armor",
+    rarity: "epic",
+    element: "sea",
+    setId: "ocean_god",
+    level: 0,
+    stats: { maxHp: 60, damageReduce: 8.5, reflectPct: 12 },
+  };
+  const curClaw = {
+    uid: "eq_cur_claw",
+    slot: "claw",
+    rarity: "rare",
+    element: "sea",
+    setId: "ocean_god",
+    level: 0,
+    stats: { atk: 10, critChance: 6 },
+  };
+  eq.equipped.armor = curArmor;
+  eq.equipped.claw = curClaw;
+
+  // Candidate claw in inventory: higher ATK (+6), lower crit (-2), different set (war_wolf -> breaks ocean_god 2/4!)
+  const candClaw = {
+    uid: "eq_cand_claw",
+    slot: "claw",
+    rarity: "epic",
+    element: "sea",
+    setId: "war_wolf",
+    level: 0,
+    stats: { atk: 16, critChance: 4 },
+  };
+  eq.inventory.push(candClaw);
+
+  const cmpClaw = eq.compareItemToEquipped(candClaw, false);
+  assert.equal(cmpClaw.isEquipped, false);
+  const atkRow = cmpClaw.statRows.find((r) => r.key === "atk");
+  const critRow = cmpClaw.statRows.find((r) => r.key === "critChance");
+  assert.equal(atkRow.diff, 6, "ATK diff should be +6");
+  assert.equal(critRow.diff, -2, "Crit diff should be -2");
+  assert.ok(
+    cmpClaw.setNotices.some((n) => n.kind === "loss" && n.text.includes("2/4")),
+    "Swapping out 2nd ocean_god piece should warn about losing 2/4 set"
+  );
+
+  // Candidate armor missing reflectPct -> should still include lost reflectPct (-12)
+  const candArmor = {
+    uid: "eq_cand_armor",
+    slot: "armor",
+    rarity: "rare",
+    element: "sea",
+    setId: "ocean_god",
+    level: 0,
+    stats: { maxHp: 80, damageReduce: 6.0 },
+  };
+  eq.inventory.push(candArmor);
+  const cmpArmor = eq.compareItemToEquipped(candArmor, false);
+  const reflRow = cmpArmor.statRows.find((r) => r.key === "reflectPct");
+  assert.ok(reflRow && reflRow.diff === -12 && reflRow.isLossOnly === true, "Lost stat from equipped item appears as negative diff");
+
+  // Candidate crest completing war_wolf 2/4 when collar is already war_wolf
+  eq.equipped.collar = {
+    uid: "eq_cur_collar",
+    slot: "collar",
+    rarity: "rare",
+    element: "sea",
+    setId: "war_wolf",
+    level: 0,
+    stats: { speedBonus: 10 },
+  };
+  const candCrest = {
+    uid: "eq_cand_crest",
+    slot: "crest",
+    rarity: "epic",
+    element: "sea",
+    setId: "war_wolf",
+    level: 0,
+    stats: { cooldownReduce: 12, spellPower: 15 },
+  };
+  eq.inventory.push(candCrest);
+  const cmpCrest = eq.compareItemToEquipped(candCrest, false);
+  assert.ok(
+    cmpCrest.setNotices.some((n) => n.kind === "gain" && n.text.includes("Kích Bộ") && n.text.includes("2/4") && !n.text.includes("bộ Bộ")),
+    "Completing 2/4 war_wolf set shows clean activation notice without duplicate 'bộ'"
+  );
+
+  // Inspecting already-equipped ocean_god armor while 2/4 active -> warns about unequipping
+  const cmpEquipped = eq.compareItemToEquipped(curArmor, false);
+  assert.equal(cmpEquipped.isEquipped, true);
+  assert.ok(
+    cmpEquipped.setNotices.some((n) => n.kind === "loss" && n.text.includes("Tháo món này sẽ mất Bộ") && n.text.includes("2/4")),
+    "Inspecting equipped 2/4 set piece warns that unequipping breaks the set"
+  );
+});
+
+test("Gói B: Transcendent cards, new blessing effects (ult_haste/burn/frost/combat_regen), and Divine Apex spells/harvest work cleanly", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, Enemy, KrakenBoss } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(520, 520);
+  wolf.growth = 95;
+  wolf.syncCombatStats(village);
+
+  // 1. Transcendent Power stacks infinitely (+4% ATK & +4% HP per stack)
+  const baseHp = wolf.maxHp;
+  const baseAtk = wolf.atk;
+  const p1 = wolf.addBlessing("transcend_power", village);
+  const p2 = wolf.addBlessing("transcend_power", village);
+  assert.equal(p1.ok, true);
+  assert.equal(p2.ok, true);
+  assert.equal(wolf.infinitePowerStacks, 2);
+  assert.ok(wolf.maxHp >= Math.round(baseHp * 1.07), "2 stacks of transcend_power boost maxHp by ~8%");
+  assert.ok(wolf.atk >= Math.round(baseAtk * 1.07), "2 stacks of transcend_power boost atk by ~8%");
+
+  // 2. Transcendent Vault grants +45 Diamonds + 1 Epic/Mythic item
+  const beforeEss = wolf.equipment.essence;
+  const beforeInv = wolf.equipment.inventory.length;
+  const vRes = wolf.addBlessing("transcend_vault", village);
+  assert.equal(vRes.ok, true);
+  assert.equal(wolf.equipment.essence, beforeEss + 45);
+  assert.equal(wolf.equipment.inventory.length, beforeInv + 1);
+  assert.ok(["epic", "mythic"].includes(vRes.item.rarity), "transcend_vault item must be epic or mythic");
+
+  // 3. Transcendent Revive restores 100% Wolf HP, 100% Altar HP, and 100% Ult Charge
+  wolf.hp = 10;
+  wolf.ultCharge = 5;
+  altar.hp = 20;
+  const rRes = wolf.addBlessing("transcend_revive", village);
+  assert.equal(rRes.ok, true);
+  assert.equal(wolf.hp, wolf.maxHp);
+  assert.equal(altar.hp, altar.maxHp);
+  assert.equal(wolf.ultCharge, 100);
+
+  // 4. ult_haste increases addUltCharge rate by +16%/lv
+  wolf.ultCharge = 0;
+  wolf.blessings = { ult_haste: 5, lifesteal: 4, combat_regen: 4 };
+  wolf.syncCombatStats(village);
+  wolf.addUltCharge(10);
+  assert.ok(Math.abs(wolf.ultCharge - 18) < 0.01, "ult_haste Lv.5 (+80%) turns +10 charge into +18");
+  assert.equal(wolf.equipStats.lifestealPct, 20);
+  assert.equal(wolf.equipStats.combatRegenPerSec, 10);
+
+  // 5. Phước Lành Thần Đảo (-4%/lv mana cost, +8%/lv harvest yield, skipping demolish refunds)
+  wolf.apexUpgrades = { hp: 0, atk: 5, speed: 0, magic: 5 };
+  village.recalculateMaxMana(wolf);
+  const { SPELL_COSTS } = sb.BW2;
+  assert.equal(village.getSpellCost("rain"), Math.round(SPELL_COSTS.rain * 0.8), "rain (15) with -20% = 12");
+  assert.equal(village.getSpellCost("lightning"), Math.round(SPELL_COSTS.lightning * 0.8), "lightning (25) with -20% = 20");
+  assert.equal(village.getSpellCost("shield"), Math.round(SPELL_COSTS.shield * 0.8), "shield (20) with -20% = 16");
+  assert.equal(village.getSpellCost("meteor"), Math.round(SPELL_COSTS.meteor * 0.8), "meteor (35) with -20% = 28");
+  const woodBefore = village.wood;
+  village.addWood(100);
+  assert.equal(village.wood - woodBefore, 140, "+40% harvest yield turns +100 wood into +140");
+  const woodBeforeRefund = village.wood;
+  village.addWood(100, { skipMultiplier: true });
+  assert.equal(village.wood - woodBeforeRefund, 100, "skipMultiplier avoids demolish refund exploit");
+
+  // 6. Sát Tinh Đại Dương reduces Kraken slap damage on Wolf
+  wolf.bond = 0;
+  wolf.tauntShieldTimer = 0;
+  wolf.blessings = {};
+  wolf.syncCombatStats(village);
+  wolf.hp = wolf.maxHp;
+  const hpBeforeKraken = wolf.hp;
+  wolf.takeDamage(100, { isKraken: true });
+  const dmgTaken = hpBeforeKraken - wolf.hp;
+  assert.equal(dmgTaken, 70, "Sát Tinh Đại Dương Lv.5 (-30% boss/Kraken dmg) reduces 100 Kraken slap to 70");
+
+  // 7. burn_dot ticks on Kraken during active phase
+  const kr = new KrakenBoss({ waterX: 200, waterY: 200, shoreX: 260, shoreY: 220, waveNumber: 3 });
+  kr.phase = "active";
+  kr.burnTimer = 3.0;
+  kr.burnPctPerSec = 10;
+  kr._burnTickTimer = 0;
+  const krHpBefore = kr.hp;
+  kr.update(0.1, { creature: wolf, island: { isOnLand: () => true } });
+  assert.ok(kr.hp < krHpBefore, "burn_dot deals DoT damage to active Kraken");
+
+  // 8. Enemy burn_dot & frost_bite slow work in Enemy.update
+  const dummyIsland = { isOnLand: () => true, getIslandField: () => 0.5, centerX: 500, centerY: 500 };
+  const en = new Enemy({ kind: "raider", x: 100, y: 100, waveNumber: 1, sprites: {} });
+  en.hasLanded = true;
+  en.burnTimer = 3.0;
+  en.burnPctPerSec = 10;
+  en._burnTickTimer = 0;
+  en.frostSlowTimer = 2.5;
+  en.frostSlowPct = 36;
+  const enHpBefore = en.hp;
+  en.update(0.1, { island: dummyIsland, creature: wolf, villagers: [], village, resources: [], militia: [] });
+  assert.ok(en.hp < enHpBefore, "burn_dot deals DoT damage to Enemy");
+  assert.ok(en.frostSlowTimer < 2.5, "frostSlowTimer ticks down cleanly");
+});
+
 
 
 

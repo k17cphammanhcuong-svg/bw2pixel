@@ -552,16 +552,17 @@
         return dropped;
       }
 
-      const baseDropChance = (kind === "brute" ? 0.16 : 0.045) * bloodMoonMult;
+      const rareLuck = Math.max(0, Number(opts && opts.rareLuckBonus) || 0);
+      const baseDropChance = (kind === "brute" ? 0.16 : 0.045) * bloodMoonMult * (1 + rareLuck * 2.0);
       const pityTriggered = this.nonBossDryKills >= 22;
       if (pityTriggered || Math.random() < baseDropChance + waveBonus * 0.25) {
         this.nonBossDryKills = 0;
         let rarity;
         if (kind === "brute") {
-          const mythicW = 0.015 + waveBonus * 0.15;
-          const epicW = 0.145 + waveBonus * 0.45;
-          const rareW = 0.44 + waveBonus * 0.4;
-          const commonW = Math.max(0.15, 1 - mythicW - epicW - rareW);
+          const mythicW = 0.015 + waveBonus * 0.15 + rareLuck * 0.15;
+          const epicW = 0.145 + waveBonus * 0.45 + rareLuck * 0.6;
+          const rareW = 0.44 + waveBonus * 0.4 + rareLuck * 0.4;
+          const commonW = Math.max(0.1, 1 - mythicW - epicW - rareW);
           rarity = rollRarity([
             ["mythic", mythicW],
             ["epic", epicW],
@@ -569,9 +570,9 @@
             ["common", commonW],
           ]);
         } else {
-          const epicW = 0.03 + waveBonus * 0.3;
-          const rareW = 0.22 + waveBonus * 0.7;
-          const commonW = Math.max(0.45, 1 - epicW - rareW);
+          const epicW = 0.03 + waveBonus * 0.3 + rareLuck * 0.4;
+          const rareW = 0.22 + waveBonus * 0.7 + rareLuck * 0.65;
+          const commonW = Math.max(0.3, 1 - epicW - rareW);
           rarity = rollRarity([
             ["epic", epicW],
             ["rare", rareW],
@@ -822,6 +823,144 @@
       if (item.hiddenStat) lines.push(`★ ${item.hiddenStat.label}`);
       if (resonance > 1.0) lines.push(`✧ Cộng hưởng ${ELEMENTS[item.element].label} (+20%)`);
       return lines;
+    }
+
+    /** Tính bảng chỉ số thực tế của 1 món (đã gồm cộng hưởng bản chất, cấp cường hóa và dòng ẩn +5) */
+    getItemEffectiveStats(item, isEvil = false) {
+      if (!item) return {};
+      const resonance =
+        (item.element === "light" && !isEvil) || (item.element === "flame" && isEvil) ? 1.2 : 1.0;
+      const mult = resonance * (1 + (item.level || 0) * 0.15);
+      const s = item.stats || {};
+      const out = {};
+      const rInt = (v) => Math.round(v * mult);
+      const rDec = (v) => Math.round(v * mult * 10) / 10;
+
+      if (s.maxHp) out.maxHp = rInt(s.maxHp);
+      if (s.atk) out.atk = rInt(s.atk);
+      if (s.def) out.def = rInt(s.def);
+      if (s.damageReduce) out.damageReduce = rDec(s.damageReduce);
+      if (s.reflectPct) out.reflectPct = rInt(s.reflectPct);
+      if (s.cooldownReduce) out.cooldownReduce = rInt(s.cooldownReduce);
+      if (s.spellPower) out.spellPower = rInt(s.spellPower);
+      if (s.spellRadius) out.spellRadius = rInt(s.spellRadius);
+      if (s.atkSpeed) out.atkSpeed = rInt(s.atkSpeed);
+      if (s.critChance) out.critChance = rInt(s.critChance);
+      if (s.lifestealPct) out.lifestealPct = rInt(s.lifestealPct);
+      if (s.speedBonus) out.speedBonus = rInt(s.speedBonus);
+      if (s.hpRegen) out.hpRegen = rDec(s.hpRegen);
+      if (s.energyRegen) out.energyRegen = rDec(s.energyRegen);
+
+      if (item.hiddenStat && item.hiddenStat.key) {
+        const hk = item.hiddenStat.key;
+        out[hk] = Math.round(((out[hk] || 0) + item.hiddenStat.value) * 10) / 10;
+      }
+      return out;
+    }
+
+    /** So sánh 1 món trang bị với món đang mặc cùng ô (chênh lệch chỉ số + cảnh báo kích/mất mốc bộ 2/4, 4/4) */
+    compareItemToEquipped(item, isEvil = false) {
+      if (!item) return { isEquipped: false, currentItem: null, statRows: [], extraLines: [], setNotices: [] };
+      const isEq = this.isEquipped(item.uid);
+      const cur = isEq ? null : this.equipped[item.slot] || null;
+      const newStats = this.getItemEffectiveStats(item, isEvil);
+      const curStats = cur ? this.getItemEffectiveStats(cur, isEvil) : {};
+
+      const statMeta = [
+        { key: "maxHp", unit: "", dec: false, fmt: (v) => `+${v} HP tối đa` },
+        { key: "atk", unit: "", dec: false, fmt: (v) => `+${v} Sức mạnh ATK` },
+        { key: "def", unit: "", dec: false, fmt: (v) => `+${v} Phòng thủ DEF` },
+        { key: "damageReduce", unit: "%", dec: true, fmt: (v) => `-${v.toFixed(1)}% Sát thương nhận` },
+        { key: "reflectPct", unit: "%", dec: false, fmt: (v) => `Phản ${v}% sát thương` },
+        { key: "cooldownReduce", unit: "%", dec: false, fmt: (v) => `-${v}% Hồi chiêu phép` },
+        { key: "spellPower", unit: "%", dec: false, fmt: (v) => `+${v}% Uy lực phép` },
+        { key: "spellRadius", unit: "%", dec: false, fmt: (v) => `+${v}% Phạm vi phép` },
+        { key: "atkSpeed", unit: "%", dec: false, fmt: (v) => `+${v}% Tốc độ đánh` },
+        { key: "critChance", unit: "%", dec: false, fmt: (v) => `+${v}% Tỷ lệ chí mạng` },
+        { key: "lifestealPct", unit: "%", dec: false, fmt: (v) => `Hút ${v}% máu khi cắn` },
+        { key: "speedBonus", unit: "%", dec: false, fmt: (v) => `+${v}% Tốc độ di chuyển` },
+        { key: "hpRegen", unit: "", dec: true, fmt: (v) => `+${v.toFixed(1)} HP/giây` },
+        { key: "energyRegen", unit: "", dec: true, fmt: (v) => `+${v.toFixed(1)} Thể lực/giây` },
+      ];
+
+      const statRows = [];
+      for (const m of statMeta) {
+        const nv = newStats[m.key] || 0;
+        const cv = isEq ? nv : curStats[m.key] || 0;
+        if (!nv && !cv) continue;
+        const rawDiff = isEq ? 0 : nv - cv;
+        const diff = m.dec ? Math.round(rawDiff * 10) / 10 : Math.round(rawDiff);
+        statRows.push({
+          key: m.key,
+          label: m.fmt(nv),
+          newVal: nv,
+          curVal: cv,
+          diff,
+          unit: m.unit,
+          dec: m.dec,
+          isLossOnly: !isEq && nv === 0 && cv > 0,
+        });
+      }
+
+      const resonance =
+        (item.element === "light" && !isEvil) || (item.element === "flame" && isEvil) ? 1.2 : 1.0;
+      const extraLines = [];
+      if (item.affix) extraLines.push(`✦ ${item.affix.label}`);
+      if (item.hiddenStat) extraLines.push(`★ ${item.hiddenStat.label}`);
+      if (resonance > 1.0) extraLines.push(`✧ Cộng hưởng ${ELEMENTS[item.element].label} (+20%)`);
+
+      // Đếm số món từng bộ trước & sau khi đổi / tháo
+      const beforeCounts = {};
+      const afterCounts = {};
+      for (const sid of Object.keys(SET_DEFS)) {
+        beforeCounts[sid] = 0;
+        afterCounts[sid] = 0;
+      }
+      for (const sl of SLOT_ORDER) {
+        const eqIt = this.equipped[sl];
+        if (eqIt && eqIt.setId && beforeCounts[eqIt.setId] !== undefined) {
+          beforeCounts[eqIt.setId] += 1;
+        }
+        const simIt = sl === item.slot ? (isEq ? null : item) : eqIt;
+        if (simIt && simIt.setId && afterCounts[simIt.setId] !== undefined) {
+          afterCounts[simIt.setId] += 1;
+        }
+      }
+
+      const fmtSetName = (sd) => (/^bộ\s/i.test(sd.name) ? sd.name : `bộ ${sd.name}`);
+      const setNotices = [];
+      if (!isEq) {
+        if (item.setId && SET_DEFS[item.setId]) {
+          const sd = SET_DEFS[item.setId];
+          const b = beforeCounts[item.setId] || 0;
+          const a = afterCounts[item.setId] || 0;
+          if (b < 4 && a >= 4) {
+            setNotices.push({ kind: "gain", text: `✦ Kích ${fmtSetName(sd)} (4/4)` });
+          } else if (b < 2 && a >= 2) {
+            setNotices.push({ kind: "gain", text: `✦ Kích ${fmtSetName(sd)} (2/4)` });
+          }
+        }
+        if (cur && cur.setId && cur.setId !== item.setId && SET_DEFS[cur.setId]) {
+          const csd = SET_DEFS[cur.setId];
+          const b = beforeCounts[cur.setId] || 0;
+          const a = afterCounts[cur.setId] || 0;
+          if (b >= 4 && a < 4) {
+            setNotices.push({ kind: "loss", text: `⚠ Thay món này sẽ mất ${fmtSetName(csd)} (4/4)` });
+          } else if (b >= 2 && a < 2) {
+            setNotices.push({ kind: "loss", text: `⚠ Thay món này sẽ mất ${fmtSetName(csd)} (2/4)` });
+          }
+        }
+      } else if (item.setId && SET_DEFS[item.setId]) {
+        const sd = SET_DEFS[item.setId];
+        const b = beforeCounts[item.setId] || 0;
+        if (b === 4) {
+          setNotices.push({ kind: "loss", text: `⚠ Tháo món này sẽ mất ${fmtSetName(sd)} (4/4)` });
+        } else if (b === 2) {
+          setNotices.push({ kind: "loss", text: `⚠ Tháo món này sẽ mất ${fmtSetName(sd)} (2/4)` });
+        }
+      }
+
+      return { isEquipped: isEq, currentItem: cur, statRows, extraLines, setNotices };
     }
   }
 

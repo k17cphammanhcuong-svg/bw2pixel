@@ -384,8 +384,9 @@
         speed: 0,
         magic: 0,
       };
-      // Cổ Ngữ Chiến Đấu ngẫu nhiên (Đánh lan, Giật sét, Công, Thủ, Máu, Tốc đánh, Crit)
+      // Cổ Ngữ Chiến Đấu ngẫu nhiên (13 Cổ Ngữ + 3 Thẻ Siêu Việt vô hạn)
       this.blessings = {};
+      this.infinitePowerStacks = 0;
       this.lv7SkillCooldown = 0;
       this.lv7SkillMaxCooldown = 22.0;
       this.maxHp = 157;
@@ -735,44 +736,47 @@
       return {
         hp: {
           key: "hp",
-          icon: "❤️",
-          name: "Thể Phách Cự Thú",
-          perLevelText: "+38 HP tối đa · +0.6 HP/giây",
-          baseMana: 35,
+          icon: "👑",
+          name: "Uy Áp Cổ Vương",
+          perLevelText: "+8% ST Dân Quân & Tháp Canh · Quái trong 240px giảm -3% ST",
+          baseMana: 40,
           stepMana: 20,
           baseDiamond: 14,
           stepDiamond: 10,
+          maxLevel: 10,
         },
         atk: {
           key: "atk",
-          icon: "⚔",
-          name: "Uy Lực Thần Trảo",
-          perLevelText: "+7 ATK · +1.5% Chí mạng",
-          baseMana: 40,
+          icon: "🌊",
+          name: "Sát Tinh Đại Dương",
+          perLevelText: "+15% ST lên Boss Đợt & Kraken · -6% ST nhận từ Boss & Xúc Tu",
+          baseMana: 42,
           stepMana: 22,
           baseDiamond: 16,
           stepDiamond: 11,
+          maxLevel: 10,
         },
         speed: {
           key: "speed",
           icon: "⚡",
-          name: "Thần Tốc Lôi Bộ",
-          perLevelText: "+6% Tốc chạy · -3% Hồi phép",
-          baseMana: 35,
-          stepMana: 18,
-          baseDiamond: 14,
+          name: "Cuồng Bạo Thức Tỉnh",
+          perLevelText: "-5% Hồi chiêu kỹ năng Lv 7 · +12% ST & bán kính Tuyệt Kỹ",
+          baseMana: 38,
+          stepMana: 20,
+          baseDiamond: 15,
           stepDiamond: 10,
-          maxLevel: 13,
+          maxLevel: 10,
         },
         magic: {
           key: "magic",
-          icon: "🔮",
-          name: "Thánh Ấn Ma Lực",
-          perLevelText: "+10% Uy lực Phép · +8% Nạp Tuyệt Kỹ",
+          icon: "🏛",
+          name: "Phước Lành Thần Đảo",
+          perLevelText: "-4% Mana 4 phép của Thần · +8% sản lượng Gỗ / Lúa / Đá toàn đảo",
           baseMana: 45,
           stepMana: 24,
           baseDiamond: 18,
           stepDiamond: 12,
+          maxLevel: 10,
         },
       };
     }
@@ -781,9 +785,9 @@
       const defs = this.getApexUpgradeDefs();
       const def = defs[statKey];
       if (!def) return null;
-      const lv = Math.max(0, Math.floor((this.apexUpgrades && this.apexUpgrades[statKey]) || 0));
+      const lv = Math.max(0, Math.floor(Number((this.apexUpgrades && this.apexUpgrades[statKey]) || 0) || 0));
       return {
-        // Tăng trưởng mềm (bậc tuyến tính nhẹ + căn bậc 2) luôn thấp hơn tốc độ mở trần Tinh Thần Lực động -> nâng vô hạn không bị kẹt trần!
+        // Tăng trưởng mềm (bậc tuyến tính nhẹ + căn bậc 2) luôn thấp hơn tốc độ mở trần Tinh Thần Lực động -> không bị kẹt trần!
         mana: Math.round(def.baseMana + lv * def.stepMana * 0.7 + Math.sqrt(lv) * 18),
         diamond: Math.round(def.baseDiamond + lv * def.stepDiamond * 0.85 + Math.sqrt(lv) * 6),
       };
@@ -791,19 +795,20 @@
 
     getApexBonuses() {
       const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
-      const hpLv = Math.max(0, Math.floor(u.hp || 0));
-      const atkLv = Math.max(0, Math.floor(u.atk || 0));
-      const spdLv = Math.max(0, Math.floor(u.speed || 0));
-      const magLv = Math.max(0, Math.floor(u.magic || 0));
+      const clampLv = (v) => Math.min(10, Math.max(0, Math.floor(Number(v) || 0)));
+      const hpLv = clampLv(u.hp);
+      const atkLv = clampLv(u.atk);
+      const spdLv = clampLv(u.speed);
+      const magLv = clampLv(u.magic);
       return {
-        hpBonus: hpLv * 38,
-        hpRegenBonus: hpLv * 0.6,
-        atkBonus: atkLv * 7,
-        critBonus: atkLv * 1.5,
-        speedBonus: Math.min(75, spdLv * 6),
-        cooldownReduce: Math.min(35, spdLv * 3),
-        spellPowerBonus: magLv * 10,
-        ultChargeBonus: magLv * 8,
+        allyDmgBonusPct: hpLv * 8,
+        auraWeakenPct: Math.min(30, hpLv * 3),
+        bossDmgBonusPct: atkLv * 15,
+        bossDmgReducePct: Math.min(60, atkLv * 6),
+        lv7CdReducePct: Math.min(50, spdLv * 5),
+        ultPowerBonusPct: spdLv * 12,
+        spellCostReducePct: Math.min(40, magLv * 4),
+        harvestBonusPct: magLv * 8,
       };
     }
 
@@ -876,12 +881,97 @@
         atkSpeedMult: 1,
         critChanceBonus: 0,
         critDmgMultBonus: 0,
+        lifestealPct: 0,
+        frostSlowPct: 0,
+        frostSlowDuration: 0,
+        burnPctPerSec: 0,
+        burnDuration: 0,
+        ultHastePct: 0,
+        diamondBonusPct: 0,
+        rareDropBonus: 0,
+        combatRegenPerSec: 0,
       };
     }
 
     addBlessing(blessingId, village = null, particles = null, sfx = null) {
       const api = global.BW2Blessings;
-      if (!api || !api.BLESSING_DEFS || !api.BLESSING_DEFS[blessingId]) {
+      if (!api) return { ok: false };
+
+      // 3 Thẻ Siêu Việt vô hạn (xuất hiện khi còn < 3 thẻ thường chưa MAX hoặc đã MAX sạch 13 thẻ)
+      if (api.TRANSCENDENT_DEFS && api.TRANSCENDENT_DEFS[blessingId]) {
+        const tDef = api.TRANSCENDENT_DEFS[blessingId];
+        if (blessingId === "transcend_power") {
+          this.infinitePowerStacks = Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) + 1;
+          this.syncCombatStats(village);
+          this.evolveVfx = { timer: 0.9, maxTime: 0.9, isEvil: this.isEvil() };
+          if (sfx) sfx.growUp();
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 18, 140, tDef.accent);
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 20,
+              `🔥 HUYẾT ẤN VÔ CỰC ×${this.infinitePowerStacks}! (+4% ATK & +4% HP)`,
+              tDef.accent,
+              24
+            );
+          }
+          this.pushLog(`🔥 Nhận Thẻ Siêu Việt ${tDef.name} (×${this.infinitePowerStacks}: +${this.infinitePowerStacks * 4}% ATK & HP).`);
+          return { ok: true, isInfinite: true, infinitePowerStacks: this.infinitePowerStacks, def: tDef };
+        }
+        if (blessingId === "transcend_vault") {
+          let grantedItem = null;
+          let invResult = null;
+          if (this.equipment) {
+            this.equipment.essence = (this.equipment.essence || 0) + 45;
+            const rarity = Math.random() < 0.35 ? "mythic" : "epic";
+            grantedItem = this.equipment.createItem({ rarity });
+            invResult = this.equipment.addToInventory(grantedItem);
+          }
+          this.evolveVfx = { timer: 0.9, maxTime: 0.9, isEvil: this.isEvil() };
+          if (sfx) sfx.growUp();
+          const itemLabel =
+            grantedItem && this.equipment
+              ? this.equipment.getItemDisplayName(grantedItem, this.isEvil())
+              : "Cổ Vật Sử Thi";
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 18, 140, tDef.accent);
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 20,
+              invResult && !invResult.stored
+                ? `💎 KHO BÁU CỔ THẦN! +${45 + (invResult.salvagedEssence || 0)}💎`
+                : `💎 KHO BÁU CỔ THẦN! +45💎 · ${itemLabel}`,
+              tDef.accent,
+              23
+            );
+          }
+          this.pushLog(`💎 Nhận Thẻ Siêu Việt ${tDef.name}: +45💎 & ${itemLabel}.`);
+          return { ok: true, isInfinite: true, item: grantedItem, def: tDef };
+        }
+        if (blessingId === "transcend_revive") {
+          this.hp = this.maxHp;
+          this.ultCharge = 100;
+          if (village && village.altar) {
+            village.altar.hp = village.altar.maxHp;
+          }
+          this.evolveVfx = { timer: 0.95, maxTime: 0.95, isEvil: this.isEvil() };
+          if (sfx) sfx.growUp();
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 18, 150, tDef.accent);
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 20,
+              "✨ HỒI SINH THẦN LỰC! (100% HP SÓI · ĐỀN · NỘ)",
+              tDef.accent,
+              24
+            );
+          }
+          this.pushLog("✨ Nhận Thẻ Siêu Việt Hồi Sinh Thần Lực: hồi 100% HP Sói, 100% HP Đền Thờ & 100% Nộ!");
+          return { ok: true, isInfinite: true, def: tDef };
+        }
+      }
+
+      if (!api.BLESSING_DEFS || !api.BLESSING_DEFS[blessingId]) {
         return { ok: false };
       }
       const def = api.BLESSING_DEFS[blessingId];
@@ -960,7 +1050,9 @@
       const meta = this.getLv7SkillMeta();
       const evil = this.isEvil();
       const eq = this.equipStats || {};
-      const cdMult = Math.max(0.45, 1 - (eq.cooldownReduce || 0) / 100);
+      const apex = this.getApexBonuses();
+      const bossDmgMult = 1 + (apex.bossDmgBonusPct || 0) / 100;
+      const cdMult = Math.max(0.35, 1 - ((eq.cooldownReduce || 0) + (apex.lv7CdReducePct || 0)) / 100);
       this.lv7SkillCooldown = Math.round(this.lv7SkillMaxCooldown * cdMult * 10) / 10;
       this.playActionAnim(evil ? "wolf_roar_howl" : "wolf_cast_rain", 0.95);
       this.evolveVfx = { timer: 1.0, maxTime: 1.0, isEvil: evil };
@@ -994,8 +1086,9 @@
           const d = Math.hypot(e.x - this.x, e.y - this.y);
           if (d <= radius) {
             const ang = Math.atan2(e.y - this.y, e.x - this.x);
+            const effDmg = e.kind === "boss" ? Math.round(dmg * bossDmgMult) : dmg;
             e.slowTimer = Math.max(e.slowTimer || 0, 3.5);
-            e.takeDamage(dmg, {
+            e.takeDamage(effDmg, {
               particles,
               sfx: null,
               knockVx: Math.cos(ang) * 190,
@@ -1004,11 +1097,11 @@
               village,
               onKilled: onEnemyKilled,
             });
-            totalDealt += dmg;
+            totalDealt += effDmg;
           }
         }
         if (kraken && kraken.alive && kraken.phase === "active" && Math.hypot(kraken.shoreX - this.x, kraken.shoreY - this.y) <= radius + 80) {
-          totalDealt += kraken.takeDamage(dmg, { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
+          totalDealt += kraken.takeDamage(Math.round(dmg * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
         }
         if (totalDealt > 0) {
           this.heal(Math.max(12, Math.round(totalDealt * 0.15)), particles);
@@ -1048,7 +1141,8 @@
           const d = Math.hypot(e.x - this.x, e.y - this.y);
           if (d <= radius * 0.72) {
             const ang = Math.atan2(e.y - this.y, e.x - this.x);
-            e.takeDamage(Math.round(this.atk * 0.9), {
+            const effDmg = Math.round(this.atk * 0.9 * (e.kind === "boss" ? bossDmgMult : 1));
+            e.takeDamage(effDmg, {
               particles,
               sfx: null,
               knockVx: Math.cos(ang) * 260,
@@ -1061,30 +1155,32 @@
           }
         }
         if (kraken && kraken.alive && kraken.phase === "active" && Math.hypot(kraken.shoreX - this.x, kraken.shoreY - this.y) <= radius + 80) {
-          kraken.takeDamage(Math.round(this.atk * 1.6), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
+          kraken.takeDamage(Math.round(this.atk * 1.6 * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
         }
       }
       this.pushLog(`${meta.icon} Thi triển kỹ năng Mức 7: ${meta.name}!`);
       return { ok: true, meta };
     }
 
-    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Nâng Cấp Mức 10 + Cổ Ngữ */
+    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Cổ Ngữ + Thẻ Siêu Việt */
     syncCombatStats(village) {
       const buffs = village && typeof village.getShrineBuffs === "function"
         ? village.getShrineBuffs()
         : { hpBonus: 0, atkBonus: 0 };
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
-      const apex = this.getApexBonuses();
       const bl = this.getBlessingBonuses();
+      const infinitePowerMult = 1 + Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) * 0.04;
       const eq = Object.assign({}, rawEq, {
-        hpRegen: (rawEq.hpRegen || 0) + apex.hpRegenBonus,
-        critChance: Math.min(90, (rawEq.critChance || 0) + apex.critBonus + bl.critChanceBonus),
+        hpRegen: rawEq.hpRegen || 0,
+        combatRegenPerSec: bl.combatRegenPerSec || 0,
+        critChance: Math.min(90, (rawEq.critChance || 0) + bl.critChanceBonus),
         critDmgMultBonus: bl.critDmgMultBonus || 0,
         damageReduce: Math.min(68, (rawEq.damageReduce || 0) + bl.damageReduceBonus),
         reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus,
-        cooldownReduce: Math.min(60, (rawEq.cooldownReduce || 0) + apex.cooldownReduce),
-        spellPower: (rawEq.spellPower || 0) + apex.spellPowerBonus,
-        speedBonus: (rawEq.speedBonus || 0) + apex.speedBonus,
+        lifestealPct: (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0),
+        cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
+        spellPower: rawEq.spellPower || 0,
+        speedBonus: rawEq.speedBonus || 0,
         atkSpeedMult: bl.atkSpeedMult || 1,
       });
       this.equipStats = eq;
@@ -1092,8 +1188,8 @@
 
       const prevMax = this.maxHp || 157;
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
-      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0) + apex.hpBonus) * guardianHpMult;
-      this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1));
+      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0)) * guardianHpMult;
+      this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1) * infinitePowerMult);
       if (this.maxHp > prevMax) {
         this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
       }
@@ -1102,8 +1198,8 @@
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
       const titanAtkMult = this.titanTimer > 0 ? 1.8 : 1.0;
-      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + apex.atkBonus) * evilAtkMult * feralAtkMult * nightBuffMult * titanAtkMult;
-      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1));
+      const baseAtk = (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) * evilAtkMult * feralAtkMult * nightBuffMult * titanAtkMult;
+      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * infinitePowerMult);
       this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100));
     }
 
@@ -1140,9 +1236,9 @@
 
     takeDamage(amount, opts = {}) {
       if (this.isStunned()) return false;
-      const { particles, sfx, triggerShake, attacker = null } = opts;
+      const { particles, sfx, triggerShake, attacker = null, isKraken = false } = opts;
 
-      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 18% sát thương + Khiên Thánh + Giáp trang bị
+      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 18% sát thương + Khiên Thánh + Giáp trang bị + Sát Tinh Đại Dương
       const hasLightArmor = !this.isEvil() && this.bond >= 15;
       const hasTauntShield = (this.tauntShieldTimer || 0) > 0;
       let dmgMult = hasLightArmor ? 0.82 : 1.0;
@@ -1155,6 +1251,12 @@
       }
       if (eq.affixes && eq.affixes.has("low_hp_shield") && this.hp < this.maxHp * 0.4) {
         dmgMult *= 0.8;
+      }
+      if (isKraken || (attacker && attacker.kind === "boss")) {
+        const apex = this.getApexBonuses();
+        if (apex.bossDmgReducePct > 0) {
+          dmgMult *= Math.max(0.4, 1 - apex.bossDmgReducePct / 100);
+        }
       }
       const finalDmg = Math.max(2, Math.round(amount * dmgMult));
 
@@ -1603,9 +1705,9 @@
 
     addUltCharge(amount) {
       let eff = amount;
-      if (eff > 0 && typeof this.getApexBonuses === "function") {
-        const apex = this.getApexBonuses();
-        eff *= 1 + (apex.ultChargeBonus || 0) / 100;
+      if (eff > 0 && typeof this.getBlessingBonuses === "function") {
+        const bl = this.getBlessingBonuses();
+        eff *= 1 + (bl.ultHastePct || 0) / 100;
       }
       this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + eff));
     }
@@ -1617,6 +1719,9 @@
       this.ultCharge = 0;
 
       const arch = this.getArchetype();
+      const apex = this.getApexBonuses();
+      const ultMult = 1 + (apex.ultPowerBonusPct || 0) / 100;
+      const bossDmgMult = 1 + (apex.bossDmgBonusPct || 0) / 100;
 
       // 1. ⚔ CHIẾN LANG HOANG DÃ: CUỒNG NỘ CHẤN ĐỊA (210 ST diện rộng + Choáng 1.4s + Buff ATK 20s)
       if (arch.id === "feral") {
@@ -1624,10 +1729,13 @@
         this.spawnCastWave("lightning", this.x, this.y);
         this.spawnRoarWaves(true);
         this.nightAtkBuffTimer = 20;
+        const feralRadius = Math.round(320 * ultMult);
+        const feralDmg = Math.round(210 * ultMult);
         enemies.forEach((en) => {
-          if (en.alive && Math.hypot(en.x - this.x, en.y - this.y) <= 320) {
+          if (en.alive && Math.hypot(en.x - this.x, en.y - this.y) <= feralRadius) {
             const ang = Math.atan2(en.y - this.y, en.x - this.x);
-            en.takeDamage(210, {
+            const effDmg = en.kind === "boss" ? Math.round(feralDmg * bossDmgMult) : feralDmg;
+            en.takeDamage(effDmg, {
               particles,
               sfx,
               knockVx: Math.cos(ang) * 260,
@@ -1639,17 +1747,17 @@
             });
           }
         });
-        if (kraken && kraken.alive && kraken.phase === "active" && Math.hypot(kraken.shoreX - this.x, kraken.shoreY - this.y) <= 380) {
-          kraken.takeDamage(210, { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
+        if (kraken && kraken.alive && kraken.phase === "active" && Math.hypot(kraken.shoreX - this.x, kraken.shoreY - this.y) <= Math.round(380 * ultMult)) {
+          kraken.takeDamage(Math.round(feralDmg * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
         }
         if (sfx) sfx.thunder();
         if (triggerShake) triggerShake(14, 0.45);
         if (particles) {
-          particles.spawnRing(this.x, this.y - 14, 290, "#ff9052");
-          particles.spawnRing(this.x, this.y - 14, 185, "#ffe27a");
+          particles.spawnRing(this.x, this.y - 14, Math.round(290 * ultMult), "#ff9052");
+          particles.spawnRing(this.x, this.y - 14, Math.round(185 * ultMult), "#ffe27a");
           particles.spawnText(this.x, this.y - this.drawHeight - 24, "⚔ TUYỆT KỸ: CUỒNG NỘ CHẤN ĐỊA!", "#ff9052", 27);
         }
-        this.pushLog("⚔ Kích hoạt Tuyệt Kỹ: CUỒNG NỘ CHẤN ĐỊA (210 ST + Choáng + Buff ATK 20s)!");
+        this.pushLog(`⚔ Kích hoạt Tuyệt Kỹ: CUỒNG NỘ CHẤN ĐỊA (${feralDmg} ST + Choáng + Buff ATK 20s)!`);
         return true;
       }
 
@@ -1658,10 +1766,12 @@
         this.playActionAnim("wolf_roar_howl", 1.15);
         this.spawnCastWave("lightning", this.x, this.y);
         this.spawnRoarWaves(true);
+        const tyrantDmg = Math.round(165 * ultMult);
         enemies.forEach((en) => {
           if (en.alive) {
             const ang = Math.atan2(en.y - this.y, en.x - this.x);
-            en.takeDamage(165, {
+            const effDmg = en.kind === "boss" ? Math.round(tyrantDmg * bossDmgMult) : tyrantDmg;
+            en.takeDamage(effDmg, {
               particles,
               sfx,
               knockVx: Math.cos(ang) * 180,
@@ -1671,11 +1781,11 @@
               village,
               onKilled: ctxObj.onEnemyKilled,
             });
-            if (particles) particles.spawnRing(en.x, en.y - 12, 82, "#ff4d38");
+            if (particles) particles.spawnRing(en.x, en.y - 12, Math.round(82 * ultMult), "#ff4d38");
           }
         });
         if (kraken && kraken.alive && kraken.phase === "active") {
-          kraken.takeDamage(165, { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
+          kraken.takeDamage(Math.round(tyrantDmg * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
         }
         villagers.forEach((v) => {
           if (v.alive && !v.isChild) v.applyWorkBoost("fear", 20.0);
@@ -1684,10 +1794,10 @@
         if (sfx) sfx.creatureInferno();
         if (triggerShake) triggerShake(13, 0.45);
         if (particles) {
-          particles.spawnRing(this.x, this.y - 14, 300, "#ff4d38");
+          particles.spawnRing(this.x, this.y - 14, Math.round(300 * ultMult), "#ff4d38");
           particles.spawnText(this.x, this.y - this.drawHeight - 24, "🔥 TUYỆT KỸ: THIÊN HỎA TRỪNG PHẠT!", "#ff664d", 27);
         }
-        this.pushLog("🔥 Kích hoạt Tuyệt Kỹ: THIÊN HỎA TRỪNG PHẠT (165 ST toàn đảo + ép dân tăng tốc 20s)!");
+        this.pushLog(`🔥 Kích hoạt Tuyệt Kỹ: THIÊN HỎA TRỪNG PHẠT (${tyrantDmg} ST toàn đảo + ép dân tăng tốc 20s)!`);
         return true;
       }
 
@@ -1696,19 +1806,21 @@
         this.playActionAnim("wolf_attack_lightning", 1.25);
         this.spawnCastWave("rain", this.x, this.y);
         if (village) village.addMana(45);
+        const mysticDmg = Math.round(130 * ultMult);
         const aliveEnemies = enemies.filter((e) => e.alive);
         aliveEnemies.forEach((en) => {
           en.speed = Math.max(20, (en.speed || 48) * 0.55);
           en.stunTimer = Math.max(en.stunTimer || 0, 1.5);
-          if (particles) particles.spawnRing(en.x, en.y - 10, 74, "#c59eff");
+          if (particles) particles.spawnRing(en.x, en.y - 10, Math.round(74 * ultMult), "#c59eff");
         });
-        // 3 tia Sét Linh Khí tự tìm mục tiêu (hoặc hồi 30% HP + 15 Tinh Hoa nếu đảo đang yên bình)
+        // 3 tia Sét Linh Khí tự tìm mục tiêu (hoặc đánh Kraken / hồi 35% HP + 12 Kim Cương nếu đảo đang yên bình)
         if (aliveEnemies.length > 0) {
           for (let i = 0; i < 3; i++) {
             const target = aliveEnemies[i % aliveEnemies.length];
             if (target && target.alive) {
               this.spawnSpellBeam("lightning", target.x, target.y, this.isEvil());
-              target.takeDamage(130, {
+              const effDmg = target.kind === "boss" ? Math.round(mysticDmg * bossDmgMult) : mysticDmg;
+              target.takeDamage(effDmg, {
                 particles,
                 sfx: i === 0 ? sfx : null,
                 knockVx: 0,
@@ -1721,6 +1833,9 @@
               if (onWolfCastLightning) onWolfCastLightning(target.x, target.y);
             }
           }
+        } else if (kraken && kraken.alive && kraken.phase === "active") {
+          this.spawnSpellBeam("lightning", kraken.waterX, kraken.waterY, this.isEvil());
+          kraken.takeDamage(Math.round(mysticDmg * 2 * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
         } else {
           this.spawnSpellBeam("rain", this.x, this.y, this.isEvil());
           this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.35));
@@ -1729,7 +1844,7 @@
         if (sfx) sfx.creatureBless();
         if (triggerShake) triggerShake(8, 0.32);
         if (particles) {
-          particles.spawnRing(this.x, this.y - 16, 250, "#c59eff");
+          particles.spawnRing(this.x, this.y - 16, Math.round(250 * ultMult), "#c59eff");
           particles.spawnText(this.x, this.y - this.drawHeight - 24, "🌙 TUYỆT KỸ: CỔ NGỮ TINH TÚ (+45M)!", "#d5b8ff", 27);
         }
         this.pushLog("🌙 Kích hoạt Tuyệt Kỹ: CỔ NGỮ TINH TÚ (Làm chậm quái + 45 Mana + 3 Sét Linh Khí)!");
@@ -1749,6 +1864,7 @@
           if (!chosen.includes(pick)) chosen.push(pick);
         }
         const desc = [];
+        const freeDmg = Math.round(145 * ultMult);
         for (const eff of chosen) {
           if (eff === "rain_bloom") {
             if (onWolfCastRain) onWolfCastRain(this.x, this.y);
@@ -1763,9 +1879,13 @@
             if (alive.length > 0) {
               alive.slice(0, 3).forEach((en) => {
                 this.spawnSpellBeam("lightning", en.x, en.y, this.isEvil());
-                en.takeDamage(145, { particles, sfx, source: "wolf", village, onKilled: ctxObj.onEnemyKilled });
+                const effDmg = en.kind === "boss" ? Math.round(freeDmg * bossDmgMult) : freeDmg;
+                en.takeDamage(effDmg, { particles, sfx, source: "wolf", village, onKilled: ctxObj.onEnemyKilled });
                 if (onWolfCastLightning) onWolfCastLightning(en.x, en.y);
               });
+            } else if (kraken && kraken.alive && kraken.phase === "active") {
+              this.spawnSpellBeam("lightning", kraken.waterX, kraken.waterY, this.isEvil());
+              kraken.takeDamage(Math.round(freeDmg * 1.5 * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
             } else if (onWolfCastLightning) {
               this.spawnSpellBeam("lightning", this.x + this.facing * 120, this.y, this.isEvil());
               onWolfCastLightning(this.x + this.facing * 120, this.y);
@@ -1789,7 +1909,7 @@
         if (sfx) sfx.growUp();
         if (triggerShake) triggerShake(9, 0.35);
         if (particles) {
-          particles.spawnRing(this.x, this.y - 16, 240, "#ffe27a");
+          particles.spawnRing(this.x, this.y - 16, Math.round(240 * ultMult), "#ffe27a");
           particles.spawnText(this.x, this.y - this.drawHeight - 24, `⚖ LINH HỒN TỰ DO: ${desc.join(" + ")}!`, "#ffe27a", 24);
         }
         this.pushLog(`⚖ Kích hoạt Tuyệt Kỹ: LINH HỒN TỰ DO (${desc.join(" + ")})!`);
@@ -1810,10 +1930,12 @@
           if (b.alive && b.built) b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.45));
         });
       }
+      const guardDmg = Math.round(95 * ultMult);
       enemies.forEach((en) => {
         if (en.alive) {
           const ang = Math.atan2(en.y - this.y, en.x - this.x);
-          en.takeDamage(95, {
+          const effDmg = en.kind === "boss" ? Math.round(guardDmg * bossDmgMult) : guardDmg;
+          en.takeDamage(effDmg, {
             particles,
             sfx,
             knockVx: Math.cos(ang) * 210,
@@ -1825,11 +1947,14 @@
           });
         }
       });
+      if (kraken && kraken.alive && kraken.phase === "active") {
+        kraken.takeDamage(Math.round(guardDmg * bossDmgMult), { source: "wolf", creature: this, particles, sfx, island, onKrakenDefeated });
+      }
       if (sfx) sfx.growUp();
       if (triggerShake) triggerShake(8, 0.35);
       if (particles) {
-        particles.spawnRing(this.x, this.y - 16, 240, "#7df5b8");
-        particles.spawnRing(this.x, this.y - 16, 160, "#ffe27a");
+        particles.spawnRing(this.x, this.y - 16, Math.round(240 * ultMult), "#7df5b8");
+        particles.spawnRing(this.x, this.y - 16, Math.round(160 * ultMult), "#ffe27a");
         particles.spawnText(this.x, this.y - this.drawHeight - 24, "🛡 TUYỆT KỸ: THÁNH QUANG HỘ ĐẢO!", "#7df5b8", 27);
       }
       this.pushLog("🛡 Kích hoạt Tuyệt Kỹ: THÁNH QUANG HỘ ĐẢO (Hồi HP Sói & Làng, Khiên Thánh 10s)!");
@@ -2105,10 +2230,13 @@
             );
           }
         }
+        const apexHit = this.getApexBonuses();
+        const bossHitMult = target.kind === "boss" ? 1 + (apexHit.bossDmgBonusPct || 0) / 100 : 1;
         const dmg = Math.round(
           (isCrit ? this.atk * ((freeSpark ? 1.85 : 1.55) + (eq.critDmgMultBonus || 0)) : this.atk) *
             slamBonusMult *
-            (isRivalDuel ? 1.12 : 1.0)
+            (isRivalDuel ? 1.12 : 1.0) *
+            bossHitMult
         );
         const ang = Math.atan2(target.y - this.y, target.x - this.x);
         const hasHeavyKnock = eq.affixes && eq.affixes.has("heavy_knock");
@@ -2124,6 +2252,20 @@
           village,
           onKilled: onEnemyKilled,
         });
+
+        const blOnHit = this.getBlessingBonuses();
+        if (target.alive && blOnHit.frostSlowPct > 0) {
+          target.frostSlowTimer = Math.max(target.frostSlowTimer || 0, blOnHit.frostSlowDuration || 2.5);
+          target.frostSlowPct = Math.max(target.frostSlowPct || 0, blOnHit.frostSlowPct);
+        }
+        if (target.alive && blOnHit.burnPctPerSec > 0) {
+          target.burnTimer = Math.max(target.burnTimer || 0, blOnHit.burnDuration || 3.0);
+          target.burnPctPerSec = Math.max(target.burnPctPerSec || 0, blOnHit.burnPctPerSec);
+          target.burnVillage = village;
+          if (!Number.isFinite(target._burnTickTimer) || target._burnTickTimer <= 0) {
+            target._burnTickTimer = 0.5;
+          }
+        }
 
         const totalLifesteal = (eq.lifestealPct || 0) + (arch.id === "feral" ? 10 : 0) + (evil ? 6 : 0);
         if (totalLifesteal > 0) {
@@ -4957,6 +5099,10 @@
       }
       if (this.krakenTarget && this.krakenTarget.alive && this.krakenTarget.phase === "active" && this.getStageLevel() >= 7) {
         const kr = this.krakenTarget;
+        const krRegen = this.equipStats && this.equipStats.combatRegenPerSec ? this.equipStats.combatRegenPerSec : 0;
+        if (krRegen > 0 && this.hp < this.maxHp && !this.isStunned()) {
+          this.hp = Math.min(this.maxHp, this.hp + krRegen * dt);
+        }
         const distShore = Math.hypot(kr.shoreX - this.x, kr.shoreY - this.y);
         if (distShore > 92) {
           this.moveToward(kr.shoreX, kr.shoreY, this.getRegalWalkSpeed(1.28), dt, island, particles);
@@ -4965,11 +5111,14 @@
           this.updateDirection(kr.waterX - this.x, kr.waterY - this.y);
           if (this.krakenAttackCooldown <= 0) {
             const eq = this.equipStats || {};
-            const spdMult = (1 + (eq.atkSpeed || 0) / 100) * (this.titanTimer > 0 ? 1.5 : 1.0);
+            const blKr = this.getBlessingBonuses();
+            const apexKr = this.getApexBonuses();
+            const bossKrMult = 1 + (apexKr.bossDmgBonusPct || 0) / 100;
+            const spdMult = (1 + (eq.atkSpeed || 0) / 100) * (eq.atkSpeedMult || 1) * (this.titanTimer > 0 ? 1.5 : 1.0);
             this.krakenAttackCooldown = Math.max(0.45, 0.95 / spdMult);
             this.playActionAnim("wolf_attack_bite", 0.45);
             const isCrit = Math.random() * 100 < (eq.critChance || 12);
-            const dmg = Math.round(this.atk * (isCrit ? 1.75 : 1.25));
+            const dmg = Math.round(this.atk * (isCrit ? 1.75 : 1.25) * bossKrMult);
             kr.takeDamage(dmg, {
               source: "wolf",
               creature: this,
@@ -4978,6 +5127,16 @@
               island,
               onKrakenDefeated,
             });
+            if (kr.alive && blKr.burnPctPerSec > 0) {
+              kr.burnTimer = Math.max(kr.burnTimer || 0, blKr.burnDuration || 3.0);
+              kr.burnPctPerSec = Math.max(kr.burnPctPerSec || 0, blKr.burnPctPerSec);
+              if (!Number.isFinite(kr._burnTickTimer) || kr._burnTickTimer <= 0) {
+                kr._burnTickTimer = 0.5;
+              }
+            }
+            if ((eq.lifestealPct || 0) > 0) {
+              this.heal(Math.max(2, Math.round(dmg * (eq.lifestealPct / 100))), particles);
+            }
             const krAng = Math.atan2(kr.waterY - this.y, kr.waterX - this.x);
             this.pushSlashArc((kr.shoreX + kr.waterX) * 0.5, (kr.shoreY + kr.waterY) * 0.5, krAng, isCrit);
             this.addUltCharge(9);
@@ -5014,6 +5173,11 @@
       }
       if (this.hp < this.maxHp && this.aiState !== "COMBAT") {
         this.hp = Math.min(this.maxHp, this.hp + (this.aiState === "SLEEPING" ? 8.5 : 2.2) * dt);
+      } else if (this.hp < this.maxHp && !this.isStunned()) {
+        const combatRegen = this.equipStats && this.equipStats.combatRegenPerSec ? this.equipStats.combatRegenPerSec : 0;
+        if (combatRegen > 0) {
+          this.hp = Math.min(this.maxHp, this.hp + combatRegen * dt);
+        }
       }
 
       if (this.oracleCooldown > 0 && this.aiState !== "WAITING_DECREE") {

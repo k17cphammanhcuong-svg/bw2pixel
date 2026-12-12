@@ -921,6 +921,39 @@
       }
 
       this.animTime += dt;
+      if (this.frostSlowTimer > 0) {
+        this.frostSlowTimer = Math.max(0, this.frostSlowTimer - dt);
+      }
+      if (this.burnTimer > 0 && this.alive) {
+        this.burnTimer = Math.max(0, this.burnTimer - dt);
+        this._burnTickTimer = (this._burnTickTimer || 0) - dt;
+        if (this._burnTickTimer <= 0) {
+          this._burnTickTimer = 0.5;
+          const pct = Math.max(0, Number(this.burnPctPerSec) || 0);
+          if (pct > 0) {
+            const burnDmg = Math.max(2, Math.round(this.maxHp * (pct / 100) * 0.5));
+            this.takeDamage(burnDmg, {
+              particles,
+              sfx: null,
+              source: "wolf",
+              village: this.burnVillage || village,
+              onKilled: ctxObj.onEnemyKilled,
+            });
+            if (particles) {
+              particles.spawn(this.x + (Math.random() - 0.5) * 18, this.y - 16, {
+                vx: (Math.random() - 0.5) * 28,
+                vy: -32 - Math.random() * 24,
+                size: 3.5,
+                color: "#ff6b35",
+                life: 0.45,
+                gravity: -15,
+              });
+              particles.spawnText(this.x + 8, this.y - 38, `🔥-${burnDmg}`, "#ff8a4c", 16);
+            }
+            if (!this.alive) return;
+          }
+        }
+      }
 
       // Giật lùi khi bị đánh văng
       if (Math.hypot(this.knockVx, this.knockVy) > 12) {
@@ -1076,15 +1109,22 @@
               if (castKind === "flame_leap" && island && typeof island.addScorch === "function") {
                 island.addScorch(this.x, this.y);
               }
+              const auraWeakenPctSkill =
+                creature &&
+                typeof creature.getApexBonuses === "function" &&
+                Math.hypot(creature.x - this.x, creature.y - this.y) <= 240
+                  ? creature.getApexBonuses().auraWeakenPct || 0
+                  : 0;
+              const skillAuraMult = Math.max(0.7, 1 - auraWeakenPctSkill / 100);
               if (village && village.buildings) {
                 for (const b of village.buildings) {
                   if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= slamRadius) {
-                    b.takeDamage(Math.round(skillAtk * 0.85), particles, null);
+                    b.takeDamage(Math.round(skillAtk * 0.85 * skillAuraMult), particles, null);
                   }
                 }
               }
               if (creature && !creature.isStunned() && Math.hypot(creature.x - this.x, creature.y - this.y) <= slamRadius + 18) {
-                creature.takeDamage(Math.round(skillAtk * 0.82), {
+                creature.takeDamage(Math.round(skillAtk * 0.82 * skillAuraMult), {
                   particles,
                   sfx: null,
                   triggerShake: null,
@@ -1153,7 +1193,8 @@
       const t = chosen.target;
       const extraRadius = chosen.kind === "building" ? (t.solidRadius || 28) * 0.75 : chosen.kind === "wolf" ? 44 : 12;
       const reach = this.attackRange + extraRadius;
-      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * bmSpdMult;
+      const frostMult = this.frostSlowTimer > 0 ? Math.max(0.35, 1 - (this.frostSlowPct || 0) / 100) : 1;
+      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * frostMult * bmSpdMult;
 
       if (chosen.dist > reach) {
         const dx = t.x - this.x;
@@ -1181,7 +1222,14 @@
         if (this.attackCooldown <= 0) {
           this.attackCooldown = this.attackCadence;
           this.hitCount += 1;
-          const effAtk = Math.round(this.atk * bmAtkMult);
+          const auraWeakenPct =
+            creature &&
+            typeof creature.getApexBonuses === "function" &&
+            Math.hypot(creature.x - this.x, creature.y - this.y) <= 240
+              ? creature.getApexBonuses().auraWeakenPct || 0
+              : 0;
+          const auraMult = Math.max(0.7, 1 - auraWeakenPct / 100);
+          const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * auraMult));
 
           if (chosen.kind === "wolf") {
             creature.takeDamage(effAtk, {
@@ -2235,7 +2283,11 @@
           this.updateFacing(target.x - this.x);
           if (this.attackCooldown <= 0) {
             this.attackCooldown = isEvil ? 0.72 : 0.92;
-            const atkDmg = Math.round((this.scaledAtk || this.baseAtk) * (isEvil ? 1.4 : 1.0));
+            const allyMult =
+              creature && typeof creature.getApexBonuses === "function"
+                ? 1 + (creature.getApexBonuses().allyDmgBonusPct || 0) / 100
+                : 1;
+            const atkDmg = Math.round((this.scaledAtk || this.baseAtk) * (isEvil ? 1.4 : 1.0) * allyMult);
             const ang = Math.atan2(target.y - this.y, target.x - this.x);
             target.takeDamage(atkDmg, {
               particles,
@@ -2666,7 +2718,32 @@
       if (this.phase === "active") {
         this.activeTimer -= dt;
 
-        // Xúc tu quấn giữ Sói 4 chân (4s, rút 10% maxHp/s, KHÔNG giết ngay lập tức)
+        // Thiêu đốt từ Cổ Ngữ Hỏa Ngục Thiêu Đốt (gây % Max HP Kraken mỗi giây)
+        if (this.burnTimer > 0 && this.alive) {
+          this.burnTimer = Math.max(0, this.burnTimer - dt);
+          this._burnTickTimer = (this._burnTickTimer || 0) - dt;
+          if (this._burnTickTimer <= 0) {
+            this._burnTickTimer = 0.5;
+            const pct = Math.max(0, Number(this.burnPctPerSec) || 0);
+            if (pct > 0) {
+              const burnDmg = Math.max(4, Math.round(this.maxHp * (pct / 100) * 0.5));
+              this.takeDamage(burnDmg, {
+                source: "wolf",
+                creature,
+                particles,
+                sfx: null,
+                island,
+                onKrakenDefeated: ctxObj.onKrakenDefeated,
+              });
+              if (particles) {
+                particles.spawnText(this.waterX, this.waterY - 46, `🔥-${burnDmg}`, "#ff8a4c", 18);
+              }
+              if (!this.alive) return false;
+            }
+          }
+        }
+
+        // Xúc tu quấn giữ Sói 4 chân (4s, rút 10% maxHp/s, KHÔNG giết ngay lập tức; giảm theo Sát Tinh Đại Dương)
         if (this.grabActive && creature) {
           if ((creature.tauntShieldTimer || 0) > 0) {
             this.releaseWolf("shield", creature, particles, sfx, island);
@@ -2675,7 +2752,11 @@
           // Giữ Sói sát mép nước nơi xúc tu siết
           creature.x += (this.shoreX - creature.x) * Math.min(1, dt * 7);
           creature.y += (this.shoreY - creature.y) * Math.min(1, dt * 7);
-          const drain = creature.maxHp * 0.1 * dt;
+          const krakenReduceMult =
+            typeof creature.getApexBonuses === "function"
+              ? Math.max(0.4, 1 - (creature.getApexBonuses().bossDmgReducePct || 0) / 100)
+              : 1;
+          const drain = creature.maxHp * 0.1 * krakenReduceMult * dt;
           creature.hp = Math.max(1, creature.hp - drain);
           this.grabTimer -= dt;
           if (particles && Math.random() < dt * 7) {
@@ -2708,6 +2789,7 @@
               sfx,
               triggerShake,
               attacker: null,
+              isKraken: true,
             });
             if (particles) {
               particles.spawnRing(creature.x, creature.y - 10, 62, "#a855f7");

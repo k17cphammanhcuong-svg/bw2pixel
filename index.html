@@ -25,7 +25,7 @@
     rel="stylesheet"
   />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -614,7 +614,7 @@
             </button>
           </div>
           <div id="mindBlessingsList" class="blessing-chip-list">
-            <span class="blessing-empty">Chiến thắng Đợt quái hoặc bấm Rút để chọn ngẫu nhiên 1 trong 7 Cổ Ngữ Chiến Đấu!</span>
+            <span class="blessing-empty">Chiến thắng Đợt quái hoặc bấm Rút để chọn ngẫu nhiên 1 trong 13 Cổ Ngữ Chiến Đấu!</span>
           </div>
         </section>
 
@@ -684,56 +684,66 @@
       </div>
 
       <!-- TAB 2: KHO ĐỒ & 4 ẤN KÝ THẦN THÚ -->
-      <div id="mindTabEquip" class="drawer-body hidden">
+      <div id="mindTabEquip" class="drawer-body equip-tab-body hidden">
         <div class="equip-essence-bar">
           <span class="essence-label">💎 Kim Cương: <strong id="equipEssenceText">0</strong></span>
           <button id="btnSalvageCommon" class="mythic-btn btn-sm" type="button" title="Phân giải nhanh toàn bộ đồ Thường trong kho thành Kim Cương">Rã đồ Thường</button>
         </div>
 
-        <section class="drawer-section">
-          <div class="section-kicker">4 Ấn Ký Xoay Quanh Thần Thú</div>
-          <div class="equip-slots-grid" id="equipSlotsGrid">
-            <button class="equip-slot-card" data-slot="armor" type="button">
-              <span class="eq-slot-lbl">🛡 Ấn Giáp</span>
-              <strong class="eq-slot-name">Trống</strong>
-            </button>
-            <button class="equip-slot-card" data-slot="crest" type="button">
-              <span class="eq-slot-lbl">🔮 Thần Ấn</span>
-              <strong class="eq-slot-name">Trống</strong>
-            </button>
-            <button class="equip-slot-card" data-slot="claw" type="button">
-              <span class="eq-slot-lbl">⚔ Ấn Trảo</span>
-              <strong class="eq-slot-name">Trống</strong>
-            </button>
-            <button class="equip-slot-card" data-slot="collar" type="button">
-              <span class="eq-slot-lbl">💠 Ấn Vòng</span>
-              <strong class="eq-slot-name">Trống</strong>
-            </button>
-          </div>
-          <div id="equipSetSummary" class="equip-set-box">Chưa kích hoạt Hiệu Ứng Bộ (2/4 món).</div>
-        </section>
+        <div class="equip-two-col">
+          <div class="equip-col-left">
+            <section class="drawer-section">
+              <div class="section-kicker">4 Ấn Ký Xoay Quanh Thần Thú</div>
+              <div class="equip-slots-grid" id="equipSlotsGrid">
+                <button class="equip-slot-card" data-slot="armor" type="button">
+                  <span class="eq-slot-lbl">🛡 Ấn Giáp</span>
+                  <strong class="eq-slot-name">Trống</strong>
+                </button>
+                <button class="equip-slot-card" data-slot="crest" type="button">
+                  <span class="eq-slot-lbl">🔮 Thần Ấn</span>
+                  <strong class="eq-slot-name">Trống</strong>
+                </button>
+                <button class="equip-slot-card" data-slot="claw" type="button">
+                  <span class="eq-slot-lbl">⚔ Ấn Trảo</span>
+                  <strong class="eq-slot-name">Trống</strong>
+                </button>
+                <button class="equip-slot-card" data-slot="collar" type="button">
+                  <span class="eq-slot-lbl">💠 Ấn Vòng</span>
+                  <strong class="eq-slot-name">Trống</strong>
+                </button>
+              </div>
+              <div id="equipSetSummary" class="equip-set-box">Chưa kích hoạt Hiệu Ứng Bộ (2/4 món).</div>
+            </section>
 
-        <section class="drawer-section">
-          <div class="equip-inv-head">
-            <span class="section-kicker">Kho Đền Thờ (<strong id="equipInvCount">0/16</strong>)</span>
-            <span class="equip-hint">Kéo đồ trên đảo thả vào Sói</span>
+            <section class="drawer-section">
+              <div class="equip-inv-head">
+                <span class="section-kicker">Kho Đền Thờ (<strong id="equipInvCount">0/16</strong>)</span>
+                <span class="equip-hint">Chạm để so sánh &amp; Mặc</span>
+              </div>
+              <div id="equipInventoryGrid" class="equip-inv-grid"></div>
+            </section>
           </div>
-          <div id="equipInventoryGrid" class="equip-inv-grid"></div>
-        </section>
 
-        <section id="equipInspector" class="equip-inspector hidden">
-          <div class="eq-insp-head">
-            <strong id="eqInspName">Tên trang bị</strong>
-            <span id="eqInspRarity" class="eq-insp-rar">Thường</span>
+          <div class="equip-col-right">
+            <div id="equipInspectorEmpty" class="equip-inspector-empty">
+              <span>Chọn 1 Ấn Ký bên trái để xem chi tiết &amp; so sánh chỉ số.</span>
+            </div>
+            <section id="equipInspector" class="equip-inspector hidden">
+              <div class="eq-insp-head">
+                <strong id="eqInspName">Tên trang bị</strong>
+                <span id="eqInspRarity" class="eq-insp-rar">Thường</span>
+              </div>
+              <div id="eqInspMeta" class="eq-insp-meta"></div>
+              <div id="eqInspSetNotice" class="eq-insp-set-notice hidden"></div>
+              <ul id="eqInspStats" class="eq-insp-stats"></ul>
+              <div class="eq-insp-actions">
+                <button id="btnEqToggle" class="mythic-btn btn-gold" type="button">Mặc</button>
+                <button id="btnEqEnchant" class="mythic-btn btn-cyan" type="button">Cường Hóa</button>
+                <button id="btnEqSalvage" class="mythic-btn btn-sm" type="button">Phân Giải</button>
+              </div>
+            </section>
           </div>
-          <div id="eqInspMeta" class="eq-insp-meta"></div>
-          <ul id="eqInspStats" class="eq-insp-stats"></ul>
-          <div class="eq-insp-actions">
-            <button id="btnEqToggle" class="mythic-btn btn-gold" type="button">Mặc</button>
-            <button id="btnEqEnchant" class="mythic-btn btn-cyan" type="button">Cường Hóa</button>
-            <button id="btnEqSalvage" class="mythic-btn btn-sm" type="button">Phân Giải</button>
-          </div>
-        </section>
+        </div>
       </div>
 
       <!-- TAB 3: NÂNG CẤP CHỈ SỐ CỰ THÚ (MỞ KHÓA Ở MỨC 10 — 100%) -->
@@ -761,7 +771,7 @@
             <span class="apex-curr-item">💎 Kim Cương: <strong id="apexDiamondVal">0</strong></span>
           </div>
           <p class="apex-intro">
-            Sói Thần đã đạt <strong>Mức 10 Tối Thượng</strong>! Dùng Niềm Tin và Kim Cương để đột phá giới hạn chỉ số:
+            Sói Thần đã đạt <strong>Mức 10 Tối Thượng</strong>! Dùng Niềm Tin và Kim Cương để mở khóa 4 <strong>Đặc Quyền Cấp Thần</strong>:
           </p>
           <div id="apexUpgradeList" class="apex-upgrade-list"></div>
         </div>
@@ -1019,16 +1029,16 @@
   <script src="libs/pathfinding-browser.min.js"></script>
   <script src="js/proton_lightning.js?v=20261210d"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
-  <script src="js/blessings.js?v=20261210d"></script>
+  <script src="js/blessings.js?v=20261212b"></script>
   <script src="js/assets.js?v=6"></script>
-  <script src="js/village.js?v=8"></script>
+  <script src="js/village.js?v=9"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=7"></script>
-  <script src="js/equipment.js?v=20261210d"></script>
-  <script src="js/combat.js?v=7"></script>
+  <script src="js/equipment.js?v=20261212b"></script>
+  <script src="js/combat.js?v=8"></script>
   <script src="js/snow_wolf_animator.js?v=5"></script>
-  <script src="js/creature.js?v=9"></script>
-  <script src="js/main.js?v=12"></script>
+  <script src="js/creature.js?v=10"></script>
+  <script src="js/main.js?v=14"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

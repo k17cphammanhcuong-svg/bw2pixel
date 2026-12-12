@@ -17,6 +17,8 @@
   const SPELL_COSTS = {
     rain: 15,
     lightning: 25,
+    shield: 20,
+    meteor: 35,
   };
 
   const MAX_TOTAL_POP = 45;
@@ -1358,6 +1360,8 @@
       this.festivalOfferingTick = 0;
       this.festivalLanternTick = 0;
       this.festivalsHeld = 0;
+      this._apexSpellCostReducePct = 0;
+      this._apexHarvestBonusPct = 0;
     }
 
     /** Cộng/trừ điểm Phúc Lành Lễ Hội (đạt 100% sẽ tự mở Lễ Hội Làng quanh Đền Thờ!) */
@@ -1466,6 +1470,11 @@
       const info = this.getMaxManaBreakdown(creature);
       this.maxMana = info.total;
       if (this.mana > this.maxMana) this.mana = this.maxMana;
+      if (creature && typeof creature.getApexBonuses === "function") {
+        const apex = creature.getApexBonuses();
+        this._apexSpellCostReducePct = Math.min(40, Math.max(0, Number(apex.spellCostReducePct) || 0));
+        this._apexHarvestBonusPct = Math.max(0, Number(apex.harvestBonusPct) || 0);
+      }
       return this.maxMana;
     }
 
@@ -1686,8 +1695,8 @@
       bld.alive = false;
       this.buildings = this.buildings.filter((b) => b && b !== bld && b.alive);
 
-      if (refund.wood > 0) this.addWood(refund.wood);
-      if (refund.stone > 0) this.addStone(refund.stone);
+      if (refund.wood > 0) this.addWood(refund.wood, { skipMultiplier: true });
+      if (refund.stone > 0) this.addStone(refund.stone, { skipMultiplier: true });
       if (refund.mana > 0) this.addMana(refund.mana);
 
       if (sfx && typeof sfx.hit === "function") sfx.hit(false);
@@ -1738,13 +1747,20 @@
       return refund;
     }
 
+    getSpellCost(spellKey) {
+      const base = SPELL_COSTS[spellKey] ?? 0;
+      if (base <= 0) return 0;
+      const reducePct = Math.min(40, Math.max(0, Number(this._apexSpellCostReducePct) || 0));
+      return Math.max(1, Math.round(base * (1 - reducePct / 100)));
+    }
+
     canCastSpell(spellKey) {
-      const cost = SPELL_COSTS[spellKey] ?? 0;
+      const cost = this.getSpellCost(spellKey);
       return this.mana >= cost;
     }
 
     spendManaForSpell(spellKey, x, y, particles, sfx) {
-      const cost = SPELL_COSTS[spellKey] ?? 0;
+      const cost = this.getSpellCost(spellKey);
       if (this.mana < cost) {
         if (sfx) sfx.error();
         if (particles) {
@@ -1756,16 +1772,19 @@
       return true;
     }
 
-    addWood(amount) {
-      this.wood += Math.round(amount);
+    addWood(amount, opts = null) {
+      const mult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
+      this.wood += Math.round(amount * mult);
     }
 
-    addStone(amount) {
-      this.stone += Math.round(amount);
+    addStone(amount, opts = null) {
+      const mult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
+      this.stone += Math.round(amount * mult);
     }
 
     addGrain(amount, opts = null) {
-      const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier();
+      const harvestMult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
+      const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier() * harvestMult;
       this.grain += Math.round(amount * mult);
     }
 
