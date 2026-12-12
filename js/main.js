@@ -9487,6 +9487,13 @@
         const isSaveChoiceOpen = this.saveChoiceModal && !this.saveChoiceModal.classList.contains("hidden");
         const isResetModalOpen = this.resetConfirmModal && !this.resetConfirmModal.classList.contains("hidden");
         if (isSaveChoiceOpen) return;
+        const activeTag = document.activeElement ? document.activeElement.tagName : "";
+        const isTypingInput =
+          activeTag === "INPUT" ||
+          activeTag === "TEXTAREA" ||
+          activeTag === "SELECT" ||
+          Boolean(document.activeElement && document.activeElement.isContentEditable);
+        if (isTypingInput && e.code !== "Escape") return;
         if (isResetModalOpen) {
           if (e.code === "Escape") {
             e.preventDefault();
@@ -9512,11 +9519,20 @@
           } else if (this.selectedBuilding) this.closeBuildingUpgradePopup();
           else if (this.tools.popupOpen) this.setToolPopupOpen(false);
           else if (this.placingBlueprint) this.setBlueprintMode(null);
+          else if (this.touchMode && this.touchMode !== "hand") this.setTouchMode("hand");
           else if (this.tools.isTrainingTool()) this.selectTool("hand");
           else if (this.mindPanel && !this.mindPanel.classList.contains("hidden")) {
             this.mindPanel.classList.add("hidden");
             this.syncDrawerButtons();
           }
+        } else if (e.code === "KeyB") {
+          this.setDockTab("build");
+        } else if (e.code === "KeyE") {
+          this.setDockTab("spell");
+        } else if (e.code === "KeyF") {
+          this.setDockTab("altar");
+        } else if (e.code === "KeyG" && this.btnCallWave) {
+          this.btnCallWave.click();
         } else if (e.code === "KeyC") {
           toggleMind();
         } else if (e.code === "KeyI") {
@@ -9572,6 +9588,108 @@
         this.camera.keys.clear();
         this.camera.isPanning = false;
       });
+
+      this.initPcTooltips();
+    }
+
+    /** Tooltip hiện tức thì khi rê chuột trên PC (min-width: 961px & hover: hover), giữ nguyên Mobile 100% */
+    initPcTooltips() {
+      const tipEl = document.getElementById("pcTooltip");
+      if (!tipEl || this._pcTooltipsBound) return;
+      this._pcTooltipsBound = true;
+      const mq = window.matchMedia ? window.matchMedia("(min-width: 961px) and (hover: hover)") : null;
+      const TIP_SCOPE = ".command-dock, .hud-top-bar, .workforce-rail";
+      let activeEl = null;
+
+      const isPcHover = (e) => {
+        if (mq && !mq.matches) return false;
+        if (e && e.pointerType && e.pointerType !== "mouse" && e.pointerType !== "pen") return false;
+        return true;
+      };
+
+      const restoreTitle = (el) => {
+        if (!el || !el.dataset || !el.dataset.pcTipSaved) return;
+        if (!el.hasAttribute("title")) {
+          el.setAttribute("title", el.dataset.pcTipSaved);
+        }
+        delete el.dataset.pcTipSaved;
+      };
+
+      const hideTip = () => {
+        if (activeEl) {
+          restoreTitle(activeEl);
+          activeEl = null;
+        }
+        tipEl.classList.remove("is-visible");
+        tipEl.classList.add("hidden");
+        tipEl.setAttribute("aria-hidden", "true");
+      };
+
+      const positionTip = (target) => {
+        const rect = target.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const tipW = tipEl.offsetWidth || 200;
+        const tipH = tipEl.offsetHeight || 36;
+        let left = rect.left + rect.width / 2 - tipW / 2;
+        left = Math.max(10, Math.min(vw - tipW - 10, left));
+        const showBelow = rect.top < tipH + 18;
+        let top = showBelow ? rect.bottom + 8 : rect.top - tipH - 8;
+        top = Math.max(8, Math.min(vh - tipH - 8, top));
+        tipEl.style.left = `${Math.round(left)}px`;
+        tipEl.style.top = `${Math.round(top)}px`;
+      };
+
+      const showTip = (target) => {
+        if (!target) return;
+        const liveTitle = target.getAttribute("title");
+        const text = (liveTitle || target.dataset.pcTipSaved || "").trim();
+        if (!text) return;
+        if (activeEl && activeEl !== target) {
+          restoreTitle(activeEl);
+        }
+        activeEl = target;
+        if (liveTitle) {
+          target.dataset.pcTipSaved = liveTitle;
+          target.removeAttribute("title");
+        }
+        const hk = (target.dataset && target.dataset.hotkey) || "";
+        tipEl.textContent = text;
+        if (hk && !text.includes(hk)) {
+          const badge = document.createElement("span");
+          badge.className = "pc-tooltip-kbd";
+          badge.textContent = hk;
+          tipEl.appendChild(badge);
+        }
+        tipEl.classList.remove("hidden");
+        tipEl.setAttribute("aria-hidden", "false");
+        positionTip(target);
+        tipEl.classList.add("is-visible");
+      };
+
+      document.addEventListener("pointerover", (e) => {
+        if (!isPcHover(e)) return;
+        const raw = e.target && e.target.closest ? e.target.closest("[title], [data-pc-tip-saved]") : null;
+        if (!raw || !raw.closest(TIP_SCOPE)) {
+          if (activeEl) hideTip();
+          return;
+        }
+        if (raw === activeEl) return;
+        showTip(raw);
+      });
+
+      document.addEventListener("pointerout", (e) => {
+        if (!activeEl) return;
+        const next = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest("[title], [data-pc-tip-saved]") : null;
+        if (next === activeEl) return;
+        if (!next || !next.closest(TIP_SCOPE)) {
+          hideTip();
+        }
+      });
+
+      document.addEventListener("pointerdown", hideTip, true);
+      window.addEventListener("blur", hideTip);
+      window.addEventListener("resize", hideTip);
     }
 
     syncHUD() {
