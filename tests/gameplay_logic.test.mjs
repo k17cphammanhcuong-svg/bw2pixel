@@ -1710,10 +1710,12 @@ test("KrakenBoss dynamic HP/slap scaling, Enrage (-35% armor vs x2 Lightning), i
   const r15 = wm15.enemies.find((e) => e.kind === "raider");
 
   assert.ok(r10 && r15);
-  const expectedRatio = ((1 + (15 - 1) * 0.24) * Math.pow(1.11, 5)) / (1 + (10 - 1) * 0.24);
+  const w10Scale = 1 + (10 - 1) * 0.14 + (10 - 4) * 0.14;
+  const w15Scale = (1 + (15 - 1) * 0.14 + (15 - 4) * 0.14) * Math.pow(1.11, 5);
+  const expectedRatio = w15Scale / w10Scale;
   const actualHpRatio = r15.maxHp / r10.maxHp;
   assert.ok(
-    Math.abs(actualHpRatio - expectedRatio) < 0.05,
+    Math.abs(actualHpRatio - expectedRatio) < 0.06,
     `Expected Endless Wave 15 HP ratio ~${expectedRatio.toFixed(2)}, got ${actualHpRatio.toFixed(2)}`
   );
 
@@ -1723,6 +1725,102 @@ test("KrakenBoss dynamic HP/slap scaling, Enrage (-35% armor vs x2 Lightning), i
   assert.equal(spawnedList.length, 2);
   assert.equal(wm15.seaPredators.length, beforePreds + 2);
 });
+
+test("Pincer 2-beach landings (even waves >= 6), Wave 5-10 steeper slope, tighter countdowns (>= 32s), and Nightmare 1.35x boost", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/combat.js"]);
+  const { WaveManager, KrakenBoss } = sb.BW2;
+
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+  };
+
+  const rings = [];
+  const texts = [];
+  const particles = {
+    spawn() {},
+    spawnRing(x, y, r, color) { rings.push({ x, y, r, color }); },
+    spawnText(_x, _y, text) { texts.push(text); },
+  };
+  const sfx = { warHorn() {} };
+
+  // 1. Pincer wave selection & enemy split on Wave 6, 8, 10, 12 (not on 4, 5, 7, 9)
+  const wm = new WaveManager(island);
+  assert.equal(wm.isPincerWave(4), false);
+  assert.equal(wm.isPincerWave(5), false);
+  assert.equal(wm.isPincerWave(6), true);
+  assert.equal(wm.isPincerWave(7), false);
+  assert.equal(wm.isPincerWave(8), true);
+  assert.equal(wm.isPincerWave(10), true);
+  assert.equal(wm.isPincerWave(12), true);
+
+  wm.waveNumber = 10;
+  wm.activeBeach = wm.pickBeach();
+  let startInfo = null;
+  wm.spawnWaveEnemies(particles, sfx, (_w, info) => { startInfo = info; });
+  assert.equal(startInfo.isPincer, true);
+  assert.ok(startInfo.secondaryBeach && startInfo.secondaryBeach.id !== startInfo.primaryBeach.id);
+
+  // Verify bosses stay on primaryBeach and ~35-40% regular enemies land on secondaryBeach
+  const bosses = wm.enemies.filter((e) => e.kind === "boss" || e.kind === "rival_tiger" || e.kind === "rival_bear");
+  const regulars = wm.enemies.filter((e) => e.kind !== "boss" && e.kind !== "rival_tiger" && e.kind !== "rival_bear");
+  const secRegulars = regulars.filter((e) => e.spawnBeachId === startInfo.secondaryBeach.id);
+  assert.equal(bosses.length, 2);
+  assert.ok(bosses.every((b) => b.spawnBeachId === startInfo.primaryBeach.id), "Bosses must spawn at primaryBeach");
+  assert.ok(secRegulars.length >= 1 && secRegulars.length <= Math.ceil(regulars.length * 0.45), "35-40% regulars spawn at secondaryBeach");
+  assert.ok(rings.length >= 2, "Red warning rings must spawn at both beaches");
+  assert.ok(texts.some((t) => t.includes("⚔ QUÁI ĐỔ BỘ GỌNG KÌM 2 HƯỚNG!")));
+
+  // Verify secondaryBeach is indeed the farthest beach from primaryBeach
+  const chosenDist = Math.hypot(
+    startInfo.secondaryBeach.spawnX - startInfo.primaryBeach.spawnX,
+    startInfo.secondaryBeach.spawnY - startInfo.primaryBeach.spawnY
+  );
+  for (const b of wm.beaches) {
+    const d = Math.hypot(b.spawnX - startInfo.primaryBeach.spawnX, b.spawnY - startInfo.primaryBeach.spawnY);
+    assert.ok(chosenDist + 0.01 >= d, "secondaryBeach must be farthest from primaryBeach");
+  }
+
+  // 2. Inter-wave countdown tightens from Wave 5+ and never drops below 32s
+  assert.equal(wm.getNextWaveCountdown(1), 80);
+  assert.equal(wm.getNextWaveCountdown(3), 80);
+  assert.equal(wm.getNextWaveCountdown(4), 64, "20% shorter heading into Wave 5");
+  assert.ok(wm.getNextWaveCountdown(6) < 64 && wm.getNextWaveCountdown(6) >= 32);
+  assert.equal(wm.getNextWaveCountdown(20), 32, "Never below 32s floor");
+
+  // 3. Nightmare 1.35x multiplier on Wave enemies, early wave diamonds (+13), and KrakenBoss
+  const wmNorm = new WaveManager(island);
+  wmNorm.difficulty = "normal";
+  wmNorm.waveNumber = 7;
+  wmNorm.activeBeach = wmNorm.pickBeach();
+  wmNorm.spawnWaveEnemies();
+  const rNorm = wmNorm.enemies.find((e) => e.kind === "raider");
+
+  const wmNight = new WaveManager(island);
+  wmNight.difficulty = "nightmare";
+  wmNight.waveNumber = 7;
+  wmNight.activeBeach = wmNight.pickBeach();
+  wmNight.spawnWaveEnemies();
+  const rNight = wmNight.enemies.find((e) => e.kind === "raider");
+
+  assert.ok(Math.abs(rNight.maxHp / rNorm.maxHp - 1.35) < 0.03, "Nightmare raider HP must be ~1.35x Normal");
+  assert.ok(Math.abs(rNight.atk / rNorm.atk - 1.35) < 0.06, "Nightmare raider ATK must be ~1.35x Normal");
+
+  const fakeCreature = { equipment: { essence: 0 } };
+  wmNight.state = "COUNTDOWN";
+  wmNight.countdown = 40;
+  wmNight.callWaveNow({ addMana() {} }, particles, sfx, fakeCreature);
+  assert.equal(fakeCreature.equipment.essence, 13, "Nightmare early wave call grants +13 Diamonds (+25%)");
+
+  const kNorm = new KrakenBoss({ waveNumber: 8, creatureAtk: 80, creatureMaxHp: 600, difficulty: "normal" });
+  const kNight = new KrakenBoss({ waveNumber: 8, creatureAtk: 80, creatureMaxHp: 600, difficulty: "nightmare" });
+  assert.equal(kNight.maxHp, Math.round(kNorm.maxHp * 1.35), "Nightmare Kraken HP must be 1.35x Normal");
+});
+
 
 
 

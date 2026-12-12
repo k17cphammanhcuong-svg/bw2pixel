@@ -174,6 +174,10 @@
                 <span class="record-stat-label">Tổng Quái Tiêu Diệt</span>
                 <strong id="recTotalKills" class="record-stat-val">0</strong>
               </div>
+              <div class="record-stat-box">
+                <span class="record-stat-label">Ác Mộng Đợt 10</span>
+                <strong id="recNightmareClear" class="record-stat-val">🔒 Chưa</strong>
+              </div>
             </div>
             <div class="records-arch-section">
               <div class="records-arch-head">
@@ -374,6 +378,10 @@
                 <kbd class="keycap">F3</kbd>
               </button>
               <button id="btnRecords" class="settings-item" type="button" role="menuitem" title="Xem kỷ lục vĩnh viễn và 5 huy hiệu Hình Thái Sói Thần">🏆 Kỷ Lục &amp; Thành Tựu</button>
+              <div id="settingsDifficultyRow" class="settings-diff-row" aria-live="polite">
+                <span class="settings-item-label">Độ khó đảo</span>
+                <span id="settingsDifficultyBadge" class="settings-diff-badge">🌿 Chuẩn</span>
+              </div>
               <div class="settings-divider" role="separator"></div>
               <button id="btnManualSave" class="settings-item" type="button" role="menuitem" title="Lưu toàn bộ tiến trình hòn đảo ngay lập tức">
                 <span class="settings-item-label">💾 Lưu ngay</span>
@@ -920,6 +928,18 @@
           </div>
         </div>
 
+        <div class="difficulty-picker" role="group" aria-label="Chọn độ khó cho đảo mới">
+          <span class="difficulty-picker-label">Độ khó đảo mới</span>
+          <div class="difficulty-toggle-row">
+            <button id="btnDiffNormal" class="diff-toggle-btn is-active" type="button" data-new-difficulty="normal" aria-pressed="true">
+              🌿 Chuẩn
+            </button>
+            <button id="btnDiffNightmare" class="diff-toggle-btn is-nightmare" type="button" data-new-difficulty="nightmare" aria-pressed="false">
+              🔥 Ác Mộng <small>(+35% Quái · +25% 💎)</small>
+            </button>
+          </div>
+        </div>
+
         <div id="saveChoiceActions" class="modal-ancient-actions">
           <button id="btnChoiceContinue" class="mythic-btn btn-gold modal-btn-primary" type="button">
             Tiếp tục hành trình
@@ -946,6 +966,17 @@
         <p class="modal-warning-text">
           Toàn bộ công trình, dân làng, trang bị và quá trình trưởng thành của Thần Thú sẽ bị xóa sạch để khởi tạo lại đảo ngay lập tức.
         </p>
+        <div class="difficulty-picker" role="group" aria-label="Chọn độ khó khi chơi lại">
+          <span class="difficulty-picker-label">Chọn chế độ cho đảo mới</span>
+          <div class="difficulty-toggle-row">
+            <button class="diff-toggle-btn is-active" type="button" data-new-difficulty="normal" aria-pressed="true">
+              🌿 Chuẩn
+            </button>
+            <button class="diff-toggle-btn is-nightmare" type="button" data-new-difficulty="nightmare" aria-pressed="false">
+              🔥 Ác Mộng <small>(+35% Quái · +25% 💎)</small>
+            </button>
+          </div>
+        </div>
         <div class="modal-confirm-row">
           <button id="btnCancelResetModal" class="mythic-btn modal-btn-secondary" type="button">Hủy</button>
           <button id="btnConfirmResetModal" class="mythic-btn modal-btn-danger" type="button">Xóa &amp; Chơi lại</button>
@@ -982,7 +1013,7 @@
         </p>
         <div class="modal-ancient-actions">
           <button id="btnRebuildAltar" class="mythic-btn btn-gold modal-btn-primary" type="button">
-            ✨ Tái Thiết Đền Thờ (Hồi 60% HP · Tiếp tục)
+            ✨ Tái Thiết Đền (-20💎 &amp; 40% Gỗ/Đá · Hồi 65% HP)
           </button>
           <button id="btnDefeatReset" class="mythic-btn modal-btn-danger" type="button">
             🔄 Chơi lại từ đầu
@@ -1035,10 +1066,10 @@
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=7"></script>
   <script src="js/equipment.js?v=20261212b"></script>
-  <script src="js/combat.js?v=9"></script>
+  <script src="js/combat.js?v=10"></script>
   <script src="js/snow_wolf_animator.js?v=5"></script>
   <script src="js/creature.js?v=11"></script>
-  <script src="js/main.js?v=15"></script>
+  <script src="js/main.js?v=16"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

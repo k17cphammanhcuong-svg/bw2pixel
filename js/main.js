@@ -2586,6 +2586,13 @@
   /* ==========================================================================
    * 5. GAME ENGINE CHÍNH
    * ========================================================================== */
+  const SPELL_COOLDOWNS = {
+    rain: 4.0,
+    lightning: 3.5,
+    shield: 8.0,
+    meteor: 10.0,
+  };
+
   class BlackAndWhiteGame {
     constructor() {
       this.canvas = document.getElementById("gameCanvas");
@@ -2815,6 +2822,9 @@
       this.resetConfirmModal = document.getElementById("resetConfirmModal");
       this.btnCancelResetModal = document.getElementById("btnCancelResetModal");
       this.btnConfirmResetModal = document.getElementById("btnConfirmResetModal");
+      this.difficultyToggleButtons = Array.from(document.querySelectorAll("[data-new-difficulty]"));
+      this.settingsDifficultyBadge = document.getElementById("settingsDifficultyBadge");
+      this.recNightmareClear = document.getElementById("recNightmareClear");
 
       // Bảng Tâm Trí Sói (Creature Mind Panel — Gói A + Gói 2/3)
       this.mindPanel = document.getElementById("mindPanel");
@@ -2961,7 +2971,11 @@
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
 
       // Hệ thống Quái Vật Xâm Lăng & Phòng Thủ (Gói 2 + Gói 3)
+      this.difficulty = "normal"; // "normal" | "nightmare"
+      this.selectedNewDifficulty = "normal";
       this.waves = new WaveManager(this.island);
+      this.waves.difficulty = this.difficulty;
+      this.spellCooldowns = { rain: 0, lightning: 0, shield: 0, meteor: 0 };
       this.projectiles = [];
       this.shrineHealBeams = [];
       this.lootDrops = [];
@@ -3642,12 +3656,59 @@
       return true;
     }
 
+    setNewGameDifficulty(mode) {
+      const normalized = mode === "nightmare" ? "nightmare" : "normal";
+      this.selectedNewDifficulty = normalized;
+      if (this.difficultyToggleButtons) {
+        this.difficultyToggleButtons.forEach((btn) => {
+          const isMatch = btn.dataset.newDifficulty === normalized;
+          btn.classList.toggle("is-active", isMatch);
+          btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        });
+      }
+    }
+
+    syncDifficultyUI() {
+      const isNightmare = this.difficulty === "nightmare";
+      if (this.waves) this.waves.difficulty = isNightmare ? "nightmare" : "normal";
+      if (this.settingsDifficultyBadge) {
+        this.settingsDifficultyBadge.textContent = isNightmare ? "🔥 Ác Mộng (+35%)" : "🌿 Chuẩn";
+        this.settingsDifficultyBadge.classList.toggle("is-nightmare", isNightmare);
+      }
+    }
+
+    applyNightmareDiamondBonus(baseAmount) {
+      const val = Math.max(0, Number(baseAmount) || 0);
+      return this.difficulty === "nightmare" ? Math.round(val * 1.25) : Math.round(val);
+    }
+
+    checkSpellCooldown(key, x, y) {
+      const cd = (this.spellCooldowns && this.spellCooldowns[key]) || 0;
+      if (cd > 0) {
+        if (this.sfx) this.sfx.error();
+        if (this.particles) {
+          this.particles.spawnText(x, Math.max(60, y - 48), `⏳ Phép đang hồi (${Math.ceil(cd)}s)!`, "#ffd86b", 21);
+        }
+        return false;
+      }
+      return true;
+    }
+
     openAltarDefeatModal() {
       if (this.altarDefeatOpen || !this.altarDefeatModal) return;
       this.altarDefeatOpen = true;
       this.closeBlessingDraft();
+      const curEssence = Math.floor((this.creature && this.creature.equipment && this.creature.equipment.essence) || 0);
+      const hasEnoughDia = curEssence >= 20;
       if (this.altarDefeatSummary) {
-        this.altarDefeatSummary.textContent = `Hải Quái đã đánh sập Đền Thờ tại Đợt ${Math.max(1, this.waves.waveNumber)} (đã vượt ${this.waves.wavesCleared} đợt · diệt ${this.waves.totalKilled} quái). Bạn có thể tái thiết Đền Thờ để tiếp tục hoặc chơi lại từ đầu.`;
+        this.altarDefeatSummary.textContent = hasEnoughDia
+          ? `Hải Quái đã đánh sập Đền Thờ tại Đợt ${Math.max(1, this.waves.waveNumber)} (đã vượt ${this.waves.wavesCleared} đợt · diệt ${this.waves.totalKilled} quái). Tái thiết tốn 20💎 & 40% Gỗ/Đá để hồi 65% HP Đền.`
+          : `Hải Quái đã đánh sập Đền Thờ tại Đợt ${Math.max(1, this.waves.waveNumber)}. Bạn đang thiếu 20💎 (có ${curEssence}💎) — vẫn có thể Tái Thiết Khẩn Cấp nhưng mất 50% Gỗ/Đá, chỉ hồi 40% HP Đền và lùi 1 đợt sóng.`;
+      }
+      if (this.btnRebuildAltar) {
+        this.btnRebuildAltar.textContent = hasEnoughDia
+          ? "✨ Tái Thiết Đền (-20💎 & 40% Gỗ/Đá · Hồi 65% HP)"
+          : "⚠ Tái Thiết Khẩn (-50% Gỗ/Đá · Lùi 1 đợt · Hồi 40% HP)";
       }
       this.altarDefeatModal.classList.remove("hidden");
       if (this.sfx && typeof this.sfx.error === "function") this.sfx.error();
@@ -3657,11 +3718,44 @@
       if (!this.altar) return;
       this.altarDefeatOpen = false;
       if (this.altarDefeatModal) this.altarDefeatModal.classList.add("hidden");
-      this.altar.hp = Math.round((this.altar.maxHp || 600) * 0.6);
+
+      const eq = this.creature && this.creature.equipment;
+      const curEssence = eq ? Math.floor(eq.essence || 0) : 0;
+      const paidDiamonds = curEssence >= 20;
+      let woodLost = 0;
+      let stoneLost = 0;
+      let hpRatio = 0.65;
+      let rolledBackWave = false;
+
+      if (paidDiamonds) {
+        eq.essence = Math.max(0, (eq.essence || 0) - 20);
+        woodLost = Math.floor((this.village.wood || 0) * 0.4);
+        stoneLost = Math.floor((this.village.stone || 0) * 0.4);
+        this.village.wood = Math.max(0, (this.village.wood || 0) - woodLost);
+        this.village.stone = Math.max(0, (this.village.stone || 0) - stoneLost);
+        hpRatio = 0.65;
+      } else {
+        woodLost = Math.floor((this.village.wood || 0) * 0.5);
+        stoneLost = Math.floor((this.village.stone || 0) * 0.5);
+        this.village.wood = Math.max(0, (this.village.wood || 0) - woodLost);
+        this.village.stone = Math.max(0, (this.village.stone || 0) - stoneLost);
+        hpRatio = 0.4;
+        rolledBackWave = true;
+        if (this.waves) {
+          this.waves.waveNumber = Math.max(0, (this.waves.waveNumber || 0) - 1);
+          this.waves.enemies = [];
+          this.waves.state = "COUNTDOWN";
+          this.waves.countdown = 35;
+          this.waves.activeBeach = null;
+          this.waves.secondaryBeach = null;
+        }
+      }
+
+      this.altar.hp = Math.round((this.altar.maxHp || 600) * hpRatio);
       this.altar.hitFlash = 0;
       this.altar.shakeTimer = 0;
       // Đẩy lùi & xóa quái đang vây quanh Đền Thờ để tránh bị đánh sập ngay lập tức
-      if (this.waves) {
+      if (this.waves && !rolledBackWave) {
         for (const e of this.waves.enemies) {
           if (e.alive && Math.hypot(e.x - this.altar.x, e.y - this.altar.y) < 340) {
             e.alive = false;
@@ -3674,14 +3768,34 @@
         }
       }
       if (this.creature) {
-        this.creature.hp = Math.max(this.creature.hp, Math.round(this.creature.maxHp * 0.65));
-        this.creature.stunTimer = 0;
+        this.creature.hp = Math.max(this.creature.hp, Math.round(this.creature.maxHp * (paidDiamonds ? 0.65 : 0.45)));
+        this.creature.stunnedTimer = 0;
+        this.creature.combatStunTimer = 0;
+        this.creature.pushLog(
+          paidDiamonds
+            ? `✨ Tái thiết Đền Thờ (65% HP) — tiêu hao 20💎, ${woodLost} Gỗ, ${stoneLost} Đá.`
+            : `⚠ Tái thiết khẩn cấp Đền Thờ (40% HP) — mất ${woodLost} Gỗ, ${stoneLost} Đá và lùi về Đợt ${this.waves ? this.waves.waveNumber : 0}.`
+        );
       }
-      this.particles.spawnRuneCircle(this.altar.x, this.altar.y - 24, { radius: 150, color: "#ffe27a", secondary: "#7cf5ff", duration: 2.4 });
-      this.particles.spawnText(this.altar.x, this.altar.y - 96, "✨ TÁI THIẾT ĐỀN THỜ THÀNH CÔNG! (60% HP)", "#ffe27a", 24);
+      this.particles.spawnRuneCircle(this.altar.x, this.altar.y - 24, {
+        radius: 150,
+        color: paidDiamonds ? "#ffe27a" : "#ff9d6b",
+        secondary: "#7cf5ff",
+        duration: 2.4,
+      });
+      this.particles.spawnText(
+        this.altar.x,
+        this.altar.y - 96,
+        paidDiamonds
+          ? `✨ TÁI THIẾT ĐỀN (65% HP · -20💎 -${woodLost}G -${stoneLost}Đ)`
+          : `⚠ TÁI THIẾT KHẨN (40% HP · -${woodLost}G -${stoneLost}Đ · Lùi 1 đợt)`,
+        paidDiamonds ? "#ffe27a" : "#ff9d6b",
+        23
+      );
       if (this.sfx && typeof this.sfx.creatureBless === "function") this.sfx.creatureBless();
       this.saveProgress();
       this.syncHUD();
+      this.syncEquipmentUI();
     }
 
     setDockTab(tabName) {
@@ -6539,7 +6653,9 @@
     }
 
     castRain(x, y) {
-      if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return;
+      if (!this.checkSpellCooldown("rain", x, y)) return false;
+      if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return false;
+      this.spellCooldowns.rain = SPELL_COOLDOWNS.rain;
 
       this.sfx.rain();
       this.creature.shiftAlignment(+14, this.particles, this.sfx);
@@ -6796,7 +6912,8 @@
 
       const blLoot = typeof this.creature.getBlessingBonuses === "function" ? this.creature.getBlessingBonuses() : null;
       const diamondLuckPct = blLoot ? blLoot.diamondBonusPct || 0 : 0;
-      const diamondLuckMult = 1 + diamondLuckPct / 100;
+      const nightmareDiaMult = this.difficulty === "nightmare" ? 1.25 : 1.0;
+      const diamondLuckMult = (1 + diamondLuckPct / 100) * nightmareDiaMult;
       const rareLuckBonus = blLoot ? blLoot.rareDropBonus || 0 : 0;
 
       // Mục 2: Thưởng đặc biệt khi hạ Thần Thú Địch từ Đảo Láng Giềng (Hổ Lửa / Gấu Băng)
@@ -7016,7 +7133,9 @@
     }
 
     castLightning(x, y) {
-      if (!this.village.spendManaForSpell("lightning", x, y, this.particles, this.sfx)) return;
+      if (!this.checkSpellCooldown("lightning", x, y)) return false;
+      if (!this.village.spendManaForSpell("lightning", x, y, this.particles, this.sfx)) return false;
+      this.spellCooldowns.lightning = SPELL_COOLDOWNS.lightning;
 
       this.sfx.thunder();
       this.skyFlash = 0.28;
@@ -7193,9 +7312,11 @@
 
     /** Phép 🛡 Khiên Thánh (20 Mana, giảm theo Phước Lành Thần Đảo): bọc giáp + hồi máu Sói Thần và sửa chữa công trình quanh điểm chạm */
     castShield(x, y) {
+      if (!this.checkSpellCooldown("shield", x, y)) return false;
       if (!this.village.spendManaForSpell("shield", x, y, this.particles, this.sfx)) {
         return false;
       }
+      this.spellCooldowns.shield = SPELL_COOLDOWNS.shield;
       const c = this.creature;
       const nearWolf = Math.hypot(c.x - x, c.y - y) <= 240;
       c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * (nearWolf ? 0.35 : 0.2)));
@@ -7240,9 +7361,11 @@
 
     /** Phép ☄ Thiên Thạch (35 Mana, giảm theo Phước Lành Thần Đảo): vụ nổ lửa diện rộng gây 160 sát thương lên quái biển */
     castMeteor(x, y) {
+      if (!this.checkSpellCooldown("meteor", x, y)) return false;
       if (!this.village.spendManaForSpell("meteor", x, y, this.particles, this.sfx)) {
         return false;
       }
+      this.spellCooldowns.meteor = SPELL_COOLDOWNS.meteor;
       this.skyFlash = Math.max(this.skyFlash, 0.55);
       this.triggerShake(13, 0.42);
       this.sfx.thunder();
@@ -9278,10 +9401,20 @@
         });
       }
 
+      if (this.difficultyToggleButtons && this.difficultyToggleButtons.length > 0) {
+        this.difficultyToggleButtons.forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            this.sfx.ensureContext();
+            this.setNewGameDifficulty(btn.dataset.newDifficulty);
+          });
+        });
+      }
+
       if (this.btnConfirmResetModal) {
         this.btnConfirmResetModal.addEventListener("click", () => {
           this.sfx.ensureContext();
-          this.resetProgressInPlace({ announce: true });
+          this.resetProgressInPlace({ announce: true, difficulty: this.selectedNewDifficulty });
         });
       }
 
@@ -9337,7 +9470,7 @@
         this.btnChoiceConfirmNew.addEventListener("click", () => {
           this.sfx.ensureContext();
           this._pendingSaveData = null;
-          this.resetProgressInPlace({ announce: true });
+          this.resetProgressInPlace({ announce: true, difficulty: this.selectedNewDifficulty });
         });
       }
 
@@ -9660,8 +9793,20 @@
           : `Đã đạt tối đa (${max}/${max}) — hãy nâng cấp công trình hiện có hoặc phá dỡ để xây mới`;
         if (btn.title !== nextTitle) btn.title = nextTitle;
       }
-      this.btnSpellRain.classList.toggle("is-dim", !this.village.canCastSpell("rain"));
-      this.btnSpellLightning.classList.toggle("is-dim", !this.village.canCastSpell("lightning"));
+      const syncSpellButton = (btn, key) => {
+        if (!btn) return;
+        const cd = Math.ceil((this.spellCooldowns && this.spellCooldowns[key]) || 0);
+        btn.classList.toggle("is-dim", cd > 0 || !this.village.canCastSpell(key));
+        const smallEl = btn.querySelector("small");
+        if (smallEl) {
+          const nextTxt = cd > 0 ? `⏳ ${cd}s` : `${this.village.getSpellCost(key)}M`;
+          if (smallEl.textContent !== nextTxt) smallEl.textContent = nextTxt;
+        }
+      };
+      syncSpellButton(this.btnSpellRain, "rain");
+      syncSpellButton(this.btnSpellLightning, "lightning");
+      syncSpellButton(this.btnSpellShield, "shield");
+      syncSpellButton(this.btnSpellMeteor, "meteor");
       if (this.btnCallWave) {
         const isActive = this.waves.state === "ACTIVE";
         const earlyDiamond = this.waves.state === "COUNTDOWN" && this.waves.countdown > 15;
@@ -9841,12 +9986,7 @@
       if (c.equipment && SLOT_ORDER.some((s) => Boolean(c.equipment.equipped[s]))) {
         this.recordTrialProgress("equip_item", 1);
       }
-      if (this.btnSpellShield) {
-        this.btnSpellShield.classList.toggle("is-dim", !this.village.canCastSpell("shield"));
-      }
-      if (this.btnSpellMeteor) {
-        this.btnSpellMeteor.classList.toggle("is-dim", !this.village.canCastSpell("meteor"));
-      }
+      this.syncDifficultyUI();
       if (this.btnWolfLv7Skill && typeof c.getLv7SkillMeta === "function") {
         const meta = c.getLv7SkillMeta();
         const cd = Math.ceil(c.lv7SkillCooldown || 0);
@@ -10567,6 +10707,7 @@
         creatureAtk: this.creature ? this.creature.atk : 25,
         creatureMaxHp: this.creature ? this.creature.maxHp : 180,
         krakenKilled: this.krakenKilled || 0,
+        difficulty: this.difficulty || "normal",
       });
       if (this.sfx) this.sfx.warHorn();
       this.triggerShake(8, 0.3);
@@ -10607,7 +10748,7 @@
       this.advanceTutorialStep(4);
       const killTier = this.krakenKilled;
       const bonusDiamonds = Math.min(60, killTier * 10);
-      const totalDiamonds = 25 + bonusDiamonds;
+      const totalDiamonds = this.applyNightmareDiamondBonus(25 + bonusDiamonds);
       const bonusStone = killTier * 15;
       const totalStone = 35 + bonusStone;
       this.village.grain += 60;
@@ -11009,6 +11150,7 @@
         totalKrakenDefeated: 0,
         totalEnemiesKilled: 0,
         unlockedArchetypes: [],
+        clearedNightmare: false,
       };
       try {
         const raw = window.localStorage.getItem("bw2_records_v1");
@@ -11023,6 +11165,7 @@
           totalKrakenDefeated: Math.max(0, Math.floor(Number(parsed.totalKrakenDefeated) || 0)),
           totalEnemiesKilled: Math.max(0, Math.floor(Number(parsed.totalEnemiesKilled) || 0)),
           unlockedArchetypes: unlocked,
+          clearedNightmare: Boolean(parsed.clearedNightmare),
         };
       } catch {
         return fallback;
@@ -11068,6 +11211,16 @@
       return false;
     }
 
+    recordNightmareCleared() {
+      if (!this.records) this.records = this.loadRecords();
+      if (!this.records.clearedNightmare) {
+        this.records.clearedNightmare = true;
+        this.saveRecords();
+        return true;
+      }
+      return false;
+    }
+
     openRecordsModal() {
       if (!this.recordsModal) return;
       this.records = this.loadRecords();
@@ -11084,6 +11237,9 @@
       if (this.recBestWave) this.recBestWave.textContent = `Đợt ${this.records.bestWave}`;
       if (this.recTotalKraken) this.recTotalKraken.textContent = String(this.records.totalKrakenDefeated);
       if (this.recTotalKills) this.recTotalKills.textContent = String(this.records.totalEnemiesKilled);
+      if (this.recNightmareClear) {
+        this.recNightmareClear.textContent = this.records.clearedNightmare ? "🔥 Đã Chinh Phục" : "🔒 Chưa";
+      }
 
       const archDefs = (window.BW2 && window.BW2.ARCHETYPES) || {};
       const order = [
@@ -11548,11 +11704,13 @@
       const wavesCleared = (data.waves && Number.isFinite(data.waves.wavesCleared)) ? data.waves.wavesCleared : 0;
       const trialNum = Number.isFinite(data.trialIndex) ? Math.min(this.trials.length, data.trialIndex + 1) : 1;
 
-      if (this.scWolfMeta) this.scWolfMeta.textContent = `${stageNames[stageIdx]} · ${growth}%`;
+      const diffBadge = data.difficulty === "nightmare" ? " · 🔥 Ác Mộng" : "";
+      if (this.scWolfMeta) this.scWolfMeta.textContent = `${stageNames[stageIdx]} · ${growth}%${diffBadge}`;
       if (this.scVillageMeta) this.scVillageMeta.textContent = `${vCount} dân · ${bCount} công trình`;
       if (this.scWaveMeta) this.scWaveMeta.textContent = `Đã vượt ${wavesCleared} đợt · Nhiệm vụ ${trialNum}/${this.trials.length}`;
       if (this.scSavedAtMeta) this.scSavedAtMeta.textContent = this.formatSavedAt(data.savedAt);
 
+      this.setNewGameDifficulty(this.selectedNewDifficulty || "normal");
       if (this.saveChoiceNewConfirm) this.saveChoiceNewConfirm.classList.add("hidden");
       if (this.saveChoiceActions) this.saveChoiceActions.classList.remove("hidden");
       this.saveChoiceModal.classList.remove("hidden");
@@ -11693,6 +11851,7 @@
                 }
               : null,
           },
+          difficulty: this.difficulty || "normal",
           workforceAuto: Boolean(this.workforceAuto),
           seaDisturbance: this.seaDisturbance || 0,
           krakenKilled: this.krakenKilled || 0,
@@ -12069,6 +12228,8 @@
             this.miracleCooldowns.titan = Math.max(0, Number(data.meta.miracleCooldowns.titan) || 0);
           }
         }
+        this.difficulty = data.difficulty === "nightmare" ? "nightmare" : "normal";
+        this.syncDifficultyUI();
         if (Number.isFinite(data.seaDisturbance)) {
           this.seaDisturbance = Math.max(0, data.seaDisturbance);
         }
@@ -12158,10 +12319,28 @@
       this.particles.protonLightning = this.protonLightning;
       this.hand = new DivineHand();
       this.tools = new ToolManager();
+      const nextDifficulty =
+        opts.difficulty === "nightmare"
+          ? "nightmare"
+          : opts.difficulty === "normal"
+            ? "normal"
+            : this.selectedNewDifficulty || "normal";
+      this.difficulty = nextDifficulty;
+      this.selectedNewDifficulty = nextDifficulty;
+
       this.altar = new TownAltar(this.island.centerX, this.island.centerY - 96, this.villageSprites);
       this.village = new VillageManager(this.altar, this.villageSprites);
+      if (this.difficulty === "nightmare") {
+        this.village.wood = 60;
+        this.village.stone = 25;
+        this.village.grain = 40;
+        this.village.mana = 60;
+      }
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
       this.waves = new WaveManager(this.island);
+      this.waves.difficulty = this.difficulty;
+      this.spellCooldowns = { rain: 0, lightning: 0, shield: 0, meteor: 0 };
+      this.syncDifficultyUI();
 
       this.projectiles = [];
       this.shrineHealBeams = [];
@@ -12267,8 +12446,16 @@
 
       if (opts.announce) {
         this.sfx.growUp();
-        this.particles.spawnRing(this.altar.x, this.altar.y - 24, 140, "#ffe27a");
-        this.particles.spawnText(this.altar.x, this.altar.y - 84, "✦ Đảo Thần Thoại đã khởi tạo mới từ đầu!", "#ffe27a", 22);
+        this.particles.spawnRing(this.altar.x, this.altar.y - 24, 140, this.difficulty === "nightmare" ? "#ff6b52" : "#ffe27a");
+        this.particles.spawnText(
+          this.altar.x,
+          this.altar.y - 84,
+          this.difficulty === "nightmare"
+            ? "🔥 ĐẢO ÁC MỘNG KHỞI TẠO! (+35% Quái · +25% 💎)"
+            : "✦ Đảo Thần Thoại đã khởi tạo mới từ đầu!",
+          this.difficulty === "nightmare" ? "#ff927a" : "#ffe27a",
+          22
+        );
       }
     }
 
@@ -12315,6 +12502,13 @@
         this.saveProgress();
       }
       if (this.skyFlash > 0) this.skyFlash = Math.max(0, this.skyFlash - dt);
+      if (this.spellCooldowns) {
+        for (const k of ["rain", "lightning", "shield", "meteor"]) {
+          if (this.spellCooldowns[k] > 0) {
+            this.spellCooldowns[k] = Math.max(0, this.spellCooldowns[k] - dt);
+          }
+        }
+      }
       if (this.shakeTimer > 0) {
         this.shakeTimer = Math.max(0, this.shakeTimer - dt);
         if (this.shakeTimer === 0) this.shakeMag = 0;
@@ -12441,8 +12635,12 @@
               }
               const clearedNum = clearedWaveNum || this.waves.wavesCleared;
               this.recordBestWave(clearedNum);
+              if (clearedNum >= 10 && this.difficulty === "nightmare") {
+                this.recordNightmareCleared();
+              }
               if (wasGrandTrial && this.creature && this.creature.equipment) {
-                this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 40;
+                const trialDia = this.applyNightmareDiamondBonus(40);
+                this.creature.equipment.essence = (this.creature.equipment.essence || 0) + trialDia;
                 const epicItem =
                   typeof this.creature.equipment.createItem === "function"
                     ? this.creature.equipment.createItem({ rarity: "epic" })
@@ -12455,21 +12653,22 @@
                   this.particles.spawnText(
                     this.altar.x,
                     this.altar.y - 126,
-                    `🔥 VƯỢT ĐẠI THỬ THÁCH ĐỢT ${clearedNum}! +40💎 · Rớt Ấn Ký Sử Thi!`,
+                    `🔥 VƯỢT ĐẠI THỬ THÁCH ĐỢT ${clearedNum}! +${trialDia}💎 · Rớt Ấn Ký Sử Thi!`,
                     "#e4a8ff",
                     27
                   );
                 }
                 if (this.creature) {
-                  this.creature.pushLog(`🔥 Hoàn thành Đại Thử Thách Đợt ${clearedNum}! (+40💎 & rớt 1 Ấn Ký Sử Thi)`);
+                  this.creature.pushLog(`🔥 Hoàn thành Đại Thử Thách Đợt ${clearedNum}! (+${trialDia}💎 & rớt 1 Ấn Ký Sử Thi)`);
                 }
                 this.syncEquipmentUI();
               } else if (clearedNum > 10 && this.creature && this.creature.equipment) {
-                this.creature.equipment.essence += 15;
+                const endlessDia = this.applyNightmareDiamondBonus(15);
+                this.creature.equipment.essence += endlessDia;
                 this.particles.spawnText(
                   this.altar.x,
                   this.altar.y - 98,
-                  `🏆 VIỄN CHINH ĐỢT ${clearedNum}: +15💎 & CỔ NGỮ!`,
+                  `🏆 VIỄN CHINH ĐỢT ${clearedNum}: +${endlessDia}💎 & CỔ NGỮ!`,
                   "#7cf5ff",
                   24
                 );
@@ -12479,11 +12678,13 @@
               if (clearedNum === 10 && !this.victoryShown) {
                 this._pendingPostVictoryDraft = true;
               } else {
+                const trialDiaLbl = this.applyNightmareDiamondBonus(40);
+                const endlessDiaLbl = this.applyNightmareDiamondBonus(15);
                 this.openBlessingDraft({
                   reason: wasGrandTrial
-                    ? `Vượt Đại Thử Thách Đợt ${clearedNum} (+40💎 & Ấn Ký Sử Thi)! Chọn 1 trong 3 Cổ Ngữ:`
+                    ? `Vượt Đại Thử Thách Đợt ${clearedNum} (+${trialDiaLbl}💎 & Ấn Ký Sử Thi)! Chọn 1 trong 3 Cổ Ngữ:`
                     : clearedNum > 10
-                      ? `Chiến thắng Viễn Chinh Đợt ${clearedNum} (+15💎)! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên:`
+                      ? `Chiến thắng Viễn Chinh Đợt ${clearedNum} (+${endlessDiaLbl}💎)! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên:`
                       : `Chiến thắng Đợt ${clearedNum}! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên cho Sói Thần:`,
                   allowClose: false,
                   pendingCost: null,

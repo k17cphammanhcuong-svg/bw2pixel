@@ -1653,11 +1653,13 @@
       this.wavesCleared = 0;
       this.totalKilled = 0;
 
+      this.difficulty = "normal"; // "normal" | "nightmare"
       // Trạng thái: "COUNTDOWN" | "WARNING" | "ACTIVE"
       this.state = "COUNTDOWN";
       this.countdown = 48.0; // Nhịp mở màn gọn gàng (48s), đủ phân công dân & chuẩn bị phòng thủ
       this.warningTimer = 0;
       this.activeBeach = null;
+      this.secondaryBeach = null;
 
       const cx = island.centerX;
       const cy = island.centerY;
@@ -1723,6 +1725,21 @@
       return this.enemies.find((e) => e.alive && e.isBossLike()) || null;
     }
 
+    getDifficultyMult() {
+      return this.difficulty === "nightmare" ? 1.35 : 1.0;
+    }
+
+    isPincerWave(w = this.waveNumber) {
+      return w >= 6 && w % 2 === 0;
+    }
+
+    /** Rút ngắn dần khoảng nghỉ giữa đợt khoảng 20% từ Đợt 5+ (không thấp hơn 32s) */
+    getNextWaveCountdown(clearedWave = this.waveNumber) {
+      const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
+      if (w < 4) return 80.0;
+      return Math.max(32.0, Math.round(64 - (w - 4) * 5));
+    }
+
     pickBeach() {
       const idx = Math.max(0, this.waveNumber - 1);
       // Đợt 1-3 đổ bộ 3 bãi phía Nam dễ quan sát; từ Đợt 4 mở rộng toàn bộ 5 bãi biển cả Bắc & Nam!
@@ -1730,6 +1747,22 @@
         return this.beaches[idx % 3];
       }
       return this.beaches[idx % this.beaches.length];
+    }
+
+    /** Chọn bãi biển thứ 2 cách xa bãi chính nhất cho đợt đổ bộ gọng kìm 2 hướng */
+    pickSecondaryBeach(primaryBeach) {
+      if (!primaryBeach || !Array.isArray(this.beaches) || this.beaches.length < 2) return null;
+      let farthest = null;
+      let maxDist = -1;
+      for (const b of this.beaches) {
+        if (!b || b === primaryBeach || (b.id && b.id === primaryBeach.id)) continue;
+        const d = Math.hypot((b.spawnX || 0) - (primaryBeach.spawnX || 0), (b.spawnY || 0) - (primaryBeach.spawnY || 0));
+        if (d > maxDist) {
+          maxDist = d;
+          farthest = b;
+        }
+      }
+      return farthest;
     }
 
     /** Thả ngẫu nhiên 1 Hải Quái Ăn Thịt trồi lên từ đại dương (ưu tiên gần Bến Thuyền nếu có!) */
@@ -1762,14 +1795,15 @@
         spotLabel = beach.name;
       }
 
-      const hpScale = 1 + Math.max(0, this.waveNumber) * 0.1;
+      const diffMult = this.getDifficultyMult();
+      const hpScale = (1 + Math.max(0, this.waveNumber) * 0.1) * diffMult;
       const predator = new Enemy({
         kind: "devourer",
         isSeaPredator: true,
         x: spawnX,
         y: spawnY,
         hpScale,
-        atkScale: 1 + Math.max(0, this.waveNumber) * 0.06,
+        atkScale: (1 + Math.max(0, this.waveNumber) * 0.06) * diffMult,
         sprites: this.sprites,
         landingTarget: { x: inlandX, y: inlandY },
       });
@@ -1799,24 +1833,29 @@
       if (this.state === "ACTIVE") return false;
       if (this.state === "COUNTDOWN") {
         const earlyDiamondBonus = this.countdown > 15;
+        const earlyDiamonds = this.difficulty === "nightmare" ? Math.round(10 * 1.25) : 10;
         this.waveNumber += 1;
         this.activeBeach = this.pickBeach();
+        this.secondaryBeach = this.isPincerWave(this.waveNumber) ? this.pickSecondaryBeach(this.activeBeach) : null;
         this.state = "WARNING";
         this.warningTimer = 3.5; // Cảnh báo nhanh 3.5s khi chủ động gọi đợt!
         if (village) village.addMana(15);
         if (earlyDiamondBonus && creature && creature.equipment) {
-          creature.equipment.essence = (creature.equipment.essence || 0) + 10;
+          creature.equipment.essence = (creature.equipment.essence || 0) + earlyDiamonds;
         }
         if (sfx) sfx.warHorn();
         if (particles && this.activeBeach) {
           particles.spawnRing(this.activeBeach.spawnX, this.activeBeach.spawnY, 130, "#ff5c47");
+          if (this.secondaryBeach) {
+            particles.spawnRing(this.secondaryBeach.spawnX, this.secondaryBeach.spawnY, 130, "#ff3b5c");
+          }
           const tx = village && village.altar ? village.altar.x : this.activeBeach.inlandX;
           const ty = village && village.altar ? village.altar.y - 96 : this.activeBeach.inlandY - 40;
           particles.spawnText(
             tx,
             ty,
             earlyDiamondBonus
-              ? "⚔ Gọi đợt sớm! +15 Niềm Tin · +10💎"
+              ? `⚔ Gọi đợt sớm! +15 Niềm Tin · +${earlyDiamonds}💎`
               : `GỌI ĐỢT ${this.waveNumber} SỚM! (+15 MANA)`,
             earlyDiamondBonus ? "#9be8ff" : "#ffe27a",
             26
@@ -1833,10 +1872,16 @@
 
     spawnWaveEnemies(particles, sfx, onWaveStarted = null) {
       const w = this.waveNumber;
-      const beach = this.activeBeach || this.beaches[0];
+      const primaryBeach = this.activeBeach || this.pickBeach() || this.beaches[0];
+      const isPincer = this.isPincerWave(w) && this.beaches.length >= 2;
+      const secondaryBeach = isPincer ? (this.secondaryBeach || this.pickSecondaryBeach(primaryBeach)) : null;
+      this.activeBeach = primaryBeach;
+      this.secondaryBeach = secondaryBeach;
+
+      const diffMult = this.getDifficultyMult();
       const endlessMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
-      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.08) * endlessMult;
-      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 5) * 0.07) * endlessMult;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessMult * diffMult;
+      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessMult * diffMult;
       const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
@@ -1882,24 +1927,50 @@
         for (let i = 0; i < Math.min(4, 1 + Math.floor(w / 2)); i++) roster.push("brute");
       }
 
-      roster.forEach((kind, idx) => {
-        const spreadAngle = (idx - (roster.length - 1) / 2) * 0.28;
-        const sx = beach.spawnX + Math.sin(spreadAngle) * 78 + (Math.random() - 0.5) * 26;
-        const sy = beach.spawnY + Math.cos(spreadAngle) * 18 + (Math.random() - 0.5) * 16;
-        const enemy = new Enemy({
-          kind,
-          x: sx,
-          y: sy,
-          hpScale,
-          atkScale,
-          sprites: this.sprites,
-          landingTarget: {
-            x: beach.inlandX + (Math.random() - 0.5) * 90,
-            y: beach.inlandY + (Math.random() - 0.5) * 55,
-          },
+      const isBossKind = (k) => k === "boss" || k === "rival_tiger" || k === "rival_bear";
+      const primaryRoster = [];
+      const secondaryRoster = [];
+      if (isPincer && secondaryBeach) {
+        const regularIndices = [];
+        roster.forEach((kind, idx) => {
+          if (!isBossKind(kind)) regularIndices.push(idx);
         });
-        this.enemies.push(enemy);
-      });
+        const secondaryCount = Math.max(1, Math.round(regularIndices.length * 0.38));
+        const secondaryIndexSet = new Set(regularIndices.slice(regularIndices.length - secondaryCount));
+        roster.forEach((kind, idx) => {
+          if (secondaryIndexSet.has(idx)) secondaryRoster.push(kind);
+          else primaryRoster.push(kind);
+        });
+      } else {
+        primaryRoster.push(...roster);
+      }
+
+      const spawnGroupAtBeach = (group, targetBeach) => {
+        group.forEach((kind, idx) => {
+          const spreadAngle = (idx - (group.length - 1) / 2) * 0.28;
+          const sx = targetBeach.spawnX + Math.sin(spreadAngle) * 78 + (Math.random() - 0.5) * 26;
+          const sy = targetBeach.spawnY + Math.cos(spreadAngle) * 18 + (Math.random() - 0.5) * 16;
+          const enemy = new Enemy({
+            kind,
+            x: sx,
+            y: sy,
+            hpScale,
+            atkScale,
+            sprites: this.sprites,
+            landingTarget: {
+              x: targetBeach.inlandX + (Math.random() - 0.5) * 90,
+              y: targetBeach.inlandY + (Math.random() - 0.5) * 55,
+            },
+          });
+          enemy.spawnBeachId = targetBeach.id || null;
+          this.enemies.push(enemy);
+        });
+      };
+
+      spawnGroupAtBeach(primaryRoster, primaryBeach);
+      if (secondaryBeach && secondaryRoster.length > 0) {
+        spawnGroupAtBeach(secondaryRoster, secondaryBeach);
+      }
 
       this.state = "ACTIVE";
       const isGrandTrial = this.isGrandTrialWave(w);
@@ -1918,18 +1989,37 @@
               ? `🔥 ĐỢT 10 CHUNG KẾT: HẢI QUÁI CỰ THÚ & HỔ LỬA ĐỔ BỘ!`
               : isBossWave
                 ? `⚠ ĐỢT ${w}: BOSS HẢI QUÁI CỰ THÚ ĐỔ BỘ!`
-              : `⚠ ĐỢT ${w} ĐỔ BỘ TẠI ${beach.name.toUpperCase()}!`;
-        particles.spawnRing(beach.spawnX, beach.spawnY, isGrandTrial ? 230 : isBossWave ? 200 : 130, ringCol);
+              : `⚠ ĐỢT ${w} ĐỔ BỘ TẠI ${primaryBeach.name.toUpperCase()}!`;
+        particles.spawnRing(primaryBeach.spawnX, primaryBeach.spawnY, isGrandTrial ? 230 : isBossWave ? 200 : 135, "#ff3b5c");
         particles.spawnText(
-          beach.inlandX,
-          beach.inlandY - 56,
+          primaryBeach.inlandX,
+          primaryBeach.inlandY - 56,
           bannerTxt,
           ringCol,
           isGrandTrial ? 31 : isBossWave ? 29 : 26
         );
+        if (secondaryBeach && secondaryRoster.length > 0) {
+          particles.spawnRing(secondaryBeach.spawnX, secondaryBeach.spawnY, 175, "#ff3b5c");
+          particles.spawnText(
+            secondaryBeach.inlandX,
+            secondaryBeach.inlandY - 56,
+            `⚔ QUÁI ĐỔ BỘ GỌNG KÌM 2 HƯỚNG! (${secondaryBeach.name.toUpperCase()})`,
+            "#ff6b81",
+            26
+          );
+          if (this.island) {
+            particles.spawnText(
+              this.island.centerX,
+              this.island.centerY - 138,
+              "⚔ QUÁI ĐỔ BỘ GỌNG KÌM 2 HƯỚNG!",
+              "#ff5277",
+              28
+            );
+          }
+        }
       }
       if (typeof onWaveStarted === "function") {
-        onWaveStarted(w, { isGrandTrial, isBossWave, bossKind });
+        onWaveStarted(w, { isGrandTrial, isBossWave, bossKind, isPincer, primaryBeach, secondaryBeach });
       }
     }
 
@@ -1939,13 +2029,14 @@
       if (!beach) return null;
       const sx = beach.spawnX + (Math.random() - 0.5) * 90;
       const sy = beach.spawnY + (Math.random() - 0.5) * 30;
+      const diffMult = this.getDifficultyMult();
       const enemy = new Enemy({
         kind: "raider",
         isSeaPredator: true,
         x: sx,
         y: sy,
-        hpScale: 1 + Math.max(0, this.waveNumber - 1) * 0.12,
-        atkScale: 1 + Math.max(0, this.waveNumber - 1) * 0.08,
+        hpScale: (1 + Math.max(0, this.waveNumber - 1) * 0.12) * diffMult,
+        atkScale: (1 + Math.max(0, this.waveNumber - 1) * 0.08) * diffMult,
         sprites: this.sprites,
         landingTarget: {
           x: beach.inlandX + (Math.random() - 0.5) * 80,
@@ -1960,9 +2051,10 @@
     /** Triệu hồi 1–2 Hải Quái con lên bờ khi Kraken Cuồng Nộ tung Đập Sóng Đại Dương */
     spawnKrakenMinions(shoreX, shoreY, count = 1, particles = null) {
       const w = Math.max(1, this.waveNumber || 1);
+      const diffMult = this.getDifficultyMult();
       const endlessMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
-      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.06) * endlessMult;
-      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 5) * 0.06) * endlessMult;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessMult * diffMult;
+      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessMult * diffMult;
       const spawned = [];
       for (let i = 0; i < count; i++) {
         const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.6;
@@ -2035,6 +2127,7 @@
         if (this.countdown <= 0) {
           this.waveNumber += 1;
           this.activeBeach = this.pickBeach();
+          this.secondaryBeach = this.isPincerWave(this.waveNumber) ? this.pickSecondaryBeach(this.activeBeach) : null;
           this.state = "WARNING";
           this.warningTimer = 8.0;
           if (sfx) sfx.warHorn();
@@ -2042,10 +2135,15 @@
             particles.spawnText(
               this.activeBeach.inlandX,
               this.activeBeach.inlandY - 46,
-              `CẢNH BÁO! QUÁI SẮP ĐỔ BỘ ${this.activeBeach.name.toUpperCase()}!`,
+              this.secondaryBeach
+                ? `⚔ CẢNH BÁO GỌNG KÌM 2 HƯỚNG! (${this.activeBeach.name.toUpperCase()} & ${this.secondaryBeach.name.toUpperCase()})`
+                : `CẢNH BÁO! QUÁI SẮP ĐỔ BỘ ${this.activeBeach.name.toUpperCase()}!`,
               "#ff8c52",
               26
             );
+            if (this.secondaryBeach) {
+              particles.spawnRing(this.secondaryBeach.spawnX, this.secondaryBeach.spawnY, 130, "#ff3b5c");
+            }
           }
         }
       } else if (this.state === "WARNING") {
@@ -2061,9 +2159,10 @@
             if (e.kind === "boss" && e.pendingSummons > 0) {
               const count = e.pendingSummons;
               e.pendingSummons = 0;
-              const lateWave = Math.max(0, this.waveNumber - 3);
+              const diffMult = this.getDifficultyMult();
               const endlessMult = this.waveNumber > 10 ? Math.pow(1.11, this.waveNumber - 10) : 1.0;
-              const hpScale = (1 + (this.waveNumber - 1) * 0.14 + lateWave * 0.06) * endlessMult;
+              const hpScale = (1 + (this.waveNumber - 1) * 0.14 + Math.max(0, this.waveNumber - 4) * 0.14) * endlessMult * diffMult;
+              const atkScale = (1 + (this.waveNumber - 1) * 0.06 + Math.max(0, this.waveNumber - 4) * 0.10) * endlessMult * diffMult;
               for (let k = 0; k < count; k++) {
                 const ang = (Math.PI * 2 * k) / count;
                 let rx = e.x + Math.cos(ang) * 76;
@@ -2084,6 +2183,7 @@
                   x: rx,
                   y: ry,
                   hpScale,
+                  atkScale,
                   sprites: this.sprites,
                   landingTarget: { x: rx, y: ry },
                 });
@@ -2131,8 +2231,9 @@
           }
 
           this.state = "COUNTDOWN";
-          this.countdown = 80.0;
+          this.countdown = this.getNextWaveCountdown(this.waveNumber);
           this.activeBeach = null;
+          this.secondaryBeach = null;
           if (onWaveCleared) onWaveCleared(this.waveNumber);
         }
       }
@@ -2140,48 +2241,54 @@
 
     renderWarningBeacon(ctx, time) {
       if (this.state !== "WARNING" || !this.activeBeach) return;
-      const b = this.activeBeach;
+      const targets = this.secondaryBeach ? [this.activeBeach, this.secondaryBeach] : [this.activeBeach];
       const pulse = 0.5 + Math.sin(time * 8) * 0.5;
       const ringR = 54 + pulse * 24;
 
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 76, 56, ${(0.45 + pulse * 0.45).toFixed(2)})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.ellipse(Math.round(b.spawnX), Math.round(b.spawnY), Math.round(ringR), Math.round(ringR * 0.52), 0, 0, Math.PI * 2);
-      ctx.stroke();
+      for (let i = 0; i < targets.length; i++) {
+        const b = targets[i];
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 76, 56, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(b.spawnX), Math.round(b.spawnY), Math.round(ringR), Math.round(ringR * 0.52), 0, 0, Math.PI * 2);
+        ctx.stroke();
 
-      // Mũi tên cảnh báo hướng đổ bộ vào bờ
-      const dx = b.inlandX - b.spawnX;
-      const dy = b.inlandY - b.spawnY;
-      const ang = Math.atan2(dy, dx);
-      const midX = b.spawnX + dx * (0.28 + pulse * 0.14);
-      const midY = b.spawnY + dy * (0.28 + pulse * 0.14);
-      ctx.save();
-      ctx.translate(Math.round(midX), Math.round(midY));
-      ctx.rotate(ang);
-      ctx.fillStyle = "#ff5938";
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(-12, -13);
-      ctx.lineTo(-6, 0);
-      ctx.lineTo(-12, 13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+        // Mũi tên cảnh báo hướng đổ bộ vào bờ
+        const dx = b.inlandX - b.spawnX;
+        const dy = b.inlandY - b.spawnY;
+        const ang = Math.atan2(dy, dx);
+        const midX = b.spawnX + dx * (0.28 + pulse * 0.14);
+        const midY = b.spawnY + dy * (0.28 + pulse * 0.14);
+        ctx.save();
+        ctx.translate(Math.round(midX), Math.round(midY));
+        ctx.rotate(ang);
+        ctx.fillStyle = "#ff5938";
+        ctx.beginPath();
+        ctx.moveTo(22, 0);
+        ctx.lineTo(-12, -13);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-12, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
 
-      const label = `⚠ ĐỢT ${this.waveNumber} ĐỔ BỘ: ${Math.ceil(this.warningTimer)}s`;
-      ctx.font = '700 15px "Be Vietnam Pro", sans-serif';
-      ctx.textAlign = "center";
-      const tw = Math.ceil(ctx.measureText(label).width) + 20;
-      ctx.fillStyle = "rgba(18, 10, 14, 0.90)";
-      ctx.fillRect(Math.round(b.spawnX - tw / 2), Math.round(b.spawnY - 52), tw, 28);
-      ctx.strokeStyle = "#ff5938";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(Math.round(b.spawnX - tw / 2), Math.round(b.spawnY - 52), tw, 28);
-      ctx.fillStyle = "#ffe082";
-      ctx.fillText(label, Math.round(b.spawnX), Math.round(b.spawnY - 33));
-      ctx.restore();
+        const label =
+          targets.length > 1
+            ? `⚔ GỌNG KÌM ${i + 1}/2 (ĐỢT ${this.waveNumber}): ${Math.ceil(this.warningTimer)}s`
+            : `⚠ ĐỢT ${this.waveNumber} ĐỔ BỘ: ${Math.ceil(this.warningTimer)}s`;
+        ctx.font = '700 15px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        const tw = Math.ceil(ctx.measureText(label).width) + 20;
+        ctx.fillStyle = "rgba(18, 10, 14, 0.90)";
+        ctx.fillRect(Math.round(b.spawnX - tw / 2), Math.round(b.spawnY - 52), tw, 28);
+        ctx.strokeStyle = "#ff5938";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(b.spawnX - tw / 2), Math.round(b.spawnY - 52), tw, 28);
+        ctx.fillStyle = "#ffe082";
+        ctx.fillText(label, Math.round(b.spawnX), Math.round(b.spawnY - 33));
+        ctx.restore();
+      }
     }
   }
 
@@ -2550,9 +2657,11 @@
       this.submergeTimer = 1.25;
       this.submergeDuration = 1.25;
 
+      this.difficulty = opts.difficulty === "nightmare" ? "nightmare" : "normal";
+      this.difficultyMult = this.difficulty === "nightmare" ? 1.35 : 1.0;
       const baseHp = 520 + this.waveNumber * 120 + (opts.krakenKilled || 0) * 280;
       const scaleByWolf = Math.round((opts.creatureAtk || 25) * 18 + (opts.creatureMaxHp || 180) * 1.35);
-      this.maxHp = Math.max(baseHp, scaleByWolf);
+      this.maxHp = Math.round(Math.max(baseHp, scaleByWolf) * this.difficultyMult);
       this.hp = this.maxHp;
       this.alive = true;
       this.defeated = false;
@@ -2890,7 +2999,7 @@
             if (this.slamWindupTimer <= 0) {
               this.slamWindupTimer = 0;
               this.slamCooldown = 7.5;
-              const slamDmg = Math.round(Math.max(48, (creature.maxHp || 200) * 0.22));
+              const slamDmg = Math.round(Math.max(48, (creature.maxHp || 200) * 0.22) * (this.difficultyMult || 1));
               if (distWolf <= 240) {
                 creature.takeDamage(slamDmg, {
                   particles,
@@ -2946,7 +3055,9 @@
               this.attackCooldown -= dt;
               if (distWolf <= 175 && this.attackCooldown <= 0) {
                 this.attackCooldown = 1.45;
-                const slapDmg = Math.round(Math.max(36 + this.waveNumber * 8, (creature.maxHp || 200) * 0.11));
+                const slapDmg = Math.round(
+                  Math.max(36 + this.waveNumber * 8, (creature.maxHp || 200) * 0.11) * (this.difficultyMult || 1)
+                );
                 creature.takeDamage(slapDmg, {
                   particles,
                   sfx,
