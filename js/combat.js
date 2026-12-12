@@ -931,7 +931,8 @@
           this._burnTickTimer = 0.5;
           const pct = Math.max(0, Number(this.burnPctPerSec) || 0);
           if (pct > 0) {
-            const burnDmg = Math.max(2, Math.round(this.maxHp * (pct / 100) * 0.5));
+            const effPct = this.isBossLike() ? Math.min(3.5, pct * 0.35) : pct;
+            const burnDmg = Math.max(2, Math.round(this.maxHp * (effPct / 100) * 0.5));
             this.takeDamage(burnDmg, {
               particles,
               sfx: null,
@@ -1833,8 +1834,9 @@
     spawnWaveEnemies(particles, sfx, onWaveStarted = null) {
       const w = this.waveNumber;
       const beach = this.activeBeach || this.beaches[0];
-      const hpScale = 1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.08;
-      const atkScale = 1 + (w - 1) * 0.06 + Math.max(0, w - 5) * 0.07;
+      const endlessMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.08) * endlessMult;
+      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 5) * 0.07) * endlessMult;
       const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
@@ -1955,6 +1957,46 @@
       return enemy;
     }
 
+    /** Triệu hồi 1–2 Hải Quái con lên bờ khi Kraken Cuồng Nộ tung Đập Sóng Đại Dương */
+    spawnKrakenMinions(shoreX, shoreY, count = 1, particles = null) {
+      const w = Math.max(1, this.waveNumber || 1);
+      const endlessMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.06) * endlessMult;
+      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 5) * 0.06) * endlessMult;
+      const spawned = [];
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.6;
+        let rx = shoreX + Math.cos(ang) * 44;
+        let ry = shoreY + Math.sin(ang) * 32;
+        if (this.island && !this.island.isOnLand(rx, ry)) {
+          const dx = this.island.centerX - shoreX;
+          const dy = this.island.centerY - shoreY;
+          const len = Math.hypot(dx, dy) || 1;
+          rx = shoreX + (dx / len) * 48 + (i - 0.5) * 24;
+          ry = shoreY + (dy / len) * 48;
+          if (!this.island.isOnLand(rx, ry)) {
+            rx = shoreX;
+            ry = shoreY;
+          }
+        }
+        const minion = new Enemy({
+          kind: "raider",
+          isSeaPredator: true,
+          x: rx,
+          y: ry,
+          hpScale,
+          atkScale,
+          sprites: this.sprites,
+          landingTarget: { x: rx, y: ry },
+        });
+        minion.hasLanded = true;
+        this.seaPredators.push(minion);
+        spawned.push(minion);
+        if (particles) particles.spawnRing(rx, ry, 54, "#ff5c7a");
+      }
+      return spawned;
+    }
+
     update(dt, ctxObj) {
       const { village, creature, villagers, particles, sfx, onWaveCleared, onWaveStarted } = ctxObj;
 
@@ -2020,7 +2062,8 @@
               const count = e.pendingSummons;
               e.pendingSummons = 0;
               const lateWave = Math.max(0, this.waveNumber - 3);
-              const hpScale = 1 + (this.waveNumber - 1) * 0.14 + lateWave * 0.06;
+              const endlessMult = this.waveNumber > 10 ? Math.pow(1.11, this.waveNumber - 10) : 1.0;
+              const hpScale = (1 + (this.waveNumber - 1) * 0.14 + lateWave * 0.06) * endlessMult;
               for (let k = 0; k < count; k++) {
                 const ang = (Math.PI * 2 * k) / count;
                 let rx = e.x + Math.cos(ang) * 76;
@@ -2503,21 +2546,27 @@
       this.phase = "telegraph"; // "telegraph" | "active" | "retreating"
       this.telegraphDuration = 2.8 + (this.hasUpgradedDock ? 1.5 : 0);
       this.telegraphTimer = this.telegraphDuration;
-      this.activeTimer = 24.0;
+      this.activeTimer = 38.0;
       this.submergeTimer = 1.25;
       this.submergeDuration = 1.25;
 
-      this.maxHp = Math.round(380 + this.waveNumber * 35);
+      const baseHp = 520 + this.waveNumber * 120 + (opts.krakenKilled || 0) * 280;
+      const scaleByWolf = Math.round((opts.creatureAtk || 25) * 18 + (opts.creatureMaxHp || 180) * 1.35);
+      this.maxHp = Math.max(baseHp, scaleByWolf);
       this.hp = this.maxHp;
       this.alive = true;
       this.defeated = false;
+      this.enraged = false;
 
       this.grabActive = false;
       this.grabTimer = 0;
       this.grabDuration = 4.0;
       this.stunTimer = 0;
       this.hitFlash = 0;
-      this.attackCooldown = 1.5;
+      this.attackCooldown = 1.45;
+      this.slamCooldown = 7.5;
+      this.slamWindupTimer = 0;
+      this.slamWindupDuration = 1.4;
       this.animTime = 0;
       this.drawHeight = 148;
       this._metHandled = false;
@@ -2587,6 +2636,24 @@
       }
     }
 
+    triggerEnrage(particles = null, sfx = null, triggerShake = null) {
+      if (this.enraged) return false;
+      this.enraged = true;
+      if (sfx) sfx.warHorn();
+      if (triggerShake) triggerShake(14, 0.45);
+      if (particles) {
+        particles.spawnRing(this.waterX, this.waterY - 10, 175, "#ff3b5c");
+        particles.spawnText(
+          this.waterX,
+          this.waterY - 122,
+          "🐙 KRAKEN CUỒNG NỘ! (Giáp Vỏ Mực -35% sát thương thường · ⚡ Sét xuyên giáp x2!)",
+          "#ff7a90",
+          23
+        );
+      }
+      return true;
+    }
+
     takeDamage(amount, opts = {}) {
       if (!this.alive || this.phase === "retreating") return 0;
       const {
@@ -2595,15 +2662,26 @@
         particles = null,
         sfx = null,
         island = null,
+        triggerShake = null,
         onKrakenDefeated = null,
       } = opts;
       const isLightning = source === "lightning";
-      const finalDmg = Math.max(4, Math.round(amount * (isLightning ? 2.0 : 1.0)));
+      const isBurn = source === "burn";
+      const dmgMult = isLightning ? 2.0 : isBurn ? 1.0 : this.enraged ? 0.65 : 1.0;
+      const finalDmg = Math.max(4, Math.round(amount * dmgMult));
       this.hp = Math.max(0, this.hp - finalDmg);
       this.hitFlash = 0.22;
 
       if (isLightning) {
-        this.stunTimer = Math.max(this.stunTimer, 2.6);
+        const interruptedSlam = this.slamWindupTimer > 0;
+        if (interruptedSlam) {
+          this.slamWindupTimer = 0;
+          this.slamCooldown = 7.5;
+          this.stunTimer = Math.max(this.stunTimer, 3.0);
+          if (triggerShake) triggerShake(11, 0.3);
+        } else {
+          this.stunTimer = Math.max(this.stunTimer, 2.6);
+        }
         if (this.grabActive) {
           this.releaseWolf("lightning", creature, particles, sfx, island);
         } else if (creature && creature.getStageLevel() < 7 && this.phase === "active") {
@@ -2611,29 +2689,36 @@
           this.submergeTimer = this.submergeDuration;
         }
         if (particles) {
-          particles.spawnRing(this.waterX, this.waterY - 12, 130, "#7cf5ff");
+          particles.spawnRing(this.waterX, this.waterY - 12, interruptedSlam ? 155 : 130, interruptedSlam ? "#ffe27a" : "#7cf5ff");
           particles.spawnText(
             this.waterX,
             this.waterY - 110,
-            `⚡ NƯỚC DẪN ĐIỆN x2! (-${finalDmg} · CHOÁNG KRAKEN)`,
-            "#7cf5ff",
+            interruptedSlam
+              ? `⚡ NGẮT CHIÊU KRAKEN! CHOÁNG 3s! (-${finalDmg})`
+              : `⚡ NƯỚC DẪN ĐIỆN x2! (-${finalDmg} · CHOÁNG KRAKEN)`,
+            interruptedSlam ? "#ffe880" : "#7cf5ff",
             24
           );
         }
-      } else if (particles) {
+      } else if (particles && !isBurn) {
         particles.spawnText(
           this.waterX + (Math.random() - 0.5) * 44,
           this.waterY - 82,
-          `-${finalDmg}`,
-          "#ffe27a",
+          this.enraged ? `-${finalDmg} (🛡)` : `-${finalDmg}`,
+          this.enraged ? "#ffb8a8" : "#ffe27a",
           24
         );
       }
 
-      if (sfx && !isLightning) sfx.hit(finalDmg >= 45);
+      if (sfx && !isLightning && !isBurn) sfx.hit(finalDmg >= 45);
+
+      if (this.hp > 0 && !this.enraged && this.hp <= this.maxHp * 0.5) {
+        this.triggerEnrage(particles, sfx, triggerShake);
+      }
 
       if (this.hp <= 0 && !this.defeated) {
         this.defeated = true;
+        this.slamWindupTimer = 0;
         if (this.grabActive) {
           this.releaseWolf("defeated", creature, particles, sfx, island);
         }
@@ -2718,7 +2803,12 @@
       if (this.phase === "active") {
         this.activeTimer -= dt;
 
-        // Thiêu đốt từ Cổ Ngữ Hỏa Ngục Thiêu Đốt (gây % Max HP Kraken mỗi giây)
+        // Kiểm tra ngưỡng Cuồng Nộ (< 50% HP) nếu HP bị giảm trực tiếp
+        if (this.hp > 0 && !this.enraged && this.hp <= this.maxHp * 0.5) {
+          this.triggerEnrage(particles, sfx, triggerShake);
+        }
+
+        // Thiêu đốt từ Cổ Ngữ Hỏa Ngục Thiêu Đốt (giảm còn 35% hiệu lực, tối đa 3.5% Max HP/giây lên Kraken)
         if (this.burnTimer > 0 && this.alive) {
           this.burnTimer = Math.max(0, this.burnTimer - dt);
           this._burnTickTimer = (this._burnTickTimer || 0) - dt;
@@ -2726,13 +2816,15 @@
             this._burnTickTimer = 0.5;
             const pct = Math.max(0, Number(this.burnPctPerSec) || 0);
             if (pct > 0) {
-              const burnDmg = Math.max(4, Math.round(this.maxHp * (pct / 100) * 0.5));
+              const effPct = Math.min(3.5, pct * 0.35);
+              const burnDmg = Math.max(4, Math.round(this.maxHp * (effPct / 100) * 0.5));
               this.takeDamage(burnDmg, {
-                source: "wolf",
+                source: "burn",
                 creature,
                 particles,
                 sfx: null,
                 island,
+                triggerShake,
                 onKrakenDefeated: ctxObj.onKrakenDefeated,
               });
               if (particles) {
@@ -2777,22 +2869,95 @@
           return true;
         }
 
-        // Giao chiến với Sói 2 chân (Lv 7–10): vung xúc tu phản đòn định kỳ
+        // Giao chiến với Sói 2 chân (Lv 7–10): vả xúc tu co giãn + Chiêu Gồng Đập Sóng Đại Dương (ngắt bằng ⚡ Sét)
         if (this.stunTimer <= 0 && creature && creature.getStageLevel() >= 7 && !creature.isStunned()) {
           const distWolf = Math.hypot(creature.x - this.shoreX, creature.y - this.shoreY);
-          this.attackCooldown -= dt;
-          if (distWolf <= 175 && this.attackCooldown <= 0) {
-            this.attackCooldown = 1.75;
-            const slapDmg = 20 + this.waveNumber * 3;
-            creature.takeDamage(slapDmg, {
-              particles,
-              sfx,
-              triggerShake,
-              attacker: null,
-              isKraken: true,
-            });
-            if (particles) {
-              particles.spawnRing(creature.x, creature.y - 10, 62, "#a855f7");
+
+          if (this.slamWindupTimer > 0) {
+            this.slamWindupTimer -= dt;
+            if (particles && Math.random() < dt * 14) {
+              const a = Math.random() * Math.PI * 2;
+              const r = 34 + Math.random() * 68;
+              particles.spawn(this.shoreX + Math.cos(a) * r, this.shoreY + Math.sin(a) * r * 0.55, {
+                vx: (Math.random() - 0.5) * 45,
+                vy: -38 - Math.random() * 40,
+                size: 4,
+                color: Math.random() < 0.55 ? "#ff4055" : "#ffba52",
+                life: 0.42,
+                gravity: 85,
+              });
+            }
+            if (this.slamWindupTimer <= 0) {
+              this.slamWindupTimer = 0;
+              this.slamCooldown = 7.5;
+              const slamDmg = Math.round(Math.max(48, (creature.maxHp || 200) * 0.22));
+              if (distWolf <= 240) {
+                creature.takeDamage(slamDmg, {
+                  particles,
+                  sfx,
+                  triggerShake,
+                  attacker: null,
+                  isKraken: true,
+                });
+                // Đẩy lùi nhẹ về phía đất liền
+                if (island) {
+                  const dx = island.centerX - creature.x;
+                  const dy = island.centerY - creature.y;
+                  const len = Math.hypot(dx, dy) || 1;
+                  const pushX = creature.x + (dx / len) * 52;
+                  const pushY = creature.y + (dy / len) * 52;
+                  if (island.isOnLand(pushX, pushY)) {
+                    creature.x = pushX;
+                    creature.y = pushY;
+                  }
+                }
+                if ((creature.tauntShieldTimer || 0) <= 0 && (creature.titanTimer || 0) <= 0) {
+                  creature.combatStunTimer = Math.max(creature.combatStunTimer || 0, 1.1);
+                }
+              }
+              if (triggerShake) triggerShake(15, 0.45);
+              if (sfx) sfx.thunder();
+              if (particles) {
+                particles.spawnRing(this.shoreX, this.shoreY - 6, 195, "#ff3b5c");
+                particles.spawnRing(this.shoreX, this.shoreY - 6, 128, "#7cf5ff");
+                particles.spawnText(this.shoreX, this.shoreY - 92, "🌊 KRAKEN ĐẬP SÓNG ĐẠI DƯƠNG!", "#ff6b81", 26);
+              }
+              if (this.enraged && typeof ctxObj.onSummonMinions === "function") {
+                const summonCount = Math.random() < 0.5 ? 2 : 1;
+                ctxObj.onSummonMinions(this.shoreX, this.shoreY, summonCount);
+              }
+            }
+          } else {
+            this.slamCooldown -= dt;
+            if (distWolf <= 220 && this.slamCooldown <= 0) {
+              this.slamWindupTimer = this.slamWindupDuration;
+              if (sfx) sfx.warHorn();
+              if (particles) {
+                particles.spawnRing(this.shoreX, this.shoreY - 4, 150, "#ff3b5c");
+                particles.spawnText(
+                  this.shoreX,
+                  this.shoreY - 88,
+                  "⚠ KRAKEN GỒNG ĐẬP SÓNG! (⚡ Sét để ngắt!)",
+                  "#ff7a90",
+                  24
+                );
+              }
+            } else {
+              this.attackCooldown -= dt;
+              if (distWolf <= 175 && this.attackCooldown <= 0) {
+                this.attackCooldown = 1.45;
+                const slapDmg = Math.round(Math.max(36 + this.waveNumber * 8, (creature.maxHp || 200) * 0.11));
+                creature.takeDamage(slapDmg, {
+                  particles,
+                  sfx,
+                  triggerShake,
+                  attacker: null,
+                  isKraken: true,
+                });
+                if (particles) {
+                  particles.spawnRing(creature.x, creature.y - 10, 66, this.enraged ? "#ff476e" : "#a855f7");
+                }
+              }
             }
           }
         }
@@ -2992,15 +3157,38 @@
       ctx.ellipse(bodyX, bodyY + 22 * sinkRatio, 72 * sinkRatio, 23 * sinkRatio, 0, 0.08, Math.PI - 0.08);
       ctx.stroke();
 
-      // Thanh HP Kraken & nhãn cứu Sói khi đang quấn
+      // Thanh HP Kraken, vòng cảnh báo Đập Sóng & nhãn cứu Sói khi đang quấn
       if (this.phase === "active") {
-        const bw = 132;
+        if (this.slamWindupTimer > 0) {
+          const prog = Math.max(0, Math.min(1, 1 - this.slamWindupTimer / Math.max(0.1, this.slamWindupDuration)));
+          const pulseR = 115 + prog * 45 + Math.sin(this.animTime * 20) * 6;
+          ctx.fillStyle = `rgba(255, 52, 82, ${0.14 + prog * 0.22})`;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, pulseR, pulseR * 0.56, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ff476e";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, pulseR, pulseR * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.font = '800 13px "Be Vietnam Pro", sans-serif';
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "rgba(8, 6, 18, 0.95)";
+          ctx.lineWidth = 3.5;
+          const slamHint = `⚠ KRAKEN GỒNG ĐẬP SÓNG (${this.slamWindupTimer.toFixed(1)}s) · ⚡ Sét để ngắt!`;
+          ctx.strokeText(slamHint, sx, sy - 58);
+          ctx.fillStyle = "#ffe066";
+          ctx.fillText(slamHint, sx, sy - 58);
+        }
+
+        const bw = 138;
         const bh = 9;
         const bx = bodyX - bw / 2;
         const by = bodyY - 76;
         ctx.fillStyle = "rgba(10, 8, 22, 0.92)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-        ctx.fillStyle = this.stunTimer > 0 ? "#7cf5ff" : "#c084fc";
+        ctx.fillStyle = this.stunTimer > 0 ? "#7cf5ff" : this.enraged ? "#ff476e" : "#c084fc";
         ctx.fillRect(bx, by, Math.round(bw * Math.max(0, this.hp / this.maxHp)), bh);
 
         ctx.font = '800 12px "Be Vietnam Pro", sans-serif';
@@ -3010,9 +3198,11 @@
         const title =
           this.stunTimer > 0
             ? `⚡ KRAKEN CHOÁNG (${this.hp}/${this.maxHp})`
-            : `🐙 THỦY QUÁI KRAKEN (${this.hp}/${this.maxHp})`;
+            : this.enraged
+              ? `🔥 KRAKEN CUỒNG NỘ (${this.hp}/${this.maxHp})`
+              : `🐙 THỦY QUÁI KRAKEN (${this.hp}/${this.maxHp})`;
         ctx.strokeText(title, bodyX, by - 6);
-        ctx.fillStyle = "#f3d5ff";
+        ctx.fillStyle = this.enraged ? "#ffb8c8" : "#f3d5ff";
         ctx.fillText(title, bodyX, by - 6);
 
         if (this.grabActive && creature) {

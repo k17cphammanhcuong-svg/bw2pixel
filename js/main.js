@@ -7115,6 +7115,7 @@
             particles: this.particles,
             sfx: this.sfx,
             island: this.island,
+            triggerShake: (m, d) => this.triggerShake(m, d),
             onKrakenDefeated: (k) => this.handleKrakenDefeated(k),
           });
           this.advanceTutorialStep(4);
@@ -10563,6 +10564,9 @@
         angle: outAng,
         waveNumber: this.waves ? this.waves.waveNumber : 0,
         hasUpgradedDock,
+        creatureAtk: this.creature ? this.creature.atk : 25,
+        creatureMaxHp: this.creature ? this.creature.maxHp : 180,
+        krakenKilled: this.krakenKilled || 0,
       });
       if (this.sfx) this.sfx.warHorn();
       this.triggerShake(8, 0.3);
@@ -10601,10 +10605,15 @@
       this.krakenKilled = (this.krakenKilled || 0) + 1;
       this.recordKrakenDefeated();
       this.advanceTutorialStep(4);
+      const killTier = this.krakenKilled;
+      const bonusDiamonds = Math.min(60, killTier * 10);
+      const totalDiamonds = 25 + bonusDiamonds;
+      const bonusStone = killTier * 15;
+      const totalStone = 35 + bonusStone;
       this.village.grain += 60;
-      this.village.addStone(35);
+      this.village.addStone(totalStone);
       if (this.creature && this.creature.equipment) {
-        this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 25;
+        this.creature.equipment.essence = (this.creature.equipment.essence || 0) + totalDiamonds;
       }
       if (this.creature) {
         this.creature.addGrowth(3.0, this.particles, this.sfx, { raw: true });
@@ -10613,7 +10622,7 @@
         }
       }
       if (this.creature && this.creature.equipment && typeof this.creature.equipment.createItem === "function") {
-        const rarity = Math.random() < 0.45 ? "epic" : "rare";
+        const rarity = Math.random() < (killTier >= 3 ? 0.65 : 0.45) ? "epic" : "rare";
         const item = this.creature.equipment.createItem({ rarity });
         if (item && LootDrop) {
           this.lootDrops.push(new LootDrop({ item, x: kraken.shoreX, y: kraken.shoreY }));
@@ -10626,13 +10635,15 @@
         this.particles.spawnText(
           kraken.shoreX,
           kraken.shoreY - 82,
-          "🏆 ĐÁNH LUI KRAKEN! +60 Lúa · +35 Đá · +25💎 · +3% Lớn · Rớt Ấn Ký!",
+          `🏆 ĐÁNH LUI KRAKEN #${killTier}! +60 Lúa · +${totalStone} Đá · +${totalDiamonds}💎 · +3% Lớn · Rớt Ấn Ký!`,
           "#ffe880",
           25
         );
       }
       if (this.creature) {
-        this.creature.pushLog("🏆 Đánh lui Thủy Quái Kraken! (+60 Lúa, +35 Đá, +25💎, +3% Lớn & rớt 1 Ấn Ký Hiếm/Sử Thi)");
+        this.creature.pushLog(
+          `🏆 Đánh lui Thủy Quái Kraken lần #${killTier}! (+60 Lúa, +${totalStone} Đá, +${totalDiamonds}💎, +3% Lớn & rớt 1 Ấn Ký)`
+        );
       }
       this.saveProgress();
       this.syncHUD();
@@ -12782,6 +12793,12 @@
             particles: this.particles,
             sfx: this.sfx,
             triggerShake: (m, d) => this.triggerShake(m, d),
+            onKrakenDefeated: (k) => this.handleKrakenDefeated(k),
+            onSummonMinions: (sx, sy, count) => {
+              if (this.waves && typeof this.waves.spawnKrakenMinions === "function") {
+                this.waves.spawnKrakenMinions(sx, sy, count, this.particles);
+              }
+            },
           });
           if (!kAlive) this.kraken = null;
         }

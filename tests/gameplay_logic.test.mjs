@@ -1507,6 +1507,224 @@ test("Gói B: Transcendent cards, new blessing effects (ult_haste/burn/frost/com
   assert.ok(en.frostSlowTimer < 2.5, "frostSlowTimer ticks down cleanly");
 });
 
+test("KrakenBoss dynamic HP/slap scaling, Enrage (-35% armor vs x2 Lightning), interruptible Wave Slam, Boss burn cap, and Endless wave > 10 scaling", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Enemy, TownAltar, VillageManager, WaveManager, KrakenBoss } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.5,
+  };
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+
+  // 1. Dynamic Kraken HP scaling & activeTimer = 38.0
+  const kEarly = new KrakenBoss({
+    waterX: 200,
+    waterY: 200,
+    shoreX: 260,
+    shoreY: 220,
+    waveNumber: 1,
+    creatureAtk: 18,
+    creatureMaxHp: 120,
+    krakenKilled: 0,
+  });
+  assert.equal(kEarly.activeTimer, 38.0);
+  // baseHp = 520 + 120 + 0 = 640; scaleByWolf = round(18*18 + 120*1.35) = 486 -> 640
+  assert.equal(kEarly.maxHp, 640);
+
+  const kLate = new KrakenBoss({
+    waterX: 200,
+    waterY: 200,
+    shoreX: 260,
+    shoreY: 220,
+    waveNumber: 12,
+    creatureAtk: 180,
+    creatureMaxHp: 1200,
+    krakenKilled: 3,
+  });
+  // baseHp = 520 + 1440 + 840 = 2800; scaleByWolf = round(180*18 + 1200*1.35) = 4860 -> 4860
+  assert.equal(kLate.maxHp, 4860);
+
+  // 2. Enrage at <= 50% HP: -35% normal armor, Lightning x2 armor-piercing
+  const wolf = new Creature(260, 220);
+  wolf.growth = 95; // Lv 10 biped
+  wolf.bond = 0;
+  wolf.tauntShieldTimer = 0;
+  wolf.syncCombatStats(village);
+  wolf.maxHp = 1000;
+  wolf.hp = 1000;
+
+  kLate.phase = "active";
+  kLate.hp = Math.round(kLate.maxHp * 0.52);
+  let hornCount = 0;
+  let shakeCount = 0;
+  const floatTexts = [];
+  const particles = {
+    spawn() {},
+    spawnRing() {},
+    spawnBurst() {},
+    spawnText(_x, _y, text) { floatTexts.push(text); },
+  };
+  const sfx = {
+    warHorn() { hornCount++; },
+    hit() {},
+    thunder() {},
+    slap() {},
+  };
+  const triggerShake = () => { shakeCount++; };
+
+  // Drop Kraken to <= 50% HP -> triggers Enrage
+  kLate.takeDamage(200, { source: "wolf", creature: wolf, island, particles, sfx, triggerShake });
+  assert.equal(kLate.enraged, true, "Kraken must enrage at <= 50% HP");
+  assert.equal(hornCount, 1);
+  assert.ok(shakeCount >= 1);
+  assert.ok(floatTexts.some((t) => t.includes("KRAKEN CUỒNG NỘ")));
+
+  // Enraged normal damage reduced by 35% (100 -> 65)
+  const hpBeforeNorm = kLate.hp;
+  const normDealt = kLate.takeDamage(100, { source: "wolf", creature: wolf, island, particles, sfx });
+  assert.equal(normDealt, 65, "Enraged Kraken shell must reduce normal damage by 35%");
+  assert.equal(kLate.hp, hpBeforeNorm - 65);
+
+  // Lightning pierces Enraged armor at x2.0 (100 -> 200)
+  const hpBeforeBolt = kLate.hp;
+  const boltDealt = kLate.takeDamage(100, { source: "lightning", creature: wolf, island, particles, sfx });
+  assert.equal(boltDealt, 200, "Lightning must pierce Enraged Kraken armor at x2.0");
+  assert.equal(kLate.hp, hpBeforeBolt - 200);
+
+  // 3. Wave Slam windup (1.4s) + Lightning interrupt (3.0s stun)
+  kLate.stunTimer = 0;
+  kLate.slamCooldown = 0.05;
+  kLate.slamWindupTimer = 0;
+  kLate.attackCooldown = 5.0; // isolate slam
+  floatTexts.length = 0;
+  kLate.update(0.1, { creature: wolf, island, particles, sfx, triggerShake });
+  assert.ok(kLate.slamWindupTimer > 1.3 && kLate.slamWindupTimer <= 1.4, "Wave Slam enters 1.4s windup");
+  assert.ok(floatTexts.some((t) => t.includes("GỒNG ĐẬP SÓNG")));
+
+  floatTexts.length = 0;
+  kLate.takeDamage(80, { source: "lightning", creature: wolf, island, particles, sfx, triggerShake });
+  assert.equal(kLate.slamWindupTimer, 0, "Lightning cancels Wave Slam windup");
+  assert.ok(kLate.stunTimer >= 3.0, "Interrupting Wave Slam stuns Kraken for 3.0s");
+  assert.equal(kLate.slamCooldown, 7.5);
+  assert.ok(floatTexts.some((t) => t.includes("NGẮT CHIÊU KRAKEN! CHOÁNG 3s!")));
+
+  // 4. Uninterrupted Enraged Wave Slam deals ~22% Wolf Max HP, stuns Wolf 1.1s, and summons 1-2 raiders
+  kLate.stunTimer = 0;
+  kLate.slamWindupTimer = 0.05;
+  kLate.attackCooldown = 5.0;
+  wolf.hp = 1000;
+  wolf.stunnedTimer = 0;
+  wolf.combatStunTimer = 0;
+  wolf.tauntShieldTimer = 0;
+  let summoned = null;
+  kLate.update(0.1, {
+    creature: wolf,
+    island,
+    particles,
+    sfx,
+    triggerShake,
+    onSummonMinions: (sx, sy, count) => {
+      summoned = { sx, sy, count };
+    },
+  });
+  assert.equal(wolf.hp, 780, "Uninterrupted Wave Slam deals 22% of Wolf Max HP (220)");
+  assert.ok(wolf.combatStunTimer >= 1.1, "Uninterrupted Wave Slam stuns unshielded Wolf for 1.1s");
+  assert.equal(wolf.stunnedTimer, 0, "Wave Slam short stun must not trigger 55%-HP KO recovery");
+  assert.ok(summoned && summoned.count >= 1 && summoned.count <= 2, "Enraged Wave Slam summons 1-2 sea raiders");
+
+  // 5. Tentacle slap scales with >= 11% Wolf maxHp and 1.45s cooldown
+  kLate.stunTimer = 0;
+  kLate.slamCooldown = 7.5;
+  kLate.slamWindupTimer = 0;
+  kLate.attackCooldown = 0.05;
+  wolf.x = kLate.shoreX;
+  wolf.y = kLate.shoreY;
+  wolf.hp = 1000;
+  kLate.update(0.1, { creature: wolf, island, particles, sfx });
+  // max(36 + 12*8 = 132, 1000*0.11 = 110) = 132
+  assert.equal(wolf.hp, 1000 - 132, "Tentacle slap deals max(36 + wave*8, 11% Wolf maxHp)");
+  assert.equal(kLate.attackCooldown, 1.45, "Tentacle slap resets attackCooldown to 1.45s");
+
+  // 6. burn_dot cap (35% effectiveness, capped at 3.5% Max HP/sec) on Kraken & Boss vs full burn on normal raider
+  const kBurn = new KrakenBoss({
+    waterX: 200,
+    waterY: 200,
+    shoreX: 260,
+    shoreY: 220,
+    waveNumber: 5,
+    creatureAtk: 50,
+    creatureMaxHp: 400,
+  });
+  kBurn.phase = "active";
+  kBurn.maxHp = 2000;
+  kBurn.hp = 2000;
+  kBurn.burnTimer = 3.0;
+  kBurn.burnPctPerSec = 11; // Lv5 burn_dot: 11 * 0.35 = 3.85 -> capped at 3.5% -> 70/s -> 35 per 0.5s tick
+  kBurn._burnTickTimer = 0;
+  kBurn.stunTimer = 5.0;
+  kBurn.update(0.1, { creature: wolf, island, particles });
+  assert.equal(2000 - kBurn.hp, 35, "Kraken burn_dot must cap at 3.5% Max HP/s (35 per 0.5s tick on 2000 HP)");
+
+  const bossEnemy = new Enemy({ kind: "boss", x: 100, y: 100, waveNumber: 5, sprites: {} });
+  bossEnemy.hasLanded = true;
+  bossEnemy.maxHp = 2000;
+  bossEnemy.hp = 2000;
+  bossEnemy.burnTimer = 3.0;
+  bossEnemy.burnPctPerSec = 11;
+  bossEnemy._burnTickTimer = 0;
+  bossEnemy.update(0.1, { island, creature: null, villagers: [], village, resources: [], militia: [], particles });
+  assert.equal(2000 - bossEnemy.hp, 35, "Boss Enemy burn_dot must cap at 3.5% Max HP/s (35 per 0.5s tick)");
+
+  const raider = new Enemy({ kind: "raider", x: 100, y: 100, waveNumber: 1, sprites: {} });
+  raider.hasLanded = true;
+  raider.maxHp = 200;
+  raider.hp = 200;
+  raider.burnTimer = 3.0;
+  raider.burnPctPerSec = 10; // Normal enemy: full 10%/s -> 10 per 0.5s tick
+  raider._burnTickTimer = 0;
+  raider.update(0.1, { island, creature: null, villagers: [], village, resources: [], militia: [], particles });
+  assert.equal(200 - raider.hp, 10, "Normal raider still takes full 100% burn_dot");
+
+  // 7. Endless wave > 10 scaling: Math.pow(1.11, waveNumber - 10) on hpScale & atkScale
+  const wm10 = new WaveManager(island);
+  wm10.waveNumber = 10;
+  wm10.activeBeach = wm10.beaches[0];
+  wm10.spawnWaveEnemies();
+  const r10 = wm10.enemies.find((e) => e.kind === "raider");
+
+  const wm15 = new WaveManager(island);
+  wm15.waveNumber = 15;
+  wm15.activeBeach = wm15.beaches[0];
+  wm15.spawnWaveEnemies();
+  const r15 = wm15.enemies.find((e) => e.kind === "raider");
+
+  assert.ok(r10 && r15);
+  const expectedRatio = ((1 + (15 - 1) * 0.24) * Math.pow(1.11, 5)) / (1 + (10 - 1) * 0.24);
+  const actualHpRatio = r15.maxHp / r10.maxHp;
+  assert.ok(
+    Math.abs(actualHpRatio - expectedRatio) < 0.05,
+    `Expected Endless Wave 15 HP ratio ~${expectedRatio.toFixed(2)}, got ${actualHpRatio.toFixed(2)}`
+  );
+
+  // 8. spawnKrakenMinions puts sea raiders on land into seaPredators
+  const beforePreds = wm15.seaPredators.length;
+  const spawnedList = wm15.spawnKrakenMinions(260, 220, 2, particles);
+  assert.equal(spawnedList.length, 2);
+  assert.equal(wm15.seaPredators.length, beforePreds + 2);
+});
+
+
 
 
 

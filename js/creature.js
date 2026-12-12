@@ -394,6 +394,7 @@
       this.atk = 21;
       this.attackCooldown = 0;
       this.stunnedTimer = 0;
+      this.combatStunTimer = 0;
       this.syncCombatStats(null);
 
       // Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — 0% đến 100%, bỏ mở khóa tự động!)
@@ -5079,6 +5080,13 @@
         return;
       }
 
+      // Choáng chiến đấu ngắn (ví dụ: bị Kraken Đập Sóng Đại Dương) — không kích hoạt hồi sức 55% HP
+      if (this.combatStunTimer > 0) {
+        this.combatStunTimer = Math.max(0, this.combatStunTimer - dt);
+        this.isMoving = false;
+        return;
+      }
+
       // Đang bị xúc tu Kraken quấn giữ (Sói 4 chân): bất động chờ Thần giải cứu bằng Bàn Tay / Sét / Khiên
       if (this.krakenGrabbed) {
         this.isMoving = false;
@@ -7549,6 +7557,20 @@
         ctx.lineWidth = 1.5;
         ctx.strokeRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
         ctx.fillStyle = "#ffbe82";
+        ctx.textAlign = "center";
+        ctx.fillText(txt, Math.round(this.x), topAnchorY - 1);
+        ctx.restore();
+      } else if (this.combatStunTimer > 0) {
+        ctx.save();
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
+        const txt = `💫 Choáng (${this.combatStunTimer.toFixed(1)}s)`;
+        const tw = Math.ceil(ctx.measureText(txt).width) + 18;
+        ctx.fillStyle = "rgba(28, 12, 20, 0.9)";
+        ctx.fillRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
+        ctx.strokeStyle = "#ff5c7a";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(Math.round(this.x - tw / 2), topAnchorY - 16, tw, 22);
+        ctx.fillStyle = "#ffb8c6";
         ctx.textAlign = "center";
         ctx.fillText(txt, Math.round(this.x), topAnchorY - 1);
         ctx.restore();
