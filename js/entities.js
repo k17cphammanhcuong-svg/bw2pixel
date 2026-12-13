@@ -604,8 +604,9 @@
 
     getWorkSpeedMult() {
       const schoolMult = this._schoolSpeedMult || 1;
-      if (this.workBoostTimer <= 0) return schoolMult;
-      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult;
+      const starvingMult = this._starving ? 0.75 : 1;
+      if (this.workBoostTimer <= 0) return schoolMult * starvingMult;
+      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult;
     }
 
     takeDamage(amount, particles, sfx) {
@@ -759,6 +760,7 @@
       const villageSchoolMult =
         village && typeof village.getSchoolSpeedMult === "function" ? village.getSchoolSpeedMult() : 1;
       this._schoolSpeedMult = Math.max(1 + schoolBonus, villageSchoolMult);
+      this._starving = Boolean(village && village.starving);
       const workDt = dt * this.getWorkSpeedMult();
       if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
         const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);
@@ -983,7 +985,7 @@
         this.workTick += dt;
         if (this.workTick >= 2.5) {
           this.workTick = 0;
-          village.addMana(4);
+          village.addMana(4 * 0.55);
           this.showEmote("🏮", "#ffe27a", 1.3);
           if (particles) {
             particles.spawn(this.x, this.y - 18, {
@@ -1253,7 +1255,8 @@
           this.workTick += dt;
           if (this.workTick >= 1.85) {
             this.workTick = 0;
-            village.addMana(6);
+            const manaGain = Number((6 * 0.55).toFixed(1));
+            village.addMana(manaGain);
             if (particles) {
               particles.spawn(this.x, this.y - this.drawHeight, {
                 vx: (altar.x - this.x) * 0.45,
@@ -1262,7 +1265,7 @@
                 color: "#7cf5ff",
                 life: 0.85,
               });
-              particles.spawnText(this.x, this.y - this.drawHeight - 16, "+6 Mana", "#7cf5ff", 18);
+              particles.spawnText(this.x, this.y - this.drawHeight - 16, `+${manaGain} Mana`, "#7cf5ff", 18);
             }
           }
         }

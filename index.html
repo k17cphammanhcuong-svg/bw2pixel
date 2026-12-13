@@ -25,7 +25,7 @@
     rel="stylesheet"
   />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -72,6 +72,10 @@
         <div id="islandEventBanner" class="event-banner hidden" role="status" aria-live="polite">
           <strong id="islandEventTitle">SỰ KIỆN ĐẢO</strong>
           <span id="islandEventDesc">...</span>
+          <div id="duelChallengeActions" class="duel-banner-actions hidden">
+            <button id="btnAcceptDuel" class="mythic-btn btn-gold btn-sm" type="button">⚔ Chấp nhận Đấu 1v1</button>
+            <button id="btnDeclineDuel" class="mythic-btn btn-sm" type="button">🕊 Từ chối</button>
+          </div>
         </div>
 
         <!-- Bảng Thỉnh Cầu Trực Tiếp Từ Dân Làng -->
@@ -177,6 +181,10 @@
               <div class="record-stat-box">
                 <span class="record-stat-label">Ác Mộng Đợt 10</span>
                 <strong id="recNightmareClear" class="record-stat-val">🔒 Chưa</strong>
+              </div>
+              <div class="record-stat-box">
+                <span class="record-stat-label">🏆 Trận Đấu Thần Thú thắng</span>
+                <strong id="recDuelsWon" class="record-stat-val">0</strong>
               </div>
             </div>
             <div class="records-arch-section">
@@ -870,6 +878,9 @@
               <button id="btnFestival" class="mythic-btn btn-festival" type="button" title="Phúc Lành Lễ Hội Làng: đạt 100% tự mở Lễ Hội 22s, hoặc bấm khi ≥60% kèm 80 Lúa để mở Lễ Hội sớm ngay lập tức!">
                 🏮 Lễ Hội <small id="festivalPctText">0%</small>
               </button>
+              <button id="btnMilitaryTech" class="mythic-btn btn-defense is-dim" type="button" title="Rèn Quân Đảo: Tiêu thụ Gỗ · Đá · Lúa để tăng vĩnh viễn +15% HP &amp; Sát thương cho toàn bộ Dân Quân &amp; Tháp Canh mỗi cấp!">
+                ⚔ Rèn Quân <small id="militaryTechMeta">Lv.0 · 250G·250Đ·400L</small>
+              </button>
               <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 15 Dân · 75M): Giáng 7 tia sét thần phạt toàn đảo lên Hải Quái &amp; Thần Thú Địch!">
                 ⚡ Bão Sét <small id="miracleStormMeta">🔒15D</small>
               </button>
@@ -1077,14 +1088,14 @@
     window.ZZFX = ZZFX;
   </script>
   <script src="js/assets.js?v=7"></script>
-  <script src="js/village.js?v=11"></script>
+  <script src="js/village.js?v=12"></script>
   <script src="js/tools.js?v=20261210d"></script>
-  <script src="js/entities.js?v=7"></script>
+  <script src="js/entities.js?v=9"></script>
   <script src="js/equipment.js?v=20261212b"></script>
-  <script src="js/combat.js?v=11"></script>
+  <script src="js/combat.js?v=13"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=13"></script>
-  <script src="js/main.js?v=19"></script>
+  <script src="js/creature.js?v=15"></script>
+  <script src="js/main.js?v=21"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

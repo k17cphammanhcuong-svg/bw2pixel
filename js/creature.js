@@ -788,9 +788,8 @@
       if (!def) return null;
       const lv = Math.max(0, Math.floor(Number((this.apexUpgrades && this.apexUpgrades[statKey]) || 0) || 0));
       return {
-        // Tăng trưởng mềm (bậc tuyến tính nhẹ + căn bậc 2) luôn thấp hơn tốc độ mở trần Tinh Thần Lực động -> không bị kẹt trần!
-        mana: Math.round(def.baseMana + lv * def.stepMana * 0.7 + Math.sqrt(lv) * 18),
-        diamond: Math.round(def.baseDiamond + lv * def.stepDiamond * 0.85 + Math.sqrt(lv) * 6),
+        mana: Math.min(500, Math.round(70 + lv * 42 + lv * lv * 4)),
+        diamond: Math.round(35 * Math.pow(1.42, lv)),
       };
     }
 

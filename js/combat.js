@@ -624,6 +624,7 @@
         knockVy = 0,
         stunDuration = 0,
         slowDuration = 0,
+        slowPct = 0,
         source = "wolf",
         village = null,
         onKilled = null,
@@ -693,7 +694,12 @@
         this.stunTimer = Math.max(this.stunTimer, stunDuration * resist);
       }
       if (slowDuration > 0) {
-        this.slowTimer = Math.max(this.slowTimer, slowDuration);
+        if (slowPct > 0) {
+          this.frostSlowTimer = Math.max(this.frostSlowTimer || 0, slowDuration);
+          this.frostSlowPct = Math.max(this.frostSlowPct || 0, slowPct);
+        } else {
+          this.slowTimer = Math.max(this.slowTimer, slowDuration);
+        }
       }
       if (source === "wolf" || source === "combo" || source === "wolf_ult") {
         this.aggroWolfTimer = 6.5;
@@ -1548,6 +1554,7 @@
         ctx.fillText("☁ CHẬM", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 14));
         ctx.restore();
       }
+      if (useFade) ctx.restore();
     }
   }
 
@@ -1563,6 +1570,17 @@
       this.speed = opts.speed || 420;
       this.color = opts.color || "#7cf5ff";
       this.chainArc = Boolean(opts.chainArc);
+      const lvl = Math.max(1, Math.min(3, Math.floor(opts.towerLevel || 1)));
+      this.towerLevel = lvl;
+      this.hpPct = Number.isFinite(opts.hpPct)
+        ? Math.max(0, opts.hpPct)
+        : lvl >= 3
+          ? 0.045
+          : lvl === 2
+            ? 0.032
+            : 0.02;
+      this.slowDuration = Number.isFinite(opts.slowDuration) ? opts.slowDuration : 1.8;
+      this.slowPct = Number.isFinite(opts.slowPct) ? opts.slowPct : 25;
       this.alive = true;
       this.trail = [];
       this.tx = opts.target ? opts.target.x : opts.x;
@@ -1587,9 +1605,15 @@
       if (dist <= step + 10) {
         this.alive = false;
         if (this.target && this.target.alive) {
-          this.target.takeDamage(this.damage, {
+          const isBoss = Boolean(this.target.isBossLike && this.target.isBossLike());
+          const effPct = isBoss ? this.hpPct * 0.5 : this.hpPct;
+          const pctDmg = Math.round((this.target.maxHp || 0) * effPct);
+          const totalDmg = Math.max(1, Math.round(this.damage + pctDmg));
+          this.target.takeDamage(totalDmg, {
             particles,
             sfx,
+            slowDuration: this.slowDuration,
+            slowPct: this.slowPct,
             source: "tower",
             village,
             onKilled: onEnemyKilled,
@@ -1607,10 +1631,14 @@
               }
             }
             if (bestBounce) {
-              const arcDmg = Math.max(4, Math.round(this.damage * 0.55));
+              const bounceBoss = Boolean(bestBounce.isBossLike && bestBounce.isBossLike());
+              const bouncePct = bounceBoss ? this.hpPct * 0.25 : this.hpPct * 0.5;
+              const arcDmg = Math.max(4, Math.round(this.damage * 0.55 + (bestBounce.maxHp || 0) * bouncePct));
               bestBounce.takeDamage(arcDmg, {
                 particles,
                 sfx: null,
+                slowDuration: Math.max(0.8, this.slowDuration * 0.7),
+                slowPct: this.slowPct,
                 source: "tower",
                 village,
                 onKilled: onEnemyKilled,
@@ -2358,13 +2386,18 @@
       this.alignmentMode = "neutral"; // "good" | "neutral" | "evil"
     }
 
-    syncScaledStats(village, waveNumber = 0) {
+    syncScaledStats(village, waveNumber = 0, creature = null) {
       const bStats = village && typeof village.getMilitiaBonusStats === "function"
         ? village.getMilitiaBonusStats()
         : { hpBonus: 0, atkBonus: 0 };
+      const techMult = village && typeof village.getMilitaryTechMult === "function"
+        ? village.getMilitaryTechMult()
+        : 1;
       const waveLv = Math.max(0, Math.floor(waveNumber || 0));
-      const nextMaxHp = Math.round(this.baseMaxHp + bStats.hpBonus + waveLv * 12);
-      const nextAtk = Math.round(this.baseAtk + bStats.atkBonus + waveLv * 1.8);
+      const wolfHpShare = creature && Number.isFinite(creature.maxHp) ? creature.maxHp * 0.18 : 0;
+      const wolfAtkShare = creature && Number.isFinite(creature.atk) ? creature.atk * 0.14 : 0;
+      const nextMaxHp = Math.round((this.baseMaxHp + bStats.hpBonus + waveLv * 18 + wolfHpShare) * techMult);
+      const nextAtk = Math.round((this.baseAtk + bStats.atkBonus + waveLv * 2.6 + wolfAtkShare) * techMult);
       if (nextMaxHp > this.maxHp) {
         this.hp = Math.min(nextMaxHp, this.hp + (nextMaxHp - this.maxHp));
       }
@@ -2375,9 +2408,10 @@
 
     takeDamage(amount, particles, sfx, alignment = 0) {
       if (!this.alive) return false;
-      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% sát thương nhận vào
+      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% ST; đứng gần Tháp Canh / Sói Thần: giảm thêm 30% ST!
       const shieldMult = alignment >= 20 ? 0.75 : 1.0;
-      const dmg = Math.max(1, Math.round(amount * shieldMult));
+      const auraMult = this._nearDefenseAura ? 0.7 : 1.0;
+      const dmg = Math.max(1, Math.round(amount * shieldMult * auraMult));
       this.hp = Math.max(0, this.hp - dmg);
       this.hitFlash = 0.2;
       if (sfx) sfx.hit(false);
@@ -2398,7 +2432,7 @@
     update(dt, ctxObj) {
       if (!this.alive) return;
       const { island, village, creature, enemies = [], particles, sfx, onEnemyKilled, waveNumber = 0 } = ctxObj;
-      this.syncScaledStats(village, waveNumber);
+      this.syncScaledStats(village, waveNumber, creature);
       this.animTime += dt;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
@@ -2419,6 +2453,10 @@
       const towers = village
         ? (village.buildings || []).filter((b) => b && b.alive && b.built && b.type === "tower")
         : [];
+      const nearTower = towers.some((tw) => Math.hypot(tw.x - this.x, tw.y - this.y) <= 220);
+      const nearWolf = Boolean(creature && Math.hypot(creature.x - this.x, creature.y - this.y) <= 220);
+      this._nearDefenseAura = nearTower || nearWolf;
+
       const anchor =
         towers.length > 0
           ? towers[this.slotIndex % towers.length]

@@ -796,8 +796,8 @@ test("Village enforces MAX_TOTAL_POP (45), BUILDING_LIMITS, and demolishBuilding
   const sprites = { altar: { canvas: {} }, house: { canvas: {} }, scaffold: { canvas: {} }, wonder: { canvas: {} } };
   const altar = new TownAltar(500, 500, sprites);
   const village = new VillageManager(altar, sprites);
-  village.wood = 9999;
-  village.stone = 9999;
+  village.wood = 500;
+  village.stone = 500;
   village.mana = 250;
 
   // 6 Lv3 houses would yield 6 + 6*(4+4) = 54, clamped to MAX_TOTAL_POP = 45
@@ -2192,14 +2192,227 @@ test("4-Season Cycle modifiers: Summer Dock/Market +25%, Autumn Wood/Grain +30%,
   assert.ok(wolf.energy > 51.0, `Winter must regenerate Snow Wolf energy faster (got ${wolf.energy.toFixed(2)})`);
 });
 
+test("Rival Beast 1v1 Duel: wolf-only targeting, Militia/Tower exclusion, non-lethal 10% HP stop, and Villager arena cheering", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/blessings.js", "js/village.js", "js/combat.js", "js/creature.js"]);
+  const { Enemy, MilitiaUnit, Projectile, Creature, Villager, VillageManager, Building, createEnemySprites } = sb.BW2;
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+    clampToLand: (x, y) => ({ x, y }),
+    isInStream: () => false,
+    isInWater: () => false,
+  };
+  const altar = { x: 1200, y: 800, hp: 600, maxHp: 600, syncMaxHp() {} };
+  const village = new VillageManager(altar, null);
+  const house = new Building({ type: "house", x: 1240, y: 900, built: true });
+  village.buildings.push(house);
 
+  const wolf = new Creature(1150, 900);
+  wolf.maxHp = 300;
+  wolf.hp = 300;
+  wolf.atk = 40;
+  const sprites = createEnemySprites();
 
+  // 1. Spawn Rival Beast Duel Boss with dynamic HP/ATK scaling
+  const duelMaxHp = Math.max(480, Math.round(wolf.maxHp * 1.45));
+  const duelAtk = Math.max(18, Math.round(wolf.atk * 0.72));
+  const rival = new Enemy({
+    kind: "rival_tiger",
+    x: 1260,
+    y: 900,
+    maxHp: duelMaxHp,
+    atk: duelAtk,
+    isDuelBoss: true,
+    hasLanded: true,
+    sprites,
+  });
+  assert.equal(rival.isDuelBoss, true);
+  assert.equal(rival.maxHp, 480);
+  assert.equal(rival.atk, 29);
 
+  // Rival Duel Boss targets ONLY the Snow Wolf (never building, villager, or militia)
+  const villager = new Villager({ x: 1250, y: 910 });
+  const militia = new MilitiaUnit({ x: 1255, y: 905, slotIndex: 0, sprites });
+  const chosen = rival.findTarget(wolf, [villager], village, [], [militia]);
+  assert.equal(chosen.kind, "wolf");
+  assert.equal(chosen.target, wolf);
 
+  // 2. Militia ignores isDuelBoss completely
+  const rivalHpBefore = rival.hp;
+  militia.attackCooldown = 0;
+  militia.update(0.2, { island, village, creature: wolf, enemies: [rival], particles: null, sfx: null });
+  assert.equal(rival.hp, rivalHpBefore, "Militia must NOT attack a 1v1 Duel Boss");
 
+  // 3. Projectile chainArc ignores isDuelBoss
+  const dummyRaider = new Enemy({ kind: "raider", x: 1220, y: 900, sprites, hasLanded: true });
+  const proj = new Projectile({ x: 1219, y: 900, target: dummyRaider, damage: 25, speed: 500, color: "#c49bff", chainArc: true });
+  proj.update(0.1, null, null, village, null, [dummyRaider, rival]);
+  assert.equal(rival.hp, rivalHpBefore, "Tower chain arc must NOT bounce onto 1v1 Duel Boss");
 
+  // 4. Wolf taking lethal-level hit from isDuelBoss auto-stops at 10% HP without stunning/killing Wolf
+  let defeatTriggered = false;
+  wolf.hp = 45;
+  wolf.takeDamage(120, {
+    attacker: rival,
+    village,
+    onDuelWolfDefeated: () => {
+      defeatTriggered = true;
+    },
+  });
+  assert.equal(defeatTriggered, true, "onDuelWolfDefeated must trigger when Wolf HP drops to <= 10%");
+  assert.equal(wolf.isStunned(), false, "Wolf must NOT be stunned/killed in a 1v1 Duel");
+  assert.ok(wolf.hp >= Math.ceil(wolf.maxHp * 0.1), "Wolf HP must stay at >= 10% floor");
 
+  // 5. Villager nearby does NOT panic-flee from isDuelBoss and moves toward outer arena rim to cheer
+  const vCheer = new Villager({ x: 1280, y: 900 }); // inside arena (dist 20 from 1260,900)
+  const duelRef = { elapsed: 10, lastCheerTextAt: -99 };
+  vCheer.update(0.5, {
+    island,
+    creature: wolf,
+    village,
+    resources: [],
+    enemies: [rival],
+    duelArena: { active: true, x: 1260, y: 900, radius: 210, stateRef: duelRef },
+    particles: null,
+    sfx: null,
+  });
+  assert.ok(vCheer.x > 1280, "Villager inside duel arena must step outward toward the rim");
+  assert.notEqual(vCheer.emote && vCheer.emote.symbol, "!", "Villager must NOT panic-emote at a 1v1 Duel Boss");
+});
 
+test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 600 Mana cap, 55% regen, Apex costs, Tower %HP+slow, Militia scaling/aura, and Military Tech", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/village.js",
+    "js/entities.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { VillageManager, Building, TownAltar, Villager, Enemy, Projectile, MilitiaUnit, Creature } = sb.BW2;
 
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getIslandField: () => 0.4,
+  };
+  const sprites = { altar: { canvas: {} }, granary: { canvas: {} }, market: { canvas: {} }, tower: { canvas: {} }, shrine: { canvas: {} }, wonder: { canvas: {} } };
+  const altar = new TownAltar(1200, 900, sprites);
+  const village = new VillageManager(altar, sprites);
 
+  // 1. Resource storage caps + clamping (legacy over-cap safe)
+  assert.equal(village.getResourceCap(), 1200, "Base resource cap is 1200");
+  village.buildings.push(new Building({ type: "granary", x: 1100, y: 900, sprites, built: true, level: 2 }));
+  village.buildings.push(new Building({ type: "market", x: 1300, y: 900, sprites, built: true, level: 1 }));
+  assert.equal(village.getResourceCap(), 1200 + 1200 + 300, "Lv2 Granary (+1200) + Market (+300) = 2700 cap");
+  village.wood = 99999;
+  village.stone = 50000;
+  village.grain = 40000;
+  village.clampResources();
+  assert.equal(village.wood, 2700);
+  assert.equal(village.stone, 2700);
+  assert.equal(village.grain, 2700);
+  village.addWood(500);
+  assert.equal(village.wood, 2700, "addWood clamps at resource cap");
+
+  // 2. Periodic 15s grain consumption (normal vs winter) & starving -25% villager work speed
+  const popList = [];
+  for (let i = 0; i < 10; i++) popList.push(new Villager({ x: 1220 + i * 5, y: 920 }));
+  village.grain = 100;
+  village.seasonId = "spring";
+  village.grainUpkeepTimer = 0;
+  village.update(15.0, null, null, popList, null, null, "sunny", "spring");
+  assert.equal(village.grain, 100 - Math.round(10 * 0.75), "10 pop consumes 8 grain per 15s in spring");
+  assert.equal(village.starving, false);
+
+  village.grain = 10;
+  village.grainUpkeepTimer = 0;
+  village.update(15.0, null, null, popList, null, null, "sunny", "winter");
+  assert.equal(village.grain, 0, "Winter 10 pop upkeep (12) drains 10 grain to 0");
+  assert.equal(village.starving, true, "Village enters starving state at 0 grain");
+
+  const worker = popList[0];
+  worker.update(0.1, { island, village, resources: [], enemies: [], creature: null });
+  assert.equal(worker.getWorkSpeedMult(), 0.75, "Starving slows villager work speed by -25%");
+
+  // 3. Mana cap <= 600 & passive + worshipper regen at 55%
+  const wolf = new Creature(1200, 940);
+  wolf.growth = 100;
+  wolf.apexUpgrades = { hp: 5, atk: 5, speed: 5, magic: 5 };
+  village.buildings.push(new Building({ type: "wonder", x: 1000, y: 800, sprites, built: true, level: 3 }));
+  village.buildings.push(new Building({ type: "shrine", x: 1050, y: 800, sprites, built: true, level: 3 }));
+  village.buildings.push(new Building({ type: "shrine", x: 1100, y: 800, sprites, built: true, level: 3 }));
+  assert.equal(village.recalculateMaxMana(wolf), 600, "Max Mana is strictly capped at 600");
+  const manaBefore = 100;
+  village.mana = manaBefore;
+  village.update(1.0, null, wolf, [], null, null, "sunny", "spring");
+  const expectedPassive = (1.2 + (2.5 + 2 * 1.2) + 2 * (0.8 + 2 * 0.4) + 1.5) * 0.55;
+  assert.ok(
+    Math.abs(village.mana - manaBefore - expectedPassive) < 0.05,
+    `Passive mana regen must be scaled to 55% (~${expectedPassive.toFixed(2)}/s, got ${(village.mana - manaBefore).toFixed(2)}/s)`
+  );
+
+  // 4. Steeper Apex upgrade cost curve (always <= 500 Mana)
+  wolf.apexUpgrades = { hp: 0, atk: 4, speed: 9, magic: 0 };
+  const c0 = wolf.getApexUpgradeCost("hp");
+  const c4 = wolf.getApexUpgradeCost("atk");
+  const c9 = wolf.getApexUpgradeCost("speed");
+  assert.deepEqual({ ...c0 }, { mana: 70, diamond: 35 });
+  assert.deepEqual({ ...c4 }, { mana: Math.round(70 + 4 * 42 + 16 * 4), diamond: Math.round(35 * Math.pow(1.42, 4)) });
+  assert.equal(c9.mana, 500, "Apex Mana cost caps at 500 (strictly below 600 Mana cap)");
+  assert.ok(c9.diamond > 700, "Apex Diamond cost escalates steeply at high levels");
+
+  // 5. Watchtower Projectile % Max HP armor-piercing + 25% slow (halved %HP on Boss)
+  const normalEnemy = new Enemy({ kind: "brute", x: 1200, y: 900, waveNumber: 1, sprites: {} });
+  normalEnemy.maxHp = 1000;
+  normalEnemy.hp = 1000;
+  const projLv3 = new Projectile({ x: 1200, y: 900, target: normalEnemy, damage: 30, towerLevel: 3 });
+  projLv3.update(0.1, null, null, village, null, [normalEnemy]);
+  assert.equal(1000 - normalEnemy.hp, 30 + Math.round(1000 * 0.045), "Lv3 tower arrow deals base + 4.5% MaxHP");
+  assert.equal(normalEnemy.frostSlowPct, 25, "Tower arrow applies 25% slow");
+  assert.ok(normalEnemy.frostSlowTimer >= 1.7, "Tower slow lasts ~1.8s");
+
+  const bossEnemy = new Enemy({ kind: "boss", x: 1200, y: 900, waveNumber: 5, sprites: {} });
+  bossEnemy.maxHp = 2000;
+  bossEnemy.hp = 2000;
+  const projBoss = new Projectile({ x: 1200, y: 900, target: bossEnemy, damage: 30, towerLevel: 3 });
+  projBoss.update(0.25, null, null, village, null, [bossEnemy]);
+  assert.equal(2000 - bossEnemy.hp, 30 + Math.round(2000 * 0.0225), "Tower % MaxHP is halved on Bosses (2.25%)");
+
+  // 6. Military Tech upgrade & Militia scaling + -30% aura reduction near Tower/Wolf
+  village.wood = 2000;
+  village.stone = 2000;
+  village.grain = 2000;
+  const techCost0 = village.getMilitaryTechCost();
+  assert.deepEqual({ ...techCost0 }, { wood: 250, stone: 250, grain: 400 });
+  const up1 = village.upgradeMilitaryTech();
+  assert.equal(up1.ok, true);
+  assert.equal(village.militaryTechLv, 1);
+  assert.equal(village.getMilitaryTechMult(), 1.15);
+  const techCost1 = village.getMilitaryTechCost();
+  assert.deepEqual({ ...techCost1 }, { wood: Math.round(250 * 1.35), stone: Math.round(250 * 1.35), grain: Math.round(400 * 1.35) });
+
+  wolf.maxHp = 1000;
+  wolf.atk = 100;
+  const militia = new MilitiaUnit({ x: 1210, y: 940, slotIndex: 0, sprites: {} });
+  militia.syncScaledStats(village, 20, wolf);
+  assert.ok(militia.maxHp > 600, `Militia should inherit wave + 18% Wolf HP + 15% MilitaryTech (got ${militia.maxHp})`);
+  assert.ok(militia.scaledAtk > 75, `Militia should inherit wave + 14% Wolf ATK + 15% MilitaryTech (got ${militia.scaledAtk})`);
+
+  // Near Wolf -> _nearDefenseAura true -> -30% damage taken
+  militia.update(0.05, { island, village, creature: wolf, enemies: [], waveNumber: 20 });
+  assert.equal(militia._nearDefenseAura, true);
+  const hpBeforeAuraHit = militia.hp;
+  militia.takeDamage(100, null, null, 0);
+  assert.equal(hpBeforeAuraHit - militia.hp, 70, "Militia near Wolf/Tower takes -30% damage");
+});
 

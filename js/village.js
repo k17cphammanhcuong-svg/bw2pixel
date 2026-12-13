@@ -1365,6 +1365,9 @@
       this._apexSpellCostReducePct = 0;
       this._apexHarvestBonusPct = 0;
       this.seasonId = "spring";
+      this.militaryTechLv = 0;
+      this.grainUpkeepTimer = 0;
+      this.starving = false;
     }
 
     /** Cộng/trừ điểm Phúc Lành Lễ Hội (đạt 100% sẽ tự mở Lễ Hội Làng quanh Đền Thờ!) */
@@ -1465,13 +1468,14 @@
         }
       }
 
-      const total = Math.max(base, base + shrineBonus + wonderBonus + stageBonus + apexBonus);
-      return { base, shrineBonus, wonderBonus, stageBonus, apexBonus, total };
+      const rawTotal = Math.max(base, base + shrineBonus + wonderBonus + stageBonus + apexBonus);
+      const total = Math.min(600, rawTotal);
+      return { base, shrineBonus, wonderBonus, stageBonus, apexBonus, rawTotal, total };
     }
 
     recalculateMaxMana(creature = null) {
       const info = this.getMaxManaBreakdown(creature);
-      this.maxMana = info.total;
+      this.maxMana = Math.min(600, info.total);
       if (this.mana > this.maxMana) this.mana = this.maxMana;
       if (creature && typeof creature.getApexBonuses === "function") {
         const apex = creature.getApexBonuses();
@@ -1479,6 +1483,89 @@
         this._apexHarvestBonusPct = Math.max(0, Number(apex.harvestBonusPct) || 0);
       }
       return this.maxMana;
+    }
+
+    /** Trần kho chứa Gỗ / Đá / Lúa: mặc định 1200, +800 mỗi Kho Lúa (+400/cấp trên Lv1), +300 mỗi Chợ */
+    getResourceCap() {
+      let cap = 1200;
+      for (const b of this.buildings) {
+        if (!b || !b.alive || !b.built) continue;
+        const lv = Math.max(1, Math.floor(b.level || 1));
+        if (b.type === "granary") {
+          cap += 800 + (lv - 1) * 400;
+        } else if (b.type === "market") {
+          cap += 300;
+        }
+      }
+      return cap;
+    }
+
+    clampResources() {
+      const cap = this.getResourceCap();
+      if (this.wood > cap) this.wood = cap;
+      if (this.stone > cap) this.stone = cap;
+      if (this.grain > cap) this.grain = cap;
+      if (this.wood < 0) this.wood = 0;
+      if (this.stone < 0) this.stone = 0;
+      if (this.grain < 0) this.grain = 0;
+      if (this.mana > this.maxMana) this.mana = this.maxMana;
+      if (this.mana < 0) this.mana = 0;
+      return cap;
+    }
+
+    /** Chi phí Rèn Quân Đảo (mỗi cấp tăng +35% chi phí, +15% HP & ST cho Dân Quân và Tháp Canh) */
+    getMilitaryTechCost() {
+      const lv = Math.max(0, Math.floor(this.militaryTechLv || 0));
+      const scale = Math.pow(1.35, lv);
+      return {
+        wood: Math.round(250 * scale),
+        stone: Math.round(250 * scale),
+        grain: Math.round(400 * scale),
+      };
+    }
+
+    getMilitaryTechMult() {
+      return 1 + Math.max(0, Math.floor(this.militaryTechLv || 0)) * 0.15;
+    }
+
+    canAffordMilitaryTech() {
+      const c = this.getMilitaryTechCost();
+      return this.wood >= c.wood && this.stone >= c.stone && this.grain >= c.grain;
+    }
+
+    upgradeMilitaryTech(particles = null, sfx = null) {
+      const c = this.getMilitaryTechCost();
+      if (this.wood < c.wood || this.stone < c.stone || this.grain < c.grain) {
+        if (sfx) sfx.error();
+        if (particles && this.altar) {
+          particles.spawnText(
+            this.altar.x,
+            this.altar.y - 96,
+            `Thiếu tài nguyên Rèn Quân (${c.wood}G · ${c.stone}Đ · ${c.grain}L)!`,
+            "#ff8a75",
+            19
+          );
+        }
+        return { ok: false, cost: c };
+      }
+      this.wood = Math.max(0, this.wood - c.wood);
+      this.stone = Math.max(0, this.stone - c.stone);
+      this.grain = Math.max(0, this.grain - c.grain);
+      this.militaryTechLv = Math.max(0, Math.floor(this.militaryTechLv || 0)) + 1;
+      const pct = Math.round((this.getMilitaryTechMult() - 1) * 100);
+      if (sfx && typeof sfx.buildDone === "function") sfx.buildDone();
+      else if (sfx && typeof sfx.growUp === "function") sfx.growUp();
+      if (particles && this.altar) {
+        particles.spawnRing(this.altar.x, this.altar.y - 10, 145, "#9ef5ff");
+        particles.spawnText(
+          this.altar.x,
+          this.altar.y - 108,
+          `⚔ RÈN QUÂN ĐẢO Lv.${this.militaryTechLv}! (+${pct}% HP & ST Dân Quân + Tháp Canh)`,
+          "#9ef5ff",
+          23
+        );
+      }
+      return { ok: true, level: this.militaryTechLv, mult: this.getMilitaryTechMult() };
     }
 
     getBuiltCount(type) {
@@ -1785,19 +1872,23 @@
     addWood(amount, opts = null) {
       const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
       const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
-      this.wood += Math.round(amount * mult);
+      const cap = this.getResourceCap();
+      this.wood = Math.min(cap, Math.max(0, this.wood + Math.round(amount * mult)));
     }
 
     addStone(amount, opts = null) {
       const mult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
-      this.stone += Math.round(amount * mult);
+      const cap = this.getResourceCap();
+      this.stone = Math.min(cap, Math.max(0, this.stone + Math.round(amount * mult)));
     }
 
     addGrain(amount, opts = null) {
       const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
       const harvestMult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
       const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier() * harvestMult;
-      this.grain += Math.round(amount * mult);
+      const cap = this.getResourceCap();
+      this.grain = Math.min(cap, Math.max(0, this.grain + Math.round(amount * mult)));
+      if (this.grain > 0 && this.starving) this.starving = false;
     }
 
     addMana(amount) {
@@ -1829,7 +1920,31 @@
       const academyRegen = syn ? syn.academyManaRegen || 0 : 0;
       const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
       const festMult = this.festivalTimer > 0 ? 2.0 : 1.0;
-      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * festMult * dt);
+      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * 0.55 * festMult * dt);
+
+      // Tiêu thụ Lúa nuôi dân định kỳ mỗi 15 giây (Mùa Đông tốn hơn; cạn Lúa -> đói lương thực, làm chậm -25%)
+      const totalPopUpkeep = this.getTotalPop(villagers);
+      if (totalPopUpkeep > 0) {
+        this.grainUpkeepTimer = (this.grainUpkeepTimer || 0) + dt;
+        if (this.grainUpkeepTimer >= 15.0) {
+          this.grainUpkeepTimer -= 15.0;
+          const perPop = this.seasonId === "winter" ? 1.2 : 0.75;
+          const upkeep = Math.max(1, Math.round(totalPopUpkeep * perPop));
+          this.grain = Math.max(0, this.grain - upkeep);
+          if (this.grain <= 0) {
+            this.starving = true;
+            if (particles && this.altar) {
+              particles.spawnText(this.altar.x, this.altar.y - 102, "⚠ THIẾU LƯƠNG THỰC! Dân làm chậm -25%", "#ff8a66", 20);
+            }
+          } else {
+            this.starving = false;
+          }
+        } else if (this.grain > 0 && this.starving) {
+          this.starving = false;
+        }
+      } else {
+        this.starving = false;
+      }
 
       const bCtx = { creature, villagers, sfx, village: this, particles, onSpawnFeast, weatherKind };
 

@@ -31,6 +31,7 @@
     ELEMENTS,
     SET_DEFS,
     LootDrop,
+    Enemy,
     WaveManager,
     FishSchool,
     KrakenBoss,
@@ -2765,6 +2766,9 @@
       this.islandEventBanner = document.getElementById("islandEventBanner");
       this.islandEventTitle = document.getElementById("islandEventTitle");
       this.islandEventDesc = document.getElementById("islandEventDesc");
+      this.duelChallengeActions = document.getElementById("duelChallengeActions");
+      this.btnAcceptDuel = document.getElementById("btnAcceptDuel");
+      this.btnDeclineDuel = document.getElementById("btnDeclineDuel");
       this.buildingUpgradePopup = document.getElementById("buildingUpgradePopup");
       this.buTitle = document.getElementById("buTitle");
       this.buInfo = document.getElementById("buInfo");
@@ -2841,6 +2845,7 @@
       this.recBestWave = document.getElementById("recBestWave");
       this.recTotalKraken = document.getElementById("recTotalKraken");
       this.recTotalKills = document.getElementById("recTotalKills");
+      this.recDuelsWon = document.getElementById("recDuelsWon");
       this.recArchCount = document.getElementById("recArchCount");
       this.recordsArchetypeGrid = document.getElementById("recordsArchetypeGrid");
       this.btnManualSave = document.getElementById("btnManualSave");
@@ -2871,6 +2876,8 @@
       this.miracleGoldMeta = document.getElementById("miracleGoldMeta");
       this.btnMiracleTitan = document.getElementById("btnMiracleTitan");
       this.miracleTitanMeta = document.getElementById("miracleTitanMeta");
+      this.btnMilitaryTech = document.getElementById("btnMilitaryTech");
+      this.militaryTechMeta = document.getElementById("militaryTechMeta");
       this.petitionBanner = document.getElementById("petitionBanner");
       this.petitionTitle = document.getElementById("petitionTitle");
       this.petitionTimer = document.getElementById("petitionTimer");
@@ -3089,6 +3096,10 @@
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
+      // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — Hổ Thần / Gấu Băng)
+      this.rivalDuel = null;
+      this.rivalDuelCooldown = 220 + Math.random() * 60;
+      this._lastRivalDuelKind = null;
       this.tutorialDone = this._readTutorialDone();
       this.tutorialStep = this.tutorialDone ? 0 : 1;
       this._tutorialRainRecentTimer = 0;
@@ -3158,6 +3169,8 @@
       this.blessingPendingCost = null; // null | "free" | "paid"
       this.currentBlessingChoices = [];
       this.freeBlessingDraws = 1;
+      this.manualBlessingDraws = 0;
+      this.manualBlessingDrawsThisWave = 0;
       this.altarDefeatOpen = false;
       this._lastBlessingSig = "";
       this._lastLv7SkillHtml = "";
@@ -3521,8 +3534,12 @@
       const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
       const mana = Math.floor(this.village ? this.village.mana : 0);
       const essence = Math.floor(c.equipment ? c.equipment.essence : 0);
-      const canPay = freeDraws > 0 || (mana >= 30 && essence >= 8);
-      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|inf:${infStacks}|${freeDraws}|${canPay ? 1 : 0}`;
+      const cost = this.getManualBlessingCost();
+      const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
+      const waveCap = 2;
+      const waveLocked = usedWave >= waveCap;
+      const canPay = freeDraws > 0 || (!waveLocked && mana >= cost.mana && essence >= cost.essence);
+      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|inf:${infStacks}|${freeDraws}|${cost.mana}:${cost.essence}|w:${usedWave}|${canPay ? 1 : 0}`;
       if (this._lastBlessingSig === sig) return;
       this._lastBlessingSig = sig;
 
@@ -3532,9 +3549,16 @@
       if (this.btnDrawBlessing) {
         if (freeDraws > 0) {
           this.btnDrawBlessing.textContent = freeDraws > 1 ? `🎲 Rút (Miễn phí ×${freeDraws})` : "🎲 Rút (Miễn phí)";
+          this.btnDrawBlessing.title = "Lượt rút Cổ Ngữ miễn phí (không tốn tài nguyên và không tính giới hạn đợt)";
           this.btnDrawBlessing.classList.remove("is-dim");
+        } else if (waveLocked) {
+          this.btnDrawBlessing.textContent = `🔒 Rút (${usedWave}/${waveCap} Đợt)`;
+          this.btnDrawBlessing.title = "Đã dùng hết 2 lượt rút Cổ Ngữ thủ công trong đợt này — vượt qua Đợt quái để mở lại!";
+          this.btnDrawBlessing.classList.add("is-dim");
         } else {
-          this.btnDrawBlessing.textContent = "🎲 Rút (30M·8💎)";
+          const left = waveCap - usedWave;
+          this.btnDrawBlessing.textContent = `🎲 Rút (${cost.mana}M·${cost.essence}💎 · ${left}/${waveCap})`;
+          this.btnDrawBlessing.title = `Rút Cổ Ngữ thủ công (tối đa 2 lần/đợt, chi phí tăng dần sau mỗi lượt rút): ${cost.mana} Niềm Tin · ${cost.essence} Kim Cương`;
           this.btnDrawBlessing.classList.toggle("is-dim", !canPay);
         }
       }
@@ -3634,14 +3658,18 @@
       if (this.blessingPendingCost === "free") {
         this.freeBlessingDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0) - 1);
       } else if (this.blessingPendingCost === "paid") {
+        const cost = this.getManualBlessingCost();
+        const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
         const essence = this.creature.equipment ? this.creature.equipment.essence : 0;
-        if (this.village.mana < 30 || essence < 8) {
+        if (usedWave >= 2 || this.village.mana < cost.mana || essence < cost.essence) {
           this.sfx.error();
           this.closeBlessingDraft();
           return false;
         }
-        this.village.mana = Math.max(0, this.village.mana - 30);
-        this.creature.equipment.essence = Math.max(0, essence - 8);
+        this.village.mana = Math.max(0, this.village.mana - cost.mana);
+        this.creature.equipment.essence = Math.max(0, essence - cost.essence);
+        this.manualBlessingDraws = Math.max(0, Math.floor(this.manualBlessingDraws || 0)) + 1;
+        this.manualBlessingDrawsThisWave = usedWave + 1;
       }
       const res = this.creature.addBlessing(id, this.village, this.particles, this.sfx);
       this.closeBlessingDraft();
@@ -3684,6 +3712,33 @@
       return true;
     }
 
+    /** Chi phí rút Cổ Ngữ thủ công tăng theo hàm mũ để chống lạm phát cuối game */
+    getManualBlessingCost() {
+      const draws = Math.max(0, Math.floor(this.manualBlessingDraws || 0));
+      return {
+        mana: Math.min(480, Math.round(55 * Math.pow(1.22, draws))),
+        essence: Math.round(25 * Math.pow(1.32, draws)),
+      };
+    }
+
+    /** Hệ số Thần Lực cho 4 Phép Thần & Đại Phép (tăng theo Đợt sóng, Độ Tráng Lệ & Đài Thần/Kỳ Quan) */
+    getDivineSpellPower() {
+      const wave = this.waves ? Math.max(0, Number(this.waves.waveNumber) || 0) : 0;
+      const imp =
+        this.village && typeof this.village.getImpressiveness === "function"
+          ? this.village.getImpressiveness()
+          : 0;
+      let wonderLv = 0;
+      if (this.village && Array.isArray(this.village.buildings)) {
+        for (const b of this.village.buildings) {
+          if (b && b.alive && b.built && (b.type === "wonder" || b.type === "shrine")) {
+            wonderLv += Math.max(1, Math.floor(b.level || 1));
+          }
+        }
+      }
+      return 1 + wave * 0.14 + Math.min(2.5, imp / 900) + wonderLv * 0.18;
+    }
+
     triggerManualBlessingDraw() {
       if (this.blessingDraftOpen || this.altarDefeatOpen) return false;
       const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
@@ -3694,20 +3749,33 @@
           pendingCost: "free",
         });
       }
-      const essence = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
-      if (this.village.mana < 30 || essence < 8) {
+      const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
+      if (usedWave >= 2) {
         this.sfx.error();
         this.particles.spawnText(
           this.creature.x,
           this.creature.y - this.creature.drawHeight - 16,
-          "Cần 30 Niềm Tin & 8💎 để rút Cổ Ngữ!",
+          "Đã hết 2/2 lượt rút Cổ Ngữ trong đợt này! Vượt đợt để mở lại.",
+          "#ffbe78",
+          19
+        );
+        return false;
+      }
+      const cost = this.getManualBlessingCost();
+      const essence = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
+      if (this.village.mana < cost.mana || essence < cost.essence) {
+        this.sfx.error();
+        this.particles.spawnText(
+          this.creature.x,
+          this.creature.y - this.creature.drawHeight - 16,
+          `Cần ${cost.mana} Niềm Tin & ${cost.essence}💎 để rút Cổ Ngữ!`,
           "#ff9b8a",
           20
         );
         return false;
       }
       return this.openBlessingDraft({
-        reason: "Rút Cổ Ngữ Thần Lực (trừ 30 Niềm Tin & 8💎 khi chọn thẻ):",
+        reason: `Rút Cổ Ngữ Thần Lực (trừ ${cost.mana} Niềm Tin & ${cost.essence}💎 khi chọn thẻ · còn ${2 - usedWave}/2 lượt đợt này):`,
         allowClose: true,
         pendingCost: "paid",
       });
@@ -6103,9 +6171,11 @@
         this.creature.syncCombatStats(this.village);
       }
       if (announce) {
-        if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+        if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
           this.islandEventTitle.textContent = season.bannerTitle;
           this.islandEventDesc.textContent = season.bannerDesc;
+          if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+          this.islandEventBanner.classList.remove("has-actions");
           this.islandEventBanner.classList.remove("hidden");
           this.islandEventBannerTimer = 8.5;
         }
@@ -6249,7 +6319,8 @@
       this.triggerShake(18, 0.48);
 
       const isStorm = this.weather && this.weather.kind === "storm";
-      const boltDmg = isStorm ? 195 : 130;
+      const power = this.getDivineSpellPower();
+      const boltDmg = Math.round((isStorm ? 195 : 130) * power);
       const aliveEnemies = this.waves.getAliveEnemies();
 
       if (aliveEnemies.length > 0) {
@@ -6277,7 +6348,9 @@
         this.particles.spawnText(
           this.altar.x,
           this.altar.y - 108,
-          isStorm ? "⚡⛈ ĐẠI BÃO SÉT THẦN PHẠT (+50% ST BÃO BIỂN)!" : "⚡ ĐẠI BÃO SÉT THẦN PHẠT (7 TIA SÉT)!",
+          isStorm
+            ? `⚡⛈ ĐẠI BÃO SÉT THẦN PHẠT (${boltDmg} ST/tia · +50% BÃO BIỂN)!`
+            : `⚡ ĐẠI BÃO SÉT THẦN PHẠT (7 TIA · ${boltDmg} ST/tia)!`,
           "#ffe87a",
           25
         );
@@ -6886,6 +6959,19 @@
         this.creature && this.creature.titanTimer > 0 ? `🔥 ${Math.ceil(this.creature.titanTimer)}s` : "115M"
       );
 
+      // 3b. Rèn Quân Đảo (ngốn Gỗ/Đá/Lúa cuối game -> +15% HP & ST Dân Quân + Tháp Canh mỗi cấp)
+      if (this.btnMilitaryTech && this.village && typeof this.village.getMilitaryTechCost === "function") {
+        const techLv = Math.max(0, Math.floor(this.village.militaryTechLv || 0));
+        const tc = this.village.getMilitaryTechCost();
+        const canBuy = this.village.canAffordMilitaryTech();
+        this.btnMilitaryTech.classList.toggle("is-dim", !canBuy);
+        if (this.militaryTechMeta) {
+          this.militaryTechMeta.textContent = `Lv.${techLv} · ${tc.wood}G·${tc.stone}Đ·${tc.grain}L`;
+        }
+        const curPct = techLv * 15;
+        this.btnMilitaryTech.title = `Rèn Quân Đảo (hiện Lv.${techLv} · +${curPct}% HP & ST Dân Quân + Tháp Canh) · Cấp tiếp: ${tc.wood} Gỗ · ${tc.stone} Đá · ${tc.grain} Lúa (+15% vĩnh viễn)`;
+      }
+
       // 4. Banner Thỉnh Cầu Dân Làng
       if (this.petitionBanner) {
         const pet = this.activePetition;
@@ -7233,7 +7319,7 @@
       // Trong giao chiến: Mưa Thánh đẩy nhẹ & làm chậm quái vật xung quanh (mạnh hơn khi đủ Bộ Hải Thần 4 món)
       const wavePushRad = eq.hasOcean4 ? radius + 45 : radius;
       if (eq.hasOcean4) this.particles.spawnRing(x, y, wavePushRad, "#72e8f7");
-      for (const e of this.waves.getAliveEnemies()) {
+      for (const e of this.getAllCombatEnemies()) {
         if (!e.alive) continue;
         const d = Math.hypot(e.x - x, e.y - y);
         if (d <= wavePushRad) {
@@ -7270,7 +7356,7 @@
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
       let hitEnemy = false;
-      const allAlive = this.waves.getAliveEnemies();
+      const allAlive = this.getAllCombatEnemies();
       for (const e of allAlive) {
         if (!e.alive) continue;
         if (Math.hypot(e.x - x, e.y - y) <= radius) {
@@ -7331,6 +7417,10 @@
     /** Rơi trang bị & phần thưởng từ Quái Vật Biển / Thần Thú Địch / Hải Quái Ăn Thịt khi bị tiêu diệt */
     handleEnemyKilled(enemy, source) {
       if (!enemy || !this.creature || !this.creature.equipment) return;
+      if (enemy.isDuelBoss) {
+        this.finishRivalDuel("win");
+        return;
+      }
       const isBossLike = typeof enemy.isBossLike === "function" ? enemy.isBossLike() : enemy.kind === "boss";
       this.recordEnemyKilled();
       this.recordTrialProgress("defeat_sea", isBossLike ? 5 : 1);
@@ -7465,7 +7555,7 @@
           v.showEmote("♥", "#8ef7c8", 2.2);
         }
       }
-      for (const e of this.waves.getAliveEnemies()) {
+      for (const e of this.getAllCombatEnemies()) {
         if (!e.alive) continue;
         const d = Math.hypot(e.x - cx, e.y - cy);
         if (d <= 260) {
@@ -7492,7 +7582,7 @@
       this.village.addMana(25);
       const radius = 235;
       let hitEnemy = false;
-      for (const e of this.waves.getAliveEnemies()) {
+      for (const e of this.getAllCombatEnemies()) {
         if (!e.alive) continue;
         if (Math.hypot(e.x - cx, e.y - cy) <= radius) {
           hitEnemy = true;
@@ -7577,14 +7667,16 @@
       let hitEnemies = 0;
       const blastRadius = 92;
       const isStorm = Boolean(this.weather && this.weather.kind === "storm");
-      const boltDmg = isStorm ? Math.round(95 * 1.5) : 95;
+      const power = this.getDivineSpellPower();
+      const stormMult = isStorm ? 1.5 : 1.0;
+      const baseBoltDmg = Math.round(95 * power * stormMult);
       if (isStorm) {
         this.village.addMana(5);
-        this.particles.spawnText(x, Math.max(66, y - 82), "⛈ Sét Bão Biển +50% ST · Hoàn +5M!", "#8cf4ff", 21);
+        this.particles.spawnText(x, Math.max(66, y - 82), `⛈ Sét Bão Biển +50% ST (${baseBoltDmg}+ ST) · Hoàn +5M!`, "#8cf4ff", 21);
       }
 
-      // Sét giáng xuống quái vật xâm lăng & Hải Quái Ăn Thịt (95 ST, 143 ST khi có Bão Biển; x1.5 + Sét Lan khi Ướt / ở mép nước!)
-      const allAliveNow = this.waves.getAliveEnemies();
+      // Sét giáng xuống quái vật xâm lăng & Hải Quái Ăn Thịt (95*power + 8% MaxHP; x1.5 khi Bão Biển / Ướt + Sét Lan!)
+      const allAliveNow = this.getAllCombatEnemies();
       const chainedTargets = new Set();
       let chainTriggered = 0;
       for (const e of allAliveNow) {
@@ -7592,8 +7684,12 @@
         const d = Math.hypot(e.x - x, e.y - y);
         if (d <= blastRadius + 36) {
           hitEnemies += 1;
+          if (e.isDuelBoss) {
+            this.markRivalDuelDishonorable("lightning");
+          }
           const isWetOrSea = (e.wetTimer || 0) > 0 || !this.island.isOnLand(e.x, e.y);
-          const dmg = isWetOrSea ? Math.round(boltDmg * 1.5) : boltDmg;
+          const scaledDmg = Math.round((95 * power + (e.maxHp || 0) * 0.08) * stormMult);
+          const dmg = isWetOrSea ? Math.round(scaledDmg * 1.5) : scaledDmg;
           const ang = Math.atan2(e.y - y, e.x - x);
           e.takeDamage(dmg, {
             particles: this.particles,
@@ -7657,7 +7753,8 @@
         const dShore = Math.hypot(x - this.kraken.shoreX, y - this.kraken.shoreY);
         if (dWater <= 200 || dShore <= 175) {
           hitEnemies += 1;
-          this.kraken.takeDamage(boltDmg, {
+          const krakenBolt = Math.round((95 * power + (this.kraken.maxHp || 0) * 0.08) * stormMult);
+          this.kraken.takeDamage(krakenBolt, {
             source: "lightning",
             creature: this.creature,
             particles: this.particles,
@@ -7747,8 +7844,10 @@
       }
       this.spellCooldowns.shield = SPELL_COOLDOWNS.shield;
       const c = this.creature;
+      const power = this.getDivineSpellPower();
       const nearWolf = Math.hypot(c.x - x, c.y - y) <= 240;
-      c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * (nearWolf ? 0.35 : 0.2)));
+      const healPct = Math.min(0.85, (nearWolf ? 0.35 : 0.2) * (1 + (power - 1) * 0.35));
+      c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * healPct));
       c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 10);
       if (nearWolf && c.krakenGrabbed && this.kraken && this.kraken.alive) {
         this.kraken.releaseWolf("shield", c, this.particles, this.sfx, this.island);
@@ -7758,26 +7857,29 @@
       this.registerSpellZone("shield", x, y, 210, 7.5, "god");
 
       let healedBlds = 0;
+      const bldRepairPct = Math.min(0.95, 0.45 * (1 + (power - 1) * 0.3));
       for (const b of this.village.buildings) {
         if (b.alive && b.built && Math.hypot(b.x - x, b.y - y) <= 210) {
-          b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.45));
+          b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * bldRepairPct));
           healedBlds++;
         }
       }
+      const altarRepairAmt = Math.round(85 * power);
       if (this.altar && Math.hypot(this.altar.x - x, this.altar.y - y) <= 240 && this.altar.hp < this.altar.maxHp) {
-        const repairedAltar = this.altar.repair(85, this.particles);
+        const repairedAltar = this.altar.repair(altarRepairAmt, this.particles);
         if (repairedAltar > 0) healedBlds++;
       }
       this.sfx.creatureBless();
       this.particles.spawnRuneCircle(x, y, { radius: 140, color: "#8ceeff", secondary: "#ffe27a", duration: 2.4, glyphs: 10, starPoints: 6 });
       this.particles.spawnRing(x, y, 165, "#8ceeff");
       this.particles.spawnRing(c.x, c.y - 16, 110, "#ffe27a");
+      const healPctLabel = Math.round(healPct * 100);
       this.particles.spawnText(
         x,
         y - 36,
         healedBlds > 0
-          ? `🛡 KHIÊN THÁNH! (+HP Sói · Phản 35% ST & sửa ${healedBlds} công trình)`
-          : "🛡 KHIÊN THÁNH! (+35% HP · Giáp & Phản 35% ST)",
+          ? `🛡 KHIÊN THÁNH! (+${healPctLabel}% HP Sói · Phản 35% ST & sửa ${healedBlds} công trình)`
+          : `🛡 KHIÊN THÁNH! (+${healPctLabel}% HP · Giáp & Phản 35% ST)`,
         "#8ceeff",
         22
       );
@@ -7788,7 +7890,7 @@
       return true;
     }
 
-    /** Phép ☄ Thiên Thạch (35 Mana, giảm theo Phước Lành Thần Đảo): vụ nổ lửa diện rộng gây 160 sát thương lên quái biển */
+    /** Phép ☄ Thiên Thạch (35 Mana, giảm theo Phước Lành Thần Đảo): vụ nổ lửa diện rộng co giãn theo Thần Lực + % Max HP */
     castMeteor(x, y) {
       if (!this.checkSpellCooldown("meteor", x, y)) return false;
       if (!this.village.spendManaForSpell("meteor", x, y, this.particles, this.sfx)) {
@@ -7800,11 +7902,19 @@
       this.sfx.thunder();
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
+      const power = this.getDivineSpellPower();
+      const baseMeteorDmg = Math.round(180 * power);
       let hitEnemies = 0;
-      for (const en of this.waves.getAliveEnemies()) {
+      for (const en of this.getAllCombatEnemies()) {
         if (Math.hypot(en.x - x, en.y - y) <= 160) {
+          if (en.isDuelBoss) {
+            this.markRivalDuelDishonorable("meteor");
+          }
+          const isBoss = Boolean(en.isBossLike && en.isBossLike());
+          const pctFactor = isBoss ? 0.07 : 0.14;
+          const meteorDmg = Math.round(180 * power + (en.maxHp || 0) * pctFactor);
           const ang = Math.atan2(en.y - y, en.x - x);
-          en.takeDamage(160, {
+          en.takeDamage(meteorDmg, {
             particles: this.particles,
             sfx: this.sfx,
             knockVx: Math.cos(ang) * 230,
@@ -7815,6 +7925,23 @@
             onKilled: (killedEn, src) => this.handleEnemyKilled(killedEn, src),
           });
           hitEnemies++;
+        }
+      }
+      if (this.kraken && this.kraken.alive && this.kraken.phase === "active") {
+        const dWater = Math.hypot(x - this.kraken.waterX, y - this.kraken.waterY);
+        const dShore = Math.hypot(x - this.kraken.shoreX, y - this.kraken.shoreY);
+        if (dWater <= 190 || dShore <= 170) {
+          hitEnemies++;
+          const krakenMeteorDmg = Math.round(180 * power + (this.kraken.maxHp || 0) * 0.07);
+          this.kraken.takeDamage(krakenMeteorDmg, {
+            source: "meteor",
+            creature: this.creature,
+            particles: this.particles,
+            sfx: this.sfx,
+            island: this.island,
+            triggerShake: (m, d) => this.triggerShake(m, d),
+            onKrakenDefeated: (k) => this.handleKrakenDefeated(k),
+          });
         }
       }
       this.creature.addUltCharge(15);
@@ -7836,7 +7963,7 @@
       this.particles.spawnText(
         x,
         y - 44,
-        hitEnemies > 0 ? `☄ THIÊN THẠCH! (Trúng ${hitEnemies} quái · 160 DMG)` : "☄ THIÊN THẠCH CHẤN ĐỊA!",
+        hitEnemies > 0 ? `☄ THIÊN THẠCH! (Trúng ${hitEnemies} quái · ${baseMeteorDmg}+ DMG)` : "☄ THIÊN THẠCH CHẤN ĐỊA!",
         "#ff9c59",
         24
       );
@@ -9656,6 +9783,18 @@
           if (e.target === this.recordsModal) this.closeRecordsModal();
         });
       }
+      if (this.btnAcceptDuel) {
+        this.btnAcceptDuel.addEventListener("click", () => {
+          this.sfx.ensureContext();
+          this.acceptRivalDuel();
+        });
+      }
+      if (this.btnDeclineDuel) {
+        this.btnDeclineDuel.addEventListener("click", () => {
+          this.sfx.ensureContext();
+          this.declineRivalDuel(false);
+        });
+      }
 
       if (this.btnAltarBloom) {
         this.btnAltarBloom.addEventListener("click", () => {
@@ -9770,6 +9909,22 @@
         this.btnMiracleTitan.addEventListener("click", () => {
           this.sfx.ensureContext();
           this.castTitanForm();
+        });
+      }
+      if (this.btnMilitaryTech) {
+        this.btnMilitaryTech.addEventListener("click", () => {
+          this.sfx.ensureContext();
+          if (this.village && typeof this.village.upgradeMilitaryTech === "function") {
+            const res = this.village.upgradeMilitaryTech(this.particles, this.sfx);
+            if (res && res.ok) {
+              if (this.creature) {
+                this.creature.pushLog(`⚔ Rèn Quân Đảo đạt Lv.${res.level} (+${Math.round((res.mult - 1) * 100)}% HP & ST Dân Quân + Tháp Canh)!`);
+              }
+              this.syncHUD();
+              this.syncExpansionHUD();
+              this.saveProgress();
+            }
+          }
         });
       }
       if (this.btnPetitionFocus) {
@@ -9998,6 +10153,8 @@
           toggleDebug();
         } else if (e.code === "KeyK" && (this.showDebug || this.debugMode)) {
           this.spawnKrakenNear({ shoreX: this.creature.x, shoreY: this.creature.y });
+        } else if (e.code === "KeyD" && (this.showDebug || this.debugMode)) {
+          this.triggerRivalDuelChallenge({ force: true });
         } else if (e.code === "KeyM") {
           toggleMuteSound();
         } else if (e.code === "Digit1") {
@@ -10169,16 +10326,32 @@
 
       this.statPopEl.textContent = `${alivePop}/${maxPop}`;
       if (this.statPopEl.parentElement) this.statPopEl.parentElement.title = popTooltip;
+      const resCap = typeof this.village.getResourceCap === "function" ? this.village.getResourceCap() : 1200;
       this.statWoodEl.textContent = String(Math.floor(this.village.wood));
-      if (this.statStoneEl) this.statStoneEl.textContent = String(Math.floor(this.village.stone));
-      this.statGrainEl.textContent = String(Math.floor(this.village.grain));
+      if (this.statWoodEl.parentElement) {
+        this.statWoodEl.parentElement.title = `Gỗ: ${Math.floor(this.village.wood)}/${resCap} (Xây Kho Lúa & Chợ để tăng sức chứa)`;
+      }
+      if (this.statStoneEl) {
+        this.statStoneEl.textContent = String(Math.floor(this.village.stone));
+        if (this.statStoneEl.parentElement) {
+          this.statStoneEl.parentElement.title = `Đá: ${Math.floor(this.village.stone)}/${resCap} (Xây Kho Lúa & Chợ để tăng sức chứa)`;
+        }
+      }
+      this.statGrainEl.textContent = this.village.starving
+        ? `${Math.floor(this.village.grain)}!`
+        : String(Math.floor(this.village.grain));
+      if (this.statGrainEl.parentElement) {
+        this.statGrainEl.parentElement.title = this.village.starving
+          ? `⚠ THIẾU LƯƠNG THỰC (${Math.floor(this.village.grain)}/${resCap}): Dân làm chậm -25%! Hãy gặt Lúa hoặc niệm Mưa!`
+          : `Lúa: ${Math.floor(this.village.grain)}/${resCap} (Tiêu thụ nuôi dân mỗi 15s; xây Kho Lúa & Chợ để tăng trần)`;
+      }
       if (typeof this.village.recalculateMaxMana === "function") {
         this.village.recalculateMaxMana(c);
       }
       this.statManaEl.textContent = `${Math.floor(this.village.mana)}/${this.village.maxMana}`;
       if (this.chipMana && typeof this.village.getMaxManaBreakdown === "function") {
         const mb = this.village.getMaxManaBreakdown(c);
-        this.chipMana.title = `Tinh Thần Lực / Niềm Tin (${Math.floor(this.village.mana)}/${mb.total}) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus} · Đột Phá: +${mb.apexBonus}`;
+        this.chipMana.title = `Tinh Thần Lực / Niềm Tin (${Math.floor(this.village.mana)}/${mb.total}, trần tối đa 600) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus} · Đột Phá: +${mb.apexBonus}`;
       }
       if (this.statDiamondEl && c.equipment) {
         this.statDiamondEl.textContent = String(Math.floor(c.equipment.essence || 0));
@@ -10373,6 +10546,22 @@
       syncSpellButton(this.btnSpellLightning, "lightning");
       syncSpellButton(this.btnSpellShield, "shield");
       syncSpellButton(this.btnSpellMeteor, "meteor");
+      const spPower = this.getDivineSpellPower();
+      const estLight = Math.round(95 * spPower);
+      const estMeteor = Math.round(180 * spPower);
+      const estAltarHeal = Math.round(85 * spPower);
+      if (this.btnSpellLightning) {
+        const ltTitle = `Giáng Sét (${this.village.getSpellCost("lightning")}M · Hồi 3.5s): ~${estLight} ST + 8% MaxHP (x1.5 Bão/Ướt, x2 Kraken) & Ngắt Chiêu Boss [Phím 2 · Thần Lực ×${spPower.toFixed(2)}]`;
+        if (this.btnSpellLightning.title !== ltTitle) this.btnSpellLightning.title = ltTitle;
+      }
+      if (this.btnSpellShield) {
+        const shTitle = `Khiên Thánh (${this.village.getSpellCost("shield")}M · Hồi 8s): Hồi máu Sói & sửa +${estAltarHeal} HP Đền Thờ/công trình [Phím 3 · Thần Lực ×${spPower.toFixed(2)}]`;
+        if (this.btnSpellShield.title !== shTitle) this.btnSpellShield.title = shTitle;
+      }
+      if (this.btnSpellMeteor) {
+        const mtTitle = `Thiên Thạch (${this.village.getSpellCost("meteor")}M · Hồi 10s): ~${estMeteor} ST + 14% MaxHP diện rộng (7% lên Boss) & Ngắt Chiêu Boss [Phím 4 · Thần Lực ×${spPower.toFixed(2)}]`;
+        if (this.btnSpellMeteor.title !== mtTitle) this.btnSpellMeteor.title = mtTitle;
+      }
       if (this.btnCallWave) {
         const isActive = this.waves.state === "ACTIVE";
         const earlyDiamond = this.waves.state === "COUNTDOWN" && this.waves.countdown > 15;
@@ -11220,9 +11409,11 @@
           21
         );
       }
-      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
         this.islandEventTitle.textContent = "🐟 LUỒNG CÁ THẦN";
         this.islandEventDesc.textContent = "🐟 LUỒNG CÁ THẦN xuất hiện ngoài bờ biển! (Bấm 👆 Chỉ Định Sói ra săn)";
+        if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+        this.islandEventBanner.classList.remove("has-actions");
         this.islandEventBanner.classList.remove("hidden");
         this.islandEventBannerTimer = 8.0;
       }
@@ -11464,9 +11655,11 @@
         this.sfx.warHorn();
       }
 
-      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
         this.islandEventTitle.textContent = title;
         this.islandEventDesc.textContent = desc;
+        if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+        this.islandEventBanner.classList.remove("has-actions");
         this.islandEventBanner.classList.remove("hidden");
         this.islandEventBannerTimer = 10.0;
       }
@@ -11716,6 +11909,7 @@
         bestWave: 0,
         totalKrakenDefeated: 0,
         totalEnemiesKilled: 0,
+        duelsWon: 0,
         unlockedArchetypes: [],
         clearedNightmare: false,
       };
@@ -11731,6 +11925,7 @@
           bestWave: Math.max(0, Math.floor(Number(parsed.bestWave) || 0)),
           totalKrakenDefeated: Math.max(0, Math.floor(Number(parsed.totalKrakenDefeated) || 0)),
           totalEnemiesKilled: Math.max(0, Math.floor(Number(parsed.totalEnemiesKilled) || 0)),
+          duelsWon: Math.max(0, Math.floor(Number(parsed.duelsWon) || 0)),
           unlockedArchetypes: unlocked,
           clearedNightmare: Boolean(parsed.clearedNightmare),
         };
@@ -11766,6 +11961,12 @@
       this.saveRecords();
     }
 
+    recordDuelWon() {
+      if (!this.records) this.records = this.loadRecords();
+      this.records.duelsWon = Math.max(0, Math.floor(Number(this.records.duelsWon) || 0)) + 1;
+      this.saveRecords();
+    }
+
     recordArchetypeUnlocked(archId) {
       const validIds = ["guardian", "feral", "free_spirit", "tyrant", "mystic"];
       if (!validIds.includes(archId)) return false;
@@ -11788,6 +11989,530 @@
       return false;
     }
 
+    /** ========================================================================
+     * ĐẤU TAY ĐÔI THẦN THÚ 1v1 (RIVAL BEAST DUEL — HỔ THẦN / GẤU BĂNG)
+     * ======================================================================== */
+    getAllCombatEnemies() {
+      const list = this.waves ? this.waves.getAliveEnemies() : [];
+      if (this.rivalDuel && this.rivalDuel.state === "active" && this.rivalDuel.beast && this.rivalDuel.beast.alive) {
+        return list.concat([this.rivalDuel.beast]);
+      }
+      return list;
+    }
+
+    pickRivalDuelSpot() {
+      const cx = this.island ? this.island.centerX : 1440;
+      const cy = this.island ? this.island.centerY : 864;
+      const blds = (this.village && this.village.buildings) || [];
+      let bestSpot = null;
+      let bestScore = -Infinity;
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2 + Math.random() * 0.25;
+        const rad = 220 + Math.random() * 210;
+        const tx = cx + Math.cos(ang) * rad;
+        const ty = cy + Math.sin(ang) * rad * 0.68;
+        if (!this.island || !this.island.isOnLand(tx, ty)) continue;
+        if (this.island.getIslandField(tx, ty) > 0.72) continue;
+        const distAltar = this.altar ? Math.hypot(tx - this.altar.x, ty - this.altar.y) : 300;
+        if (distAltar < 175) continue;
+        let minBld = 400;
+        for (const b of blds) {
+          if (!b.alive) continue;
+          const d = Math.hypot(tx - b.x, ty - b.y);
+          if (d < minBld) minBld = d;
+        }
+        const distWolf = this.creature ? Math.hypot(tx - this.creature.x, ty - this.creature.y) : 250;
+        const score = Math.min(260, minBld) - Math.abs(distWolf - 240) * 0.35;
+        if (score > bestScore) {
+          bestScore = score;
+          bestSpot = { x: tx, y: ty };
+        }
+      }
+      if (bestSpot) return bestSpot;
+      return this.island
+        ? this.island.getSafeLandPoint(cx + 210, cy + 90)
+        : { x: cx + 210, y: cy + 90 };
+    }
+
+    triggerRivalDuelChallenge(opts = {}) {
+      const force = Boolean(opts.force);
+      if (this.rivalDuel) {
+        if (!force) return null;
+        this.rivalDuel = null;
+      }
+      if (!force) {
+        if (!this.waves || this.waves.state !== "COUNTDOWN" || this.waves.getAliveEnemies().length > 0) return null;
+        if (this.kraken && this.kraken.alive) return null;
+        const wolfLv = this.creature
+          ? typeof this.creature.getStageLevel === "function"
+            ? this.creature.getStageLevel()
+            : Math.max(1, Math.floor(this.creature.stageLevel || 1))
+          : 1;
+        if (wolfLv < 4) return null;
+      }
+      if (!Enemy || !this.creature) return null;
+
+      const kind =
+        opts.kind === "rival_tiger" || opts.kind === "rival_bear"
+          ? opts.kind
+          : this._lastRivalDuelKind === "rival_tiger"
+            ? "rival_bear"
+            : this._lastRivalDuelKind === "rival_bear"
+              ? "rival_tiger"
+              : Math.random() < 0.5
+                ? "rival_tiger"
+                : "rival_bear";
+      this._lastRivalDuelKind = kind;
+
+      const spot = this.pickRivalDuelSpot();
+      const duelMaxHp = Math.max(480, Math.round((this.creature.maxHp || 260) * 1.45));
+      const duelAtk = Math.max(18, Math.round((this.creature.atk || 25) * 0.72));
+      const sprites = (this.waves && this.waves.sprites) || (global.BW2 && global.BW2.createEnemySprites ? global.BW2.createEnemySprites() : {});
+
+      const beast = new Enemy({
+        kind,
+        x: spot.x,
+        y: spot.y,
+        maxHp: duelMaxHp,
+        atk: duelAtk,
+        isDuelBoss: true,
+        hasLanded: true,
+        sprites,
+        waveNumber: Math.max(4, (this.waves && this.waves.waveNumber) || 4),
+      });
+      beast.facing = this.creature.x < spot.x ? -1 : 1;
+
+      const rivalLabel = kind === "rival_tiger" ? "🔥 Hổ Thần" : "❄️ Gấu Băng";
+      this.rivalDuel = {
+        state: "challenge", // "challenge" | "active" | "leaving"
+        kind,
+        rivalLabel,
+        beast,
+        arenaX: spot.x,
+        arenaY: spot.y,
+        arenaRadius: 210,
+        challengeTimer: 30.0,
+        exitTimer: 0,
+        outcome: null,
+        duelHonorable: true,
+        elapsed: 0,
+        lastCheerTextAt: -99,
+      };
+
+      if (this.particles) {
+        const ringCol = kind === "rival_tiger" ? "#ff9248" : "#7cf5ff";
+        this.particles.spawnRuneCircle(spot.x, spot.y, {
+          radius: 175,
+          color: ringCol,
+          secondary: "#ffe27a",
+          duration: 3.2,
+          glyphs: 12,
+          starPoints: 8,
+          speed: 0.9,
+        });
+        this.particles.spawnRing(spot.x, spot.y - 12, 190, ringCol);
+        this.particles.spawnText(spot.x, spot.y - 98, `⚔ ${rivalLabel.toUpperCase()} THÁCH ĐẤU 1v1!`, "#ffe880", 25);
+      }
+      if (this.sfx) this.sfx.warHorn();
+
+      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+        this.islandEventTitle.textContent = `⚔ THÁCH ĐẤU THẦN THÚ 1v1 — ${rivalLabel.toUpperCase()}`;
+        this.islandEventDesc.textContent = `${rivalLabel} (HP ${duelMaxHp} · ATK ${duelAtk}) vừa đặt chân lên đảo thách đấu Sói Thần! Thắng danh dự thưởng +Thiện, +6% Lớn, +30💎 & Ấn Ký Hiếm/Sử Thi.`;
+        if (this.duelChallengeActions) this.duelChallengeActions.classList.remove("hidden");
+        this.islandEventBanner.classList.add("has-actions");
+        this.islandEventBanner.classList.remove("hidden");
+        this.islandEventBannerTimer = 30.5;
+      }
+      this.creature.pushLog(`⚔ ${rivalLabel} xuất hiện thách đấu tay đôi 1v1 với Sói Thần!`);
+      return this.rivalDuel;
+    }
+
+    acceptRivalDuel() {
+      const d = this.rivalDuel;
+      if (!d || d.state !== "challenge" || !d.beast) return false;
+      d.state = "active";
+      d.duelHonorable = true;
+      d.elapsed = 0;
+      d.beast.alive = true;
+      d.beast.duelFadeAlpha = 1.0;
+
+      if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+        this.islandEventBanner.classList.remove("has-actions");
+        this.islandEventTitle.textContent = `⚔ VÕ ĐÀI THẦN THÚ 1v1: SÓI vs ${d.rivalLabel.toUpperCase()}`;
+        this.islandEventDesc.textContent = "Chỉ hỗ trợ bằng Khiên / Mưa / Vuốt ve để giữ Danh Dự (+12 Thiện & +2% Lớn). Dùng Sét / Thiên Thạch / Ném Đá sẽ bị tính +Ác!";
+        this.islandEventBanner.classList.remove("hidden");
+        this.islandEventBannerTimer = 6.5;
+      }
+
+      if (this.creature) {
+        this.creature.stunnedTimer = 0;
+        this.creature.aiState = "COMBAT";
+        this.creature.targetEntity = d.beast;
+        this.creature.currentThought = `⚔ Chấp nhận thách đấu 1v1 với ${d.rivalLabel}!`;
+        this.creature.pushLog(`⚔ Bắt đầu trận đấu tay đôi 1v1 với ${d.rivalLabel}!`);
+      }
+      if (this.particles) {
+        this.particles.spawnRuneCircle(d.arenaX, d.arenaY, {
+          radius: d.arenaRadius,
+          color: "#ffe27a",
+          secondary: d.kind === "rival_tiger" ? "#ff7c38" : "#7cf5ff",
+          duration: 3.0,
+          glyphs: 14,
+          starPoints: 8,
+          speed: 1.2,
+        });
+        this.particles.spawnText(d.arenaX, d.arenaY - 96, "⚔ VÕ ĐÀI 1v1 KHAI CHIẾN!", "#ffe880", 26);
+      }
+      if (this.sfx) this.sfx.warHorn();
+      this.syncHUD();
+      return true;
+    }
+
+    declineRivalDuel(timedOut = false) {
+      const d = this.rivalDuel;
+      if (!d || d.state !== "challenge") return false;
+      d.state = "leaving";
+      d.outcome = "declined";
+      d.exitTimer = 2.0;
+      if (d.beast) d.beast.alive = false;
+
+      if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+      if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+        this.islandEventBanner.classList.remove("has-actions");
+        this.islandEventTitle.textContent = `🕊 ${d.rivalLabel.toUpperCase()} RỜI ĐI TRONG HÒA BÌNH`;
+        this.islandEventDesc.textContent = timedOut
+          ? "Không nhận hồi âm, Kỳ Phùng Địch Thủ gầm nhẹ rồi rời khỏi hòn đảo."
+          : "Bạn đã từ chối lời thách đấu — Kỳ Phùng Địch Thủ gầm nhẹ chào tạm biệt và rời đi.";
+        this.islandEventBanner.classList.remove("hidden");
+        this.islandEventBannerTimer = 4.2;
+      }
+      if (this.particles && d.beast) {
+        this.particles.spawnRing(d.beast.x, d.beast.y - 16, 95, "#b8e2f5");
+        this.particles.spawnText(d.beast.x, d.beast.y - 84, "🕊 Hẹn tái đấu lần sau...", "#dceff5", 20);
+      }
+      if (this.sfx) {
+        if (typeof this.sfx.wolfHowl === "function") this.sfx.wolfHowl();
+        else this.sfx.pet();
+      }
+      return true;
+    }
+
+    markRivalDuelDishonorable(source = "lightning") {
+      const d = this.rivalDuel;
+      if (!d || d.state !== "active" || !d.duelHonorable) return false;
+      d.duelHonorable = false;
+      if (this.creature) {
+        this.creature.shiftAlignment(-10, this.particles, this.sfx);
+        this.creature.pushLog(`⚡ Can thiệp bằng ${source === "meteor" ? "Thiên Thạch" : source === "rock" ? "Ném Đá" : "Phép Sét"} vào Đấu Tay Đôi 1v1 (-10 Thiện / +Ác).`);
+      }
+      if (d.beast && this.particles) {
+        this.particles.spawnRing(d.beast.x, d.beast.y - 18, 140, "#ff5c47");
+        this.particles.spawnText(d.beast.x, d.beast.y - 96, "⚡ Chơi không công bằng! (+Ác -10)", "#ff7566", 24);
+      }
+      if (this.sfx) this.sfx.warHorn();
+      return true;
+    }
+
+    finishRivalDuel(outcome) {
+      const d = this.rivalDuel;
+      if (!d || d.state === "leaving") return false;
+      d.state = "leaving";
+      d.outcome = outcome;
+      d.exitTimer = 2.2;
+      if (d.beast) d.beast.alive = false;
+
+      if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+      if (this.islandEventBanner) this.islandEventBanner.classList.remove("has-actions");
+
+      if (this.creature && this.creature.targetEntity === d.beast) {
+        this.creature.targetEntity = null;
+        this.creature.aiState = "IDLE";
+        this.creature.pendingStrike = null;
+        this.creature.pendingSpell = null;
+      }
+
+      if (outcome === "win") {
+        const honorable = Boolean(d.duelHonorable);
+        const growthGain = honorable ? 6 : 4;
+        if (this.creature) {
+          this.creature.addGrowth(4, this.particles, this.sfx, { raw: true });
+          if (honorable) {
+            this.creature.shiftAlignment(+12, this.particles, this.sfx);
+            this.creature.addGrowth(2, this.particles, null, { raw: true });
+          }
+          if (this.creature.equipment) {
+            this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 30;
+            if (typeof this.creature.equipment.createItem === "function" && LootDrop) {
+              const rarity = Math.random() < 0.45 ? "epic" : "rare";
+              const dropItem = this.creature.equipment.createItem({ rarity });
+              if (dropItem) {
+                const bx = d.beast ? d.beast.x : d.arenaX;
+                const by = d.beast ? d.beast.y : d.arenaY;
+                this.lootDrops.push(new LootDrop({ item: dropItem, x: bx, y: by }));
+              }
+            }
+          }
+          this.creature.pushLog(
+            honorable
+              ? `🏆 Thắng DANH DỰ Đấu Tay Đôi 1v1 trước ${d.rivalLabel}! (+12 Thiện · +6% Lớn · +30💎 · +40 Niềm Tin · Ấn Ký Hiếm/Sử Thi)`
+              : `🏆 Thắng Đấu Tay Đôi 1v1 trước ${d.rivalLabel}! (+4% Lớn · +30💎 · +40 Niềm Tin · Ấn Ký Hiếm/Sử Thi)`
+          );
+        }
+        if (this.village) this.village.addMana(40);
+        this.recordDuelWon();
+        if (this.particles && d.beast) {
+          this.particles.spawnRuneCircle(d.beast.x, d.beast.y, {
+            radius: 180,
+            color: "#ffe880",
+            secondary: "#7cf5ff",
+            duration: 2.5,
+            glyphs: 14,
+            starPoints: 8,
+            speed: 1.5,
+          });
+          this.particles.spawnRing(d.beast.x, d.beast.y - 14, 185, "#ffe880");
+          this.particles.spawnText(
+            d.beast.x,
+            d.beast.y - 98,
+            honorable
+              ? "🏆 THẮNG DANH DỰ 1v1! (+12 Thiện · +6% Lớn · +30💎 · +40M)"
+              : "🏆 THẮNG 1v1! (+4% Lớn · +30💎 · +40M · Ấn Ký!)",
+            "#ffe880",
+            25
+          );
+        }
+        if (this.sfx) this.sfx.growUp();
+        if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+          this.islandEventTitle.textContent = honorable
+            ? `🏆 CHIẾN THẮNG DANH DỰ TRƯỚC ${d.rivalLabel.toUpperCase()}!`
+            : `🏆 CHIẾN THẮNG ĐẤU TAY ĐÔI TRƯỚC ${d.rivalLabel.toUpperCase()}!`;
+          this.islandEventDesc.textContent = honorable
+            ? `Đấu công bằng 1v1! Thưởng +12 Thiện · +${growthGain}% Lớn · +30 Kim Cương · +40 Niềm Tin · 1 Ấn Ký Hiếm/Sử Thi!`
+            : `Sói Thần đã hạ gục đối thủ! Thưởng +${growthGain}% Lớn · +30 Kim Cương · +40 Niềm Tin · 1 Ấn Ký Hiếm/Sử Thi!`;
+          this.islandEventBanner.classList.remove("hidden");
+          this.islandEventBannerTimer = 8.5;
+        }
+      } else if (outcome === "lose") {
+        if (this.creature) {
+          this.creature.stunnedTimer = 0;
+          this.creature.hp = Math.max(this.creature.hp, Math.round(this.creature.maxHp * 0.35));
+          this.creature.addGrowth(1, this.particles, null, { raw: true });
+          this.creature.currentThought = "Đối thủ thật mạnh! Ta đã học được nhiều kinh nghiệm thực chiến (+1% Lớn)!";
+          this.creature.pushLog(`🐺 Trận Đấu 1v1 dừng khi Sói còn 10% HP — Sói hồi 35% HP & nhận +1% Lớn kinh nghiệm!`);
+        }
+        if (this.particles && d.beast) {
+          this.particles.spawnRing(d.beast.x, d.beast.y - 16, 150, "#ff9248");
+          this.particles.spawnText(d.beast.x, d.beast.y - 96, "👑 ĐỐI THỦ CHIẾN THẮNG — RÚT LUI!", "#ffd27a", 23);
+        }
+        if (this.particles && this.creature) {
+          this.particles.spawnRing(this.creature.x, this.creature.y - 18, 110, "#8ef7c8");
+          this.particles.spawnText(this.creature.x, this.creature.y - 92, "✨ Hồi 35% HP · +1% Lớn (Thực Chiến)", "#8ef7c8", 22);
+        }
+        if (this.sfx) this.sfx.warHorn();
+        if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc) {
+          this.islandEventTitle.textContent = `🐺 KẾT THÚC ĐẤU TAY ĐÔI 1v1`;
+          this.islandEventDesc.textContent = `${d.rivalLabel} gầm chiến thắng rồi rời đi. Sói Thần được hồi về 35% HP và nhận +1% Lớn kinh nghiệm thực chiến!`;
+          this.islandEventBanner.classList.remove("hidden");
+          this.islandEventBannerTimer = 7.0;
+        }
+      }
+
+      this.syncHUD();
+      this.saveProgress();
+      return true;
+    }
+
+    updateRivalDuel(dt, sunState = null) {
+      if (!this.rivalDuel) {
+        const isPeaceful =
+          this.waves &&
+          this.waves.state === "COUNTDOWN" &&
+          this.waves.getAliveEnemies().length === 0 &&
+          !(this.kraken && this.kraken.alive);
+        const wolfLv = this.creature
+          ? typeof this.creature.getStageLevel === "function"
+            ? this.creature.getStageLevel()
+            : Math.max(1, Math.floor(this.creature.stageLevel || 1))
+          : 1;
+        if (isPeaceful && wolfLv >= 4) {
+          this.rivalDuelCooldown = (Number.isFinite(this.rivalDuelCooldown) ? this.rivalDuelCooldown : 240) - dt;
+          if (this.rivalDuelCooldown <= 0) {
+            this.rivalDuelCooldown = 220 + Math.random() * 60;
+            this.triggerRivalDuelChallenge();
+          }
+        }
+        return;
+      }
+
+      const d = this.rivalDuel;
+      d.elapsed = (d.elapsed || 0) + dt;
+
+      if (d.state === "challenge") {
+        // Nếu đợt quái bất ngờ ập tới lúc đang chờ chấp nhận -> đối thủ tự rút lui nhẹ nhàng
+        if (this.waves && (this.waves.state === "ACTIVE" || this.waves.getAliveEnemies().length > 0)) {
+          this.declineRivalDuel(true);
+          return;
+        }
+        if (d.beast) {
+          d.beast.animTime = (d.beast.animTime || 0) + dt;
+          if (this.creature) d.beast.facing = this.creature.x < d.beast.x ? -1 : 1;
+        }
+        d.challengeTimer -= dt;
+        if (d.challengeTimer <= 0) {
+          this.declineRivalDuel(true);
+        }
+        return;
+      }
+
+      if (d.state === "active") {
+        const b = d.beast;
+        if (!b || !b.alive || b.hp <= 0) {
+          this.finishRivalDuel("win");
+          return;
+        }
+        if (this.creature && this.creature.hp <= Math.max(1, Math.ceil(this.creature.maxHp * 0.1))) {
+          this.finishRivalDuel("lose");
+          return;
+        }
+
+        b.update(dt, {
+          island: this.island,
+          creature: this.creature,
+          villagers: this.villagers,
+          militia: [],
+          weatherKind: this.weather ? this.weather.kind : "sunny",
+          sunState,
+          village: this.village,
+          resources: this.resources,
+          particles: this.particles,
+          sfx: this.sfx,
+          triggerShake: (m, dur) => this.triggerShake(m, dur),
+          onSplashInSea: null,
+          onEnemyKilled: (en, src) => this.handleEnemyKilled(en, src),
+          onDuelWolfDefeated: () => this.finishRivalDuel("lose"),
+        });
+
+        // Giữ đối thủ quanh vòng võ đài 1v1 để trận đấu luôn đẹp mắt
+        const dxArena = b.x - d.arenaX;
+        const dyArena = b.y - d.arenaY;
+        const distArena = Math.hypot(dxArena, dyArena);
+        const maxLeash = (d.arenaRadius || 210) + 28;
+        if (distArena > maxLeash) {
+          const pull = (distArena - maxLeash) * Math.min(1, dt * 4);
+          b.x -= (dxArena / distArena) * pull;
+          b.y -= (dyArena / distArena) * pull;
+        }
+
+        if (!b.alive || b.hp <= 0) {
+          this.finishRivalDuel("win");
+        } else if (this.creature && this.creature.hp <= Math.max(1, Math.ceil(this.creature.maxHp * 0.1))) {
+          this.finishRivalDuel("lose");
+        }
+        return;
+      }
+
+      if (d.state === "leaving") {
+        d.exitTimer -= dt;
+        const ratio = Math.max(0, Math.min(1, d.exitTimer / 2.2));
+        if (d.beast) {
+          d.beast.duelFadeAlpha = ratio;
+          d.beast.animTime = (d.beast.animTime || 0) + dt;
+          if (this.particles && Math.random() < dt * 14) {
+            this.particles.spawn(d.beast.x + (Math.random() - 0.5) * 44, d.beast.y - 16 - Math.random() * 48, {
+              vx: (Math.random() - 0.5) * 24,
+              vy: -45 - Math.random() * 55,
+              size: 4,
+              color: d.outcome === "win" ? "#ffe880" : d.kind === "rival_tiger" ? "#ff9248" : "#8cf4ff",
+              life: 0.65,
+            });
+          }
+        }
+        if (d.exitTimer <= 0) {
+          this.rivalDuel = null;
+          this.rivalDuelCooldown = 220 + Math.random() * 60;
+        }
+      }
+    }
+
+    renderRivalDuelArena(ctx) {
+      const d = this.rivalDuel;
+      if (!d || (d.state !== "challenge" && d.state !== "active")) return;
+      const rx = d.arenaRadius || 210;
+      const ry = Math.round(rx * 0.68);
+      const cx = Math.round(d.arenaX);
+      const cy = Math.round(d.arenaY);
+      const isTiger = d.kind === "rival_tiger";
+      const mainCol = d.state === "active"
+        ? d.duelHonorable
+          ? "#ffe27a"
+          : "#ff6647"
+        : isTiger
+          ? "#ff9648"
+          : "#7cf5ff";
+      const subCol = isTiger ? "#ff7c38" : "#7cf5ff";
+      const pulse = 0.55 + 0.45 * Math.sin(this.elapsed * 3.6);
+
+      ctx.save();
+      // Hào quang cổ ngữ phát sáng trên mặt đất
+      if (global.BW2 && typeof global.BW2.drawArcaneRuneCircle === "function") {
+        global.BW2.drawArcaneRuneCircle(ctx, cx, cy, rx, this.elapsed * (d.state === "active" ? 0.9 : 0.45), {
+          alpha: d.state === "active" ? 0.72 : 0.48,
+          color: mainCol,
+          secondary: subCol,
+          glyphs: 16,
+          starPoints: 8,
+          speed: 0.85,
+        });
+      }
+
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = mainCol;
+      ctx.globalAlpha = d.state === "active" ? 0.55 + pulse * 0.25 : 0.35 + pulse * 0.18;
+      ctx.lineWidth = d.state === "active" ? 3.2 : 2.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = subCol;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx - 14, ry - 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 12 dấu cổ ngữ xoay chậm quanh vòng võ đài
+      const rot = this.elapsed * 0.35;
+      ctx.fillStyle = mainCol;
+      ctx.globalAlpha = 0.7;
+      for (let i = 0; i < 12; i++) {
+        const a = rot + (i / 12) * Math.PI * 2;
+        const gx = cx + Math.cos(a) * (rx - 7);
+        const gy = cy + Math.sin(a) * (ry - 5);
+        ctx.fillRect(Math.round(gx - 2.5), Math.round(gy - 2.5), 5, 5);
+      }
+
+      // Nhãn trạng thái Võ Đài
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 0.92;
+      ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
+      ctx.textAlign = "center";
+      const arenaTag =
+        d.state === "challenge"
+          ? `⚔ LỜI THÁCH ĐẤU 1v1 (${Math.ceil(d.challengeTimer)}s)`
+          : d.duelHonorable
+            ? "⚔ VÕ ĐÀI 1v1 · ✨ DANH DỰ (+Thiện)"
+            : "⚔ VÕ ĐÀI 1v1 · ⚡ ĐÃ CAN THIỆP (+Ác)";
+      ctx.strokeStyle = "rgba(8, 12, 18, 0.9)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(arenaTag, cx, cy + ry + 18);
+      ctx.fillStyle = d.state === "active" && !d.duelHonorable ? "#ff8b78" : "#ffe896";
+      ctx.fillText(arenaTag, cx, cy + ry + 18);
+      ctx.restore();
+    }
+
     openRecordsModal() {
       if (!this.recordsModal) return;
       this.records = this.loadRecords();
@@ -11804,6 +12529,7 @@
       if (this.recBestWave) this.recBestWave.textContent = `Đợt ${this.records.bestWave}`;
       if (this.recTotalKraken) this.recTotalKraken.textContent = String(this.records.totalKrakenDefeated);
       if (this.recTotalKills) this.recTotalKills.textContent = String(this.records.totalEnemiesKilled);
+      if (this.recDuelsWon) this.recDuelsWon.textContent = String(this.records.duelsWon || 0);
       if (this.recNightmareClear) {
         this.recNightmareClear.textContent = this.records.clearedNightmare ? "🔥 Đã Chinh Phục" : "🔒 Chưa";
       }
@@ -12378,6 +13104,7 @@
             festivalsHeld: this.village.festivalsHeld || 0,
             reservePop: Math.max(0, Math.floor(this.village.reservePop || 0)),
             petitionImpressivenessBonus: Math.max(0, Math.floor(this.village.petitionImpressivenessBonus || 0)),
+            militaryTechLv: Math.max(0, Math.floor(this.village.militaryTechLv || 0)),
             buildings: savedBuildings,
           },
           villagers: savedVillagers,
@@ -12399,6 +13126,8 @@
             guideDismissed: Boolean(this.guideDismissed),
             victoryShown: Boolean(this.victoryShown),
             freeBlessingDraws: Math.max(0, Math.floor(this.freeBlessingDraws || 0)),
+            manualBlessingDraws: Math.max(0, Math.floor(this.manualBlessingDraws || 0)),
+            manualBlessingDrawsThisWave: Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0)),
             firstArtifactGuaranteed: Boolean(this._firstArtifactGuaranteed),
             militiaDesired: Math.max(0, Math.floor(this.militiaDesired || 0)),
             autoMilitiaAnnounced: Boolean(this._autoMilitiaAnnounced),
@@ -12563,6 +13292,9 @@
           this.village.petitionImpressivenessBonus = Number.isFinite(data.village.petitionImpressivenessBonus)
             ? Math.max(0, Math.floor(data.village.petitionImpressivenessBonus))
             : 0;
+          this.village.militaryTechLv = Number.isFinite(data.village.militaryTechLv)
+            ? Math.max(0, Math.floor(data.village.militaryTechLv))
+            : 0;
           // Khôi phục toàn bộ công trình đã xây & cấp nâng cấp (hỗ trợ cả khi 0 công trình)
           if (Array.isArray(data.village.buildings)) {
             const restored = [];
@@ -12715,6 +13447,9 @@
           if (Number.isFinite(data.village.mana)) {
             this.village.mana = Math.min(this.village.maxMana, Math.max(0, data.village.mana));
           }
+          if (typeof this.village.clampResources === "function") {
+            this.village.clampResources();
+          }
         }
         if (data.waves) {
           if (Number.isFinite(data.waves.waveNumber)) this.waves.waveNumber = data.waves.waveNumber;
@@ -12777,6 +13512,12 @@
           if (Number.isFinite(data.meta.freeBlessingDraws)) {
             this.freeBlessingDraws = Math.max(0, Math.floor(data.meta.freeBlessingDraws));
           }
+          this.manualBlessingDraws = Number.isFinite(data.meta.manualBlessingDraws)
+            ? Math.max(0, Math.floor(data.meta.manualBlessingDraws))
+            : 0;
+          this.manualBlessingDrawsThisWave = Number.isFinite(data.meta.manualBlessingDrawsThisWave)
+            ? Math.max(0, Math.floor(data.meta.manualBlessingDrawsThisWave))
+            : 0;
           if (Number.isFinite(data.meta.militiaDesired)) {
             this.militiaDesired = Math.max(0, Math.min(6, Math.floor(data.meta.militiaDesired)));
           }
@@ -12877,10 +13618,16 @@
       if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
       if (this.victoryModal) this.victoryModal.classList.add("hidden");
       this.closeRecordsModal();
-      if (this.islandEventBanner) this.islandEventBanner.classList.add("hidden");
+      if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+      if (this.islandEventBanner) {
+        this.islandEventBanner.classList.remove("has-actions");
+        this.islandEventBanner.classList.add("hidden");
+      }
       this.closeBlessingDraft();
       this.altarDefeatOpen = false;
       this.freeBlessingDraws = 1;
+      this.manualBlessingDraws = 0;
+      this.manualBlessingDrawsThisWave = 0;
       this._pendingPostVictoryDraft = false;
       this._lastBlessingSig = "";
       if (this.altarDefeatModal) this.altarDefeatModal.classList.add("hidden");
@@ -12955,6 +13702,8 @@
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
+      this.rivalDuel = null;
+      this.rivalDuelCooldown = 220 + Math.random() * 60;
       this.setWorkforceAuto(false, true);
       this.activeMoralEvent = null;
       this.selectedBuilding = null;
@@ -13224,6 +13973,8 @@
             onWaveCleared: (clearedWaveNum) => {
               const wasGrandTrial = Boolean(this.grandTrialActive) || (clearedWaveNum >= 15 && clearedWaveNum % 5 === 0);
               this.grandTrialActive = false;
+              this.manualBlessingDrawsThisWave = 0;
+              this._lastBlessingSig = "";
               // Pacing Director: mở khoảng nghỉ an toàn 20 giây sau mỗi đợt quái để xây nhà, Thỉnh Ý & dạy phép!
               this.postWaveSafeTimer = 20.0;
               if (this.village && typeof this.village.addFestivalBlessing === "function") {
@@ -13319,7 +14070,7 @@
             const arcane = Boolean(syn && syn.towerArcane);
             const range = (b.def.range || 275) + (lvl - 1) * 28;
             const inRange = aliveEnemies
-              .filter((e) => e.alive && !e.isHeld)
+              .filter((e) => e.alive && !e.isHeld && !e.isDuelBoss)
               .map((e) => ({ e, d: Math.hypot(e.x - b.x, e.y - b.y) }))
               .filter((o) => o.d <= range)
               .sort((a, z) => a.d - z.d);
@@ -13331,7 +14082,11 @@
                 this.creature && typeof this.creature.getApexBonuses === "function"
                   ? 1 + (this.creature.getApexBonuses().allyDmgBonusPct || 0) / 100
                   : 1;
-              const dmg = Math.round((b.def.damage || 16) * (1 + (lvl - 1) * 0.45) * allyTowerMult);
+              const techTowerMult =
+                this.village && typeof this.village.getMilitaryTechMult === "function"
+                  ? this.village.getMilitaryTechMult()
+                  : 1;
+              const dmg = Math.round((b.def.damage || 16) * (1 + (lvl - 1) * 0.45) * allyTowerMult * techTowerMult);
               for (let s = 0; s < Math.min(shots, inRange.length); s++) {
                 this.projectiles.push(
                   new Projectile({
@@ -13339,6 +14094,7 @@
                     y: b.y - b.h + 10,
                     target: inRange[s].e,
                     damage: dmg,
+                    towerLevel: lvl,
                     speed: 460,
                     color: arcane ? "#c49bff" : lvl >= 3 ? "#ffe27a" : "#7cf5ff",
                     chainArc: arcane,
@@ -13392,13 +14148,17 @@
           }
         }
 
+        // 2.5. Cập nhật Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel)
+        this.updateRivalDuel(dt, sunState);
+        const combatEnemies = this.getAllCombatEnemies();
+
         // 3. Cập nhật Sói Thần (gồm AI sinh hoạt sống động, 4 hào quang hỗ trợ nghề & chiến đấu COMBAT)
         this.creature.update(dt, {
           island: this.island,
           resources: this.resources,
           villagers: this.villagers,
           village: this.village,
-          enemies: aliveEnemies,
+          enemies: combatEnemies,
           particles: this.particles,
           sfx: this.sfx,
           pauseLearningTimer: this.tools.popupOpen,
@@ -13442,12 +14202,23 @@
           }
         }
 
+        const activeDuelArena =
+          this.rivalDuel && this.rivalDuel.state === "active"
+            ? {
+                active: true,
+                x: this.rivalDuel.arenaX,
+                y: this.rivalDuel.arenaY,
+                radius: this.rivalDuel.arenaRadius || 210,
+                stateRef: this.rivalDuel,
+              }
+            : null;
         const vCtx = {
           island: this.island,
           creature: this.creature,
           village: this.village,
           resources: this.resources,
           enemies: aliveEnemies,
+          duelArena: activeDuelArena,
           kraken: this.kraken,
           particles: this.particles,
           sfx: this.sfx,
@@ -13462,11 +14233,42 @@
           if (v.alive) v.update(dt, vCtx);
         }
 
+        const duelBeastForRock =
+          this.rivalDuel && this.rivalDuel.state === "active" && this.rivalDuel.beast && this.rivalDuel.beast.alive
+            ? this.rivalDuel.beast
+            : null;
         for (const r of this.resources) {
           if (r.alive) {
             r.update(dt, this.island, evilRatio, this.particles, this.sfx, (ent) =>
               this.handleSplashInSea(ent)
             );
+            // Ném đá cuội trúng Thần Thú Địch trong Đấu Tay Đôi 1v1 -> gây sát thương & tính can thiệp thô bạo (+Ác)!
+            if (
+              duelBeastForRock &&
+              duelBeastForRock.alive &&
+              r.kind === "rock" &&
+              r.isAirborne &&
+              (r.z || 0) <= 85 &&
+              Math.hypot(r.x - duelBeastForRock.x, r.y - duelBeastForRock.y) <= 72
+            ) {
+              const spdRock = Math.hypot(r.vx || 0, r.vy || 0);
+              if (spdRock >= 40) {
+                r.vx = -(r.vx || 0) * 0.28;
+                r.vy = -(r.vy || 0) * 0.28;
+                r.vz = Math.max(40, (r.vz || 0) * 0.35);
+                this.markRivalDuelDishonorable("rock");
+                duelBeastForRock.takeDamage(38, {
+                  particles: this.particles,
+                  sfx: this.sfx,
+                  knockVx: 0,
+                  knockVy: 0,
+                  stunDuration: 0.45,
+                  source: "rock",
+                  village: this.village,
+                  onKilled: (en, src) => this.handleEnemyKilled(en, src),
+                });
+              }
+            }
           }
         }
 
@@ -13627,6 +14429,8 @@
         if (this.islandEventBannerTimer > 0) {
           this.islandEventBannerTimer -= dt;
           if (this.islandEventBannerTimer <= 0 && this.islandEventBanner) {
+            if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+            this.islandEventBanner.classList.remove("has-actions");
             this.islandEventBanner.classList.add("hidden");
           }
         }
@@ -13982,6 +14786,7 @@
       if (this.kraken && this.kraken.alive) this.kraken.render(ctx, this.creature);
       this.particles.renderRuneCircles(ctx, this.elapsed);
       this.waves.renderWarningBeacon(ctx, this.elapsed);
+      this.renderRivalDuelArena(ctx);
 
       const drawList = [];
 
@@ -14058,6 +14863,13 @@
               draw: () => e.render(ctx, this.assets, this.showDebug),
             });
           }
+        }
+        if (this.rivalDuel && this.rivalDuel.beast && (this.rivalDuel.beast.alive || this.rivalDuel.beast.duelFadeAlpha > 0.02)) {
+          const db = this.rivalDuel.beast;
+          drawList.push({
+            y: db.getSortY(),
+            draw: () => db.render(ctx, this.assets, this.showDebug),
+          });
         }
 
         drawList.push({

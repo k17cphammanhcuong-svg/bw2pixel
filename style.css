@@ -2879,6 +2879,25 @@ button:focus-visible {
   color: #dceff5;
 }
 
+.event-banner.has-actions {
+  pointer-events: auto;
+  gap: 6px;
+  padding: 10px 18px;
+}
+
+.duel-banner-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.duel-banner-actions.hidden {
+  display: none;
+}
+
 /* Loading & Victory Overlays */
 .overlay-panel {
   position: absolute;
