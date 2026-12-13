@@ -3395,7 +3395,7 @@
           if (school) {
             school.alive = false;
             this.hunger = Math.max(0, this.hunger - 60);
-            if (village) village.grain += 30;
+            if (village) village.addGrain(30, { skipMultiplier: true });
             this.addGrowth(2.5, particles, sfx, { raw: true });
             const gotDiamond = Math.random() < 0.35;
             if (gotDiamond && this.equipment) {
@@ -3414,7 +3414,7 @@
             );
           } else {
             this.hunger = Math.max(0, this.hunger - 35);
-            if (village) village.grain += 10;
+            if (village) village.addGrain(10, { skipMultiplier: true });
             this.addGrowth(1.0, particles, sfx);
             if (sfx) sfx.splash();
             if (particles) {
@@ -3473,7 +3473,7 @@
           const tr = actObj.targetEntity;
           if (tr && tr.alive) tr.alive = false;
           if (!this.isEvil()) {
-            if (village) village.wood += 22;
+            if (village) village.addWood(22, { skipMultiplier: true });
             say("🌲 Nhổ cây cổ thụ vác về kho (+22 Gỗ)", "#8ef7c8");
           } else {
             villagers.forEach((v) => {
@@ -3497,7 +3497,7 @@
           break;
         }
         case "BLESS_WINDMILL":
-          if (village) village.grain += 20;
+          if (village) village.addGrain(20, { skipMultiplier: true });
           villagers.forEach((v) => {
             if (v.alive && v.profession === "farmer") {
               v.workBoostTimer = 18;
@@ -3508,7 +3508,7 @@
           say("🌬 Thổi gió xoay Cối Xay (+20 Lúa · tăng tốc Nông Dân)", "#ffe27a");
           break;
         case "DIG_ORE_CRYSTAL":
-          if (village) village.stone += 18;
+          if (village) village.addStone(18, { skipMultiplier: true });
           if (this.equipment && Math.random() < 0.6) this.equipment.essence += 5;
           if (sfx) sfx.pickup();
           if (particles) {
@@ -3562,8 +3562,8 @@
         case "SCAVENGE_BEACH":
           if (this.equipment) this.equipment.essence += 8;
           if (village) {
-            village.wood += 12;
-            village.stone += 8;
+            village.addWood(12, { skipMultiplier: true });
+            village.addStone(8, { skipMultiplier: true });
           }
           if (sfx) sfx.pickup();
           if (particles) {

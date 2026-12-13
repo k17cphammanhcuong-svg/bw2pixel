@@ -2388,7 +2388,7 @@ test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 60
   projBoss.update(0.25, null, null, village, null, [bossEnemy]);
   assert.equal(2000 - bossEnemy.hp, 30 + Math.round(2000 * 0.0225), "Tower % MaxHP is halved on Bosses (2.25%)");
 
-  // 6. Military Tech upgrade & Militia scaling + -30% aura reduction near Tower/Wolf
+  // 6. Military Tech upgrade (smooth 1.25^lv + <= 88% resource cap at Lv.10+) & Militia scaling + -30% aura reduction near Tower/Wolf
   village.wood = 2000;
   village.stone = 2000;
   village.grain = 2000;
@@ -2399,7 +2399,25 @@ test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 60
   assert.equal(village.militaryTechLv, 1);
   assert.equal(village.getMilitaryTechMult(), 1.15);
   const techCost1 = village.getMilitaryTechCost();
-  assert.deepEqual({ ...techCost1 }, { wood: Math.round(250 * 1.35), stone: Math.round(250 * 1.35), grain: Math.round(400 * 1.35) });
+  assert.deepEqual({ ...techCost1 }, { wood: Math.round(250 * 1.25), stone: Math.round(250 * 1.25), grain: Math.round(400 * 1.25) });
+
+  // Verify Lv.10 & Lv.15 Military Tech costs NEVER exceed getResourceCap() (no deadlock)
+  const capNow = village.getResourceCap();
+  const prevTechLv = village.militaryTechLv;
+  for (const highLv of [10, 12, 15, 25]) {
+    village.militaryTechLv = highLv;
+    const highCost = village.getMilitaryTechCost();
+    assert.ok(highCost.wood <= capNow && highCost.stone <= capNow && highCost.grain <= capNow, `Lv.${highLv} Military Tech cost must stay <= resource cap (${capNow})`);
+    assert.ok(highCost.grain <= Math.floor(capNow * 0.88), `Lv.${highLv} Military Tech grain cost must cap at 88% of storage cap`);
+  }
+  village.militaryTechLv = prevTechLv;
+
+  // Verify addGrain(..., { skipMultiplier: true }) clamps at cap and clears starving flag
+  village.grain = 0;
+  village.starving = true;
+  village.addGrain(99999, { skipMultiplier: true });
+  assert.equal(village.grain, capNow, "addGrain({ skipMultiplier: true }) must clamp to getResourceCap()");
+  assert.equal(village.starving, false, "addGrain({ skipMultiplier: true }) must clear starving flag");
 
   wolf.maxHp = 1000;
   wolf.atk = 100;

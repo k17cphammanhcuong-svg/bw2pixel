@@ -1513,14 +1513,15 @@
       return cap;
     }
 
-    /** Chi phí Rèn Quân Đảo (mỗi cấp tăng +35% chi phí, +15% HP & ST cho Dân Quân và Tháp Canh) */
+    /** Chi phí Rèn Quân Đảo (tăng mượt 1.25^lv và luôn giới hạn <= 88% trần kho chứa để không bao giờ kẹt trần ở Lv.10+) */
     getMilitaryTechCost() {
       const lv = Math.max(0, Math.floor(this.militaryTechLv || 0));
-      const scale = Math.pow(1.35, lv);
+      const scale = Math.pow(1.25, lv);
+      const maxCost = Math.floor(this.getResourceCap() * 0.88);
       return {
-        wood: Math.round(250 * scale),
-        stone: Math.round(250 * scale),
-        grain: Math.round(400 * scale),
+        wood: Math.min(maxCost, Math.round(250 * scale)),
+        stone: Math.min(maxCost, Math.round(250 * scale)),
+        grain: Math.min(maxCost, Math.round(400 * scale)),
       };
     }
 

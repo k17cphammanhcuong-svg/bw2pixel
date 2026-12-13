@@ -6332,8 +6332,10 @@
           this.spawnLightningBolt(bx, by);
           this.particles.spawnRuneCircle(bx, by, { radius: 82, color: "#ffe27a", secondary: "#7cf5ff", duration: 1.5, glyphs: 8, starPoints: 6 });
           if (target.alive) {
+            const isBoss = Boolean(target.isBossLike && target.isBossLike());
+            const pctDmg = Math.round((target.maxHp || 0) * (isBoss ? 0.04 : 0.08));
             const ang = Math.atan2(target.y - this.altar.y, target.x - this.altar.x);
-            target.takeDamage(boltDmg, {
+            target.takeDamage(boltDmg + pctDmg, {
               particles: this.particles,
               sfx: i === 0 ? this.sfx : null,
               knockVx: Math.cos(ang) * 170,
@@ -10297,6 +10299,11 @@
       window.addEventListener("resize", hideTip);
     }
 
+    formatCompactStat(val) {
+      const n = Math.floor(Number(val) || 0);
+      return n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+    }
+
     syncHUD() {
       const c = this.creature;
       const stage = c.getStageInfo();
@@ -10327,23 +10334,26 @@
       this.statPopEl.textContent = `${alivePop}/${maxPop}`;
       if (this.statPopEl.parentElement) this.statPopEl.parentElement.title = popTooltip;
       const resCap = typeof this.village.getResourceCap === "function" ? this.village.getResourceCap() : 1200;
-      this.statWoodEl.textContent = String(Math.floor(this.village.wood));
+      const woodVal = Math.floor(this.village.wood);
+      const stoneVal = Math.floor(this.village.stone);
+      const grainVal = Math.floor(this.village.grain);
+      this.statWoodEl.textContent = this.formatCompactStat(woodVal);
       if (this.statWoodEl.parentElement) {
-        this.statWoodEl.parentElement.title = `Gỗ: ${Math.floor(this.village.wood)}/${resCap} (Xây Kho Lúa & Chợ để tăng sức chứa)`;
+        this.statWoodEl.parentElement.title = `Gỗ: ${woodVal}/${resCap} (Xây Kho Lúa & Chợ để tăng sức chứa)`;
       }
       if (this.statStoneEl) {
-        this.statStoneEl.textContent = String(Math.floor(this.village.stone));
+        this.statStoneEl.textContent = this.formatCompactStat(stoneVal);
         if (this.statStoneEl.parentElement) {
-          this.statStoneEl.parentElement.title = `Đá: ${Math.floor(this.village.stone)}/${resCap} (Xây Kho Lúa & Chợ để tăng sức chứa)`;
+          this.statStoneEl.parentElement.title = `Đá: ${stoneVal}/${resCap} (Xây Kho Lúa & Chợ để tăng sức chứa)`;
         }
       }
       this.statGrainEl.textContent = this.village.starving
-        ? `${Math.floor(this.village.grain)}!`
-        : String(Math.floor(this.village.grain));
+        ? `${this.formatCompactStat(grainVal)}!`
+        : this.formatCompactStat(grainVal);
       if (this.statGrainEl.parentElement) {
         this.statGrainEl.parentElement.title = this.village.starving
-          ? `⚠ THIẾU LƯƠNG THỰC (${Math.floor(this.village.grain)}/${resCap}): Dân làm chậm -25%! Hãy gặt Lúa hoặc niệm Mưa!`
-          : `Lúa: ${Math.floor(this.village.grain)}/${resCap} (Tiêu thụ nuôi dân mỗi 15s; xây Kho Lúa & Chợ để tăng trần)`;
+          ? `⚠ THIẾU LƯƠNG THỰC (${grainVal}/${resCap}): Dân làm chậm -25%! Hãy gặt Lúa hoặc niệm Mưa!`
+          : `Lúa: ${grainVal}/${resCap} (Tiêu thụ nuôi dân mỗi 15s; xây Kho Lúa & Chợ để tăng trần)`;
       }
       if (typeof this.village.recalculateMaxMana === "function") {
         this.village.recalculateMaxMana(c);
@@ -10354,7 +10364,11 @@
         this.chipMana.title = `Tinh Thần Lực / Niềm Tin (${Math.floor(this.village.mana)}/${mb.total}, trần tối đa 600) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus} · Đột Phá: +${mb.apexBonus}`;
       }
       if (this.statDiamondEl && c.equipment) {
-        this.statDiamondEl.textContent = String(Math.floor(c.equipment.essence || 0));
+        const diaVal = Math.floor(c.equipment.essence || 0);
+        this.statDiamondEl.textContent = this.formatCompactStat(diaVal);
+        if (this.statDiamondEl.parentElement) {
+          this.statDiamondEl.parentElement.title = `Kim Cương: ${diaVal} (Nhận từ Hiến Tế, Nhiệm Vụ, Sự Kiện Đảo & Phân Giải Trang Bị · dùng Cường Hóa và Nâng Cấp Sói Mức 10)`;
+        }
       }
       if (this.tagPop) {
         this.tagPop.textContent = `${alivePop}/${maxPop}`;
@@ -10362,7 +10376,7 @@
       }
       if (this.tagMana) this.tagMana.textContent = String(Math.floor(this.village.mana));
       if (this.tagDiamond && c.equipment) {
-        this.tagDiamond.textContent = String(Math.floor(c.equipment.essence || 0));
+        this.tagDiamond.textContent = this.formatCompactStat(c.equipment.essence || 0);
       }
       this.statImpEl.textContent = String(this.village.getImpressiveness());
 
@@ -11509,7 +11523,7 @@
       const totalDiamonds = this.applyNightmareDiamondBonus(25 + bonusDiamonds);
       const bonusStone = killTier * 15;
       const totalStone = 35 + bonusStone;
-      this.village.grain += 60;
+      this.village.addGrain(60, { skipMultiplier: true });
       this.village.addStone(totalStone);
       if (this.creature && this.creature.equipment) {
         this.creature.equipment.essence = (this.creature.equipment.essence || 0) + totalDiamonds;
@@ -11613,7 +11627,7 @@
       } else if (kind === "harvest_boom") {
         title = "🌾 MÙA BỘI THU";
         desc = "Đất đai phì nhiêu! +35 Lúa kho, mọc thêm 3 bụi Lúa & Nông Dân tăng tốc!";
-        this.village.grain += 35;
+        this.village.addGrain(35, { skipMultiplier: true });
         for (let i = 0; i < 3; i++) {
           const pt = this.findResourceSpawnSpot("grain");
           if (pt) this.spawnResource("grain", pt.x, pt.y, true);
@@ -12336,8 +12350,8 @@
             : Math.max(1, Math.floor(this.creature.stageLevel || 1))
           : 1;
         if (isPeaceful && wolfLv >= 4) {
-          this.rivalDuelCooldown = (Number.isFinite(this.rivalDuelCooldown) ? this.rivalDuelCooldown : 240) - dt;
-          if (this.rivalDuelCooldown <= 0) {
+          this.rivalDuelCooldown = Math.max(0, (Number.isFinite(this.rivalDuelCooldown) ? this.rivalDuelCooldown : 240) - dt);
+          if (this.rivalDuelCooldown <= 0 && (this.waves.countdown || 0) >= 35) {
             this.rivalDuelCooldown = 220 + Math.random() * 60;
             this.triggerRivalDuelChallenge();
           }
@@ -13128,6 +13142,7 @@
             freeBlessingDraws: Math.max(0, Math.floor(this.freeBlessingDraws || 0)),
             manualBlessingDraws: Math.max(0, Math.floor(this.manualBlessingDraws || 0)),
             manualBlessingDrawsThisWave: Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0)),
+            rivalDuelCooldown: Number((Number.isFinite(this.rivalDuelCooldown) ? this.rivalDuelCooldown : 240).toFixed(1)),
             firstArtifactGuaranteed: Boolean(this._firstArtifactGuaranteed),
             militiaDesired: Math.max(0, Math.floor(this.militiaDesired || 0)),
             autoMilitiaAnnounced: Boolean(this._autoMilitiaAnnounced),
@@ -13518,6 +13533,9 @@
           this.manualBlessingDrawsThisWave = Number.isFinite(data.meta.manualBlessingDrawsThisWave)
             ? Math.max(0, Math.floor(data.meta.manualBlessingDrawsThisWave))
             : 0;
+          if (Number.isFinite(data.meta.rivalDuelCooldown)) {
+            this.rivalDuelCooldown = Math.max(10, Number(data.meta.rivalDuelCooldown));
+          }
           if (Number.isFinite(data.meta.militiaDesired)) {
             this.militiaDesired = Math.max(0, Math.min(6, Math.floor(data.meta.militiaDesired)));
           }
@@ -13922,9 +13940,12 @@
         // 0. Sinh con tự nhiên từ các cặp nam-nữ khi có đủ Lúa (>= 35) và còn chỗ ở!
         this.updateVillageBreeding(dt);
 
-        // 1. Cập nhật Đợt Quái Vật Xâm Lăng & Hải Quái Ăn Thịt ven biển
+        // 1. Cập nhật Đợt Quái Vật Xâm Lăng & Hải Quái Ăn Thịt ven biển (đóng băng đếm ngược khi đang Đấu Tay Đôi 1v1!)
         const waveGrace = this.getGuideStep() === 1 && this.elapsed < 22 && this.waves.waveNumber === 0;
-        if (!waveGrace) {
+        const duelActive = Boolean(this.rivalDuel && this.rivalDuel.state === "active");
+        const savedDuelCountdown =
+          duelActive && this.waves && this.waves.state === "COUNTDOWN" ? this.waves.countdown : null;
+        if (!waveGrace && (!duelActive || this.waves.state === "ACTIVE")) {
           this.waves.update(dt, {
             island: this.island,
             creature: this.creature,
@@ -13933,8 +13954,8 @@
             weatherKind: this.weather ? this.weather.kind : "sunny",
             sunState,
             isNight: Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35)),
-            peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare"),
-            suppressPredators: this.postWaveSafeTimer > 0 || Boolean(this.activeMoralEvent),
+            peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare") || duelActive,
+            suppressPredators: this.postWaveSafeTimer > 0 || Boolean(this.activeMoralEvent) || duelActive,
             village: this.village,
             resources: this.resources,
             particles: this.particles,
@@ -14054,6 +14075,9 @@
               this.syncHUD();
             },
           });
+          if (savedDuelCountdown !== null && this.waves && this.waves.state === "COUNTDOWN") {
+            this.waves.countdown = savedDuelCountdown;
+          }
         }
         if (this.waves.wavesCleared >= 10 && !this.victoryShown) {
           this.showVictoryModal();
@@ -14108,7 +14132,8 @@
             if (distW <= (b.def.healRange || 220)) {
               const needsHeal = this.creature.hp < this.creature.maxHp || this.creature.energy < 95;
               if (needsHeal) {
-                this.creature.hp = Math.min(this.creature.maxHp, this.creature.hp + 12 * dt);
+                const shrineHealRate = Math.max(12, this.creature.maxHp * 0.015);
+                this.creature.hp = Math.min(this.creature.maxHp, this.creature.hp + shrineHealRate * dt);
                 this.creature.energy = Math.min(100, this.creature.energy + 4 * dt);
                 this.shrineHealBeams.push({
                   sx: b.x,
