@@ -1413,11 +1413,27 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.apex-reset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .apex-intro {
   margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.32;
+  font-size: 0.72rem;
+  line-height: 1.28;
   color: var(--ink-secondary);
+  flex: 1 1 auto;
+}
+
+.apex-reset-btn {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  min-height: 24px;
+  font-size: 0.68rem;
+  white-space: nowrap;
 }
 
 .apex-upgrade-list {
@@ -1470,6 +1486,23 @@ button:focus-visible {
   font-size: 0.72rem;
   line-height: 1.25;
   color: var(--ink-secondary);
+}
+
+.apex-card-capstone {
+  font-size: 0.7rem;
+  line-height: 1.24;
+  color: #b7a88a;
+  padding: 2px 6px;
+  background: rgba(44, 36, 22, 0.55);
+  border-left: 2px solid rgba(227, 193, 122, 0.4);
+  border-radius: 2px;
+}
+
+.apex-card-capstone.is-unlocked {
+  color: #ffe88f;
+  background: rgba(94, 68, 18, 0.58);
+  border-left-color: #ffd764;
+  font-weight: 600;
 }
 
 .apex-card-btn {
@@ -5024,6 +5057,21 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
 .blessing-sec-head {
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+}
+
+.blessing-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.blessing-reset-btn {
+  padding: 3px 7px;
+  min-height: 24px;
+  font-size: 0.68rem;
+  white-space: nowrap;
 }
 
 .blessing-draw-btn {

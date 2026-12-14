@@ -25,7 +25,7 @@
     rel="stylesheet"
   />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -626,10 +626,15 @@
 
         <section class="drawer-section" id="mindBlessingsSection" aria-label="Cổ Ngữ Chiến Đấu của Sói Thần">
           <div class="section-row-head blessing-sec-head">
-            <span class="section-kicker kicker-gold">Cổ Ngữ Chiến Đấu (<span id="mindBlessingCount">0</span>)</span>
-            <button id="btnDrawBlessing" class="mythic-btn btn-gold btn-sm blessing-draw-btn" type="button" title="Mở rút ngẫu nhiên 1 trong 3 Cổ Ngữ Chiến Đấu">
-              🎲 Rút (Miễn phí)
-            </button>
+            <span class="section-kicker kicker-gold">Cổ Ngữ: <span id="mindBlessingCount">0</span>/12</span>
+            <div class="blessing-head-actions">
+              <button id="btnResetBlessings" class="mythic-btn btn-sm blessing-reset-btn is-dim" type="button" title="Tẩy toàn bộ Cổ Ngữ thường để chọn lại hướng build mới (tốn 60💎, hoàn lại lượt rút miễn phí)">
+                ♻ Tẩy (60💎)
+              </button>
+              <button id="btnDrawBlessing" class="mythic-btn btn-gold btn-sm blessing-draw-btn" type="button" title="Mở rút ngẫu nhiên 1 trong 3 Cổ Ngữ Chiến Đấu">
+                🎲 Rút (Miễn phí)
+              </button>
+            </div>
           </div>
           <div id="mindBlessingsList" class="blessing-chip-list">
             <span class="blessing-empty">Chiến thắng Đợt quái hoặc bấm Rút để chọn ngẫu nhiên 1 trong 13 Cổ Ngữ Chiến Đấu!</span>
@@ -785,12 +790,17 @@
 
         <div id="apexUnlockedBox" class="apex-unlocked-wrap hidden">
           <div class="apex-currency-bar">
-            <span class="apex-curr-item">✦ Niềm Tin: <strong id="apexManaVal">0</strong></span>
             <span class="apex-curr-item">💎 Kim Cương: <strong id="apexDiamondVal">0</strong></span>
+            <span class="apex-curr-item">✦ Điểm Đột Phá: <strong id="apexPointsVal">0/16</strong></span>
           </div>
-          <p class="apex-intro">
-            Đạt <strong>Mức 10</strong>! Dùng ✦ Niềm Tin &amp; 💎 Kim Cương nâng 4 Đặc Quyền Cấp Thần.
-          </p>
+          <div class="apex-reset-row">
+            <p class="apex-intro">
+              Chọn nhánh đột phá bằng 💎 (tối đa <strong>16 điểm</strong> · Lv.8 mở <strong>Thức Tỉnh</strong>).
+            </p>
+            <button id="btnResetApex" class="mythic-btn btn-sm apex-reset-btn is-dim" type="button" title="Tẩy điểm Apex (tốn 80💎, hoàn lại 70% tổng Kim Cương đã tiêu)">
+              ♻ Tẩy Apex (80💎)
+            </button>
+          </div>
           <div id="apexUpgradeList" class="apex-upgrade-list"></div>
         </div>
       </div>
@@ -1014,8 +1024,8 @@
         </div>
         <div id="blessingCardsGrid" class="blessing-cards-grid" role="group" aria-label="Danh sách 3 Cổ Ngữ ngẫu nhiên"></div>
         <div class="blessing-draft-footer">
-          <button id="btnRerollBlessings" class="mythic-btn btn-cyan blessing-footer-btn" type="button" title="Đổi ngẫu nhiên 3 Cổ Ngữ mới tốn 15 Niềm Tin">
-            🎲 Đổi 3 thẻ <small>15M</small>
+          <button id="btnRerollBlessings" class="mythic-btn btn-cyan blessing-footer-btn" type="button" title="Đổi ngẫu nhiên 3 Cổ Ngữ mới tốn 12 Kim Cương">
+            🎲 Đổi 3 thẻ <small>12💎</small>
           </button>
           <button id="btnCloseBlessingDraft" class="mythic-btn modal-btn-secondary blessing-footer-btn hidden" type="button" title="Đóng bảng rút (chỉ khả dụng khi mở thủ công)">
             Để sau
@@ -1081,7 +1091,7 @@
   <script src="libs/pathfinding-browser.min.js"></script>
   <script src="js/proton_lightning.js?v=20261210d"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
-  <script src="js/blessings.js?v=20261212b"></script>
+  <script src="js/blessings.js?v=20261214a"></script>
   <script type="module">
     import { zzfx, ZZFX } from "./libs/ZzFX.js";
     ZZFX.volume = 0.28;
@@ -1095,8 +1105,8 @@
   <script src="js/equipment.js?v=20261212b"></script>
   <script src="js/combat.js?v=14"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=17"></script>
-  <script src="js/main.js?v=24"></script>
+  <script src="js/creature.js?v=18"></script>
+  <script src="js/main.js?v=25"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

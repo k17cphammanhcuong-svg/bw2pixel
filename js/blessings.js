@@ -284,18 +284,36 @@
     };
   }
 
+  const MAX_BLESSING_SLOTS = 12;
+
+  function getTotalBlessingPoints(raw = {}) {
+    const clean = sanitizeBlessings(raw);
+    let total = 0;
+    for (const id of BLESSING_ORDER) {
+      total += clean[id] || 0;
+    }
+    return total;
+  }
+
+  function canAddNormalBlessing(raw = {}) {
+    return getTotalBlessingPoints(raw) < MAX_BLESSING_SLOTS;
+  }
+
   /**
    * Bốc ngẫu nhiên `count` (mặc định 3) hiệu ứng Cổ Ngữ không trùng lặp:
-   * - Tầng 1: CHỈ lấy từ các Cổ Ngữ chưa đạt maxStack (không bao giờ hiện thẻ đã max).
-   * - Tầng 2: Nếu số thẻ chưa max < count (hoặc đã max sạch), điền các slot thiếu bằng 3 Thẻ Siêu Việt Vô Hạn.
+   * - Tầng 1: CHỈ lấy từ các Cổ Ngữ chưa đạt maxStack khi tổng Cổ Ngữ thường < MAX_BLESSING_SLOTS (12).
+   * - Tầng 2: Nếu đã đạt trần 12/12 Cổ Ngữ thường hoặc số thẻ chưa max < count, điền các slot thiếu bằng 3 Thẻ Siêu Việt Vô Hạn.
    */
   function rollBlessingChoices(currentStacks = {}, count = 3, rng = Math.random) {
     const clean = sanitizeBlessings(currentStacks);
+    const totalNormal = getTotalBlessingPoints(clean);
     const unmaxed = [];
-    for (const id of BLESSING_ORDER) {
-      const def = BLESSING_DEFS[id];
-      const cur = clean[id] || 0;
-      if (cur < def.maxStack) unmaxed.push(id);
+    if (totalNormal < MAX_BLESSING_SLOTS) {
+      for (const id of BLESSING_ORDER) {
+        const def = BLESSING_DEFS[id];
+        const cur = clean[id] || 0;
+        if (cur < def.maxStack) unmaxed.push(id);
+      }
     }
 
     const pickFrom = (pool, needed) => {
@@ -512,12 +530,15 @@
   }
 
   const api = {
+    MAX_BLESSING_SLOTS,
     BLESSING_DEFS,
     BLESSING_ORDER,
     TRANSCENDENT_DEFS,
     TRANSCENDENT_ORDER,
     SYNERGY_RULES,
     sanitizeBlessings,
+    getTotalBlessingPoints,
+    canAddNormalBlessing,
     computeBlessingBonuses,
     rollBlessingChoices,
     computeBuildingSynergies,

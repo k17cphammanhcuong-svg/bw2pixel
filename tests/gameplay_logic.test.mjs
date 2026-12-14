@@ -264,20 +264,17 @@ test("BW2Blessings provides all 13 combat effects, prioritizes unmaxed cards, an
   assert.equal(new Set(choices.map((c) => c.id)).size, 3, "Rolled choices must be unique");
   assert.ok(choices.every((c) => !c.isInfinite), "Fresh draft draws from 13 regular blessings");
 
-  // Max out 11 blessings -> remaining 2 unmaxed + 1 infinite Transcendent backfill (never maxed normal cards)
-  const ownedElevenMax = {};
-  for (const id of BLESSING_ORDER) {
-    if (id !== "frost_bite" && id !== "burn_dot") {
-      ownedElevenMax[id] = BLESSING_DEFS[id].maxStack;
-    }
-  }
-  const partialRoll = rollBlessingChoices(ownedElevenMax, 3, () => 0.5);
+  // Under MAX_BLESSING_SLOTS (12): maxing 1 blessing still draws unmaxed normal blessings without duplicating the maxed one
+  const ownedOneMax = { cleave: BLESSING_DEFS.cleave.maxStack };
+  const partialRoll = rollBlessingChoices(ownedOneMax, 3, () => 0.5);
   assert.equal(partialRoll.length, 3);
-  assert.deepEqual(
-    Array.from(partialRoll.filter((c) => !c.isInfinite).map((c) => c.id)).sort(),
-    ["burn_dot", "frost_bite"]
-  );
-  assert.equal(partialRoll.filter((c) => c.isInfinite).length, 1);
+  assert.ok(partialRoll.every((c) => !c.isInfinite && c.id !== "cleave"), "Never rolls an already-maxed blessing");
+
+  // Reaching MAX_BLESSING_SLOTS (12 total normal stacks) -> backfills all 3 slots with infinite Transcendent cards
+  const cappedTwelve = { atk_up: 3, hp_up: 3, crit_up: 3, atk_speed: 3 };
+  const cappedRoll = rollBlessingChoices(cappedTwelve, 3, () => 0.5);
+  assert.equal(cappedRoll.length, 3);
+  assert.ok(cappedRoll.every((c) => c.isInfinite === true), "At 12/12 normal stacks, all 3 rolled cards are Transcendent");
 
   // Max out all 13 blessings -> returns all 3 infinite Transcendent cards
   const allMax = {};
@@ -464,7 +461,7 @@ test("ProtonLightningFX initializes with real libs/proton.min.js and emits/updat
   assert.equal(fx.arcs.length, 0);
 });
 
-test("Creature Apex unlocks at stage 10 (>=90% growth) with 4 Divine Privileges capped at maxLevel 10", () => {
+test("Creature Apex unlocks at stage 10 (>=90% growth) with 4 Divine Privileges capped at maxLevel 8 & 16 total points", () => {
   const sb = loadBrowserScripts([
     "js/blessings.js",
     "js/entities.js",
@@ -477,7 +474,7 @@ test("Creature Apex unlocks at stage 10 (>=90% growth) with 4 Divine Privileges 
 
   const altar = new TownAltar(500, 500, {});
   const village = new VillageManager(altar, {});
-  village.mana = 50000;
+  village.mana = 0; // Apex costs ZERO Mana!
   const wolf = new Creature(520, 520);
   wolf.equipment.essence = 50000;
 
@@ -489,33 +486,35 @@ test("Creature Apex unlocks at stage 10 (>=90% growth) with 4 Divine Privileges 
 
   const defs = wolf.getApexUpgradeDefs();
   for (const key of ["hp", "atk", "speed", "magic"]) {
-    assert.equal(defs[key].maxLevel, 10, `${key} Divine Privilege must cap at maxLevel 10`);
+    assert.equal(defs[key].maxLevel, 8, `${key} Divine Privilege must cap at maxLevel 8`);
   }
   assert.equal(defs.hp.name, "Uy Áp Cổ Vương");
   assert.equal(defs.atk.name, "Sát Tinh Đại Dương");
   assert.equal(defs.speed.name, "Cuồng Bạo Thức Tỉnh");
   assert.equal(defs.magic.name, "Phước Lành Thần Đảo");
 
-  wolf.apexUpgrades.speed = 9;
-  const ok10 = wolf.upgradeApexStat("speed", village);
-  assert.equal(ok10.ok, true);
-  assert.equal(wolf.apexUpgrades.speed, 10);
+  wolf.apexUpgrades.speed = 7;
+  const ok8 = wolf.upgradeApexStat("speed", village);
+  assert.equal(ok8.ok, true);
+  assert.equal(wolf.apexUpgrades.speed, 8);
+  assert.equal(ok8.unlockedCapstone, true, "Reaching Lv.8 unlocks Capstone");
 
-  const blocked11 = wolf.upgradeApexStat("speed", village);
-  assert.equal(blocked11.ok, false);
-  assert.equal(blocked11.reason, "Đã đạt cấp tối đa!");
+  const blocked9 = wolf.upgradeApexStat("speed", village);
+  assert.equal(blocked9.ok, false);
+  assert.ok(blocked9.reason.includes("tối đa"), "Blocked beyond Lv.8");
 
-  // Legacy save safety: speed=13 or undefined keys clamp cleanly with zero NaN
+  // Legacy save safety: speed=13 or undefined keys clamp cleanly to Lv.8 with zero NaN
   wolf.apexUpgrades = { hp: 5, atk: 4, speed: 13, magic: 5 };
   const bonuses = wolf.getApexBonuses();
   assert.equal(bonuses.allyDmgBonusPct, 40);
   assert.equal(bonuses.auraWeakenPct, 15);
   assert.equal(bonuses.bossDmgBonusPct, 60);
   assert.equal(bonuses.bossDmgReducePct, 24);
-  assert.equal(bonuses.lv7CdReducePct, 50);
-  assert.equal(bonuses.ultPowerBonusPct, 120);
+  assert.equal(bonuses.lv7CdReducePct, 40);
+  assert.equal(bonuses.ultPowerBonusPct, 96);
   assert.equal(bonuses.spellCostReducePct, 20);
   assert.equal(bonuses.harvestBonusPct, 40);
+  assert.equal(bonuses.capstoneThunderHaste, true);
 });
 
 test("Creature.updateDirection locks axis switches for 0.20s (allowing 180-deg flips) and moveToward slides along shoreline", () => {
@@ -2361,15 +2360,15 @@ test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 60
     `Passive mana regen must be scaled to 55% (~${expectedPassive.toFixed(2)}/s, got ${(village.mana - manaBefore).toFixed(2)}/s)`
   );
 
-  // 4. Steeper Apex upgrade cost curve (always <= 500 Mana)
-  wolf.apexUpgrades = { hp: 0, atk: 4, speed: 9, magic: 0 };
+  // 4. Diamond-only Apex upgrade cost curve (zero Mana!)
+  wolf.apexUpgrades = { hp: 0, atk: 4, speed: 7, magic: 0 };
   const c0 = wolf.getApexUpgradeCost("hp");
   const c4 = wolf.getApexUpgradeCost("atk");
-  const c9 = wolf.getApexUpgradeCost("speed");
-  assert.deepEqual({ ...c0 }, { mana: 70, diamond: 35 });
-  assert.deepEqual({ ...c4 }, { mana: Math.round(70 + 4 * 42 + 16 * 4), diamond: Math.round(35 * Math.pow(1.42, 4)) });
-  assert.equal(c9.mana, 500, "Apex Mana cost caps at 500 (strictly below 600 Mana cap)");
-  assert.ok(c9.diamond > 700, "Apex Diamond cost escalates steeply at high levels");
+  const c7 = wolf.getApexUpgradeCost("speed");
+  assert.deepEqual({ ...c0 }, { mana: 0, diamond: 40 });
+  assert.deepEqual({ ...c4 }, { mana: 0, diamond: Math.round(40 * Math.pow(1.38, 4)) });
+  assert.equal(c7.mana, 0, "Apex upgrade costs zero Mana");
+  assert.equal(c7.diamond, Math.round(40 * Math.pow(1.38, 7)), "Apex Diamond cost scales smoothly at 1.38^lv");
 
   // 5. Watchtower Projectile % Max HP armor-piercing + 25% slow (halved %HP on Boss)
   const normalEnemy = new Enemy({ kind: "brute", x: 1200, y: 900, waveNumber: 1, sprites: {} });
@@ -2542,5 +2541,193 @@ test("Gói 1: Miracle Titan 1.48x drawHeight scaling (cap 390) + expiry & Buildi
   assert.equal(house2.alive, false, "Player demolish permanently removes building");
   assert.equal(village.buildings.includes(house2), false);
 });
+
+test("Goi 2: Apex 16-point total cap, 0 Mana cost, 70% Reset refund & all 4 Lv.8 Capstones", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, Enemy } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  village.mana = 5; // Intentionally tiny Mana to prove 0 Mana required
+  const wolf = new Creature(520, 520);
+  wolf.growth = 100;
+  wolf.equipment.essence = 50000;
+
+  // Max two branches to Lv.8 => 16/16 total points
+  for (let i = 0; i < 8; i++) {
+    assert.equal(wolf.upgradeApexStat("hp", village).ok, true);
+    assert.equal(wolf.upgradeApexStat("atk", village).ok, true);
+  }
+  assert.equal(village.mana, 5, "Mana is completely untouched by Apex upgrades");
+  assert.equal(wolf.getTotalApexPoints(), 16, "Total Apex points reach 16/16");
+
+  // 17th point on another branch MUST be blocked
+  const blocked17 = wolf.upgradeApexStat("speed", village);
+  assert.equal(blocked17.ok, false, "Cannot exceed 16 total Apex points");
+  assert.ok(blocked17.reason.includes("16/16"));
+
+  // Capstone 1: Bất Khuất (hp Lv.8) -> HP < 30% triggers 25% MaxHP shield (25s CD)
+  wolf.syncCombatStats(village);
+  wolf.hp = Math.round(wolf.maxHp * 0.35);
+  wolf.undyingShieldHp = 0;
+  wolf._undyingShieldCd = 0;
+  wolf.takeDamage(Math.round(wolf.maxHp * 0.15), {});
+  assert.ok(wolf.hp < wolf.maxHp * 0.3, "HP dropped below 30%");
+  const expectedShield = Math.max(20, Math.round(wolf.maxHp * 0.25));
+  assert.equal(wolf.undyingShieldHp, expectedShield, "Bất Khuất grants 25% MaxHP shield");
+  assert.equal(wolf._undyingShieldCd, 25, "Bất Khuất sets 25s cooldown");
+  const hpBeforeAbsorb = wolf.hp;
+  wolf.takeDamage(20, {});
+  assert.equal(wolf.hp, hpBeforeAbsorb, "Undying shield absorbs incoming damage before HP");
+  assert.ok(wolf.undyingShieldHp < expectedShield, "Undying shield pool decreases when absorbing damage");
+
+  // Capstone 2: Đồ Long (atk Lv.8) -> 20% chance +4% Boss MaxHP true damage
+  const boss = new Enemy({ kind: "boss", x: 560, y: 520, waveNumber: 5, sprites: {} });
+  boss.maxHp = 2500;
+  boss.hp = 2500;
+  const trueDmg = wolf.applyDragonSlayerBonus(boss, false, { rng: () => 0.05 });
+  assert.equal(trueDmg, 100, "Đồ Long deals 4% of Boss MaxHP (100) true damage");
+  assert.equal(boss.hp, 2400);
+  const missDmg = wolf.applyDragonSlayerBonus(boss, false, { rng: () => 0.5 });
+  assert.equal(missDmg, 0, "Đồ Long respects 20% proc chance");
+
+  // Reset Apex (80💎 cost, refunds 70% of total diamonds spent)
+  const spentBeforeReset = wolf.getApexSpentDiamonds();
+  const diamondBeforeReset = wolf.equipment.essence;
+  const resetRes = wolf.resetApexUpgrades(village);
+  assert.equal(resetRes.ok, true, "Reset Apex succeeds with >= 80 diamonds");
+  assert.equal(wolf.getTotalApexPoints(), 0, "Reset Apex zeroes all 4 branches");
+  assert.equal(
+    wolf.equipment.essence,
+    diamondBeforeReset - 80 + Math.round(spentBeforeReset * 0.7),
+    "Reset Apex deducts 80💎 and refunds 70% of spent diamonds"
+  );
+
+  // Capstone 3: Lôi Thần Tốc (speed Lv.8) -> Ult resets lv7SkillCooldown to 0
+  wolf.apexUpgrades = { hp: 0, atk: 0, speed: 8, magic: 8 };
+  wolf.lv7SkillCooldown = 18.5;
+  wolf.ultCharge = 100;
+  const ultOk = wolf.triggerUltimate({ village, enemies: [] });
+  assert.equal(ultOk, true);
+  assert.equal(wolf.lv7SkillCooldown, 0, "Lôi Thần Tốc resets Lv.7 skill cooldown to 0 immediately");
+
+  // Capstone 4: Thiên Đạo (magic Lv.8) -> God spell restores +8% Energy & +6% Ult
+  wolf.energy = 50;
+  wolf.ultCharge = 20;
+  const daoTriggered = wolf.onGodCastSpell(null);
+  assert.equal(daoTriggered, true);
+  assert.equal(wolf.energy, 58, "Thiên Đạo restores +8 Energy");
+  assert.equal(wolf.ultCharge, 26, "Thiên Đạo restores +6 Ult charge");
+});
+
+test("Goi 2: Blessing 12-slot build cap blocks 13th normal stack and rolls Transcendent cards", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const api = sb.BW2Blessings;
+  const { Creature } = sb.BW2;
+  const wolf = new Creature(500, 500);
+
+  assert.equal(api.MAX_BLESSING_SLOTS, 12);
+  // Add 12 normal stacks (3 each of 4 blessings)
+  const picks = ["atk_up", "hp_up", "crit_up", "atk_speed"];
+  for (const id of picks) {
+    for (let i = 0; i < 3; i++) {
+      const r = wolf.addBlessing(id);
+      assert.equal(r.ok, true, `Adding ${id} stack ${i + 1} succeeds`);
+    }
+  }
+  assert.equal(api.getTotalBlessingPoints(wolf.blessings), 12);
+  assert.equal(api.canAddNormalBlessing(wolf.blessings), false);
+
+  // 13th normal blessing is blocked
+  const blocked = wolf.addBlessing("def_up");
+  assert.equal(blocked.ok, false, "13th normal blessing must be blocked at 12/12 cap");
+  assert.equal(blocked.capped, true);
+
+  // Rolling choices at 12/12 offers only Transcendent cards
+  const rolled = api.rollBlessingChoices(wolf.blessings, 3, () => 0.1);
+  assert.equal(rolled.length, 3);
+  assert.ok(rolled.every((c) => c.isInfinite === true), "At 12/12 normal blessings, draft falls back to Transcendent cards");
+});
+
+test("Goi 2: Wolf AI prioritizes CAST_LIGHTNING on clusters at full HP, avoids Rain spam, and obeys smartly without autonomy loop", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Enemy } = sb.BW2;
+  const wolf = new Creature(500, 500);
+  wolf.alignment = 80; // Good wolf!
+  wolf.activeArchetypeId = "mystic"; // Even Mystic Good wolf with Crest!
+  wolf.equipment.equipped.crest = { uid: "c1", slot: "crest", rarity: "epic", level: 1, stats: {} };
+  wolf.spellKnowledge.rain = 100;
+  wolf.spellKnowledge.lightning = 100;
+  wolf.hp = wolf.maxHp; // 100% HP
+
+  const soloEnemy = new Enemy({ kind: "raider", x: 580, y: 500, waveNumber: 1, sprites: {} });
+  const c1 = new Enemy({ kind: "raider", x: 700, y: 520, waveNumber: 1, sprites: {} });
+  const c2 = new Enemy({ kind: "raider", x: 720, y: 530, waveNumber: 1, sprites: {} });
+  const c3 = new Enemy({ kind: "raider", x: 710, y: 510, waveNumber: 1, sprites: {} });
+
+  // At 100% HP with >= 2 enemies: MUST choose CAST_LIGHTNING (never spam Rain!) targeting the densest cluster!
+  const pickFullHp = wolf.chooseCombatDirectSpell([soloEnemy, c1, c2, c3], null);
+  assert.ok(pickFullHp, "Wolf chooses a combat spell");
+  assert.equal(pickFullHp.spell, "lightning", "Good Mystic wolf at 100% HP prioritizes Lightning over Rain");
+  assert.ok([c1, c2, c3].includes(pickFullHp.target), "Lightning targets the densest 3-enemy cluster rather than isolated enemy");
+
+  // When HP drops below 60%: chooses CAST_RAIN to heal!
+  wolf.hp = Math.round(wolf.maxHp * 0.5);
+  const pickLowHp = wolf.chooseCombatDirectSpell([soloEnemy, c1, c2], null);
+  assert.equal(pickLowHp.spell, "rain", "Wolf prioritizes Rain heal when HP < 60%");
+
+  // Faster Lightning learning: observing God's Lightning from far away still gives +12%, without raising SMASH_BUILDING when hitting enemies
+  wolf.spellKnowledge.lightning = 0;
+  const smashBefore = wolf.weights.SMASH_BUILDING;
+  wolf.observePlayerSpell("lightning", 1200, 1200, { hittingEnemy: true });
+  assert.equal(wolf.spellKnowledge.lightning, 12, "Far God Lightning grants +12% Lightning knowledge");
+  assert.equal(wolf.weights.SMASH_BUILDING, smashBefore, "Enemy-targeted Lightning does not increase SMASH_BUILDING weight");
+
+  // Obedience: refusal on low energy does NOT inflate autonomy; high bond obeys and boosts alignment
+  wolf.personality.autonomy = 50;
+  wolf.energy = 10;
+  wolf.bond = 50;
+  const lowEnergyRes = wolf.receiveGodSuggestion({ kind: "wood", point: { x: 600, y: 500 }, label: "chặt gỗ" });
+  assert.equal(lowEnergyRes.accepted, false, "Refuses when energy < 15");
+  assert.equal(wolf.personality.autonomy, 50, "Refusal must NOT add +2 autonomy spiral");
+
+  wolf.energy = 80;
+  wolf.hunger = 20;
+  wolf.bond = 50;
+  wolf.mood = 80;
+  const alignBefore = wolf.alignment;
+  // Deterministic check with Math.random mocked right below 0.92 floor
+  const origRand = Math.random;
+  try {
+    Math.random = () => 0.91;
+    const combatRes = wolf.receiveGodSuggestion({ kind: "combat", target: soloEnemy, label: "đánh quái" });
+    assert.equal(combatRes.accepted, true, "High-bond / combat command has >= 0.92 obedience probability");
+    assert.ok(wolf.alignment > alignBefore, "Accepting helpful God command shifts alignment positively");
+  } finally {
+    Math.random = origRand;
+  }
+});
+
 
 

@@ -2750,6 +2750,7 @@
       this.mindBlessingsList = document.getElementById("mindBlessingsList");
       this.mindBlessingCount = document.getElementById("mindBlessingCount");
       this.btnDrawBlessing = document.getElementById("btnDrawBlessing");
+      this.btnResetBlessings = document.getElementById("btnResetBlessings");
       this.blessingDraftModal = document.getElementById("blessingDraftModal");
       this.blessingCardsGrid = document.getElementById("blessingCardsGrid");
       this.blessingDraftSub = document.getElementById("blessingDraftSub");
@@ -2965,8 +2966,9 @@
       this.apexUnlockedBox = document.getElementById("apexUnlockedBox");
       this.apexUnlockPct = document.getElementById("apexUnlockPct");
       this.apexUnlockFill = document.getElementById("apexUnlockFill");
-      this.apexManaVal = document.getElementById("apexManaVal");
       this.apexDiamondVal = document.getElementById("apexDiamondVal");
+      this.apexPointsVal = document.getElementById("apexPointsVal");
+      this.btnResetApex = document.getElementById("btnResetApex");
       this.apexUpgradeList = document.getElementById("apexUpgradeList");
       this.equipBadgeCount = document.getElementById("equipBadgeCount");
       this.equipEssenceText = document.getElementById("equipEssenceText");
@@ -3544,36 +3546,52 @@
       if (!c || !api) return;
       const owned = api.sanitizeBlessings(c.blessings);
       const entries = Object.entries(owned);
+      const maxSlots = api.MAX_BLESSING_SLOTS || 12;
+      const totalNormal = typeof api.getTotalBlessingPoints === "function"
+        ? api.getTotalBlessingPoints(owned)
+        : entries.reduce((sum, [, lv]) => sum + lv, 0);
       const infStacks = Math.max(0, Math.floor(Number(c.infinitePowerStacks) || 0));
-      const totalStacks = entries.reduce((sum, [, lv]) => sum + lv, 0) + infStacks;
       const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
-      const mana = Math.floor(this.village ? this.village.mana : 0);
       const essence = Math.floor(c.equipment ? c.equipment.essence : 0);
       const cost = this.getManualBlessingCost();
       const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
       const waveCap = 2;
       const waveLocked = usedWave >= waveCap;
-      const canPay = freeDraws > 0 || (!waveLocked && mana >= cost.mana && essence >= cost.essence);
-      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|inf:${infStacks}|${freeDraws}|${cost.mana}:${cost.essence}|w:${usedWave}|${canPay ? 1 : 0}`;
+      const capLocked = totalNormal >= maxSlots;
+      const canPay = freeDraws > 0 || (!capLocked && !waveLocked && essence >= cost.essence);
+      const canReset = totalNormal > 0 && essence >= 60;
+      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|inf:${infStacks}|${freeDraws}|${cost.essence}|w:${usedWave}|cap:${capLocked ? 1 : 0}|p:${canPay ? 1 : 0}|r:${canReset ? 1 : 0}`;
       if (this._lastBlessingSig === sig) return;
       this._lastBlessingSig = sig;
 
       if (this.mindBlessingCount) {
-        this.mindBlessingCount.textContent = String(totalStacks);
+        this.mindBlessingCount.textContent = String(totalNormal);
+      }
+      if (this.btnResetBlessings) {
+        this.btnResetBlessings.classList.toggle("is-dim", !canReset);
+        this.btnResetBlessings.disabled = totalNormal <= 0;
+        this.btnResetBlessings.title =
+          totalNormal <= 0
+            ? "Chưa có Cổ Ngữ thường nào để tẩy"
+            : `Tẩy ${totalNormal} điểm Cổ Ngữ thường để chọn lại hướng build (tốn 60💎, hoàn lại ${totalNormal} lượt rút miễn phí)`;
       }
       if (this.btnDrawBlessing) {
         if (freeDraws > 0) {
           this.btnDrawBlessing.textContent = freeDraws > 1 ? `🎲 Rút (Miễn phí ×${freeDraws})` : "🎲 Rút (Miễn phí)";
           this.btnDrawBlessing.title = "Lượt rút Cổ Ngữ miễn phí (không tốn tài nguyên và không tính giới hạn đợt)";
           this.btnDrawBlessing.classList.remove("is-dim");
+        } else if (capLocked) {
+          this.btnDrawBlessing.textContent = `🔒 Trần (${totalNormal}/${maxSlots})`;
+          this.btnDrawBlessing.title = `Đã đạt trần ${maxSlots}/${maxSlots} Cổ Ngữ thường — dùng ♻ Tẩy (60💎) để đổi hướng build, hoặc vượt Đợt để nhận Thẻ Siêu Việt!`;
+          this.btnDrawBlessing.classList.add("is-dim");
         } else if (waveLocked) {
           this.btnDrawBlessing.textContent = `🔒 Rút (${usedWave}/${waveCap} Đợt)`;
           this.btnDrawBlessing.title = "Đã dùng hết 2 lượt rút Cổ Ngữ thủ công trong đợt này — vượt qua Đợt quái để mở lại!";
           this.btnDrawBlessing.classList.add("is-dim");
         } else {
           const left = waveCap - usedWave;
-          this.btnDrawBlessing.textContent = `🎲 Rút (${cost.mana}M·${cost.essence}💎 · ${left}/${waveCap})`;
-          this.btnDrawBlessing.title = `Rút Cổ Ngữ thủ công (tối đa 2 lần/đợt, chi phí tăng dần sau mỗi lượt rút): ${cost.mana} Niềm Tin · ${cost.essence} Kim Cương`;
+          this.btnDrawBlessing.textContent = `🎲 Rút (${cost.essence}💎 · ${left}/${waveCap})`;
+          this.btnDrawBlessing.title = `Rút Cổ Ngữ thủ công (tối đa 2 lần/đợt, tối đa ${maxSlots} Cổ Ngữ thường): ${cost.essence} Kim Cương`;
           this.btnDrawBlessing.classList.toggle("is-dim", !canPay);
         }
       }
@@ -3663,7 +3681,8 @@
         this.blessingCardsGrid.appendChild(btn);
       }
       if (this.btnRerollBlessings) {
-        const canReroll = (this.village ? this.village.mana : 0) >= 15;
+        const curDiamond = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
+        const canReroll = curDiamond >= 12;
         this.btnRerollBlessings.classList.toggle("is-dim", !canReroll);
       }
     }
@@ -3676,12 +3695,11 @@
         const cost = this.getManualBlessingCost();
         const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
         const essence = this.creature.equipment ? this.creature.equipment.essence : 0;
-        if (usedWave >= 2 || this.village.mana < cost.mana || essence < cost.essence) {
+        if (usedWave >= 2 || essence < cost.essence) {
           this.sfx.error();
           this.closeBlessingDraft();
           return false;
         }
-        this.village.mana = Math.max(0, this.village.mana - cost.mana);
         this.creature.equipment.essence = Math.max(0, essence - cost.essence);
         this.manualBlessingDraws = Math.max(0, Math.floor(this.manualBlessingDraws || 0)) + 1;
         this.manualBlessingDrawsThisWave = usedWave + 1;
@@ -3707,14 +3725,15 @@
     rerollBlessingDraft() {
       const api = window.BW2Blessings;
       if (!this.blessingDraftOpen || !api) return false;
-      if (!this.village || this.village.mana < 15) {
+      const curDiamond = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
+      if (curDiamond < 12) {
         this.sfx.error();
         if (this.blessingDraftSub) {
-          this.blessingDraftSub.textContent = "Cần 15 Niềm Tin (Mana) để đổi ngẫu nhiên 3 Cổ Ngữ mới!";
+          this.blessingDraftSub.textContent = "Cần 12💎 Kim Cương để đổi ngẫu nhiên 3 Cổ Ngữ mới!";
         }
         return false;
       }
-      this.village.mana = Math.max(0, this.village.mana - 15);
+      this.creature.equipment.essence = Math.max(0, curDiamond - 12);
       const prevIds = this.currentBlessingChoices.map((c) => c.id).join(",");
       let nextChoices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
       for (let attempt = 0; attempt < 3 && nextChoices.map((c) => c.id).join(",") === prevIds; attempt++) {
@@ -3727,12 +3746,12 @@
       return true;
     }
 
-    /** Chi phí rút Cổ Ngữ thủ công tăng theo hàm mũ để chống lạm phát cuối game */
+    /** Chi phí rút Cổ Ngữ thủ công: chỉ tốn Kim Cương (không tốn Mana) để tách biệt rõ vai trò tài nguyên */
     getManualBlessingCost() {
       const draws = Math.max(0, Math.floor(this.manualBlessingDraws || 0));
       return {
-        mana: Math.min(480, Math.round(55 * Math.pow(1.22, draws))),
-        essence: Math.round(25 * Math.pow(1.32, draws)),
+        mana: 0,
+        essence: Math.round(25 * Math.pow(1.3, draws)),
       };
     }
 
@@ -3756,6 +3775,7 @@
 
     triggerManualBlessingDraw() {
       if (this.blessingDraftOpen || this.altarDefeatOpen) return false;
+      const api = window.BW2Blessings;
       const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
       if (freeDraws > 0) {
         return this.openBlessingDraft({
@@ -3763,6 +3783,22 @@
           allowClose: true,
           pendingCost: "free",
         });
+      }
+      const maxSlots = (api && api.MAX_BLESSING_SLOTS) || 12;
+      const totalNormal =
+        api && typeof api.getTotalBlessingPoints === "function"
+          ? api.getTotalBlessingPoints(this.creature.blessings)
+          : 0;
+      if (totalNormal >= maxSlots) {
+        this.sfx.error();
+        this.particles.spawnText(
+          this.creature.x,
+          this.creature.y - this.creature.drawHeight - 16,
+          `Đã đạt trần ${maxSlots}/${maxSlots} Cổ Ngữ! Dùng ♻ Tẩy (60💎) để đổi build.`,
+          "#ffbe78",
+          19
+        );
+        return false;
       }
       const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
       if (usedWave >= 2) {
@@ -3778,22 +3814,69 @@
       }
       const cost = this.getManualBlessingCost();
       const essence = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
-      if (this.village.mana < cost.mana || essence < cost.essence) {
+      if (essence < cost.essence) {
         this.sfx.error();
         this.particles.spawnText(
           this.creature.x,
           this.creature.y - this.creature.drawHeight - 16,
-          `Cần ${cost.mana} Niềm Tin & ${cost.essence}💎 để rút Cổ Ngữ!`,
+          `Cần ${cost.essence}💎 Kim Cương để rút Cổ Ngữ!`,
           "#ff9b8a",
           20
         );
         return false;
       }
       return this.openBlessingDraft({
-        reason: `Rút Cổ Ngữ Thần Lực (trừ ${cost.mana} Niềm Tin & ${cost.essence}💎 khi chọn thẻ · còn ${2 - usedWave}/2 lượt đợt này):`,
+        reason: `Rút Cổ Ngữ Thần Lực (trừ ${cost.essence}💎 khi chọn thẻ · còn ${2 - usedWave}/2 lượt đợt này):`,
         allowClose: true,
         pendingCost: "paid",
       });
+    }
+
+    resetBlessings() {
+      const api = window.BW2Blessings;
+      const c = this.creature;
+      if (!api || !c || this.blessingDraftOpen || this.altarDefeatOpen) return { ok: false };
+      const cleared = typeof api.getTotalBlessingPoints === "function" ? api.getTotalBlessingPoints(c.blessings) : 0;
+      if (cleared <= 0) {
+        this.sfx.error();
+        this.particles.spawnText(c.x, c.y - c.drawHeight - 16, "Chưa có Cổ Ngữ thường nào để tẩy!", "#ffbe78", 19);
+        return { ok: false, reason: "Chưa có Cổ Ngữ thường nào để tẩy!" };
+      }
+      const resetCost = 60;
+      const curDiamond = c.equipment ? c.equipment.essence : 0;
+      if (curDiamond < resetCost) {
+        this.sfx.error();
+        this.particles.spawnText(
+          c.x,
+          c.y - c.drawHeight - 16,
+          `Cần ${resetCost}💎 để Tẩy Cổ Ngữ (hiện ${curDiamond}💎)!`,
+          "#ff9b8a",
+          19
+        );
+        return { ok: false, reason: `Cần ${resetCost}💎 để Tẩy Cổ Ngữ!` };
+      }
+      c.equipment.essence = Math.max(0, curDiamond - resetCost);
+      c.blessings = {};
+      this.freeBlessingDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0)) + cleared;
+      this.manualBlessingDraws = 0;
+      this.manualBlessingDrawsThisWave = 0;
+      c.syncCombatStats(this.village);
+      if (this.sfx) this.sfx.growUp();
+      if (this.particles) {
+        this.particles.spawnRing(c.x, c.y - 18, 132, "#ffe27a");
+        this.particles.spawnText(
+          c.x,
+          c.y - c.drawHeight - 18,
+          `♻ TẨY CỔ NGỮ! Hoàn +${cleared} lượt rút miễn phí`,
+          "#ffe880",
+          22
+        );
+      }
+      c.pushLog(`♻ Tẩy ${cleared} Cổ Ngữ thường (-${resetCost}💎) -> nhận +${cleared} lượt rút miễn phí để đổi build!`);
+      this.saveProgress();
+      this.syncHUD();
+      this.syncBlessingsUI();
+      return { ok: true, cleared, cost: resetCost };
     }
 
     triggerLv7Skill() {
@@ -6334,6 +6417,9 @@
 
       this.village.mana -= 75;
       this.miracleCooldowns.storm = 35;
+      if (this.creature && typeof this.creature.onGodCastSpell === "function") {
+        this.creature.onGodCastSpell(this.particles);
+      }
       this.sfx.thunder();
       this.sfx.warHorn();
       this.skyFlash = 0.36;
@@ -6425,6 +6511,9 @@
 
       this.village.mana -= 95;
       this.miracleCooldowns.goldRain = 45;
+      if (this.creature && typeof this.creature.onGodCastSpell === "function") {
+        this.creature.onGodCastSpell(this.particles);
+      }
       this.sfx.rain();
       this.sfx.growUp();
       this.weather.goldenRainTimer = 8.0;
@@ -6517,6 +6606,9 @@
 
       this.village.mana -= 115;
       this.miracleCooldowns.titan = 55;
+      if (typeof c.onGodCastSpell === "function") {
+        c.onGodCastSpell(this.particles);
+      }
       c.titanTimer = 18.0;
       c.syncGrowthStage(false);
       c.growScale = 1.12;
@@ -7230,6 +7322,9 @@
       if (!this.checkSpellCooldown("rain", x, y)) return false;
       if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return false;
       this.spellCooldowns.rain = SPELL_COOLDOWNS.rain;
+      if (this.creature && typeof this.creature.onGodCastSpell === "function") {
+        this.creature.onGodCastSpell(this.particles);
+      }
 
       this.sfx.rain();
       this.creature.shiftAlignment(+14, this.particles, this.sfx);
@@ -7714,6 +7809,9 @@
       if (!this.checkSpellCooldown("lightning", x, y)) return false;
       if (!this.village.spendManaForSpell("lightning", x, y, this.particles, this.sfx)) return false;
       this.spellCooldowns.lightning = SPELL_COOLDOWNS.lightning;
+      if (this.creature && typeof this.creature.onGodCastSpell === "function") {
+        this.creature.onGodCastSpell(this.particles);
+      }
 
       this.sfx.thunder();
       this.skyFlash = 0.28;
@@ -7876,6 +7974,7 @@
         particles: this.particles,
         sfx: this.sfx,
         village: this.village,
+        hittingEnemy: hitEnemies > 0,
       });
       if (!observedSpell && hitEnemies === 0) {
         this.creature.observePlayerAction("lightning", this.particles);
@@ -7903,6 +8002,9 @@
       }
       this.spellCooldowns.shield = SPELL_COOLDOWNS.shield;
       const c = this.creature;
+      if (c && typeof c.onGodCastSpell === "function") {
+        c.onGodCastSpell(this.particles);
+      }
       const power = this.getDivineSpellPower();
       const nearWolf = Math.hypot(c.x - x, c.y - y) <= 240;
       const healPct = Math.min(0.85, (nearWolf ? 0.35 : 0.2) * (1 + (power - 1) * 0.35));
@@ -7956,6 +8058,9 @@
         return false;
       }
       this.spellCooldowns.meteor = SPELL_COOLDOWNS.meteor;
+      if (this.creature && typeof this.creature.onGodCastSpell === "function") {
+        this.creature.onGodCastSpell(this.particles);
+      }
       this.skyFlash = Math.max(this.skyFlash, 0.55);
       this.triggerShake(13, 0.42);
       this.sfx.thunder();
@@ -8848,6 +8953,13 @@
           this.triggerManualBlessingDraw();
         });
       }
+      if (this.btnResetBlessings) {
+        this.btnResetBlessings.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.resetBlessings();
+        });
+      }
       if (this.btnRerollBlessings) {
         this.btnRerollBlessings.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -9698,6 +9810,24 @@
               "#ff7c61",
               20
             );
+          }
+        });
+      }
+
+      if (this.btnResetApex) {
+        this.btnResetApex.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          const res = this.creature.resetApexUpgrades(this.village, this.particles, this.sfx);
+          if (res.ok) {
+            const warnEl = this.apexUnlockedBox && this.apexUnlockedBox.querySelector(".apex-inline-warn");
+            if (warnEl) warnEl.classList.add("hidden");
+            this.saveProgress();
+            this.syncHUD();
+            this.syncUpgradeUI();
+          } else {
+            this.sfx.error();
+            this.showApexNotice(res.reason);
           }
         });
       }
@@ -11010,11 +11140,17 @@
         return;
       }
 
-      const curMana = Math.floor(this.village.mana || 0);
-      const maxMana = Math.floor(this.village.maxMana || 250);
       const curDiamond = Math.floor((c.equipment && c.equipment.essence) || 0);
-      if (this.apexManaVal) this.apexManaVal.textContent = `${curMana}/${maxMana}`;
+      const totalPoints = typeof c.getTotalApexPoints === "function" ? c.getTotalApexPoints() : 0;
+      const maxPoints = typeof c.getMaxApexPoints === "function" ? c.getMaxApexPoints() : 16;
+      const capReached = totalPoints >= maxPoints;
       if (this.apexDiamondVal) this.apexDiamondVal.textContent = String(curDiamond);
+      if (this.apexPointsVal) this.apexPointsVal.textContent = `${totalPoints}/${maxPoints}`;
+      if (this.btnResetApex) {
+        const canResetApex = totalPoints > 0 && curDiamond >= 80;
+        this.btnResetApex.classList.toggle("is-dim", !canResetApex);
+        this.btnResetApex.disabled = totalPoints <= 0;
+      }
 
       if (!this.apexUpgradeList) return;
       const defs = c.getApexUpgradeDefs();
@@ -11025,25 +11161,31 @@
         const lv = Math.max(0, Math.floor(up[key] || 0));
         const isMax = Boolean(def.maxLevel && lv >= def.maxLevel);
         const cost = c.getApexUpgradeCost(key);
-        const canAfford = !isMax && curMana >= cost.mana && curDiamond >= cost.diamond;
+        const canAfford = !isMax && !capReached && curDiamond >= cost.diamond;
         return { key, def, lv, isMax, cost, canAfford };
       });
 
-      const sig = items.map((it) => `${it.key}:${it.lv}:${it.isMax ? 1 : 0}:${it.canAfford ? 1 : 0}`).join("|");
+      const sig = `${totalPoints}/${maxPoints}|${curDiamond}|` + items.map((it) => `${it.key}:${it.lv}:${it.isMax ? 1 : 0}:${it.canAfford ? 1 : 0}`).join("|");
       if (this._lastApexSig === sig) return;
       this._lastApexSig = sig;
 
       const bonuses = c.getApexBonuses();
       const bonusSummaries = {
-        hp: `Đang cộng: +${bonuses.allyDmgBonusPct}% ST Dân Quân & Tháp Canh · Giảm -${bonuses.auraWeakenPct}% ST quái (240px)`,
-        atk: `Đang cộng: +${bonuses.bossDmgBonusPct}% ST lên Boss & Kraken · -${bonuses.bossDmgReducePct}% ST từ Boss & Xúc Tu`,
-        speed: `Đang cộng: -${bonuses.lv7CdReducePct}% Hồi chiêu Lv 7 · +${bonuses.ultPowerBonusPct}% ST & bán kính Tuyệt Kỹ`,
-        magic: `Đang cộng: -${bonuses.spellCostReducePct}% Mana 4 phép Thần · +${bonuses.harvestBonusPct}% sản lượng Gỗ/Lúa/Đá`,
+        hp: `Đang cộng: +${bonuses.allyDmgBonusPct}% ST Dân Quân & Tháp · -${bonuses.auraWeakenPct}% ST quái`,
+        atk: `Đang cộng: +${bonuses.bossDmgBonusPct}% ST Boss/Kraken · -${bonuses.bossDmgReducePct}% ST nhận`,
+        speed: `Đang cộng: -${bonuses.lv7CdReducePct}% Hồi Lv 7 · +${bonuses.ultPowerBonusPct}% ST & bán kính Tuyệt Kỹ`,
+        magic: `Đang cộng: -${bonuses.spellCostReducePct}% Mana 4 phép · +${bonuses.harvestBonusPct}% sản lượng đảo`,
       };
 
       this.apexUpgradeList.innerHTML = items
         .map(({ key, def, lv, isMax, cost, canAfford }) => {
-          const lvLabel = def.maxLevel ? `Cấp +${lv}/${def.maxLevel}` : `Cấp +${lv}`;
+          const lvLabel = def.maxLevel ? `Lv.${lv}/${def.maxLevel}` : `Lv.${lv}`;
+          const btnDisabled = isMax || capReached;
+          const btnText = isMax
+            ? `★ ĐÃ THỨC TỈNH LV.${def.maxLevel}`
+            : capReached
+              ? `🔒 Đạt trần ${maxPoints}/${maxPoints} điểm`
+              : `⬆ Nâng Cấp (${cost.diamond}💎)`;
           return `
             <div class="apex-card">
               <div class="apex-card-head">
@@ -11052,8 +11194,11 @@
               </div>
               <div class="apex-card-bonus">${bonusSummaries[key]}</div>
               <div class="apex-card-next">Mỗi cấp: ${def.perLevelText}</div>
-              <button class="mythic-btn ${!isMax && canAfford ? "btn-gold" : "is-dim"} apex-card-btn" type="button" data-apex-stat="${key}" ${isMax ? "disabled" : ""}>
-                ${isMax ? "★ TỐI ĐA" : `⬆ Nâng Cấp (${cost.mana}✦ · ${cost.diamond}💎)`}
+              <div class="apex-card-capstone${isMax ? " is-unlocked" : ""}">
+                ★ Thức Tỉnh Lv.8 (${def.capstoneTitle}): ${def.capstoneDesc}
+              </div>
+              <button class="mythic-btn ${!btnDisabled && canAfford ? "btn-gold" : "is-dim"} apex-card-btn" type="button" data-apex-stat="${key}" ${btnDisabled ? "disabled" : ""}>
+                ${btnText}
               </button>
             </div>
           `;
@@ -13474,7 +13619,7 @@
           if (data.creature.spellKnowledge) Object.assign(c.spellKnowledge, data.creature.spellKnowledge);
           if (data.creature.apexUpgrades && typeof data.creature.apexUpgrades === "object") {
             const rawApex = data.creature.apexUpgrades;
-            const safeApexLv = (v) => Math.min(10, Math.max(0, Math.floor(Number(v) || 0)));
+            const safeApexLv = (v) => Math.min(8, Math.max(0, Math.floor(Number(v) || 0)));
             c.apexUpgrades = {
               hp: safeApexLv(rawApex.hp),
               atk: safeApexLv(rawApex.atk),
