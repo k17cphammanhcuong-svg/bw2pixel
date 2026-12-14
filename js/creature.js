@@ -2501,7 +2501,11 @@
 
       if (st.kind === "combat") {
         const activeEnemies = enemies.filter(
-          (e) => e.alive && !e.isHeld && !e.isAirborne && (!island || island.isOnLand(e.x, e.y))
+          (e) =>
+            e.alive &&
+            !e.isHeld &&
+            !e.isAirborne &&
+            (!island || island.isOnLand(e.x, e.y) || (e.isFlying && Math.hypot(e.x - this.x, e.y - this.y) <= 220))
         );
         let target = st.target;
         const maxImpactReach = (st.reach || 70) + 85;
@@ -2535,20 +2539,21 @@
         const totalCritPct = (this.creativity >= 30 ? (this.creativity / 150) * 100 : 0) + (eq.critChance || 0) + feralCrit;
         const isCrit = freeSpark || Math.random() * 100 < totalCritPct;
         const slamBonusMult = st.isHeavySlam ? 1.18 : 1.0;
-        const isRivalDuel = target.kind === "rival_tiger" || target.kind === "rival_bear";
+        const isRivalDuel = Boolean(target.isRivalBeast);
         if (isRivalDuel) {
           this.addUltCharge(6);
           if (particles) {
+            const rivalMeta = global.BW2 && global.BW2.RIVAL_BEAST_META ? global.BW2.RIVAL_BEAST_META[target.kind] : null;
             particles.spawnRing(
               (this.x + target.x) * 0.5,
               (this.y + target.y) * 0.5 - 32,
               74,
-              target.kind === "rival_tiger" ? "#ff9248" : "#8cf4ff"
+              rivalMeta ? rivalMeta.color : "#8cf4ff"
             );
           }
         }
         const apexHit = this.getApexBonuses();
-        const bossHitMult = target.kind === "boss" ? 1 + (apexHit.bossDmgBonusPct || 0) / 100 : 1;
+        const bossHitMult = target.kind === "boss" || target.isRivalBeast ? 1 + (apexHit.bossDmgBonusPct || 0) / 100 : 1;
         const dmg = Math.round(
           (isCrit ? this.atk * ((freeSpark ? 1.85 : 1.55) + (eq.critDmgMultBonus || 0)) : this.atk) *
             slamBonusMult *
@@ -2567,6 +2572,9 @@
             (hasHeavyKnock && Math.random() < 0.25) || st.isHeavySlam ? (st.isHeavySlam ? 0.55 : 0.9) : 0,
           source: "wolf",
           village,
+          creature: this,
+          attacker: this,
+          island,
           onKilled: onEnemyKilled,
         });
         if (target.alive) {
@@ -4749,7 +4757,9 @@
       const workers = adults.filter((v) => v.profession && ["lumberjack", "miner", "farmer", "builder"].includes(v.profession));
       const buildings = village ? village.buildings.filter((b) => b.alive) : [];
       const needBuild = buildings.filter((b) => !b.built || b.hp < b.maxHp);
-      const activeEnemies = enemies.filter((e) => e.alive && !e.isHeld && !e.isAirborne && island.isOnLand(e.x, e.y));
+      const activeEnemies = enemies.filter(
+        (e) => e.alive && !e.isHeld && !e.isAirborne && (island.isOnLand(e.x, e.y) || Boolean(e.isFlying && e.carryingVillager))
+      );
       const isNight = Boolean(sunState && sunState.nightFactor > 0.45);
       const hasCrest = Boolean(this.equipment && this.equipment.equipped.crest);
       const canAskOracle = (this.oracleCooldown || 0) <= 0;
@@ -5434,7 +5444,24 @@
         return;
       }
 
-      // Choáng chiến đấu ngắn (ví dụ: bị Kraken Đập Sóng Đại Dương) — không kích hoạt hồi sức 55% HP
+      // Hiệu ứng Thiêu Đốt (Hổ Thần) & Làm Chậm Băng (Gấu Băng) lên Sói
+      if (this.enemySlowTimer > 0) {
+        this.enemySlowTimer = Math.max(0, this.enemySlowTimer - dt);
+      }
+      if (this.enemyBurnTimer > 0 && !this.isStunned()) {
+        this.enemyBurnTimer = Math.max(0, this.enemyBurnTimer - dt);
+        this._enemyBurnTick = (this._enemyBurnTick || 0) - dt;
+        if (this._enemyBurnTick <= 0) {
+          this._enemyBurnTick = 0.5;
+          const bDmg = Math.max(4, Math.round((this.enemyBurnDps || 12) * 0.5));
+          this.hp = Math.max(1, this.hp - bDmg);
+          if (particles) {
+            particles.spawnText(this.x + (Math.random() - 0.5) * 18, this.y - this.drawHeight * 0.85, `🔥-${bDmg}`, "#ff8248", 18);
+          }
+        }
+      }
+
+      // Choáng chiến đấu ngắn (ví dụ: bị Kraken Đập Sóng hoặc Ưng Bão Lao Kích Lôi Điện) — không kích hoạt hồi sức 55% HP
       if (this.combatStunTimer > 0) {
         this.combatStunTimer = Math.max(0, this.combatStunTimer - dt);
         this.isMoving = false;
@@ -5565,7 +5592,9 @@
 
       // KHÓA CHIẾN ĐẤU TUYỆT ĐỐI SUỐT ĐỢT QUÁI (từ lúc Đợt quái bắt đầu / còn bất kỳ quái nào sống -> tới khi sạch quái!)
       const allAliveEnemies = enemies.filter((e) => e && e.alive && !e.isHeld);
-      const activeEnemies = allAliveEnemies.filter((e) => !e.isAirborne && island.isOnLand(e.x, e.y));
+      const activeEnemies = allAliveEnemies.filter(
+        (e) => !e.isAirborne && (island.isOnLand(e.x, e.y) || Boolean(e.isFlying && e.carryingVillager))
+      );
       const combatLocked = waveState === "ACTIVE" || allAliveEnemies.length > 0;
       this.waveCombatLock = combatLocked;
 
@@ -6491,7 +6520,8 @@
 
       // Chỉ khi COMBAT mới chạy nhanh; mọi trạng thái sinh hoạt khác đều bước đi từ tốn, uy nghiêm!
       const isCombat = this.aiState === "COMBAT";
-      const effSpd = isCombat ? spd : Math.min(spd, this.getRegalWalkSpeed(1.05));
+      const slowDebuffMult = this.enemySlowTimer > 0 ? Math.max(0.5, 1 - (this.enemySlowPct || 30) / 100) : 1;
+      const effSpd = (isCombat ? spd : Math.min(spd, this.getRegalWalkSpeed(1.05))) * slowDebuffMult;
 
       const vx = (dx / dist) * effSpd;
       const vy = (dy / dist) * effSpd;

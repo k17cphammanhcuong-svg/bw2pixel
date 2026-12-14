@@ -744,6 +744,11 @@
       } = ctxObj;
 
       if (!this.alive) return;
+      if (this.isKidnapped) {
+        this.animTime = (this.animTime || 0) + dt * 2.2;
+        this.isMoving = true;
+        return;
+      }
       // Hiệu ứng Trường Học: +20% tốc độ làm việc cơ bản + 10% mỗi cấp Trường học (Lv 1 -> 1.2x, Lv 2 -> 1.3x, Lv 3 -> 1.4x)
       let schoolBonus = 0;
       let builtSchools = null;

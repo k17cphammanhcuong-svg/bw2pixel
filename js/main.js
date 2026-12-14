@@ -3099,7 +3099,9 @@
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
-      // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — Hổ Thần / Gấu Băng)
+      this.krakenStalkCooldown = 140 + Math.random() * 50;
+      this.krakenStalkWaitTimer = 0;
+      // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — 6 Thần Thú Huyền Thoại)
       this.rivalDuel = null;
       this.rivalDuelCooldown = 220 + Math.random() * 60;
       this._lastRivalDuelKind = null;
@@ -7589,8 +7591,8 @@
       const diamondLuckMult = (1 + diamondLuckPct / 100) * nightmareDiaMult;
       const rareLuckBonus = blLoot ? blLoot.rareDropBonus || 0 : 0;
 
-      // Mục 2: Thưởng đặc biệt khi hạ Thần Thú Địch từ Đảo Láng Giềng (Hổ Lửa / Gấu Băng)
-      if (enemy.kind === "rival_tiger" || enemy.kind === "rival_bear") {
+      // Mục 2: Thưởng đặc biệt khi hạ 1 trong 6 Thần Thú Địch
+      if (enemy.isRivalBeast) {
         const rivalDiamonds = Math.round(22 * diamondLuckMult);
         this.creature.equipment.essence = (this.creature.equipment.essence || 0) + rivalDiamonds;
         this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 30;
@@ -7602,11 +7604,10 @@
             onSpawnFeast: (fx, fy) => this.spawnResource("feast", fx, fy, true),
           });
         }
-        const rivalBanner =
-          enemy.kind === "rival_tiger"
-            ? `🔥 HẠ HỔ LỬA VÔ DIỆN! +${rivalDiamonds}💎 · +30 Uy Danh · Cổ Vật Thần Thú Địch!`
-            : `❄️ HẠ GẤU BĂNG BẮC CỰC! +${rivalDiamonds}💎 · +30 Uy Danh · Cổ Vật Thần Thú Địch!`;
-        this.particles.spawnRing(enemy.x, enemy.y - 12, 165, enemy.kind === "rival_tiger" ? "#ff8240" : "#7cf5ff");
+        const rMeta = global.BW2 && global.BW2.RIVAL_BEAST_META ? global.BW2.RIVAL_BEAST_META[enemy.kind] : null;
+        const rTitle = rMeta ? rMeta.label.toUpperCase() : (enemy.def && enemy.def.name ? enemy.def.name.toUpperCase() : "THẦN THÚ ĐỊCH");
+        const rivalBanner = `🏆 HẠ ${rTitle}! +${rivalDiamonds}💎 · +30 Uy Danh · Cổ Vật Thần Thú Địch!`;
+        this.particles.spawnRing(enemy.x, enemy.y - 12, 165, rMeta ? rMeta.color : "#7cf5ff");
         this.particles.spawnText(enemy.x, enemy.y - 68, rivalBanner, "#ffe87a", 24);
         this.creature.pushLog(rivalBanner);
       }
@@ -7856,6 +7857,8 @@
             stunDuration: 1.0,
             source: "lightning",
             village: this.village,
+            creature: this.creature,
+            island: this.island,
             onKilled: (en, src) => this.handleEnemyKilled(en, src),
           });
           if (isWetOrSea) {
@@ -7890,6 +7893,8 @@
                 stunDuration: 0.7,
                 source: "lightning",
                 village: this.village,
+                creature: this.creature,
+                island: this.island,
                 onKilled: (en, src) => this.handleEnemyKilled(en, src),
               });
               this.particles.spawnText(sec.x, sec.y - (sec.drawHeight || 28) - 22, "⚡ SÉT LAN!", "#7cf5ff", 20);
@@ -8086,6 +8091,8 @@
             stunDuration: 1.1,
             source: "meteor",
             village: this.village,
+            creature: this.creature,
+            island: this.island,
             onKilled: (killedEn, src) => this.handleEnemyKilled(killedEn, src),
           });
           hitEnemies++;
@@ -8557,8 +8564,8 @@
           this.setToolPopupOpen(false);
         }
 
-        // Giải cứu tức thì khi Sói 4 chân đang bị xúc tu Kraken quấn giữ -> Bàn Tay Thần nhấc Sói lên bờ an toàn!
-        if (this.tryRescueWolfWithHand(w.x, w.y)) {
+        // Giải cứu tức thì khi Sói 4 chân bị Kraken quấn hoặc tát Yêu Điểu Hải Tặc đang bay bắt dân!
+        if (this.tryRescueWolfWithHand(w.x, w.y) || this.trySlapFlyingEnemyWithHand(w.x, w.y, false)) {
           return;
         }
 
@@ -9269,8 +9276,8 @@
             return;
           }
 
-          // 3. Chế độ Bàn Tay: ưu tiên giải cứu Sói bị Kraken quấn trước, rồi mới nhặt vật nhỏ/quái/rương
-          if (this.tryRescueWolfWithHand(w.x, w.y, true)) {
+          // 3. Chế độ Bàn Tay: ưu tiên giải cứu Sói bị Kraken quấn hoặc vỗ Yêu Điểu bắt dân trước, rồi mới nhặt vật nhỏ/quái/rương
+          if (this.tryRescueWolfWithHand(w.x, w.y, true) || this.trySlapFlyingEnemyWithHand(w.x, w.y, true)) {
             this._touchState.mode = "none";
             return;
           }
@@ -11693,24 +11700,27 @@
         creatureAtk: this.creature ? this.creature.atk : 25,
         creatureMaxHp: this.creature ? this.creature.maxHp : 180,
         krakenKilled: this.krakenKilled || 0,
+        elapsedMinutes: (this.elapsed || 0) / 60,
         difficulty: this.difficulty || "normal",
       });
       if (this.sfx) this.sfx.warHorn();
       this.triggerShake(8, 0.3);
+      const scaleTag = `×${(this.kraken.sizeScale || 1).toFixed(2)}`;
       if (this.particles) {
-        this.particles.spawnRing(waterX, waterY, 125, "#a855f7");
-        this.particles.spawnText(
-          waterX,
-          waterY - 82,
-          hasUpgradedDock
-            ? "🐙 THỦY QUÁI ĐẠI DƯƠNG ĐANG TRỒI LÊN! (+1.5s cảnh báo Bến Thuyền)"
-            : "🐙 THỦY QUÁI ĐẠI DƯƠNG ĐANG TRỒI LÊN!",
-          "#ffd86b",
-          25
-        );
+        this.particles.spawnRing(waterX, waterY, Math.round(125 * (this.kraken.sizeScale || 1)), "#a855f7");
+        const alertMsg = info.stalkAlert
+          ? `🐙 KRAKEN ĐANG RÌNH SĂN SÓI THẦN! (${scaleTag})`
+          : hasUpgradedDock
+            ? `🐙 KRAKEN CỔ ĐẠI (${scaleTag}) ĐANG TRỒI LÊN! (+1.5s cảnh báo Bến Thuyền)`
+            : `🐙 KRAKEN CỔ ĐẠI (${scaleTag}) ĐANG TRỒI LÊN!`;
+        this.particles.spawnText(waterX, waterY - 82, alertMsg, "#ffd86b", 25);
       }
       if (this.creature) {
-        this.creature.pushLog("🐙 Mặt biển xoáy dữ dội — Thủy Quái Kraken khổng lồ đang trồi lên!");
+        this.creature.pushLog(
+          info.stalkAlert
+            ? `🐙 Kraken Cổ Đại (${scaleTag}) đang rình săn Sói Thần ngay sát mép bờ!`
+            : `🐙 Mặt biển xoáy dữ dội — Thủy Quái Kraken (${scaleTag}) khổng lồ đang trồi lên!`
+        );
       }
       return this.kraken;
     }
@@ -11726,19 +11736,62 @@
       return true;
     }
 
-    /** Thưởng lớn khi Sói 2 chân (Lv 7–10) đánh lui Thủy Quái Kraken: +60 Lúa, +35 Đá, +25💎, +3% Lớn & 1 Ấn Ký Hiếm/Sử Thi */
+    /** Dùng Bàn Tay Thần tát/chạm vào Quái Bay Bắt Dân (harpy_raider) để đánh rơi & giải cứu dân tức thì */
+    trySlapFlyingEnemyWithHand(wx, wy, isTouch = false) {
+      if (!this.waves) return false;
+      const enemies = this.waves.getAliveEnemies();
+      const hitRad = isTouch ? 74 : 58;
+      let best = null;
+      let bestDist = hitRad;
+      for (const e of enemies) {
+        if (!e || !e.alive || !e.isFlying) continue;
+        const ey = e.y - (e.z || 0) - (e.drawHeight || 42) * 0.45;
+        const d = Math.hypot(wx - e.x, wy - ey);
+        const dGround = Math.hypot(wx - e.x, wy - e.y);
+        const dEff = Math.min(d, dGround);
+        if (dEff <= bestDist) {
+          bestDist = dEff;
+          best = e;
+        }
+      }
+      if (!best) return false;
+      if (this.sfx) this.sfx.slap();
+      if (this.particles) {
+        this.particles.spawnRing(best.x, best.y - (best.z || 0) - 18, 48, "#ffe27a");
+      }
+      best.takeDamage(26, {
+        particles: this.particles,
+        sfx: null,
+        knockVx: (best.x >= wx ? 1 : -1) * 140,
+        knockVy: -40,
+        stunDuration: 0.7,
+        source: "hand",
+        village: this.village,
+        creature: this.creature,
+        island: this.island,
+        onKilled: (en, src) => this.handleEnemyKilled(en, src),
+      });
+      this.syncHUD();
+      return true;
+    }
+
+    /** Thưởng lớn khi Sói 2 chân đánh lui Thủy Quái Kraken (nhân theo sizeScale + +35 Uy Danh + chắc chắn rớt Ấn Ký Hiếm/Sử Thi/Thần Thoại) */
     handleKrakenDefeated(kraken) {
       if (!kraken) return;
       this.krakenKilled = (this.krakenKilled || 0) + 1;
       this.recordKrakenDefeated();
       this.advanceTutorialStep(4);
       const killTier = this.krakenKilled;
+      const kScale = Math.max(1, Number(kraken.sizeScale) || 1);
+      const scaleRewardMult = 0.95 + kScale * 0.45;
       const bonusDiamonds = Math.min(60, killTier * 10);
-      const totalDiamonds = this.applyNightmareDiamondBonus(25 + bonusDiamonds);
+      const baseDiamonds = this.applyNightmareDiamondBonus(25 + bonusDiamonds);
+      const totalDiamonds = Math.round(baseDiamonds * scaleRewardMult);
       const bonusStone = killTier * 15;
-      const totalStone = 35 + bonusStone;
+      const totalStone = Math.round((35 + bonusStone) * scaleRewardMult);
       this.village.addGrain(60, { skipMultiplier: true });
       this.village.addStone(totalStone);
+      this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 35;
       if (this.creature && this.creature.equipment) {
         this.creature.equipment.essence = (this.creature.equipment.essence || 0) + totalDiamonds;
       }
@@ -11748,30 +11801,33 @@
           this.creature.recordHelpfulAction("DEFEND_VILLAGE", "đánh bại Thủy Quái Kraken");
         }
       }
+      let droppedRarity = "rare";
       if (this.creature && this.creature.equipment && typeof this.creature.equipment.createItem === "function") {
-        const rarity = Math.random() < (killTier >= 3 ? 0.65 : 0.45) ? "epic" : "rare";
-        const item = this.creature.equipment.createItem({ rarity });
+        droppedRarity = kScale >= 1.35 ? "mythic" : Math.random() < (killTier >= 3 ? 0.65 : 0.45) ? "epic" : "rare";
+        const item = this.creature.equipment.createItem({ rarity: droppedRarity });
         if (item && LootDrop) {
           this.lootDrops.push(new LootDrop({ item, x: kraken.shoreX, y: kraken.shoreY }));
         }
       }
+      const rarityLabel = droppedRarity === "mythic" ? "THẦN THOẠI" : droppedRarity === "epic" ? "Sử Thi" : "Hiếm";
       if (this.sfx) this.sfx.victory();
       this.triggerShake(12, 0.38);
       if (this.particles) {
-        this.particles.spawnRing(kraken.shoreX, kraken.shoreY, 155, "#ffe880");
+        this.particles.spawnRing(kraken.shoreX, kraken.shoreY, Math.round(155 * kScale), "#ffe880");
         this.particles.spawnText(
           kraken.shoreX,
           kraken.shoreY - 82,
-          `🏆 ĐÁNH LUI KRAKEN #${killTier}! +60 Lúa · +${totalStone} Đá · +${totalDiamonds}💎 · +3% Lớn · Rớt Ấn Ký!`,
+          `🏆 HẠ KRAKEN ×${kScale.toFixed(2)} #${killTier}! +${totalStone} Đá · +${totalDiamonds}💎 · +35 Uy Danh · Ấn Ký ${rarityLabel}!`,
           "#ffe880",
           25
         );
       }
       if (this.creature) {
         this.creature.pushLog(
-          `🏆 Đánh lui Thủy Quái Kraken lần #${killTier}! (+60 Lúa, +${totalStone} Đá, +${totalDiamonds}💎, +3% Lớn & rớt 1 Ấn Ký)`
+          `🏆 Đánh lui Kraken Cổ Đại (×${kScale.toFixed(2)}) lần #${killTier}! (+60 Lúa, +${totalStone} Đá, +${totalDiamonds}💎, +35 Uy Danh, +3% Lớn & rớt 1 Ấn Ký ${rarityLabel})`
         );
       }
+      this.checkImpressivenessMilestones();
       this.saveProgress();
       this.syncHUD();
       this.syncEquipmentUI();
@@ -12280,17 +12336,23 @@
       }
       if (!Enemy || !this.creature) return null;
 
-      const kind =
-        opts.kind === "rival_tiger" || opts.kind === "rival_bear"
-          ? opts.kind
-          : this._lastRivalDuelKind === "rival_tiger"
-            ? "rival_bear"
-            : this._lastRivalDuelKind === "rival_bear"
-              ? "rival_tiger"
-              : Math.random() < 0.5
-                ? "rival_tiger"
-                : "rival_bear";
+      const rivalPool =
+        global.BW2 && Array.isArray(global.BW2.RIVAL_BEAST_KINDS) && global.BW2.RIVAL_BEAST_KINDS.length > 0
+          ? global.BW2.RIVAL_BEAST_KINDS
+          : ["rival_tiger", "rival_bear"];
+      const rivalMetaMap = (global.BW2 && global.BW2.RIVAL_BEAST_META) || {};
+      let kind = opts.kind && rivalPool.includes(opts.kind) ? opts.kind : null;
+      if (!kind) {
+        const candidates = rivalPool.filter((k) => k !== this._lastRivalDuelKind);
+        const pickFrom = candidates.length > 0 ? candidates : rivalPool;
+        kind = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      }
       this._lastRivalDuelKind = kind;
+      const meta = rivalMetaMap[kind] || {
+        label: kind === "rival_tiger" ? "🔥 Hổ Thần" : "❄️ Gấu Băng",
+        color: kind === "rival_tiger" ? "#ff9248" : "#7cf5ff",
+        secondary: "#ffe27a",
+      };
 
       const spot = this.pickRivalDuelSpot();
       const duelMaxHp = Math.max(480, Math.round((this.creature.maxHp || 260) * 1.45));
@@ -12310,11 +12372,13 @@
       });
       beast.facing = this.creature.x < spot.x ? -1 : 1;
 
-      const rivalLabel = kind === "rival_tiger" ? "🔥 Hổ Thần" : "❄️ Gấu Băng";
+      const rivalLabel = meta.label;
       this.rivalDuel = {
         state: "challenge", // "challenge" | "active" | "leaving"
         kind,
         rivalLabel,
+        auraColor: meta.color,
+        secondaryColor: meta.secondary || "#ffe27a",
         beast,
         arenaX: spot.x,
         arenaY: spot.y,
@@ -12328,11 +12392,11 @@
       };
 
       if (this.particles) {
-        const ringCol = kind === "rival_tiger" ? "#ff9248" : "#7cf5ff";
+        const ringCol = meta.color || "#ff9248";
         this.particles.spawnRuneCircle(spot.x, spot.y, {
           radius: 175,
           color: ringCol,
-          secondary: "#ffe27a",
+          secondary: meta.secondary || "#ffe27a",
           duration: 3.2,
           glyphs: 12,
           starPoints: 8,
@@ -12384,7 +12448,7 @@
         this.particles.spawnRuneCircle(d.arenaX, d.arenaY, {
           radius: d.arenaRadius,
           color: "#ffe27a",
-          secondary: d.kind === "rival_tiger" ? "#ff7c38" : "#7cf5ff",
+          secondary: d.auraColor || "#7cf5ff",
           duration: 3.0,
           glyphs: 14,
           starPoints: 8,
@@ -12651,7 +12715,7 @@
               vx: (Math.random() - 0.5) * 24,
               vy: -45 - Math.random() * 55,
               size: 4,
-              color: d.outcome === "win" ? "#ffe880" : d.kind === "rival_tiger" ? "#ff9248" : "#8cf4ff",
+              color: d.outcome === "win" ? "#ffe880" : d.auraColor || "#8cf4ff",
               life: 0.65,
             });
           }
@@ -12670,15 +12734,9 @@
       const ry = Math.round(rx * 0.68);
       const cx = Math.round(d.arenaX);
       const cy = Math.round(d.arenaY);
-      const isTiger = d.kind === "rival_tiger";
-      const mainCol = d.state === "active"
-        ? d.duelHonorable
-          ? "#ffe27a"
-          : "#ff6647"
-        : isTiger
-          ? "#ff9648"
-          : "#7cf5ff";
-      const subCol = isTiger ? "#ff7c38" : "#7cf5ff";
+      const rCol = d.auraColor || (d.kind === "rival_tiger" ? "#ff9648" : "#7cf5ff");
+      const mainCol = d.state === "active" ? (d.duelHonorable ? "#ffe27a" : "#ff6647") : rCol;
+      const subCol = rCol;
       const pulse = 0.55 + 0.45 * Math.sin(this.elapsed * 3.6);
 
       ctx.save();
@@ -13936,6 +13994,8 @@
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
+      this.krakenStalkCooldown = 140 + Math.random() * 50;
+      this.krakenStalkWaitTimer = 0;
       this.rivalDuel = null;
       this.rivalDuelCooldown = 220 + Math.random() * 60;
       this.setWorkforceAuto(false, true);
@@ -14370,7 +14430,8 @@
             this.sfx,
             this.village,
             (en, src) => this.handleEnemyKilled(en, src),
-            aliveEnemies
+            aliveEnemies,
+            this.creature
           );
           if (!alive) this.projectiles.splice(i, 1);
         }
@@ -14623,9 +14684,10 @@
         }
         // Kiểm tra vượt mốc Độ Tráng Lệ (Black & White 2: dân đảo lân cận mộ danh tới nhập làng + thưởng)
         this.checkImpressivenessMilestones();
-        // Thủy Quái rình rập Bến Thuyền: giảm tốc độ tăng động tĩnh thụ động xuống 1/3 để không làm phiền liên tục (và tạm dừng khi Bình Yên)
+        // Thủy Quái rình rập Bến Thuyền + Cơ chế Kraken Rình Săn Sói Chủ Động (140–190s)
         const peaceActiveNow = Boolean(this.peacePause && this.difficulty !== "nightmare");
-        if (!hasActiveBossOrKraken && !peaceActiveNow && this.village) {
+        const duelBusyNow = Boolean(this.rivalDuel && this.rivalDuel.state === "active");
+        if (!hasActiveBossOrKraken && !peaceActiveNow && !duelBusyNow && this.village) {
           const builtDocks = this.village.buildings.filter((b) => b.alive && b.built && b.type === "dock");
           if (builtDocks.length > 0) {
             const isNightSea = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
@@ -14635,6 +14697,28 @@
               this.seaDisturbance = 0;
               const targetDock = builtDocks[Math.floor(Math.random() * builtDocks.length)];
               this.spawnKrakenNear({ shoreX: targetDock.x, shoreY: targetDock.y });
+            }
+          }
+          // Kraken chủ động rình săn Sói khi không trong Bình Yên / Đấu 1v1 và chưa có Kraken sống
+          if ((!this.kraken || !this.kraken.alive) && this.creature && !this.creature.isStunned()) {
+            this.krakenStalkCooldown = Math.max(
+              0,
+              (Number.isFinite(this.krakenStalkCooldown) ? this.krakenStalkCooldown : 165) - dt
+            );
+            if (this.krakenStalkCooldown <= 0) {
+              const wolfField =
+                this.island && typeof this.island.getIslandField === "function"
+                  ? this.island.getIslandField(this.creature.x, this.creature.y)
+                  : 0;
+              this.krakenStalkWaitTimer = (this.krakenStalkWaitTimer || 0) + dt;
+              if (wolfField >= 0.72 || this.krakenStalkWaitTimer >= 30) {
+                const ang = Math.atan2(this.creature.y - this.island.centerY, this.creature.x - this.island.centerX);
+                const shoreX = this.island.centerX + Math.cos(ang) * this.island.radiusX * 0.96;
+                const shoreY = this.island.centerY + Math.sin(ang) * this.island.radiusY * 0.96;
+                this.spawnKrakenNear({ shoreX, shoreY, stalkAlert: true });
+                this.krakenStalkCooldown = 140 + Math.random() * 50;
+                this.krakenStalkWaitTimer = 0;
+              }
             }
           }
         }
@@ -14742,12 +14826,8 @@
       const candidates = [];
       const boss = this.waves.getActiveBoss();
       if (boss) {
-        const bossLbl =
-          boss.kind === "rival_tiger"
-            ? "🔥 HỔ LỬA"
-            : boss.kind === "rival_bear"
-              ? "❄️ GẤU BĂNG"
-              : "👹 BOSS";
+        const bMeta = global.BW2 && global.BW2.RIVAL_BEAST_META ? global.BW2.RIVAL_BEAST_META[boss.kind] : null;
+        const bossLbl = bMeta ? bMeta.shortLabel : "👹 BOSS";
         candidates.push({ id: "boss", kind: "boss", x: boss.x, y: boss.y - 30, label: bossLbl });
       }
       const predators = typeof this.waves.getAliveSeaPredators === "function" ? this.waves.getAliveSeaPredators() : [];

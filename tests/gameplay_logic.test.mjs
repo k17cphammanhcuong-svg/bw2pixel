@@ -51,6 +51,7 @@ function loadBrowserScripts(scriptFiles) {
           save() {},
           restore() {},
           translate() {},
+          scale() {},
           rotate() {},
           drawImage() {},
           setLineDash() {},
@@ -1551,8 +1552,10 @@ test("KrakenBoss dynamic HP/slap scaling, Enrage (-35% armor vs x2 Lightning), i
     creatureMaxHp: 1200,
     krakenKilled: 3,
   });
-  // baseHp = 520 + 1440 + 840 = 2800; scaleByWolf = round(180*18 + 1200*1.35) = 4860 -> 4860
-  assert.equal(kLate.maxHp, 4860);
+  // baseHp = 520 + 1440 + 840 = 2800; scaleByWolf = round(180*18 + 1200*1.35) = 4860
+  // Gói 3 sizeScale = 1 + 0*0.035 + 3*0.08 = 1.24 -> round(4860 * 1.24) = 6026
+  assert.equal(kLate.sizeScale, 1.24);
+  assert.equal(kLate.maxHp, Math.round(4860 * 1.24));
 
   // 2. Enrage at <= 50% HP: -35% normal armor, Lightning x2 armor-piercing
   const wolf = new Creature(260, 220);
@@ -2728,6 +2731,205 @@ test("Goi 2: Wolf AI prioritizes CAST_LIGHTNING on clusters at full HP, avoids R
     Math.random = origRand;
   }
 });
+
+test("Gói 3: Harpy Raider spawns from Wave 3+, kidnaps villagers, and drops them safely with +10M/+6💎 on hit", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Enemy, Villager, TownAltar, VillageManager, Creature, WaveManager, ENEMY_DEFS } = sb.BW2;
+
+  assert.ok(ENEMY_DEFS.harpy_raider, "ENEMY_DEFS must contain harpy_raider");
+  assert.equal(ENEMY_DEFS.harpy_raider.isFlying, true);
+  assert.equal(ENEMY_DEFS.harpy_raider.maxHp, 68);
+  assert.equal(ENEMY_DEFS.harpy_raider.speed, 108);
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    radiusX: 360,
+    radiusY: 260,
+    isOnLand: (x, y) => Math.hypot((x - 500) / 360, (y - 500) / 260) <= 1.0,
+    getIslandField: (x, y) => Math.hypot((x - 500) / 360, (y - 500) / 260),
+    getRandomWalkablePoint: () => ({ x: 500, y: 500 }),
+  };
+
+  // Wave 3 spawns at least 1 harpy_raider; Wave 9 spawns 3
+  const wm = new WaveManager(island);
+  wm.waveNumber = 3;
+  wm.activeBeach = wm.beaches[0];
+  wm.spawnWaveEnemies();
+  assert.equal(wm.enemies.filter((e) => e.kind === "harpy_raider").length, 1, "Wave 3 spawns 1 harpy_raider");
+
+  wm.enemies = [];
+  wm.waveNumber = 9;
+  wm.activeBeach = wm.beaches[0];
+  wm.spawnWaveEnemies();
+  assert.equal(wm.enemies.filter((e) => e.kind === "harpy_raider").length, 3, "Wave 9 caps harpy_raider count at 3");
+
+  // Kidnap & rescue flow
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(500, 500);
+  const v = new Villager({ id: "kidnap_v1", gender: "female", x: 540, y: 500 });
+  const harpy = new Enemy({ kind: "harpy_raider", x: 550, y: 500, sprites: wm.sprites });
+
+  // Harpy flies within 34px and grabs villager
+  harpy.update(0.2, { island, creature: wolf, villagers: [v], village, resources: [] });
+  assert.equal(harpy.carryingVillager, v, "Harpy grabs nearby villager");
+  assert.equal(v.isKidnapped, true, "Villager marked isKidnapped");
+  assert.ok(harpy.z >= 10, "Harpy hovers above ground");
+
+  // Villager update skips normal movement while kidnapped
+  const vxBefore = v.x;
+  v.update(0.5, { island, creature: wolf, villagers: [v], village, resources: [], enemies: [harpy] });
+  assert.equal(v.x, vxBefore, "Kidnapped villager does not walk away on its own");
+
+  // Hitting Harpy (e.g., Watchtower or Hand slap) immediately drops villager safely + awards +10M & +6💎
+  const manaBefore = village.mana;
+  const diaBefore = wolf.equipment.essence || 0;
+  harpy.takeDamage(20, { source: "tower", village, creature: wolf, island });
+  assert.equal(harpy.carryingVillager, null, "Harpy immediately drops villager on hit");
+  assert.equal(v.isKidnapped, false, "Villager is no longer kidnapped");
+  assert.equal(v.z, 0, "Villager safely returned to z = 0");
+  assert.equal(v.alive, true, "Rescued villager survives");
+  assert.equal(village.mana, manaBefore + 10, "Rescue awards +10 Mana");
+  assert.equal(wolf.equipment.essence, diaBefore + 6, "Rescue awards +6 Diamonds");
+
+  // If Harpy escapes off-island edge carrying a villager -> villager dies and harpy leaves
+  const v2 = new Villager({ id: "kidnap_v2", gender: "male", x: 960, y: 500 });
+  const harpy2 = new Enemy({ kind: "harpy_raider", x: 965, y: 500, sprites: wm.sprites });
+  harpy2.carryingVillager = v2;
+  v2.isKidnapped = true;
+  harpy2.escapePoint = { x: 1050, y: 500 };
+  harpy2.update(0.1, { island, creature: wolf, villagers: [v2], village, resources: [] });
+  assert.equal(v2.alive, false, "Escaping off island edge kills kidnapped villager");
+  assert.equal(harpy2.alive, false, "Harpy despawns after escaping with villager");
+});
+
+test("Gói 3: All 6 Rival Beasts are valid bosses with unique skills (Reflect, Stun Dive, Frenzy, Charge, Burn, Slow)", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Enemy, Creature, TownAltar, VillageManager, RIVAL_BEAST_KINDS, createEnemySprites } = sb.BW2;
+
+  assert.equal(RIVAL_BEAST_KINDS.length, 6, "Must have 6 Rival Beasts");
+  const expectedKinds = [
+    "rival_tiger",
+    "rival_bear",
+    "rival_shadow_wolf",
+    "rival_storm_hawk",
+    "rival_stone_turtle",
+    "rival_crimson_boar",
+  ];
+  assert.deepEqual([...RIVAL_BEAST_KINDS], expectedKinds);
+
+  const sprites = createEnemySprites();
+  const mockCtx = sb.document.createElement("canvas").getContext("2d");
+  const island = { centerX: 500, centerY: 500, isOnLand: () => true, getIslandField: () => 0.3 };
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+
+  const mockMasterCanvas = sb.document.createElement("canvas");
+  mockMasterCanvas.width = 3072;
+  mockMasterCanvas.height = 1792;
+  const mockAssets = { get: (k) => (k === "wolf_good_master" ? { canvas: mockMasterCanvas, width: 3072, height: 1792 } : null) };
+  for (const kind of expectedKinds) {
+    assert.ok(sprites[kind], `Sprite must exist for ${kind}`);
+    const beast = new Enemy({ kind, x: 520, y: 500, isDuelBoss: true, sprites });
+    assert.equal(beast.isRivalBeast, true, `${kind} must have isRivalBeast === true`);
+    assert.equal(beast.isBossLike(), true, `${kind} must have isBossLike() === true`);
+    assert.doesNotThrow(() => beast.render(mockCtx, mockAssets, false), `${kind} renders cleanly`);
+  }
+
+  // 1. Huyền Vũ Thạch Quy: Giáp Phản Đòn reduces incoming damage by 45% & reflects 35% melee damage back
+  const wolf = new Creature(500, 500);
+  wolf.growth = 60;
+  wolf.syncCombatStats(village);
+  wolf.hp = wolf.maxHp;
+  const turtle = new Enemy({ kind: "rival_stone_turtle", x: 540, y: 500, isDuelBoss: true, sprites });
+  turtle.reflectShieldTimer = 3.5;
+  const turtleHpBefore = turtle.hp;
+  const wolfHpBefore = wolf.hp;
+  turtle.takeDamage(100, { source: "wolf", attacker: wolf, village });
+  assert.equal(turtle.hp, turtleHpBefore - 55, "Stone Turtle reflect shield reduces incoming damage by 45% (100 -> 55)");
+  assert.ok(wolf.hp < wolfHpBefore, "Stone Turtle reflect shield reflects 35% melee damage back to attacker");
+
+  // 2. Ưng Bão Thần: Lao Kích Lôi Điện stuns Wolf for 0.8s
+  const hawk = new Enemy({ kind: "rival_storm_hawk", x: 580, y: 500, isDuelBoss: true, sprites });
+  hawk.bossCastState = "storm_dive";
+  hawk.bossCastDuration = 0.9;
+  hawk.bossCastTimer = 0.05;
+  hawk.diveTarget = { x: wolf.x, y: wolf.y };
+  wolf.combatStunTimer = 0;
+  hawk.update(0.1, { island, creature: wolf, villagers: [], village, resources: [] });
+  assert.ok(wolf.combatStunTimer >= 0.8, "Storm Hawk dive applies 0.8s stun to Wolf");
+
+  // 3. Sói Bóng Đêm: Hú Bóng Đêm activates 4s frenzy (+40% attack speed)
+  const shadowWolf = new Enemy({ kind: "rival_shadow_wolf", x: 540, y: 500, isDuelBoss: true, sprites });
+  shadowWolf.bossCastState = "shadow_howl";
+  shadowWolf.bossCastTimer = 0.05;
+  shadowWolf.update(0.1, { island, creature: wolf, villagers: [], village, resources: [] });
+  assert.equal(shadowWolf.shadowFrenzyTimer, 4.0, "Shadow Wolf howl grants 4s frenzy");
+
+  // 4. Huyết Trư Cổ Thú: Húc Cuồng Nộ starts high-speed charge dash
+  const boar = new Enemy({ kind: "rival_crimson_boar", x: 600, y: 500, isDuelBoss: true, sprites });
+  boar.bossCastState = "boar_charge";
+  boar.bossCastTimer = 0.05;
+  boar.chargeDir = { x: -1, y: 0 };
+  boar.update(0.1, { island, creature: wolf, villagers: [], village, resources: [] });
+  assert.ok(boar.chargeDashTimer > 0.5, "Crimson Boar transitions from telegraph into charge dash");
+
+  // 5. Hổ Thần (Burn 3s) & Gấu Băng (Slow 30% + Ice Shield)
+  const tiger = new Enemy({ kind: "rival_tiger", x: 530, y: 500, isDuelBoss: true, sprites });
+  tiger.bossCastState = "flame_leap";
+  tiger.bossCastTimer = 0.05;
+  wolf.enemyBurnTimer = 0;
+  tiger.update(0.1, { island, creature: wolf, villagers: [], village, resources: [] });
+  assert.equal(wolf.enemyBurnTimer, 3.0, "Rival Tiger flame_leap applies 3s burn to Wolf");
+
+  const bear = new Enemy({ kind: "rival_bear", x: 530, y: 500, isDuelBoss: true, sprites });
+  bear.bossCastState = "glacial_slam";
+  bear.bossCastTimer = 0.05;
+  wolf.enemySlowTimer = 0;
+  bear.update(0.1, { island, creature: wolf, villagers: [], village, resources: [] });
+  assert.equal(wolf.enemySlowTimer, 3.5, "Rival Bear glacial_slam applies 3.5s frost slow");
+  assert.equal(wolf.enemySlowPct, 30, "Rival Bear glacial_slam applies 30% slow");
+  assert.ok(bear.bossShieldTimer >= 4.5, "Rival Bear glacial_slam grants Ice Shield");
+});
+
+test("Gói 3: KrakenBoss sizeScale scales with elapsedMinutes and krakenKilled and caps at 1.65", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/combat.js"]);
+  const { KrakenBoss } = sb.BW2;
+  const mockCtx = sb.document.createElement("canvas").getContext("2d");
+
+  const kStart = new KrakenBoss({ shoreX: 700, shoreY: 500, waterX: 780, waterY: 500, elapsedMinutes: 0, krakenKilled: 0 });
+  assert.equal(kStart.sizeScale, 1.0, "Fresh Kraken starts at sizeScale 1.0");
+  assert.equal(kStart.drawHeight, 148);
+
+  const kMid = new KrakenBoss({ shoreX: 700, shoreY: 500, waterX: 780, waterY: 500, elapsedMinutes: 10, krakenKilled: 2 });
+  // 1 + 10*0.035 + 2*0.08 = 1 + 0.35 + 0.16 = 1.51
+  assert.equal(kMid.sizeScale, 1.51, "Kraken sizeScale = 1 + elapsedMinutes*0.035 + krakenKilled*0.08");
+  assert.ok(kMid.maxHp > kStart.maxHp, "Scaled Kraken has higher maxHp");
+  assert.ok(kMid.getReachMult() > kStart.getReachMult(), "Scaled Kraken has longer tentacle reach");
+  assert.ok(kMid.drawHeight > kStart.drawHeight, "Scaled Kraken has larger drawHeight");
+
+  const kCap = new KrakenBoss({ shoreX: 700, shoreY: 500, waterX: 780, waterY: 500, elapsedMinutes: 60, krakenKilled: 10 });
+  assert.equal(kCap.sizeScale, 1.65, "Kraken sizeScale caps cleanly at 1.65");
+
+  kMid.phase = "active";
+  assert.doesNotThrow(() => kMid.render(mockCtx, null), "Scaled Kraken renders cleanly");
+});
+
 
 
 
