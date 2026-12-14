@@ -2434,3 +2434,113 @@ test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 60
   assert.equal(hpBeforeAuraHit - militia.hp, 70, "Militia near Wolf/Tower takes -30% damage");
 });
 
+test("Gói 1: Miracle Titan 1.48x drawHeight scaling (cap 390) + expiry & Building isRuin villager auto-rebuild", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Building, VillageManager, Villager, Enemy } = sb.BW2;
+
+  const island = {
+    centerX: 1440,
+    centerY: 864,
+    rx: 1200,
+    ry: 720,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    clampToLand: (x, y) => ({ x, y }),
+    getRandomWalkablePoint: () => ({ x: 1440, y: 864 }),
+  };
+
+  // 1. Miracle Titan scaling: 1.48x baseH (capped at 390), growScale = 1.12 pulse, smooth restore when titanTimer -> 0
+  const wolf = new Creature(1440, 864);
+  wolf.growth = 45; // Mid-stage
+  wolf.syncGrowthStage(false);
+  const baseH = wolf.drawHeight;
+  assert.ok(baseH >= 92 && baseH <= 268, `Expected normal baseH, got ${baseH}`);
+
+  wolf.titanTimer = 18.0;
+  wolf.syncGrowthStage(false);
+  wolf.growScale = 1.12;
+  assert.equal(
+    wolf.drawHeight,
+    Math.min(390, Math.round(baseH * 1.48)),
+    "Titan drawHeight must immediately scale to 1.48x baseH"
+  );
+  assert.equal(wolf.growScale, 1.12, "Titan cast sets immediate growScale pop to 1.12");
+
+  // Cap check at max growth (100% -> baseH = 268 -> 268*1.48 = 397 -> capped at 390)
+  wolf.growth = 100;
+  wolf.syncGrowthStage(false);
+  assert.equal(wolf.drawHeight, 390, "Titan drawHeight at Lv10 must cap cleanly at 390px");
+
+  // Expire titanTimer -> reverts to baseH & growScale = 1
+  wolf.growth = 45;
+  wolf.titanTimer = 0.05;
+  wolf.update(0.1, { island, resources: [], villagers: [], enemies: [], village: null });
+  assert.equal(wolf.titanTimer, 0);
+  assert.equal(wolf.growScale, 1, "growScale resets to 1 when Titan expires");
+  assert.equal(wolf.drawHeight, baseH, "drawHeight restores smoothly back to baseH when titanTimer reaches 0");
+
+  // 2. Monster-destroyed Building -> isRuin (not vanished), ignored by enemies, auto-rebuilt by builder/idle villager
+  const altar = { x: 1440, y: 864, alive: true, hp: 500, maxHp: 500, syncMaxHp() {} };
+  const village = new VillageManager(altar, {});
+  const house = new Building({ type: "house", x: 1320, y: 860, sprites: {}, built: true });
+  village.buildings.push(house);
+
+  // Monster destroys house via takeDamage -> becomes ruin
+  const destroyed = house.takeDamage(house.maxHp + 50, null, null);
+  assert.equal(destroyed, true);
+  assert.equal(house.isRuin, true, "Monster-destroyed building converts to isRuin = true");
+  assert.equal(house.built, false, "Ruined building is no longer built");
+  assert.equal(house.buildProgress, 0, "Ruined building starts at buildProgress = 0");
+  assert.equal(house.alive, true, "Ruined building remains alive as foundation on map");
+  assert.equal(house.hp, Math.max(20, Math.round(house.maxHp * 0.2)), "Ruined foundation hp set to 20% maxHp (min 20)");
+
+  // Enemy targeting ignores ruined buildings
+  const brute = new Enemy({ kind: "brute", x: 1310, y: 860, sprites: {} });
+  const target = brute.findTarget(wolf, [], village, []);
+  assert.notEqual(target && target.target, house, "Enemies must ignore ruined foundations and not stall on them");
+
+  // Builder rebuilds ruin with 50% resource cost when village can afford it
+  const woodBefore = (village.wood = 200);
+  const stoneBefore = (village.stone = 200);
+  const expectedWoodCost = Math.round((house.def.woodCost || 0) * 0.5);
+  const expectedStoneCost = Math.round((house.def.stoneCost || 0) * 0.5);
+  const builder = new Villager({ x: 1360, y: 868, profession: "builder", villageSprites: {} });
+  for (let i = 0; i < 40 && !house.built; i++) {
+    builder.update(0.5, { island, village, resources: [], villagers: [builder], creature: wolf, enemies: [] });
+  }
+  assert.equal(house.built, true, "Builder automatically rebuilds ruined house to completion");
+  assert.equal(house.isRuin, false, "Completed rebuild clears isRuin flag");
+  assert.equal(house.hp, house.maxHp, "Completed rebuild restores full maxHp");
+  assert.equal(village.wood, woodBefore - expectedWoodCost, "Rebuilding deducts 50% wood when affordable");
+  assert.equal(village.stone, stoneBefore - expectedStoneCost, "Rebuilding deducts 50% stone when affordable");
+
+  // Idle villager smart-fallback rebuilds ruin FOR FREE when village lacks resources
+  const house2 = new Building({ type: "house", x: 1560, y: 860, sprites: {}, built: true });
+  village.buildings.push(house2);
+  house2.destroy(null);
+  assert.equal(house2.isRuin, true);
+  village.wood = 0;
+  village.stone = 0;
+  const idleVillager = new Villager({ x: 1520, y: 868, profession: null, villageSprites: {} });
+  for (let i = 0; i < 50 && !house2.built; i++) {
+    idleVillager.update(0.6, { island, village, resources: [], villagers: [idleVillager], creature: wolf, enemies: [] });
+  }
+  assert.equal(house2.built, true, "Idle villager automatically pitches in to rebuild ruin when resources are 0");
+  assert.equal(house2.isRuin, false);
+  assert.equal(village.wood, 0, "Free rebuild does not go negative");
+
+  // Player demolishBuilding still permanently removes the building (does NOT turn into ruin)
+  const demRes = village.demolishBuilding(house2, null, null, [idleVillager]);
+  assert.ok(demRes, "demolishBuilding returns refund summary");
+  assert.equal(house2.alive, false, "Player demolish permanently removes building");
+  assert.equal(village.buildings.includes(house2), false);
+});
+
+

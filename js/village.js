@@ -815,8 +815,19 @@
       this.solidRadius = def.solidRadius;
       this.sprites = opts.sprites;
 
-      this.built = Boolean(opts.built);
-      this.progress = Number.isFinite(opts.progress) ? Math.max(0.08, Math.min(1, opts.progress)) : this.built ? 1 : 0.08;
+      this.isRuin = Boolean(opts.isRuin);
+      this.built = this.isRuin ? false : Boolean(opts.built);
+      this.progress = this.isRuin
+        ? Number.isFinite(opts.progress)
+          ? Math.max(0, Math.min(1, opts.progress))
+          : 0
+        : Number.isFinite(opts.progress)
+          ? Math.max(0.08, Math.min(1, opts.progress))
+          : this.built
+            ? 1
+            : 0.08;
+      this.buildProgress = Math.round(this.progress * 100);
+      this._ruinCostPaid = Boolean(opts._ruinCostPaid || (this.isRuin && this.progress > 0));
       this.level = Math.max(1, Math.min(3, Math.floor(opts.level || 1)));
       this.maxLevel = 3;
       let scaledMaxHp = def.maxHp || 120;
@@ -879,7 +890,7 @@
     }
 
     takeDamage(amount, particles, sfx) {
-      if (!this.alive) return false;
+      if (!this.alive || this.isRuin) return false;
       this.hp = Math.max(0, this.hp - amount);
       this.shakeTimer = 0.2;
       if (sfx) sfx.hit(false);
@@ -898,7 +909,7 @@
       if (this.hp <= 0) {
         this.destroy(particles);
         if (particles) {
-          particles.spawnText(this.x, this.y - this.h, `${this.name.toUpperCase()} BỊ PHÁ HỦY!`, "#ff6647", 23);
+          particles.spawnText(this.x, this.y - this.h, `${this.name.toUpperCase()} ĐỔ NÁT — CẦN TÁI THIẾT!`, "#ff8a5c", 22);
         }
         return true;
       }
@@ -928,9 +939,37 @@
       return false;
     }
 
-    addBuildWork(particles, sfx, onComplete) {
+    /** Trừ 50% gỗ/đá khi bắt đầu tái thiết nếu kho đủ; miễn phí nếu kho thiếu để tránh kẹt làng */
+    payRuinRebuildCost(village, particles = null) {
+      if (!this.isRuin || this._ruinCostPaid) return false;
+      this._ruinCostPaid = true;
+      if (!village) return false;
+      const woodCost = Math.round((this.def.woodCost || 0) * 0.5);
+      const stoneCost = Math.round((this.def.stoneCost || 0) * 0.5);
+      if (village.wood >= woodCost && village.stone >= stoneCost && (woodCost > 0 || stoneCost > 0)) {
+        village.wood = Math.max(0, village.wood - woodCost);
+        village.stone = Math.max(0, village.stone - stoneCost);
+        if (particles) {
+          const parts = [];
+          if (woodCost > 0) parts.push(`-${woodCost}🪵`);
+          if (stoneCost > 0) parts.push(`-${stoneCost}🪨`);
+          particles.spawnText(this.x, this.y - 54, `🔨 Tái thiết (${parts.join(" ")})`, "#ffd694", 18);
+        }
+        return true;
+      }
+      if (particles) {
+        particles.spawnText(this.x, this.y - 54, "🔨 Tái thiết miễn phí!", "#b6f5cf", 18);
+      }
+      return false;
+    }
+
+    addBuildWork(particles, sfx, onComplete, village = null) {
       if (this.built || !this.alive) return true;
+      if (this.isRuin && !this._ruinCostPaid) {
+        this.payRuinRebuildCost(village, particles);
+      }
       this.progress = Math.min(1, this.progress + 1 / this.def.buildSteps);
+      this.buildProgress = Math.round(this.progress * 100);
       this.shakeTimer = 0.14;
       if (sfx) sfx.build();
 
@@ -947,13 +986,24 @@
         }
       }
 
-      if (this.progress >= 1) {
+      if (this.progress >= 1 || this.buildProgress >= 100) {
+        const wasRuin = this.isRuin;
+        this.isRuin = false;
+        this._ruinCostPaid = false;
         this.built = true;
+        this.progress = 1;
+        this.buildProgress = 100;
         this.hp = this.maxHp;
         if (sfx) sfx.buildDone();
         if (particles) {
           particles.spawnRing(this.x, this.y - 8, this.type === "wonder" ? 120 : 72, "#ffe28a");
-          particles.spawnText(this.x, this.y - this.h + 4, `HOÀN THÀNH ${this.name.toUpperCase()}!`, "#9ef5c8", 22);
+          particles.spawnText(
+            this.x,
+            this.y - this.h + 4,
+            wasRuin ? `🔨 ĐÃ TÁI THIẾT ${this.name.toUpperCase()}!` : `HOÀN THÀNH ${this.name.toUpperCase()}!`,
+            "#9ef5c8",
+            22
+          );
         }
         if (onComplete) onComplete(this);
         return true;
@@ -962,19 +1012,34 @@
     }
 
     /** Hỗ trợ tăng tiến độ xây dựng theo lượng liên tục (dùng cho dân hậu phương & hỗ trợ xây) */
-    addProgress(amount, particles, sfx, onComplete) {
+    addProgress(amount, particles, sfx, onComplete, village = null) {
       if (this.built || !this.alive) return false;
       const step = Math.max(0, Number(amount) || 0);
       if (step <= 0) return false;
+      if (this.isRuin && !this._ruinCostPaid) {
+        this.payRuinRebuildCost(village, particles);
+      }
       this.progress = Math.min(1, this.progress + step);
+      this.buildProgress = Math.round(this.progress * 100);
       this.shakeTimer = Math.max(this.shakeTimer, 0.08);
-      if (this.progress >= 1) {
+      if (this.progress >= 1 || this.buildProgress >= 100) {
+        const wasRuin = this.isRuin;
+        this.isRuin = false;
+        this._ruinCostPaid = false;
         this.built = true;
+        this.progress = 1;
+        this.buildProgress = 100;
         this.hp = this.maxHp;
         if (sfx) sfx.buildDone();
         if (particles) {
           particles.spawnRing(this.x, this.y - 8, this.type === "wonder" ? 120 : 72, "#ffe28a");
-          particles.spawnText(this.x, this.y - this.h + 4, `HOÀN THÀNH ${this.name.toUpperCase()}!`, "#9ef5c8", 22);
+          particles.spawnText(
+            this.x,
+            this.y - this.h + 4,
+            wasRuin ? `🔨 ĐÃ TÁI THIẾT ${this.name.toUpperCase()}!` : `HOÀN THÀNH ${this.name.toUpperCase()}!`,
+            "#9ef5c8",
+            22
+          );
         }
         if (onComplete) onComplete(this);
         return true;
@@ -983,8 +1048,17 @@
     }
 
     destroy(particles) {
-      if (!this.alive) return;
-      this.alive = false;
+      if (!this.alive || this.isRuin) return;
+      // Công trình bị quái/thiên tai phá hủy chuyển thành nền móng đổ nát để Thợ Xây tự tái thiết
+      this.isRuin = true;
+      this.built = false;
+      this.progress = 0;
+      this.buildProgress = 0;
+      this.alive = true;
+      this.hp = Math.max(20, Math.round(this.maxHp * 0.2));
+      this._ruinCostPaid = false;
+      this.breedingTimer = 0;
+      this._breedingCouple = null;
       if (particles) {
         for (let i = 0; i < 22; i++) {
           particles.spawn(this.x + (Math.random() - 0.5) * 48, this.y - 16 - Math.random() * 44, {
@@ -1152,7 +1226,58 @@
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
 
-      if (!this.built) {
+      if (!this.built && this.isRuin) {
+        // Nền móng đổ nát (gỗ/đá vỡ mờ) kèm nhãn 🔨 Tái thiết
+        const rx = Math.round(this.x + shakeX);
+        const ry = Math.round(this.y);
+        ctx.strokeStyle = "rgba(255, 178, 92, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(rx, ry - 2, Math.round(this.w * 0.48), 16, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Đống đá vỡ & xà gỗ sập mờ
+        ctx.save();
+        ctx.globalAlpha = 0.78;
+        ctx.fillStyle = "#5b554e";
+        ctx.fillRect(rx - 26, ry - 14, 18, 10);
+        ctx.fillStyle = "#7a7268";
+        ctx.fillRect(rx - 10, ry - 18, 22, 12);
+        ctx.fillStyle = "#4d4740";
+        ctx.fillRect(rx + 10, ry - 13, 16, 9);
+        // Thanh gỗ gãy chéo
+        ctx.strokeStyle = "#8a5a32";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(rx - 22, ry - 6);
+        ctx.lineTo(rx + 18, ry - 22);
+        ctx.moveTo(rx - 12, ry - 22);
+        ctx.lineTo(rx + 20, ry - 8);
+        ctx.stroke();
+        if (this.progress > 0 && this.sprites && this.sprites.scaffold) {
+          ctx.globalAlpha = 0.35 + this.progress * 0.45;
+          const sw = Math.round(this.w * 0.9);
+          const sh = Math.round(Math.min(this.h, 76));
+          ctx.drawImage(this.sprites.scaffold.canvas, Math.round(rx - sw / 2), Math.round(ry - sh), sw, sh);
+        }
+        ctx.restore();
+
+        const bw = 66;
+        const bx = Math.round(rx - bw / 2);
+        const by = Math.round(ry - 42);
+        ctx.fillStyle = "rgba(18, 13, 10, 0.9)";
+        ctx.fillRect(bx - 2, by - 2, bw + 4, 10);
+        ctx.fillStyle = "#ffb85c";
+        ctx.fillRect(bx, by, Math.round(bw * Math.max(0, Math.min(1, this.progress))), 6);
+
+        ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffd99e";
+        const pct = Math.round((this.progress || 0) * 100);
+        ctx.fillText(pct > 0 ? `🔨 Tái thiết (${pct}%)` : `🔨 Tái thiết`, rx, by - 5);
+      } else if (!this.built) {
         ctx.strokeStyle = "rgba(114, 232, 247, 0.85)";
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 4]);

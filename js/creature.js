@@ -645,7 +645,7 @@
         ? Math.min(1, (this.growth - 90) / 10)
         : Math.min(1, (this.growth - stage.minGrowth) / 10);
       const baseH = Math.max(92, Math.min(268, Math.round(stage.minH + localT * (stage.maxH - stage.minH))));
-      this.drawHeight = this.titanTimer > 0 ? Math.min(355, Math.round(baseH * 1.42)) : baseH;
+      this.drawHeight = this.titanTimer > 0 ? Math.min(390, Math.round(baseH * 1.48)) : baseH;
       this.hopHeight = stage.biped ? 5 : 6 + (this.growth / 100) * 6;
 
       const nowMs = performance.now();
@@ -676,6 +676,11 @@
             : `Tiến hóa Mức ${stage.level}/10: ${stage.name} (${this.drawHeight}px)!`
         );
       }
+    }
+
+    /** Alias đồng bộ kích thước/giai đoạn trưởng thành (bao gồm hiệu ứng Hóa Khổng Lồ) */
+    syncGrowthStage(announce = false, particles = null, sfx = null) {
+      return this.updateGrowthScale(announce, particles, sfx);
     }
 
     /** Hệ số pha chuyển sắc mượt Bạch Lang (0.0) <-> Hỏa Lang Bóng Tối (1.0) theo alignment (+15 -> -20) */
@@ -5383,11 +5388,15 @@
         // Giảm dần hồi chiêu các tương tác đảo, buff tạm thời & hồi Nộ Tuyệt Kỹ
         if (this.nightAtkBuffTimer > 0) this.nightAtkBuffTimer = Math.max(0, this.nightAtkBuffTimer - dt);
         if (this.tauntShieldTimer > 0) this.tauntShieldTimer = Math.max(0, this.tauntShieldTimer - dt);
+        if (this.growScale > 1) {
+          this.growScale = Math.max(1, this.growScale - dt * 0.42);
+        }
         if (this.titanTimer > 0) {
           this.titanTimer = Math.max(0, this.titanTimer - dt);
           this.stunnedTimer = 0;
           if (this.titanTimer <= 0) {
-            this.updateGrowthScale(false);
+            this.growScale = 1;
+            this.syncGrowthStage(false);
             this.syncCombatStats(village);
             if (particles) {
               particles.spawnText(this.x, this.y - this.drawHeight - 16, "✨ Kết thúc Hóa Khổng Lồ", "#ffe27a", 20);

@@ -6496,6 +6496,8 @@
     }
 
     castTitanForm() {
+      const c = this.creature;
+      if (!c) return;
       const pop = this.getTotalPop();
       if (pop < 35) {
         this.sfx.error();
@@ -6516,10 +6518,11 @@
       this.village.mana -= 115;
       this.miracleCooldowns.titan = 55;
       c.titanTimer = 18.0;
+      c.syncGrowthStage(false);
+      c.growScale = 1.12;
       c.stunTimer = 0;
       c.stunnedTimer = 0; // Giải ngay trạng thái Kiệt sức 12s
       c.isMoving = false;
-      c.updateGrowthScale(false);
       c.syncCombatStats(this.village);
       c.heal(Math.round(c.maxHp * 0.35), this.particles);
       c.ultCharge = Math.min(100, (c.ultCharge || 0) + 25);
@@ -6575,16 +6578,46 @@
       if (kind === "stranded") {
         const candidates = adults.filter((a) => !a.profession || a.profession === "worshipper");
         const picked = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : v;
-        for (let tries = 0; tries < 24; tries++) {
+        const aliveBuildings = (this.village && Array.isArray(this.village.buildings) ? this.village.buildings : []).filter(
+          (b) => b && b.alive
+        );
+        const isWildCoastSpot = (sx, sy) => {
+          if (!this.island.isOnLand(sx, sy)) return false;
+          if (this.altar && Math.hypot(sx - this.altar.x, sy - this.altar.y) < 260) return false;
+          for (const b of aliveBuildings) {
+            if (Math.hypot(sx - b.x, sy - b.y) < 150) return false;
+          }
+          return true;
+        };
+        const rx = this.island.radiusX || this.island.rx || 1160;
+        const ry = this.island.radiusY || this.island.ry || 660;
+        let foundSpot = null;
+        for (let tries = 0; tries < 64; tries++) {
           const ang = Math.random() * Math.PI * 2;
-          const sx = this.island.centerX + Math.cos(ang) * (this.island.rx * 0.78);
-          const sy = this.island.centerY + Math.sin(ang) * (this.island.ry * 0.78);
-          if (this.island.isOnLand(sx, sy)) {
-            picked.x = sx;
-            picked.y = sy;
+          const rFrac = 0.88 + Math.random() * 0.07;
+          const sx = this.island.centerX + Math.cos(ang) * (rx * rFrac);
+          const sy = this.island.centerY + Math.sin(ang) * (ry * rFrac);
+          if (isWildCoastSpot(sx, sy)) {
+            foundSpot = { x: sx, y: sy };
             break;
           }
         }
+        if (!foundSpot) {
+          outerCoast: for (const rFrac of [0.94, 0.91, 0.88]) {
+            for (let i = 0; i < 36; i++) {
+              const ang = (Math.PI * 2 * i) / 36;
+              const sx = this.island.centerX + Math.cos(ang) * (rx * rFrac);
+              const sy = this.island.centerY + Math.sin(ang) * (ry * rFrac);
+              if (isWildCoastSpot(sx, sy)) {
+                foundSpot = { x: sx, y: sy };
+                break outerCoast;
+              }
+            }
+          }
+        }
+        if (!foundSpot) return;
+        picked.x = foundSpot.x;
+        picked.y = foundSpot.y;
         picked.isStranded = true;
         picked.isMoving = false;
         picked.carrying = null;
@@ -7794,7 +7827,7 @@
       }
 
       for (const b of this.village.buildings) {
-        if (b.alive && Math.hypot(b.x - x, b.y - y) <= blastRadius + 16) {
+        if (b.alive && !b.isRuin && Math.hypot(b.x - x, b.y - y) <= blastRadius + 16) {
           b.destroy(this.particles);
           extraEvil -= 10;
           this.particles.spawnText(b.x, b.y - 72, `PHÁ HỦY ${b.name.toUpperCase()}!`, "#ff6647", 24);
@@ -10818,14 +10851,15 @@
         const ready = ultPct >= 100;
         const ultIcon = (arch && arch.icon) || "🌟";
         const ultLabel = (arch && arch.ultName) || "Tuyệt Kỹ";
+        const shortReady = c.isEvil() ? "NỘ" : "LINH HỒN";
         this.btnWolfUlt.classList.toggle("is-ready", ready);
         this.btnWolfUlt.classList.toggle("is-dim", !ready);
         if (arch) {
           this.btnWolfUlt.title = `${arch.icon} ${arch.ultName} (${arch.name}): ${arch.ultShort} [Phím R]`;
         }
         const ultHtml = ready
-          ? `${ultIcon} ${ultLabel.toUpperCase()}!`
-          : `${ultIcon} Tuyệt Kỹ <small>(${ultPct}%)</small>`;
+          ? `<span class="lbl-full">${ultIcon} ${ultLabel.toUpperCase()}!</span><span class="lbl-short">${ultIcon} ${shortReady}!</span>`
+          : `<span class="lbl-full">${ultIcon} Tuyệt Kỹ <small>(${ultPct}%)</small></span><span class="lbl-short">${ultIcon} ${ultPct}%</span>`;
         if (this._lastUltBtnHtml !== ultHtml) {
           this._lastUltBtnHtml = ultHtml;
           this.btnWolfUlt.innerHTML = ultHtml;
@@ -13087,6 +13121,7 @@
             y: Math.round(b.y),
             level: b.level || 1,
             built: Boolean(b.built),
+            isRuin: Boolean(b.isRuin),
             progress: Number((b.progress || 0).toFixed(3)),
             hp: Math.round(b.hp || 100),
           }));
@@ -13361,6 +13396,7 @@
                   y: by,
                   sprites: this.villageSprites,
                   built: Boolean(sb.built),
+                  isRuin: Boolean(sb.isRuin),
                   progress: sb.progress,
                   level: sb.level || 1,
                   hp: sb.hp,

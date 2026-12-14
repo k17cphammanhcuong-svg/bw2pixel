@@ -1302,18 +1302,25 @@
           return;
         }
 
-        const sites = village.buildings.filter((b) => b.alive && !b.built);
+        const ruins = village.buildings.filter((b) => b.alive && b.isRuin && !b.built);
+        const sites = village.buildings.filter((b) => b.alive && !b.built && !b.isRuin);
         const damaged = village.buildings.filter((b) => b.alive && b.built && b.hp < b.maxHp);
-        const hasBuildWork = sites.length > 0 || damaged.length > 0;
+        const hasBuildWork = ruins.length > 0 || sites.length > 0 || damaged.length > 0;
 
         if (hasBuildWork) {
           const isBuildTarget =
             this.workTarget &&
             this.workTarget.entityType !== "resource" &&
             this.workTarget.alive &&
-            (!this.workTarget.built || this.workTarget.hp < this.workTarget.maxHp);
+            (!this.workTarget.built || this.workTarget.hp < this.workTarget.maxHp) &&
+            (ruins.length === 0 || this.workTarget.isRuin);
           if (!isBuildTarget) {
-            this.workTarget = sites.length > 0 ? this.findNearest(sites) : this.findNearest(damaged);
+            this.workTarget =
+              ruins.length > 0
+                ? this.findNearest(ruins)
+                : sites.length > 0
+                  ? this.findNearest(sites)
+                  : this.findNearest(damaged);
             this.workTick = 0;
           }
           if (this.workTarget) {
@@ -1329,7 +1336,7 @@
               if (this.workTick >= 0.45) {
                 this.workTick = 0;
                 const done = !site.built
-                  ? site.addBuildWork(particles, sfx, onBuildingComplete)
+                  ? site.addBuildWork(particles, sfx, onBuildingComplete, village)
                   : site.repair(22, particles, sfx);
                 if (done) {
                   this.workTarget = null;
@@ -1396,7 +1403,39 @@
         }
       }
 
-      /* -------------------- DÂN THƯỜNG / RẢNH RỖI: ĐI DẠO -------------------- */
+      /* -------------------- DÂN THƯỜNG / RẢNH RỖI: TỰ PHỤ TÁI THIẾT NHÀ ĐỔ NÁT HOẶC ĐI DẠO -------------------- */
+      if (!this.isChild && !this.profession && village && Array.isArray(village.buildings)) {
+        const ruins = village.buildings.filter((b) => b && b.alive && b.isRuin && !b.built);
+        if (ruins.length > 0) {
+          const validRuin = this.workTarget && this.workTarget.alive && this.workTarget.isRuin && !this.workTarget.built;
+          if (!validRuin) {
+            this.workTarget = this.findNearest(ruins);
+            this.workTick = 0;
+          }
+          if (this.workTarget) {
+            const site = this.workTarget;
+            const bx = site.x + (this.x < site.x ? -44 : 44);
+            const by = site.y + 8;
+            if (Math.hypot(bx - this.x, by - this.y) > 16) {
+              this.moveStep(bx, by, this.speed * 1.12, dt, island);
+            } else {
+              this.isMoving = false;
+              this.updateFacing(site.x - this.x);
+              this.workTick += workDt;
+              if (this.workTick >= 0.55) {
+                this.workTick = 0;
+                const done = site.addBuildWork(particles, sfx, onBuildingComplete, village);
+                if (done) {
+                  this.workTarget = null;
+                  this.showEmote("★", "#9ef5c8", 1.6);
+                }
+              }
+            }
+            return;
+          }
+        }
+      }
+
       if (this.state === "IDLE") {
         this.isMoving = false;
         this.stateTimer -= dt;

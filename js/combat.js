@@ -832,7 +832,7 @@
         if (bestM) return { kind: "militia", target: bestM, dist: bestMD };
       }
 
-      const buildings = village ? village.buildings.filter((b) => b.alive) : [];
+      const buildings = village ? village.buildings.filter((b) => b.alive && !b.isRuin) : [];
 
       // 2. Chiến Binh Cua Đá, Boss & Thần Thú Địch ưu tiên đập công trình phòng thủ/nhà
       if (this.kind === "brute" || this.isBossLike()) {
