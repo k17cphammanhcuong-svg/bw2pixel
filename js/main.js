@@ -2829,6 +2829,7 @@
       this.tagDiamond = document.getElementById("tagDiamond");
       this.tagPop = document.getElementById("tagPop");
       this.tagMana = document.getElementById("tagMana");
+      this.tagSeason = document.getElementById("tagSeason");
       this.resExpanded = false;
       this.dockTrayOpen = false;
       this.activeDockTab = "build";
@@ -3318,6 +3319,14 @@
 
     setResTagExpanded(expanded) {
       this.resExpanded = Boolean(expanded);
+      if (this.resExpanded) {
+        if (this.isMobileWorkforceLayout() && this.roleDock && this.roleDock.classList.contains("is-expanded")) {
+          this.setWorkforceExpanded(false, false);
+        }
+        if (this.settingsPopover && !this.settingsPopover.classList.contains("hidden")) {
+          this.setSettingsOpen(false);
+        }
+      }
       if (this.hudTopBar) {
         this.hudTopBar.classList.toggle("is-res-open", this.resExpanded);
       }
@@ -3456,6 +3465,12 @@
       if (!this.roleDock) return;
       const next = Boolean(expanded);
       const mobile = this.isMobileWorkforceLayout();
+      if (next && mobile) {
+        if (this.resExpanded) this.setResTagExpanded(false);
+        if (this.settingsPopover && !this.settingsPopover.classList.contains("hidden")) {
+          this.setSettingsOpen(false);
+        }
+      }
       this.roleDock.classList.toggle("is-expanded", next);
       this.roleDock.classList.toggle("is-collapsed", !mobile && !next);
       if (this.btnToggleWorkforce) {
@@ -4135,6 +4150,12 @@
     setSettingsOpen(open) {
       if (!this.settingsPopover || !this.btnSettingsMenu) return;
       const next = Boolean(open);
+      if (next && this.isCompactMobileHud()) {
+        if (this.resExpanded) this.setResTagExpanded(false);
+        if (this.roleDock && this.roleDock.classList.contains("is-expanded")) {
+          this.setWorkforceExpanded(false, false);
+        }
+      }
       this.settingsPopover.classList.toggle("hidden", !next);
       this.btnSettingsMenu.classList.toggle("is-active", next);
       this.btnSettingsMenu.setAttribute("aria-expanded", next ? "true" : "false");
@@ -6912,6 +6933,9 @@
         this.seasonBadge.classList.toggle("is-autumn", season.id === "autumn");
         this.seasonBadge.classList.toggle("is-winter", season.id === "winter");
         this.seasonBadge.title = `${season.tip} · Còn ${remSec}s`;
+        if (this.tagSeason && this.tagSeason.textContent !== season.icon) {
+          this.tagSeason.textContent = season.icon;
+        }
       }
 
       // 2. Dân Quân (#militiaStepper)
@@ -9400,6 +9424,17 @@
       }
 
       const toggleMind = () => {
+        const willOpen = this.mindPanel.classList.contains("hidden");
+        if (willOpen && this.isCompactMobileHud()) {
+          if (this.resExpanded) this.setResTagExpanded(false);
+          if (this.roleDock && this.roleDock.classList.contains("is-expanded")) {
+            this.setWorkforceExpanded(false, false);
+          }
+          if (this.settingsPopover && !this.settingsPopover.classList.contains("hidden")) {
+            this.setSettingsOpen(false);
+          }
+          if (this.dockTrayOpen) this.setDockTrayOpen(false);
+        }
         this.mindPanel.classList.toggle("hidden");
         if (!this.mindPanel.classList.contains("hidden") && !this.activeMindTab) {
           this.setMindTab("mind");

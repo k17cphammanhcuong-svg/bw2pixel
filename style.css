@@ -50,6 +50,7 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   background-color: #0b2436;
@@ -85,6 +86,7 @@ button:focus-visible {
   inset: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -215,6 +217,8 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hud-zone {
@@ -874,14 +878,20 @@ button:focus-visible {
 
 .settings-popover {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 8px);
   right: 0;
   width: 236px;
+  max-height: calc(100dvh - var(--hud-top-h, 54px) - max(14px, env(safe-area-inset-bottom, 0px)) - 14px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 10px;
   z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 5px;
+  user-select: none;
+  -webkit-user-select: none;
   transform-origin: top right;
   animation: popReveal 150ms var(--ease-ui);
 }
@@ -3168,6 +3178,10 @@ button:focus-visible {
 .reset-confirm-card {
   position: relative;
   width: min(440px, 100%);
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-bottom, 0px)));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 24px 24px 22px;
   display: flex;
   flex-direction: column;
@@ -3414,6 +3428,12 @@ button:focus-visible {
   transform: rotate(180deg);
 }
 
+/* Wrapper trung lập mặc định (Mobile/PC media queries bên dưới sẽ ghi đè khi cần) */
+.dock-pc-main,
+.dock-combat-cluster {
+  display: contents;
+}
+
 /* ==================== iPHONE PORTRAIT (<= 920px): THẺ NỔI THU PHÓNG GỌN ==================== */
 @media (max-width: 920px) {
   .hud-top-bar {
@@ -3465,7 +3485,7 @@ button:focus-visible {
     border: 1.5px solid var(--bronze-bright);
     border-radius: var(--radius-panel);
     box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.2), 0 10px 26px rgba(0, 0, 0, 0.72);
-    z-index: 30;
+    z-index: 36;
   }
 
   .hud-top-bar.is-res-open .empire-strip {
@@ -3649,7 +3669,7 @@ button:focus-visible {
     height: 54px;
   }
 
-  /* Thanh thẻ chức năng nổi thu gọn ~28% ở vùng ngón cái dưới; chạm thẻ sẽ bật khay trượt gọn lên */
+  /* Thanh thẻ chức năng nổi thu gọn 2 hàng gọn gàng trên Portrait — KHÔNG BAO GIỜ tràn ngang */
   .command-dock {
     bottom: max(6px, env(safe-area-inset-bottom));
     left: max(6px, env(safe-area-inset-left));
@@ -3658,11 +3678,21 @@ button:focus-visible {
     max-width: none;
     border-radius: var(--radius-panel);
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
     gap: 4px;
-    padding: 3px 5px;
+    padding: 4px 5px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.58);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .dock-pc-main {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
   }
 
   .dock-tabbed-core {
@@ -3713,17 +3743,19 @@ button:focus-visible {
 
   .dock-tab-switcher {
     flex: 1 1 auto;
+    min-width: 0;
     justify-content: space-between;
     padding: 2px;
-    gap: 2px;
+    gap: 3px;
   }
 
   .dock-tab-btn {
     flex: 1 1 0;
     min-height: 40px;
-    min-width: 38px;
+    min-width: 0;
     padding: 4px 4px;
-    font-size: 0.74rem;
+    font-size: 0.76rem;
+    white-space: nowrap;
     touch-action: manipulation;
   }
 
@@ -3735,15 +3767,22 @@ button:focus-visible {
   .dock-fixed-right {
     border: none;
     padding: 0;
-    gap: 3px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
     flex-shrink: 0;
   }
 
   .command-dock .mythic-btn {
     min-height: 38px;
-    min-width: 34px;
+    min-width: 0;
     padding: 4px 6px;
-    font-size: 0.7rem;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    justify-content: center;
     touch-action: manipulation;
   }
 
@@ -3918,8 +3957,16 @@ button:focus-visible {
 
   .res-tag-toggle {
     display: inline-flex;
-    min-height: 44px;
-    padding: 5px 10px;
+    min-height: 42px;
+    padding: 4px 10px;
+    gap: 7px;
+  }
+
+  .res-tag-season {
+    font-size: 0.85rem;
+    line-height: 1;
+    padding-left: 4px;
+    border-left: 1px solid rgba(227, 193, 122, 0.25);
   }
 
   .empire-strip {
@@ -3929,16 +3976,22 @@ button:focus-visible {
     left: 0;
     right: auto;
     width: auto;
-    max-width: min(560px, calc(100vw - 40px));
+    max-width: calc(100vw - max(20px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
     flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     gap: 6px;
     padding: 6px 10px;
-    background: rgba(11, 20, 26, 0.95);
+    background: rgba(11, 20, 26, 0.96);
     border: 1.5px solid var(--bronze-bright);
     border-radius: var(--radius-panel);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
-    z-index: 30;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
+    z-index: 36;
+  }
+
+  .empire-strip::-webkit-scrollbar {
+    display: none;
   }
 
   .hud-top-bar.is-res-open .empire-strip {
@@ -3946,23 +3999,25 @@ button:focus-visible {
   }
 
   .hud-action-btns .mythic-btn {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 5px 9px;
+    min-height: 42px;
+    min-width: 42px;
+    padding: 4px 8px;
     font-size: 0.74rem;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
   }
 
   /* Nhân lực thu gọn góc trên trái (ngay dưới thẻ tài nguyên) */
   .workforce-rail {
-    top: calc(var(--hud-top-h) + 6px);
+    top: calc(var(--hud-top-h) + 5px);
     left: max(10px, env(safe-area-inset-left));
     right: auto;
-    max-width: min(520px, calc(100vw - 120px));
+    max-width: calc(100vw - max(20px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)) - 104px);
     padding: 2px;
     flex-direction: column;
     align-items: flex-start;
     gap: 0;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .workforce-label {
@@ -3971,23 +4026,32 @@ button:focus-visible {
 
   .workforce-toggle-btn {
     display: inline-flex;
-    min-height: 44px;
-    padding: 4px 10px;
+    min-height: 36px;
+    padding: 3px 9px;
+    font-size: 0.73rem;
   }
 
   .workforce-items {
     display: none;
     flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     gap: 5px;
     padding: 5px 4px 3px;
     border-top: 1px solid var(--bronze-hairline);
-    max-width: min(500px, calc(100vw - 140px));
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .workforce-items::-webkit-scrollbar {
+    display: none;
   }
 
   .workforce-rail.is-expanded {
     right: auto;
-    padding: 4px 8px 6px;
+    padding: 4px 7px 6px;
+    z-index: 34;
   }
 
   .workforce-rail.is-expanded .workforce-items {
@@ -3999,15 +4063,15 @@ button:focus-visible {
   .role-stepper {
     min-height: 40px;
     width: auto;
-    min-width: 132px;
+    min-width: 128px;
     flex: 0 0 auto;
   }
 
   .role-step-btn {
-    width: 34px;
-    min-width: 34px;
+    width: 36px;
+    min-width: 36px;
     min-height: 38px;
-    flex: 0 0 34px;
+    flex: 0 0 36px;
   }
 
   .workforce-meta-group {
@@ -4019,7 +4083,7 @@ button:focus-visible {
     padding: 2px 8px;
   }
 
-  /* Thanh điều khiển tự chuyển thành 2 dải thẻ dọc sát mép Trái/Phải -> 100% giữa màn hình thoáng! */
+  /* Thanh điều khiển tự chuyển thành 2 dải thẻ dọc sát mép Trái/Phải -> 100% giữa màn hình thoáng, KHÔNG CHỒNG LÊN NHAU! */
   .command-dock {
     position: absolute;
     inset: 0;
@@ -4036,6 +4100,22 @@ button:focus-visible {
     backdrop-filter: none;
     pointer-events: none;
     display: block;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Cột trái hợp nhất: ✋ Tay xếp gọn ngay trên [Xây / Phép / Đền] bằng flex dọc, không bao giờ đè nhau */
+  .dock-pc-main {
+    position: absolute;
+    left: calc(env(safe-area-inset-left, 0px) + 8px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    width: 58px;
+    pointer-events: none;
+    z-index: 25;
   }
 
   .dock-tabbed-core {
@@ -4043,44 +4123,26 @@ button:focus-visible {
   }
 
   .dock-fixed-left {
-    position: absolute;
-    left: calc(env(safe-area-inset-left, 0px) + 8px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 116px);
+    position: static;
+    width: 100%;
     border: none;
     padding: 0;
     pointer-events: auto;
   }
 
+  .dock-fixed-left .mythic-btn {
+    width: 100%;
+    min-height: 36px;
+    padding: 4px 5px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
   .dock-tab-switcher {
-    position: absolute;
-    left: calc(env(safe-area-inset-left, 0px) + 8px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+    position: static;
     flex-direction: column;
-    width: auto;
-    padding: 2px;
-    gap: 2px;
-    background: linear-gradient(180deg, rgba(40, 33, 24, 0.95) 0%, rgba(20, 16, 12, 0.95) 100%);
-    border: 1.5px solid var(--bronze-base);
-    border-radius: var(--radius-panel);
-    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 6px 18px rgba(0, 0, 0, 0.58);
-    pointer-events: auto;
-  }
-
-  .dock-tab-btn {
-    min-height: 34px;
-    min-width: 44px;
-    padding: 3px 6px;
-    font-size: 0.68rem;
-  }
-
-  .dock-fixed-right {
-    position: absolute;
-    right: calc(env(safe-area-inset-right, 0px) + 8px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
-    flex-direction: column;
-    align-items: stretch;
-    border: none;
-    padding: 2px;
+    width: 100%;
+    padding: 3px;
     gap: 3px;
     background: linear-gradient(180deg, rgba(40, 33, 24, 0.95) 0%, rgba(20, 16, 12, 0.95) 100%);
     border: 1.5px solid var(--bronze-base);
@@ -4089,21 +4151,57 @@ button:focus-visible {
     pointer-events: auto;
   }
 
-  .command-dock .mythic-btn {
-    min-height: 34px;
-    min-width: 44px;
-    padding: 3px 6px;
-    font-size: 0.68rem;
+  .dock-tab-btn {
+    width: 100%;
+    min-height: 36px;
+    min-width: 0;
+    padding: 4px 4px;
+    font-size: 0.72rem;
+    white-space: nowrap;
   }
 
-  /* Khay thẻ chức năng nổi gọn giữa cạnh dưới khi người chơi mở 1 thẻ bên sườn trái */
-  .dock-tab-panels {
+  .dock-fixed-right {
     position: absolute;
-    left: 50%;
-    right: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
-    max-width: calc(100% - 140px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    padding: 3px 5px;
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    width: 90px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    border: none;
+    padding: 3px;
+    gap: 3px;
+    background: linear-gradient(180deg, rgba(40, 33, 24, 0.95) 0%, rgba(20, 16, 12, 0.95) 100%);
+    border: 1.5px solid var(--bronze-base);
+    border-radius: var(--radius-panel);
+    box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 6px 18px rgba(0, 0, 0, 0.58);
+    pointer-events: auto;
+    z-index: 25;
+  }
+
+  .command-dock .mythic-btn {
+    min-height: 36px;
+    min-width: 0;
+    padding: 4px 6px;
+    font-size: 0.69rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    justify-content: center;
+  }
+
+  .command-dock .dock-fixed-right .mythic-btn {
+    width: 100%;
+  }
+
+  /* Khay thẻ chức năng nổi gọn giữa 2 cột Trái/Phải — KHÔNG BAO GIỜ chạm cột Phải hay tràn mép dưới */
+  .dock-tab-panels {
+    position: fixed;
+    left: calc(env(safe-area-inset-left, 0px) + 74px);
+    right: calc(env(safe-area-inset-right, 0px) + 106px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    max-width: none;
+    padding: 4px 6px;
     background: linear-gradient(180deg, rgba(40, 33, 24, 0.97) 0%, rgba(20, 16, 12, 0.97) 100%);
     border: 1.5px solid var(--bronze-bright);
     border-radius: var(--radius-panel);
@@ -4112,7 +4210,7 @@ button:focus-visible {
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(10px);
     pointer-events: none;
     transition: opacity 150ms var(--ease-ui), transform 150ms var(--ease-ui);
     z-index: 26;
@@ -4120,7 +4218,7 @@ button:focus-visible {
 
   .command-dock.is-tray-open .dock-tab-panels {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
     pointer-events: auto;
   }
 
@@ -4130,7 +4228,13 @@ button:focus-visible {
 
   .dock-panel {
     width: max-content;
-    gap: 4px;
+    gap: 5px;
+  }
+
+  .dock-panel .mythic-btn {
+    min-height: 40px;
+    padding: 5px 10px;
+    font-size: 0.74rem;
   }
 
   .zoom-cluster {
@@ -4150,20 +4254,54 @@ button:focus-visible {
   }
 
   .mind-drawer {
-    top: calc(var(--hud-top-h) + 6px);
+    top: calc(var(--hud-top-h) + 5px);
     right: max(10px, env(safe-area-inset-right));
-    bottom: max(10px, env(safe-area-inset-bottom));
-    width: min(368px, 56vw);
-    z-index: 30;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: min(440px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 86px));
+    z-index: 35;
+  }
+
+  .mind-drawer .drawer-header {
+    padding: 7px 12px;
+  }
+
+  .mind-drawer .drawer-header .icon-close-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 1.2rem;
+  }
+
+  .mind-drawer .drawer-tabs {
+    padding: 5px 10px;
+    gap: 4px;
+  }
+
+  .mind-drawer .drawer-tab {
+    min-height: 36px;
+    padding: 3px 6px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+
+  .settings-popover {
+    width: min(244px, calc(100vw - 24px));
+    padding: 7px;
+    gap: 4px;
+  }
+
+  .settings-item {
+    min-height: 36px;
+    padding: 5px 9px;
+    font-size: 0.75rem;
   }
 
   .oracle-modal {
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    width: min(440px, calc(100vw - 180px));
+    width: min(420px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 188px));
     bottom: max(10px, calc(var(--hud-bottom-h) + 6px));
-    padding: 10px 12px;
+    padding: 9px 12px;
     gap: 6px;
   }
 
@@ -4171,8 +4309,8 @@ button:focus-visible {
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
-    max-width: min(360px, calc(100vw - 176px));
+    bottom: max(8px, calc(var(--hud-bottom-h) + 4px));
+    max-width: min(360px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 188px));
     padding: 4px 8px;
     gap: 6px;
     font-size: 0.68rem;
@@ -4182,8 +4320,8 @@ button:focus-visible {
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
-    max-width: min(420px, calc(100vw - 176px));
+    bottom: max(8px, calc(var(--hud-bottom-h) + 4px));
+    max-width: min(420px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 188px));
   }
 
   .game-viewport.tray-open .guide-banner {
@@ -4192,15 +4330,16 @@ button:focus-visible {
 
   .btn-cancel-bp,
   .touch-mode-chip {
-    bottom: max(6px, calc(var(--hud-bottom-h) + 4px));
+    bottom: max(8px, calc(var(--hud-bottom-h) + 4px));
   }
 
   .btn-cancel-bp:not(.hidden) ~ .touch-mode-chip {
-    bottom: max(54px, calc(var(--hud-bottom-h) + 50px));
+    bottom: max(56px, calc(var(--hud-bottom-h) + 52px));
   }
 
   .event-banner {
     top: calc(var(--hud-top-h) + 6px);
+    max-width: min(420px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 188px));
     padding: 5px 12px;
   }
 }
@@ -4748,6 +4887,9 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
 
 .portrait-lock-card {
   width: min(360px, 100%);
+  max-height: calc(100dvh - max(24px, env(safe-area-inset-top, 0px)) - max(24px, env(safe-area-inset-bottom, 0px)));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 24px 20px 20px;
   text-align: center;
   display: flex;
@@ -5168,15 +5310,67 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     font-size: 0.72rem;
   }
   .altar-defeat-card {
-    padding: 14px 16px;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    padding: 12px 16px;
     gap: 7px;
+  }
+  .save-choice-card,
+  .reset-confirm-card {
+    width: min(540px, calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px))));
+    padding: 12px 16px;
+    gap: 8px;
+  }
+  .save-choice-card .loading-crest {
+    display: none;
+  }
+  .modal-ancient-title {
+    font-size: 1.08rem;
+  }
+  .modal-ancient-sub {
+    margin-top: -4px;
+    font-size: 0.76rem;
+  }
+  .save-summary-box {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 14px;
+    padding: 4px 2px;
+  }
+  .save-summary-row {
+    padding: 4px 2px;
+    gap: 6px;
+  }
+  .save-summary-label,
+  .save-summary-val {
+    font-size: 0.74rem;
+  }
+  .modal-ancient-actions {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 8px;
+  }
+  .modal-btn-primary,
+  .modal-btn-secondary,
+  .modal-btn-danger {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+  .victory-card {
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    padding: 14px 16px;
+    gap: 8px;
   }
 }
 
 /* Mobile landscape (max-height: 520px): thu gọn nút Zoom (chỉ giữ Toàn đảo) & thu nhỏ/mờ nút Kỹ năng Lv7 khi chưa mở khóa */
 @media (max-height: 520px) and (orientation: landscape) {
   .dock-fixed-right .zoom-cluster {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    margin-left: 0;
     justify-content: center;
   }
   #btnZoomOut,
@@ -5184,17 +5378,18 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     display: none;
   }
   #btnZoomReset {
-    min-height: 28px;
-    min-width: 44px;
-    padding: 2px 6px;
-    font-size: 0.64rem;
+    width: 100%;
+    min-height: 30px;
+    min-width: 0;
+    padding: 3px 5px;
+    font-size: 0.66rem;
   }
   #btnWolfLv7Skill.is-locked,
   #btnWolfLv7Skill.is-dim:not(.is-ready) {
-    min-height: 24px;
+    min-height: 26px;
     padding: 2px 5px;
-    font-size: 0.6rem;
-    opacity: 0.48;
+    font-size: 0.62rem;
+    opacity: 0.56;
   }
 }
 
@@ -5286,12 +5481,6 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   border-color: rgba(255, 107, 82, 0.58);
 }
 
-
-/* Wrapper trung lập trên Mobile/Tablet để giữ nguyên 100% layout cũ */
-.dock-pc-main,
-.dock-combat-cluster {
-  display: contents;
-}
 
 .pc-tooltip {
   display: none;
