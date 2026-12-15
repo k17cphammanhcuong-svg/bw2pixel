@@ -2930,6 +2930,184 @@ test("Gói 3: KrakenBoss sizeScale scales with elapsedMinutes and krakenKilled a
   assert.doesNotThrow(() => kMid.render(mockCtx, null), "Scaled Kraken renders cleanly");
 });
 
+test("Patch: Farmer harvest drops grain growScale to 0.25 with slow ~13s regrow and drops immature target", () => {
+  const sb = loadBrowserScripts(["js/entities.js"]);
+  const { Villager, Resource } = sb.BW2;
+
+  const island = {
+    isOnLand: () => true,
+    isWalkable: () => true,
+  };
+  const village = {
+    buildings: [],
+    altar: { x: 400, y: 400 },
+    getGrainMultiplier: () => 1,
+    addGrain() {},
+    addWood() {},
+    addMana() {},
+  };
+
+  const grain = new Resource({ x: 520, y: 500, kind: "grain", sprites: {} });
+  grain.growScale = 1.0;
+
+  const farmer = new Villager({ x: 515, y: 500, profession: "farmer", sprites: {} });
+  farmer.workTarget = grain;
+  farmer.workTick = 1.05;
+
+  farmer.update(0.1, {
+    island,
+    creature: null,
+    village,
+    resources: [grain],
+  });
+
+  assert.equal(farmer.carrying, "grain", "Farmer completes harvest and carries grain");
+  assert.equal(grain.growScale, 0.25, "Harvested grain bush shrinks to growScale = 0.25");
+  assert.equal(grain.harvestRegrow, true, "Harvested grain enables slow regrow mode");
+  assert.equal(farmer.workTarget, null, "Farmer clears workTarget after harvesting");
+
+  // After 2 seconds, grain is still below 0.85 harvest threshold (no instant regrow!)
+  grain.update(2.0, island, 0);
+  assert.ok(grain.growScale > 0.3 && grain.growScale < 0.5, `Slow regrow after 2s should be ~0.36, got ${grain.growScale}`);
+
+  // Farmer must not pick up an immature bush (< 0.85)
+  farmer.carrying = null;
+  farmer.workTarget = grain;
+  farmer.update(0.05, { island, creature: null, village, resources: [grain] });
+  assert.notEqual(farmer.workTarget, grain, "Farmer drops immature grain target with growScale < 0.85");
+
+  // After 12 more seconds (~14s total), grain reaches full maturity 1.0
+  grain.update(12.0, island, 0);
+  assert.equal(grain.growScale, 1.0, "Harvested grain reaches full 1.0 after ~14s");
+  assert.equal(grain.harvestRegrow, false, "harvestRegrow flag clears when fully grown");
+});
+
+test("Patch: Standardized 2-way Villager <-> Beast reactions (Good wave/play/cheer +10% atk speed, Evil fear)", () => {
+  const sb = loadBrowserScripts(["js/entities.js"]);
+  const { Villager } = sb.BW2;
+
+  const island = { isOnLand: () => true, isWalkable: () => true };
+  const village = { buildings: [], altar: { x: 400, y: 400 }, addMana() {} };
+
+  // 1. Adult waves at Good Wolf
+  const goodWolf = { x: 500, y: 500, alignment: 45, mood: 60, bond: 20, aiState: "IDLE", _villagerSocialCd: 0, villagerCheerBuffTimer: 0, isEvil: () => false };
+  const adult = new Villager({ x: 540, y: 500, sprites: {} });
+  adult.update(0.05, { island, creature: goodWolf, village, resources: [], enemies: [] });
+  assert.equal(adult.emote && adult.emote.symbol, "🙏", "Adult waves 🙏 when Good Wolf passes within 95px");
+  assert.ok(goodWolf.mood > 60 && goodWolf.bond > 20, "Good Wolf gains mood & bond from villager greeting");
+  assert.ok(adult.creatureReactCooldown >= 10, "Villager sets anti-spam cooldown");
+
+  // 2. Child plays with Good Wolf
+  goodWolf._villagerSocialCd = 0;
+  const child = new Villager({ x: 550, y: 500, isChild: true, sprites: {} });
+  child.update(0.05, { island, creature: goodWolf, village, resources: [], enemies: [] });
+  assert.equal(child.emote && child.emote.symbol, "❤", "Child shows ❤ when playing near Good Wolf");
+
+  // 3. Combat cheer buffs Wolf with 6s villagerCheerBuffTimer
+  goodWolf.aiState = "COMBAT";
+  const cheerer = new Villager({ x: 530, y: 500, sprites: {} });
+  cheerer.update(0.05, { island, creature: goodWolf, village, resources: [], enemies: [{ alive: true, x: 560, y: 500 }] });
+  assert.equal(cheerer.emote && cheerer.emote.symbol, "⚔✨", "Villager cheers ⚔✨ during Good Wolf combat");
+  assert.equal(goodWolf.villagerCheerBuffTimer, 6.0, "Cheering grants 6s +10% attack speed buff timer");
+
+  // 4. Evil Wolf causes panic 😱 and fear work boost
+  const evilWolf = { x: 500, y: 500, alignment: -35, aiState: "IDLE", isEvil: () => true };
+  const scared = new Villager({ x: 545, y: 500, sprites: {} });
+  scared.update(0.05, { island, creature: evilWolf, village, resources: [], enemies: [] });
+  assert.equal(scared.emote && scared.emote.symbol, "😱", "Villager panics 😱 near Evil Wolf");
+  assert.equal(scared.workBoostKind, "fear", "Scared villager receives fear work boost");
+});
+
+test("Patch: Standardized Beast <-> Building & Resource autonomous interactions (7 targets + zero-Mana Apex)", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js", "js/blessings.js", "js/village.js", "js/creature.js"]);
+  const { Creature, Building, Resource } = sb.BW2;
+
+  const wolf = new Creature({ x: 500, y: 500, sprites: {} });
+  wolf.alignment = 40;
+  wolf.spellKnowledge = { rain: 20, lightning: 30 };
+  wolf.bond = 10;
+  wolf.mood = 50;
+  wolf.equipment.essence = 10;
+
+  // Verify Apex upgrades cost 0 Mana (Diamonds only)
+  const apexCost = wolf.getApexUpgradeCost("atk");
+  assert.equal(apexCost.mana, 0, "Apex upgrade must cost 0 Mana");
+  assert.ok(apexCost.diamond > 0, "Apex upgrade costs Diamonds");
+
+  const village = {
+    grain: 100,
+    wood: 100,
+    stone: 100,
+    mana: 50,
+    buildings: [],
+    addMana(v) { this.mana += v; },
+    addWood(v) { this.wood += v; },
+    addStone(v) { this.stone += v; },
+  };
+
+  // School: +8% spell learn & +bond
+  const school = new Building({ type: "school", x: 520, y: 500, built: true, sprites: {} });
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_SCHOOL", targetEntity: school }, { village });
+  assert.equal(wolf.spellKnowledge.rain, 28, "School interaction adds +8% to lowest spell");
+  assert.ok(wolf.bond > 10, "School interaction adds bond");
+
+  // Market: -5s marketTimer
+  const market = new Building({ type: "market", x: 520, y: 500, built: true, sprites: {} });
+  market.marketTimer = 14;
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_MARKET", targetEntity: market }, { village });
+  assert.equal(market.marketTimer, 9, "Market interaction reduces marketTimer by 5s");
+
+  // Watchtower: 10s wolfBoostTimer (-30% reload)
+  const tower = new Building({ type: "tower", x: 520, y: 500, built: true, sprites: {} });
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_TOWER", targetEntity: tower }, { village });
+  assert.equal(tower.wolfBoostTimer, 10, "Tower interaction grants 10s wolfBoostTimer");
+
+  // Tree rub: +10 Wood without destroying tree
+  const tree = new Resource({ x: 520, y: 500, kind: "tree", sprites: {} });
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_TREE_RUB", targetEntity: tree }, { village });
+  assert.equal(village.wood, 110, "Tree rub adds +10 Wood");
+  assert.equal(tree.alive, true, "Tree rub does NOT destroy the tree");
+
+  // Ore sniff: +4 Diamonds or +12 Stone without destroying ore
+  const ore = new Resource({ x: 520, y: 500, kind: "ore", sprites: {} });
+  const stoneBefore = village.stone;
+  const essBefore = wolf.equipment.essence;
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_ORE_SNIFF", targetEntity: ore }, { village });
+  assert.ok(village.stone === stoneBefore + 12 || wolf.equipment.essence === essBefore + 4, "Ore sniff grants +4💎 or +12 Đá");
+  assert.equal(ore.alive, true, "Ore sniff does NOT destroy the ore");
+
+  // Young grain splash: instant growScale = 1.0
+  const youngGrain = new Resource({ x: 520, y: 500, kind: "grain", sprites: {} });
+  youngGrain.growScale = 0.25;
+  youngGrain.harvestRegrow = true;
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_GRAIN_SPLASH", targetEntity: youngGrain }, { village });
+  assert.equal(youngGrain.growScale, 1.0, "Grain splash instantly grows young grain to 1.0");
+  assert.equal(youngGrain.harvestRegrow, false, "Grain splash clears harvestRegrow flag");
+
+  // Evil Wolf sneaking -15 grain from Granary when hunger > 75
+  const granary = new Building({ type: "granary", x: 520, y: 500, built: true, sprites: {} });
+  wolf.alignment = -50;
+  wolf.hunger = 85;
+  wolf.executeAutonomousWorldInteraction({ action: "WORLD_GRANARY_STEAL", targetEntity: granary }, { village });
+  assert.equal(village.grain, 85, "Evil hungry Wolf steals 15 grain from Granary");
+  assert.equal(wolf.hunger, 55, "Stealing grain reduces Wolf hunger by 30");
+});
+
+test("Patch: Static guardrails for Kraken 150s global cooldown, >=115px grain spacing, iPhone 11 CSS & zero Mana in Blessings/Apex", () => {
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
+
+  assert.ok(mainSrc.includes("applyKrakenRestCooldown()"), "main.js defines applyKrakenRestCooldown()");
+  assert.ok(mainSrc.includes("this.krakenGlobalCooldown = 150"), "Kraken defeat/retreat sets 150s global cooldown");
+  assert.ok(mainSrc.includes("isSafeGrainSpot(x, y, minDist = 115)"), "main.js enforces >=115px grain spacing from Granaries/Altar");
+  assert.ok(mainSrc.includes("wolfTowerMult = (b.wolfBoostTimer || 0) > 0 ? 0.7 : 1.0"), "Watchtower reload is reduced by 30% during wolfBoostTimer");
+  assert.ok(cssSrc.includes("@media (max-width: 932px) and (max-height: 440px)"), "style.css includes iPhone 11 landscape media query");
+  assert.ok(!htmlSrc.includes("bằng ✦ Niềm Tin &amp; 💎 Kim Cương"), "index.html Apex description has no Mana/Faith reference");
+  assert.ok(htmlSrc.includes("🎲 Đổi 3 thẻ <small>12💎</small>"), "Blessing reroll button shows 12💎 only");
+});
+
+
 
 
 

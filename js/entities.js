@@ -558,6 +558,7 @@
       this.breedingTimeout = 0;
       this._schoolSpeedMult = 1;
       this._schoolEmoteTimer = 6 + Math.random() * 8;
+      this.creatureReactCooldown = 0;
       this.isStranded = false;
     }
 
@@ -780,6 +781,7 @@
         }
       }
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      if (this.creatureReactCooldown > 0) this.creatureReactCooldown = Math.max(0, this.creatureReactCooldown - dt);
       if (this.breedCooldown > 0) this.breedCooldown = Math.max(0, this.breedCooldown - dt * bloomBoostMult);
       if (this.workBoostTimer > 0) {
         this.workBoostTimer = Math.max(0, this.workBoostTimer - dt);
@@ -896,7 +898,22 @@
           } else {
             this.isMoving = false;
           }
-          if (!this.emote && Math.random() < dt * 2.5) this.showEmote("!", "#ff5c47", 1.1);
+          if (
+            creature &&
+            this.creatureReactCooldown <= 0 &&
+            !(typeof creature.isEvil === "function" ? creature.isEvil() : creature.alignment < -20) &&
+            Math.hypot(creature.x - this.x, creature.y - this.y) <= 145
+          ) {
+            const hadBuff = (creature.villagerCheerBuffTimer || 0) > 1.2;
+            creature.villagerCheerBuffTimer = Math.max(creature.villagerCheerBuffTimer || 0, 6.0);
+            this.showEmote("⚔✨", "#ffe27a", 2.0);
+            this.creatureReactCooldown = 9 + Math.random() * 5;
+            if (!hadBuff && particles) {
+              particles.spawnText(creature.x, creature.y - (creature.drawHeight || 68) - 14, "⚔✨ Dân cổ vũ! (+10% Tốc đánh)", "#ffe27a", 19);
+            }
+          } else if (!this.emote && Math.random() < dt * 2.5) {
+            this.showEmote("!", "#ff5c47", 1.1);
+          }
           return;
         }
       }
@@ -1006,9 +1023,10 @@
         return;
       }
 
-      // Phản ứng bỏ chạy nếu bị Sói săn
+      // Tương tác 2 chiều chuẩn hóa Dân làng ↔ Thần Thú (có cooldown chống spam)
       if (creature) {
         const distToCreature = Math.hypot(creature.x - this.x, creature.y - this.y);
+        const isEvilWolf = typeof creature.isEvil === "function" ? creature.isEvil() : creature.alignment < -20;
         const beingHunted =
           (creature.aiState === "HUNT_VILLAGER" && distToCreature < 155) ||
           (creature.alignment <= -40 && distToCreature < 108);
@@ -1025,8 +1043,65 @@
           } else {
             this.isMoving = false;
           }
-          if (!this.emote && Math.random() < dt * 2) this.showEmote("!", "#ff6b57", 1.1);
+          if (this.creatureReactCooldown <= 0) {
+            this.applyWorkBoost("fear", 12);
+            this.showEmote("😱", "#ff6b57", 1.8);
+            this.creatureReactCooldown = 10 + Math.random() * 5;
+          } else if (!this.emote && Math.random() < dt * 2) {
+            this.showEmote("😱", "#ff6b57", 1.1);
+          }
           return;
+        }
+        if (distToCreature <= 95 && this.creatureReactCooldown <= 0) {
+          const wolfFighting =
+            creature.aiState === "COMBAT" ||
+            Boolean(creature.waveCombatLock) ||
+            (Array.isArray(enemies) && enemies.some((e) => e && e.alive && Math.hypot(e.x - creature.x, e.y - creature.y) < 210));
+          if (isEvilWolf) {
+            // Sói Ác đi gần: dân làng hoảng sợ & nhận tăng tốc lao động vì sợ hãi
+            this.applyWorkBoost("fear", 12);
+            this.showEmote("😱", "#ff6b57", 1.9);
+            this.creatureReactCooldown = 11 + Math.random() * 6;
+          } else if (wolfFighting) {
+            // Sói Thiện đang chiến đấu bảo vệ làng: dân làng cổ vũ (+10% tốc đánh 6s)
+            const hadBuff = (creature.villagerCheerBuffTimer || 0) > 1.2;
+            creature.villagerCheerBuffTimer = Math.max(creature.villagerCheerBuffTimer || 0, 6.0);
+            this.showEmote("⚔✨", "#ffe27a", 2.0);
+            this.creatureReactCooldown = 9 + Math.random() * 5;
+            if (!hadBuff && particles) {
+              particles.spawnText(creature.x, creature.y - (creature.drawHeight || 68) - 14, "⚔✨ Dân cổ vũ! (+10% Tốc đánh)", "#ffe27a", 19);
+            }
+          } else if (this.isChild) {
+            // Trẻ em chơi đùa quanh Sói Thiện
+            this.showEmote("❤", "#ff9ad5", 2.0);
+            this.creatureReactCooldown = 12 + Math.random() * 7;
+            if ((creature._villagerSocialCd || 0) <= 0) {
+              creature.mood = Math.min(100, (creature.mood || 60) + 2.5);
+              creature.bond = Math.min(100, (creature.bond || 0) + 1.2);
+              creature._villagerSocialCd = 6.0;
+              if (particles) {
+                particles.spawn(this.x, this.y - 18, {
+                  vx: (Math.random() - 0.5) * 18,
+                  vy: -28,
+                  size: 4,
+                  color: "#ff9ad5",
+                  life: 0.75,
+                });
+              }
+            }
+            if (distToCreature > 38) {
+              this.moveStep(creature.x, creature.y + 8, this.speed * 1.15, dt, island);
+            }
+          } else {
+            // Người lớn vẫy tay/cầu chúc khi Sói Thiện đi ngang
+            this.showEmote("🙏", "#9ef5c8", 1.9);
+            this.creatureReactCooldown = 13 + Math.random() * 8;
+            if ((creature._villagerSocialCd || 0) <= 0) {
+              creature.mood = Math.min(100, (creature.mood || 60) + 1.8);
+              creature.bond = Math.min(100, (creature.bond || 0) + 0.8);
+              creature._villagerSocialCd = 6.0;
+            }
+          }
         }
       }
 
@@ -1187,14 +1262,15 @@
           return;
         }
 
-        if (!this.workTarget || !this.workTarget.alive || this.workTarget.isHeld || this.workTarget.isAirborne) {
+        if (!this.workTarget || !this.workTarget.alive || this.workTarget.isHeld || this.workTarget.isAirborne || this.workTarget.growScale < 0.85) {
           const grains = resources.filter(
             (r) => r.alive && r.kind === "grain" && !r.isHeld && !r.isAirborne && r.growScale >= 0.85
           );
           if (grains.length > 0) {
             this.workTarget = this.findNearest(grains);
           } else {
-            // Chưa có lúa -> tự gieo trồng 1 bó ngũ cốc mới trên đảo!
+            // Chưa có lúa chín -> bỏ mục tiêu cũ & tự gieo trồng 1 bó ngũ cốc mới trên đảo!
+            this.workTarget = null;
             this.workTick += dt;
             this.isMoving = false;
             if (this.workTick >= 1.6) {
@@ -1218,8 +1294,10 @@
             this.workTick += workDt;
             if (this.workTick >= 1.1) {
               this.workTick = 0;
-              // Thu hoạch hạt lúa & gieo lại 1 bó mới gần đó nếu còn ít lúa
+              // Thu hoạch bụi lúa -> giảm growScale xuống 0.25 để chờ mọc lại tự nhiên (~13s), tránh đứng yên thu vô hạn
               gr.shakeTimer = 0.2;
+              gr.growScale = 0.25;
+              gr.harvestRegrow = true;
               this.carrying = "grain";
               const grainCount = resources.filter((r) => r.alive && r.kind === "grain").length;
               if (grainCount < 5 && onPlantGrain) {
@@ -1359,15 +1437,15 @@
             this.workTarget.alive &&
             !this.workTarget.isHeld &&
             !this.workTarget.isAirborne &&
-            (this.workTarget.kind === "grain" || this.workTarget.kind === "tree");
+            ((this.workTarget.kind === "grain" && this.workTarget.growScale >= 0.85) ||
+              (this.workTarget.kind === "tree" && this.workTarget.growScale >= 0.8));
           if (!validRes) {
             const gatherables = resources.filter(
               (r) =>
                 r.alive &&
-                (r.kind === "grain" || r.kind === "tree") &&
                 !r.isHeld &&
                 !r.isAirborne &&
-                r.growScale >= 0.8
+                ((r.kind === "grain" && r.growScale >= 0.85) || (r.kind === "tree" && r.growScale >= 0.8))
             );
             this.workTarget = this.findNearest(gatherables);
             this.workTick = 0;
@@ -1386,6 +1464,8 @@
                 if (this.workTick >= 1.1) {
                   this.workTick = 0;
                   res.shakeTimer = 0.2;
+                  res.growScale = 0.25;
+                  res.harvestRegrow = true;
                   this.carrying = "grain";
                   this.workTarget = null;
                   this.showEmote("🌾", "#ffe27a", 1.1);
@@ -1583,7 +1663,12 @@
       if (!this.alive) return;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.growScale < 1) {
-        this.growScale = Math.min(1, this.growScale + dt * 1.45);
+        if (this.kind === "grain" && this.harvestRegrow) {
+          this.growScale = Math.min(1, this.growScale + dt * 0.056);
+          if (this.growScale >= 1) this.harvestRegrow = false;
+        } else {
+          this.growScale = Math.min(1, this.growScale + dt * 1.45);
+        }
       }
 
       this.evilBlend = Math.max(0, Math.min(1, evilRatio || 0));

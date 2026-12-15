@@ -837,6 +837,7 @@
       this.maxHp = scaledMaxHp;
       this.hp = Number.isFinite(opts.hp) ? Math.max(1, Math.min(this.maxHp, opts.hp)) : this.maxHp;
       this.fireCooldown = 0;
+      this.wolfBoostTimer = 0;
       this.alive = true;
       this.smokeTimer = Math.random() * 1.2;
       this.shakeTimer = 0;
@@ -1077,6 +1078,7 @@
       if (!this.alive) return;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+      if (this.wolfBoostTimer > 0) this.wolfBoostTimer = Math.max(0, this.wolfBoostTimer - dt);
 
       if (this.built && this.type === "house" && particles) {
         this.smokeTimer -= dt;
@@ -1387,6 +1389,22 @@
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(Math.round(this.x), Math.round(cy), r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (this.type === "tower" && (this.wolfBoostTimer || 0) > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const cy = this.y - drawH + 16;
+            const pulse = 0.42 + Math.sin(time * 9 + this.x) * 0.14;
+            const g = ctx.createRadialGradient(Math.round(this.x), Math.round(cy), 2, Math.round(this.x), Math.round(cy), 24);
+            g.addColorStop(0, `rgba(124, 245, 255, ${pulse.toFixed(2)})`);
+            g.addColorStop(0.55, `rgba(255, 226, 122, ${(pulse * 0.65).toFixed(2)})`);
+            g.addColorStop(1, "rgba(124, 245, 255, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(Math.round(this.x), Math.round(cy), 24, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }

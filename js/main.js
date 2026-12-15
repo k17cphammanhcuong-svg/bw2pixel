@@ -3099,6 +3099,7 @@
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
+      this.krakenGlobalCooldown = 0;
       this.krakenStalkCooldown = 140 + Math.random() * 50;
       this.krakenStalkWaitTimer = 0;
       // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — 6 Thần Thú Huyền Thoại)
@@ -5730,6 +5731,38 @@
       return res;
     }
 
+    /** Kiểm tra điểm gieo bụi Lúa cách mọi Kho Lúa (granary) và Đền Thờ (altar) ít nhất 115px */
+    isSafeGrainSpot(x, y, minDist = 115) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      if (this.altar && Math.hypot(x - this.altar.x, y - this.altar.y) < minDist) return false;
+      if (this.village && Array.isArray(this.village.buildings)) {
+        for (const b of this.village.buildings) {
+          if (b && b.alive && b.type === "granary" && Math.hypot(x - b.x, y - b.y) < minDist) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    /** Gieo bụi Lúa an toàn (không bao giờ mọc sát chân Kho Lúa/Đền Thờ, ưu tiên vùng Ruộng phía Nam) */
+    plantGrainSafely(gx, gy) {
+      if (
+        gx != null &&
+        gy != null &&
+        this.island &&
+        this.island.isWalkable(gx, gy, this.village.buildings, this.altar) &&
+        this.isSafeGrainSpot(gx, gy, 115)
+      ) {
+        return this.spawnResource("grain", gx, gy, true);
+      }
+      const safePt = this.findResourceSpawnSpot("grain");
+      if (safePt && this.isSafeGrainSpot(safePt.x, safePt.y, 115)) {
+        return this.spawnResource("grain", safePt.x, safePt.y, true);
+      }
+      return null;
+    }
+
     getVisiblePop() {
       return this.villagers ? this.villagers.filter((v) => v && v.alive).length : 0;
     }
@@ -7281,8 +7314,9 @@
       if (bld.type === "house") {
         this.spawnVillagerNear(bld.x, bld.y + 18);
       } else if (bld.type === "granary") {
-        this.spawnResource("grain", bld.x - 42, bld.y + 16, true);
-        this.spawnResource("grain", bld.x + 42, bld.y + 16, true);
+        // Gieo lúa mới ở vùng Ruộng phía Nam (cách Kho Lúa & Đền Thờ >= 115px) để dân không đứng 1 chỗ gặt vô hạn
+        this.plantGrainSafely(null, null);
+        this.plantGrainSafely(null, null);
       } else if (bld.type === "market") {
         this.particles.spawnRing(bld.x, bld.y - 10, 105, "#ffe27a");
         this.particles.spawnText(bld.x, bld.y - bld.h - 12, "🏪 CHỢ MỞ CỬA! TẠO KIM CƯƠNG ĐỊNH KỲ!", "#ffe27a", 23);
@@ -11658,6 +11692,7 @@
 
     /** Cộng dồn động tĩnh biển mỗi khi Sói bắt cá ở biển -> có thể đánh thức Thủy Quái Kraken! */
     handleOceanFishing(info = {}, sunState = null) {
+      if ((this.krakenGlobalCooldown || 0) > 0) return false;
       const dockCount = this.village ? this.village.getBuiltCount("dock") : 0;
       const isNight = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
       const baseGain = info.isFishSchool ? 65 : 40;
@@ -11775,9 +11810,18 @@
       return true;
     }
 
+    /** Đặt thời gian nghỉ toàn cục 150s sau khi Kraken bị đánh bại hoặc tự rút lui */
+    applyKrakenRestCooldown() {
+      this.krakenGlobalCooldown = 150;
+      this.seaDisturbance = 0;
+      this.krakenStalkCooldown = 160 + Math.random() * 50;
+      this.krakenStalkWaitTimer = 0;
+    }
+
     /** Thưởng lớn khi Sói 2 chân đánh lui Thủy Quái Kraken (nhân theo sizeScale + +35 Uy Danh + chắc chắn rớt Ấn Ký Hiếm/Sử Thi/Thần Thoại) */
     handleKrakenDefeated(kraken) {
       if (!kraken) return;
+      this.applyKrakenRestCooldown();
       this.krakenKilled = (this.krakenKilled || 0) + 1;
       this.recordKrakenDefeated();
       this.advanceTutorialStep(4);
@@ -12919,6 +12963,24 @@
     /** Tìm vị trí trống trên đảo cho Lúa / Cây / Vỉa Đá (có fallback ra đất trống nếu khu vực chính bị nhà che kín) */
     findResourceSpawnSpot(kind) {
       const zone = kind === "grain" ? "farm" : kind === "tree" ? "forest" : "mine";
+      if (kind === "grain") {
+        for (let i = 0; i < 16; i++) {
+          const zpt = this.island.getRandomPointInZone("farm", this.village.buildings, this.altar);
+          if (zpt && this.isSafeGrainSpot(zpt.x, zpt.y, 115)) return zpt;
+        }
+        for (let i = 0; i < 24; i++) {
+          const pt = this.island.getRandomWalkablePoint(this.village.buildings, this.altar);
+          if (pt && pt.y >= this.island.centerY + 40 && this.isSafeGrainSpot(pt.x, pt.y, 115)) {
+            const nearRes = this.resources.some((r) => r.alive && Math.hypot(r.x - pt.x, r.y - pt.y) < 30);
+            if (!nearRes) return pt;
+          }
+        }
+        for (let i = 0; i < 20; i++) {
+          const pt = this.island.getRandomWalkablePoint(this.village.buildings, this.altar);
+          if (pt && this.isSafeGrainSpot(pt.x, pt.y, 115)) return pt;
+        }
+        return null;
+      }
       const zpt = this.island.getRandomPointInZone(zone, this.village.buildings, this.altar);
       if (zpt) return zpt;
       // Fallback: tìm bất kỳ điểm đất trống hợp lệ nào trên đảo
@@ -13416,6 +13478,7 @@
             manualBlessingDraws: Math.max(0, Math.floor(this.manualBlessingDraws || 0)),
             manualBlessingDrawsThisWave: Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0)),
             rivalDuelCooldown: Number((Number.isFinite(this.rivalDuelCooldown) ? this.rivalDuelCooldown : 240).toFixed(1)),
+            krakenGlobalCooldown: Number(Math.max(0, Number(this.krakenGlobalCooldown) || 0).toFixed(1)),
             firstArtifactGuaranteed: Boolean(this._firstArtifactGuaranteed),
             militiaDesired: Math.max(0, Math.floor(this.militiaDesired || 0)),
             autoMilitiaAnnounced: Boolean(this._autoMilitiaAnnounced),
@@ -13810,6 +13873,11 @@
           if (Number.isFinite(data.meta.rivalDuelCooldown)) {
             this.rivalDuelCooldown = Math.max(10, Number(data.meta.rivalDuelCooldown));
           }
+          if (Number.isFinite(data.meta.krakenGlobalCooldown)) {
+            this.krakenGlobalCooldown = Math.max(0, Number(data.meta.krakenGlobalCooldown));
+          } else {
+            this.krakenGlobalCooldown = 0;
+          }
           if (Number.isFinite(data.meta.militiaDesired)) {
             this.militiaDesired = Math.max(0, Math.min(6, Math.floor(data.meta.militiaDesired)));
           }
@@ -13994,6 +14062,7 @@
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
+      this.krakenGlobalCooldown = 0;
       this.krakenStalkCooldown = 140 + Math.random() * 50;
       this.krakenStalkWaitTimer = 0;
       this.rivalDuel = null;
@@ -14377,7 +14446,8 @@
             const shots = lvl >= 3 ? 2 : 1;
             if (inRange.length > 0) {
               const baseRate = (b.def.fireRate || 1.1) * (lvl === 1 ? 1 : lvl === 2 ? 0.8 : 0.72);
-              b.fireCooldown = Math.max(0.42, baseRate * (arcane ? 0.8 : 1));
+              const wolfTowerMult = (b.wolfBoostTimer || 0) > 0 ? 0.7 : 1.0;
+              b.fireCooldown = Math.max(0.32, baseRate * (arcane ? 0.8 : 1) * wolfTowerMult);
               const allyTowerMult =
                 this.creature && typeof this.creature.getApexBonuses === "function"
                   ? 1 + (this.creature.getApexBonuses().allyDmgBonusPct || 0) / 100
@@ -14526,7 +14596,7 @@
           sfx: this.sfx,
           onSplashInSea: (ent) => this.handleSplashInSea(ent),
           onLandedOnLand: (ent) => this.assignDiscipleByProximity(ent),
-          onPlantGrain: (gx, gy) => this.spawnResource("grain", gx, gy, true),
+          onPlantGrain: (gx, gy) => this.plantGrainSafely(gx, gy),
           onBuildingComplete: (bld) => this.onBuildingCompleted(bld),
           bloomBoostMult: ((this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0) * (this.getCurrentSeason().breedMult || 1.0),
         };
@@ -14685,9 +14755,14 @@
         // Kiểm tra vượt mốc Độ Tráng Lệ (Black & White 2: dân đảo lân cận mộ danh tới nhập làng + thưởng)
         this.checkImpressivenessMilestones();
         // Thủy Quái rình rập Bến Thuyền + Cơ chế Kraken Rình Săn Sói Chủ Động (140–190s)
+        // Đếm ngược thời gian nghỉ toàn cục của Kraken (150s sau khi bị hạ hoặc tự rút lui)
+        if ((this.krakenGlobalCooldown || 0) > 0) {
+          this.krakenGlobalCooldown = Math.max(0, (this.krakenGlobalCooldown || 0) - dt);
+        }
         const peaceActiveNow = Boolean(this.peacePause && this.difficulty !== "nightmare");
         const duelBusyNow = Boolean(this.rivalDuel && this.rivalDuel.state === "active");
-        if (!hasActiveBossOrKraken && !peaceActiveNow && !duelBusyNow && this.village) {
+        const krakenResting = (this.krakenGlobalCooldown || 0) > 0;
+        if (!hasActiveBossOrKraken && !peaceActiveNow && !duelBusyNow && !krakenResting && this.village) {
           const builtDocks = this.village.buildings.filter((b) => b.alive && b.built && b.type === "dock");
           if (builtDocks.length > 0) {
             const isNightSea = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
@@ -14736,7 +14811,13 @@
               }
             },
           });
-          if (!kAlive) this.kraken = null;
+          if (!kAlive) {
+            this.kraken = null;
+            // Dù Kraken tự rút lui/biến mất hay bị đánh bại đều kích hoạt 150s nghỉ bắt buộc
+            if ((this.krakenGlobalCooldown || 0) <= 0) {
+              this.applyKrakenRestCooldown();
+            }
+          }
         }
         this.updateMoralEvent(dt);
 
