@@ -9,6 +9,7 @@
   "use strict";
 
   const ASSET_MANIFEST = {
+    island_map: "assets/island_map.webp?v=1",
     snow_wolf_master: "assets/snow_wolf_master_4frames.webp?v=4",
     wolf_good_master: "assets/wolf_good_master_4frames_v2.webp?v=4",
     wolf_good: "assets/wolf_good.png",
@@ -273,9 +274,19 @@
 
     _processLoadedSprite(key, img, tolerance = 30) {
       if (!img) return null;
-      const isSheet = key.includes("snow_wolf") || key.includes("wolf_good_master") || key.includes("master") || key.includes("spritesheet");
-      const processed = isSheet
-        ? { canvas: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height }
+      const isRawImage =
+        key === "island_map" ||
+        key.includes("snow_wolf") ||
+        key.includes("wolf_good_master") ||
+        key.includes("master") ||
+        key.includes("spritesheet");
+      const processed = isRawImage
+        ? {
+            canvas: img,
+            image: img,
+            width: img.naturalWidth || img.width,
+            height: img.naturalHeight || img.height,
+          }
         : removeBackground(img, tolerance, false);
       if (!processed || !isDrawableReady(processed.canvas)) return null;
 

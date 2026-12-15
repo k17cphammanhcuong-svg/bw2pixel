@@ -2532,7 +2532,18 @@
       ctx.closePath();
     }
 
-    renderOcean(ctx, time, evilRatio, sunState = null) {
+    /** Trích xuất ảnh nền bản đồ Pixel-Art (island_map) nếu đã nạp xong & hợp lệ */
+    _resolveMapImage(assets) {
+      const mapAsset = assets && typeof assets.get === "function" ? assets.get("island_map") : null;
+      const mapImg = mapAsset && (mapAsset.canvas || mapAsset.image || mapAsset);
+      if (!mapImg) return null;
+      const w = mapImg.naturalWidth || mapImg.width || 0;
+      const h = mapImg.naturalHeight || mapImg.height || 0;
+      if (w <= 0 || h <= 0) return null;
+      return { img: mapImg, w, h };
+    }
+
+    renderOcean(ctx, time, evilRatio, sunState = null, assets = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
       const sunsetF = sunState ? sunState.sunsetFactor : 0;
 
@@ -2552,6 +2563,82 @@
         return c;
       };
 
+      const mapInfo = this._resolveMapImage(assets);
+      if (mapInfo) {
+        // 1. Nền biển sâu đồng màu chính xác với mép ảnh (#18568b), tự chuyển tông theo Ngày / Hoàng Hôn / Đêm / Ác
+        const edgeCol = resolveWater([24, 86, 139], [40, 68, 114], [10, 36, 66], [22, 28, 48]);
+        ctx.fillStyle = toHexStyle(edgeCol);
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+        // 2. Vẽ ảnh nền Pixel-Art theo chế độ cover căn giữa chuẩn tâm Đền Thờ, giữ nét pixel sắc bén
+        const scale = Math.max(WORLD_W / mapInfo.w, WORLD_H / mapInfo.h);
+        const drawW = Math.round(mapInfo.w * scale);
+        const drawH = Math.round(mapInfo.h * scale);
+        const drawX = Math.round(this.centerX - drawW * 0.5);
+        const drawY = Math.round(this.centerY - drawH * 0.5);
+        this._lastMapRect = { x: drawX, y: drawY, w: drawW, h: drawH };
+
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(mapInfo.img, drawX, drawY, drawW, drawH);
+        ctx.restore();
+
+        // 3. Vệt sóng pixel lấp lánh ánh nắng / hoàng hôn / ánh trăng ngoài mặt biển
+        const glintColor =
+          evilRatio > 0.6
+            ? "rgba(176, 128, 134, 0.30)"
+            : sunsetF > 0.35
+              ? "rgba(255, 214, 140, 0.54)"
+              : nightF > 0.45
+                ? "rgba(172, 218, 250, 0.38)"
+                : "rgba(202, 248, 255, 0.50)";
+        for (let i = 0; i < this.oceanGlints.length; i++) {
+          const g = this.oceanGlints[i];
+          const shimmer = Math.sin(time * g.speed + g.phase);
+          if (shimmer < 0.05) continue;
+          const driftX = Math.round((g.x + Math.sin(time * 0.55 + g.phase) * 7) / 2) * 2;
+          const bobY = Math.round((g.y + Math.cos(time * 1.2 + g.phase) * 2) / 2) * 2;
+          const w = Math.max(6, Math.round(g.len * (0.6 + shimmer * 0.35)));
+          ctx.fillStyle = glintColor;
+          ctx.fillRect(driftX, bobY, w, 2);
+          if (shimmer > 0.7) {
+            ctx.fillRect(driftX + Math.floor(w * 0.35), bobY - 2, 4, 2);
+          }
+        }
+
+        // 4. Sóng bọt trắng mờ nhịp nhàng quanh bờ đảo (tôn thêm chuyển động sống động trên nền ảnh)
+        const ring = this._coastRing;
+        if (ring && ring.length > 0) {
+          const drawSoftFoam = (phaseOffset, baseScale, ampPx, baseAlpha, lineW) => {
+            const waveSin = Math.sin(time * 1.8 + phaseOffset);
+            const advance = (waveSin + 1) * 0.5;
+            const alpha = baseAlpha * (0.25 + advance * 0.75) * (1 - nightF * 0.28);
+            const radialShift = waveSin * ampPx;
+            const foamRGB = evilRatio > 0.6 ? "198, 182, 206" : sunsetF > 0.38 ? "255, 240, 218" : "238, 253, 255";
+            ctx.save();
+            ctx.strokeStyle = `rgba(${foamRGB}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = lineW;
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            for (let i = 0; i <= ring.length; i++) {
+              const pt = ring[i % ring.length];
+              const localWob = Math.sin(time * 2.1 + i * 0.42 + phaseOffset) * 2.2;
+              const px = Math.round((this.centerX + pt.cos * (this.radiusX * pt.wave * baseScale + radialShift + localWob)) / 2) * 2;
+              const py = Math.round((this.centerY + pt.sin * (this.radiusY * pt.wave * baseScale + (radialShift + localWob) * 0.62) + pt.southOff) / 2) * 2;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+          };
+          drawSoftFoam(-1.5, 1.032, 6.5, 0.24, 2.5);
+          drawSoftFoam(0, 1.004, 5.0, 0.42, 3.0);
+        }
+        return;
+      }
+
+      // === FALLBACK PROCEDURAL (khi ảnh island_map chưa tải xong) ===
       // 1. 3 tầng độ sâu đại dương ôm sát đường bờ đảo:
       //    Biển sâu (#09324d) -> Biển trung (#136586) -> Nước nông xanh ngọc (#27a6b6 / #38c4cc, thấy đáy cát mờ)
       const deepCol = resolveWater([9, 50, 77], [22, 42, 72], [6, 26, 46], [15, 27, 38]);
@@ -2760,6 +2847,87 @@
     }
 
     renderIslandGround(ctx, time, evilRatio, assets = null, sunState = null, seasonId = "spring") {
+      const mapInfo = this._resolveMapImage(assets);
+      if (mapInfo) {
+        // Ảnh nền Pixel-Art island_map đã được vẽ làm nền chính ở renderOcean -> bỏ qua lớp phẳng cũ
+        // 1. Lớp phủ 4 Mùa rất nhẹ (alpha 0.08–0.16) để giữ nguyên độ trong trẻo của tranh pixel-art gốc
+        if (evilRatio < 0.85) {
+          const seasonTint = {
+            spring: { color: "rgba(130, 235, 138, 0.08)", comp: "soft-light" },
+            summer: { color: "rgba(255, 214, 92, 0.12)", comp: "soft-light" },
+            autumn: { color: "rgba(224, 126, 42, 0.14)", comp: "source-over" },
+            winter: { color: "rgba(208, 236, 255, 0.15)", comp: "source-over" },
+          }[seasonId];
+          if (seasonTint) {
+            ctx.save();
+            this.traceCoastContour(ctx, 0.96, 0.96, 0);
+            ctx.clip();
+            ctx.globalAlpha = Math.max(0, 1 - evilRatio * 1.15);
+            ctx.globalCompositeOperation = seasonTint.comp;
+            ctx.fillStyle = seasonTint.color;
+            ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+            ctx.restore();
+          }
+        }
+
+        // 2. Lớp phủ Hắc Ám (evilRatio > 0.15): ánh tím sẫm / đỏ tối lan từ tâm Đền Thờ để thấy rõ đảo chuyển Thiện/Ác
+        if (evilRatio > 0.15) {
+          const ev = Math.min(1, (evilRatio - 0.15) / 0.85);
+          ctx.save();
+          this.traceCoastContour(ctx, 1.04, 1.04, 0);
+          ctx.clip();
+          const evilGrad = ctx.createRadialGradient(
+            this.centerX,
+            this.centerY - 40,
+            60,
+            this.centerX,
+            this.centerY,
+            this.radiusX * (0.55 + ev * 0.65)
+          );
+          evilGrad.addColorStop(0, `rgba(92, 18, 38, ${(0.22 + ev * 0.24).toFixed(3)})`);
+          evilGrad.addColorStop(0.62, `rgba(54, 14, 48, ${(0.16 + ev * 0.22).toFixed(3)})`);
+          evilGrad.addColorStop(1, `rgba(28, 10, 34, ${(0.08 + ev * 0.18).toFixed(3)})`);
+          ctx.fillStyle = evilGrad;
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+          ctx.restore();
+        }
+
+        // 3. Bọt thác suối động tinh tế tại cửa thác Tây-Nam trên ảnh nền
+        const mr = this._lastMapRect || {
+          x: Math.round(this.centerX - WORLD_W * 0.5),
+          y: Math.round(this.centerY - WORLD_H * 0.5),
+          w: WORLD_W,
+          h: WORLD_H,
+        };
+        const wfX = Math.round(mr.x + mr.w * 0.238);
+        const wfY = Math.round(mr.y + mr.h * 0.785);
+        const splashPulse = Math.sin(time * 5.2) * 3.0;
+        const fallLava = evilRatio >= 0.82;
+        ctx.save();
+        ctx.fillStyle = fallLava ? "rgba(255, 168, 72, 0.42)" : "rgba(232, 253, 255, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(wfX, wfY, 20 + splashPulse, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = fallLava ? "rgba(255, 226, 132, 0.75)" : "rgba(248, 255, 255, 0.82)";
+        for (let b = 0; b < 5; b++) {
+          const ang = (b / 5) * Math.PI * 2 + time * 2.5;
+          const hop = Math.abs(Math.sin(time * 5.6 + b * 1.2));
+          ctx.fillRect(
+            Math.round(wfX + Math.cos(ang) * (8 + hop * 9)),
+            Math.round(wfY - 2 - hop * 7),
+            3,
+            3
+          );
+        }
+        ctx.restore();
+
+        // 4. Bến Cảng Nam + Thuyền Buồm đung đưa & vết cháy phép thuật (không vẽ vòng xi măng/vòng nét đứt đè lên quảng trường đá)
+        this.renderHarborAndBoat(ctx, time, assets, sunState);
+        this.renderScorchesAndRing(ctx, time, evilRatio, true);
+        return;
+      }
+
+      // === FALLBACK PROCEDURAL (khi ảnh island_map chưa tải xong) ===
       ctx.save();
       // Tắt smoothing khi phóng 2x lớp địa hình pixel-art để giữ từng chấm dither & gạch lát sắc nét
       ctx.imageSmoothingEnabled = false;
@@ -3192,7 +3360,7 @@
       ctx.restore();
     }
 
-    renderScorchesAndRing(ctx, time, evilRatio) {
+    renderScorchesAndRing(ctx, time, evilRatio, skipRing = false) {
       for (const sc of this.scorches) {
         const a = Math.min(0.75, (sc.life / sc.maxLife) * 1.1);
         ctx.save();
@@ -3206,6 +3374,7 @@
         ctx.fill();
         ctx.restore();
       }
+      if (skipRing) return;
 
       const pulse = 0.5 + Math.sin(time * 3.2) * 0.22;
       ctx.save();
@@ -16012,8 +16181,9 @@
       this.camera.applyTransform(ctx, sx, sy);
 
       const curSeasonId = typeof this.getCurrentSeason === "function" ? this.getCurrentSeason().id : "spring";
-      this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState);
-      this.island.renderIslandGround(ctx, this.elapsed, evilRatio, this.ready ? this.assets : null, sunState, curSeasonId);
+      const readyAssets = this.ready ? this.assets : null;
+      this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState, readyAssets);
+      this.island.renderIslandGround(ctx, this.elapsed, evilRatio, readyAssets, sunState, curSeasonId);
       if (this.fishSchool && this.fishSchool.alive) this.fishSchool.render(ctx);
       if (this.ready) this.creature.renderFootprints(ctx);
       this.renderBeachEcosystem(ctx);
