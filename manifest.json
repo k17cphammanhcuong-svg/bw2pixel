@@ -6,5 +6,19 @@
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#091722",
-  "theme_color": "#0c2b3f"
+  "theme_color": "#0c2b3f",
+  "icons": [
+    {
+      "src": "./assets/island/altar.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/island/wonder.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }

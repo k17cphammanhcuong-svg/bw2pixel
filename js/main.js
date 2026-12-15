@@ -1203,31 +1203,50 @@
         { x: 2270, y: 155, rx: 42, ry: 20, hasTree: false },
       ];
       this.clouds = [
-        { x: 380, y: 310, rx: 185, ry: 56, speed: 16 },
-        { x: 1580, y: 1020, rx: 225, ry: 68, speed: 13 },
-        { x: 2380, y: 440, rx: 170, ry: 52, speed: 19 },
+        { x: 340, y: 290, rx: 210, ry: 64, speed: 12, lobes: [[-95, 10, 110, 42], [85, 8, 104, 40], [10, -24, 126, 44]] },
+        { x: 1460, y: 980, rx: 245, ry: 74, speed: 9.5, lobes: [[-110, 14, 120, 46], [98, 12, 116, 44], [-8, -28, 140, 48]] },
+        { x: 2340, y: 520, rx: 195, ry: 58, speed: 14, lobes: [[-82, 10, 96, 38], [86, 6, 92, 36], [6, -22, 114, 40]] },
       ];
-      // Đàn chim hải âu bay lượn quanh bờ biển rộng
-      this.seagulls = Array.from({ length: 8 }, (_, i) => ({
-        angle: (Math.PI * 2 * i) / 8 + 0.3,
-        rx: 1265 + (i % 3) * 76,
-        ry: 745 + (i % 2) * 58,
-        speed: 0.08 + (i % 3) * 0.017,
-        flapPhase: i * 1.4,
-      }));
-      // Cánh hoa rừng / lá bay & cỏ lay trong gió (Nhóm 4)
+      // 3 chú chim hải âu pixel trắng bay lượn chậm rãi trên mặt biển quanh đảo
+      this.seagulls = [
+        { angle: 0.45, rx: 1280, ry: 760, speed: 0.055, flapPhase: 0.2 },
+        { angle: 2.55, rx: 1345, ry: 805, speed: 0.048, flapPhase: 2.3 },
+        { angle: 4.65, rx: 1255, ry: 745, speed: 0.062, flapPhase: 4.1 },
+      ];
+      // Chi tiết vi mô mặt đảo & bờ biển (khởi tạo 1 lần trong populateMicroDetails)
       this.grassTufts = [];
       this.spiritMushrooms = [];
       this.petals = [];
+      this.groundPebbles = [];
+      this.beachShells = [];
+      this.streamPebbles = [];
+      this.streamReeds = [];
+      this.oceanGlints = [];
       this.reefPatches = [
-        { x: this.centerX - 1015, y: this.centerY + 410, rx: 82, ry: 34 },
-        { x: this.centerX + 995, y: this.centerY + 425, rx: 88, ry: 36 },
-        { x: this.centerX - 650, y: this.centerY - 635, rx: 74, ry: 28 },
-        { x: this.centerX + 670, y: this.centerY - 615, rx: 78, ry: 30 },
+        { x: this.centerX - 1030, y: this.centerY + 415, rx: 86, ry: 34, coral: true },
+        { x: this.centerX + 1010, y: this.centerY + 430, rx: 92, ry: 36, coral: true },
+        { x: this.centerX - 665, y: this.centerY - 640, rx: 76, ry: 28, coral: false },
+        { x: this.centerX + 685, y: this.centerY - 620, rx: 80, ry: 30, coral: true },
+        { x: this.centerX - 1225, y: this.centerY - 95, rx: 64, ry: 26, coral: false },
+        { x: this.centerX + 1230, y: this.centerY + 75, rx: 68, ry: 28, coral: true },
       ];
+
+      // Tính sẵn đường viền bờ đảo thật (96 điểm) theo getCoastWave để renderOcean & sóng bọt mượt 60 FPS
+      this._coastRing = [];
+      const ringSegs = 96;
+      for (let i = 0; i < ringSegs; i++) {
+        const ang = (Math.PI * 2 * i) / ringSegs;
+        const cos = Math.cos(ang);
+        const sin = Math.sin(ang);
+        const wave = this.getCoastWave(ang);
+        const southOff = sin > 0 ? sin * 28 : 0;
+        this._coastRing.push({ ang, cos, sin, wave, southOff });
+      }
 
       this.islandGoodLayer = this.bakeIslandLayer(false);
       this.islandEvilLayer = this.bakeIslandLayer(true);
+      this.seasonOverlayCanvas = null;
+      this._bakedSeasonId = null;
       this.evilMaskCanvas = createOffscreen(WORLD_W, WORLD_H);
       this.lastMaskedEvil = -1;
       this.populateLandmarks();
@@ -1558,227 +1577,380 @@
         return n - Math.floor(n);
       };
 
-      // 1. Vách đá 2 tầng nổi sâu trên đại dương + 4 Phân khu giàu chất liệu + Suối Thần
+      // Ma trận Bayer 4x4 tạo chuyển sắc chấm pixel (dithering) mềm mại cỡ 3–4px
+      const BAYER4 = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5],
+      ];
+
+      // 1. Vách đá 2.5D bờ đảo + địa hình 4 phân khu có texture pixel 3–4px & dithering chuyển màu mềm
       for (let ay = 0; ay < ART_H; ay++) {
         const wy = ay * PIXEL_SCALE;
+        const by = ay >> 1; // Khối hạt pixel 4x4 world-px
+        const bayerRow = BAYER4[by & 3];
         for (let ax = 0; ax < ART_W; ax++) {
           const wx = ax * PIXEL_SCALE;
+          const bx = ax >> 1;
+          const bayer = (bayerRow[bx & 3] + 0.5) / 16;
           const f = this.getIslandField(wx, wy);
 
           if (f > 0.96) {
-            // Vách đá 2 tầng (tầng đá trên sáng + tầng đá chân sẫm rêu/bazan + bóng sâu dưới biển)
-            const fShift = this.getIslandField(wx, wy - 48);
-            if (fShift <= 0.96) {
-              const n = hash(ax, ay);
-              const depthRatio = (f - 0.96) / 0.14;
-              const ledge = Math.abs(depthRatio - 0.46) < 0.065;
-              const strata = (ay + Math.floor(Math.sin(ax * 0.085) * 2)) % 4 === 0;
-              if (isEvil) {
-                if (depthRatio > 0.74) setPx(ax, ay, 18, 14, 17);
-                else if (ledge) setPx(ax, ay, 72, 46, 38);
-                else if (strata) setPx(ax, ay, 28, 23, 26);
-                else if (n > 0.5) setPx(ax, ay, 54, 44, 46);
-                else setPx(ax, ay, 40, 33, 35);
-              } else {
-                if (depthRatio > 0.78) {
-                  setPx(ax, ay, n > 0.45 ? 58 : 44, n > 0.45 ? 48 : 37, n > 0.45 ? 40 : 32);
-                } else if (ledge) {
-                  // Gờ bậc đá tầng 2 có ánh sáng hắt & rêu xanh bám
-                  setPx(ax, ay, n > 0.55 ? 76 : 148, n > 0.55 ? 118 : 118, n > 0.55 ? 64 : 84);
-                } else if (strata) {
-                  setPx(ax, ay, 82, 65, 50);
-                } else if (depthRatio < 0.16 && n > 0.58) {
-                  setPx(ax, ay, 68, 118, 60); // viền cỏ rủ xuống vách đá
-                } else if (n > 0.5) {
-                  setPx(ax, ay, 128, 100, 74);
+            // Vách đất / vách đá 2.5D dựng đứng dọc rìa dưới bờ đảo (y > centerY, cao 14–26px, nứt dọc & đổ bóng mềm xuống nước nông)
+            const relY = (wy - this.centerY) / this.radiusY;
+            if (relY > -0.06) {
+              const southFactor = Math.max(0, Math.min(1, (relY + 0.06) / 0.85));
+              const cliffWorldH = 14 + southFactor * 14; // 14..28px world
+              const fShift = this.getIslandField(wx, wy - cliffWorldH);
+              if (fShift <= 0.96) {
+                const n = hash(ax, ay);
+                const bn = hash(bx, by);
+                const depthRatio = Math.max(0, Math.min(1, (f - 0.96) / (0.042 + southFactor * 0.04)));
+                // Đường nứt dọc pixel-art tự nhiên
+                const crackJitter = Math.round(Math.sin(ay * 0.28 + bx * 0.5) * 0.8);
+                const colSeed = hash(bx + crackJitter, 17);
+                const isVertCrack = colSeed > 0.84 && (ax + crackJitter) % 2 === 0 && depthRatio > 0.12 && depthRatio < 0.88;
+                const ledge = Math.abs(depthRatio - 0.45) < 0.085;
+                const strata = (ay + Math.floor(Math.sin(ax * 0.075) * 2)) % 5 === 0;
+                const overhang = depthRatio < 0.16;
+
+                if (isEvil) {
+                  if (isVertCrack) {
+                    setPx(ax, ay, depthRatio > 0.55 ? 210 : 20, depthRatio > 0.55 ? 64 : 15, depthRatio > 0.55 ? 26 : 18);
+                  } else if (depthRatio > 0.76) {
+                    setPx(ax, ay, bn > 0.5 ? 24 : 16, bn > 0.5 ? 19 : 13, bn > 0.5 ? 22 : 16);
+                  } else if (ledge) {
+                    setPx(ax, ay, 78, 48, 40);
+                  } else if (strata) {
+                    setPx(ax, ay, 30, 24, 28);
+                  } else {
+                    setPx(ax, ay, bn > 0.5 ? 56 : 42, bn > 0.5 ? 45 : 34, bn > 0.5 ? 48 : 37);
+                  }
                 } else {
-                  setPx(ax, ay, 105, 81, 59);
+                  if (isVertCrack) {
+                    setPx(ax, ay, 56, 44, 34);
+                  } else if (overhang) {
+                    // Mép cát / đất rìa trên đổ bóng nhẹ xuống mặt vách
+                    setPx(ax, ay, bn > 0.55 ? 176 : 152, bn > 0.55 ? 142 : 118, bn > 0.55 ? 92 : 76);
+                  } else if (depthRatio > 0.78) {
+                    // Chân đá ngập sóng tối màu ẩm ướt
+                    setPx(ax, ay, bn > 0.48 ? 62 : 48, bn > 0.48 ? 54 : 42, bn > 0.48 ? 48 : 38);
+                  } else if (ledge) {
+                    // Gờ đá bậc ngang có ánh sáng hắt & rêu xanh bám
+                    if (bn > 0.62) setPx(ax, ay, 74, 122, 66);
+                    else setPx(ax, ay, 154, 124, 90);
+                  } else if (strata) {
+                    setPx(ax, ay, 86, 68, 52);
+                  } else if (bn > 0.56 || n > 0.7) {
+                    setPx(ax, ay, 134, 106, 78);
+                  } else {
+                    setPx(ax, ay, 110, 86, 63);
+                  }
                 }
+                continue;
               }
-            } else {
-              const fShadow = this.getIslandField(wx, wy - 64);
-              if (fShadow <= 0.96) {
-                setPx(ax, ay, 7, 24, 38, 140);
+              // Đổ bóng mềm xuống vùng nước nông phía dưới vách đá
+              const fShadowNear = this.getIslandField(wx, wy - cliffWorldH - 10);
+              if (fShadowNear <= 0.96) {
+                setPx(ax, ay, 6, 26, 42, 126);
+                continue;
+              }
+              const fShadowFar = this.getIslandField(wx, wy - cliffWorldH - 20);
+              if (fShadowFar <= 0.96 && bayer < 0.62) {
+                setPx(ax, ay, 8, 30, 48, 68);
               }
             }
             continue;
           }
 
           const n = hash(ax, ay);
+          const bn = hash(bx, by);
           const nx = (wx - this.centerX) / this.radiusX;
           const ny = (wy - this.centerY) / this.radiusY;
 
-          // Kiểm tra Hồ Linh Khí & Suối Thần chảy dọc rìa Khu Rừng ra bờ biển Nam!
+          // Kiểm tra Hồ Linh Khí & Suối Thần chảy dọc rìa Khu Rừng ra bờ biển Nam
           const st = this.getStreamInfo(wx, wy);
           if ((st.inPond || st.inStream) && f < 0.955) {
-            const edge = st.inPond ? st.pondDist > 0.8 : st.dist > st.streamHalfW - 3.6;
+            const edgeDist = st.inPond ? st.pondDist : st.dist / Math.max(1, st.streamHalfW);
+            const isBank = edgeDist > 0.8;
             if (isEvil) {
-              if (edge) setPx(ax, ay, 44, 24, 22);
-              else if (n > 0.78) setPx(ax, ay, 255, 198, 76);
-              else if (n > 0.35) setPx(ax, ay, 242, 92, 34);
-              else setPx(ax, ay, 186, 48, 22);
+              if (isBank) setPx(ax, ay, 46, 24, 22);
+              else if (bn > 0.76 && n > 0.45) setPx(ax, ay, 255, 206, 84);
+              else if (edgeDist < 0.45) setPx(ax, ay, 246, 102, 36);
+              else setPx(ax, ay, 188, 48, 22);
             } else {
-              if (edge) {
-                // Bờ cát sỏi ẩm ven suối
-                setPx(ax, ay, n > 0.5 ? 168 : 146, n > 0.5 ? 152 : 132, n > 0.5 ? 108 : 94);
+              if (isBank) {
+                // Bờ sỏi cát ẩm ven suối (3 sắc độ sỏi)
+                if (bn > 0.68) setPx(ax, ay, 158, 148, 124);
+                else if (bn > 0.34) setPx(ax, ay, 132, 122, 98);
+                else setPx(ax, ay, 104, 98, 82);
               } else {
-                const ripple = Math.sin(ay * 0.42 + ax * 0.18) > 0.55;
-                if (ripple && n > 0.55) setPx(ax, ay, 154, 238, 248);
-                else if (n > 0.45) setPx(ax, ay, 66, 182, 206);
-                else setPx(ax, ay, 48, 154, 182);
+                const ripple = Math.sin(ay * 0.36 + ax * 0.14) > 0.62;
+                if (ripple && n > 0.5) setPx(ax, ay, 162, 240, 250);
+                else if (edgeDist < 0.42) setPx(ax, ay, 36, 134, 166); // Lòng suối sâu giữa dòng
+                else if (edgeDist < 0.68) setPx(ax, ay, 54, 170, 198);
+                else setPx(ax, ay, 86, 202, 222); // Nước nông sáng ven bờ
               }
             }
             continue;
           }
 
-          // Dither mềm ranh giới vùng để chuyển tiếp tự nhiên như pixel art vẽ tay
-          const jitterX = (n - 0.5) * 34;
-          const jitterY = (hash(ax + 19, ay + 7) - 0.5) * 26;
-          const zone = this.getZoneAt(wx + jitterX, wy + jitterY);
+          // Tính dải chuyển tiếp Bayer 4x4 mềm mại giữa Cát ↔ Cỏ ↔ Mỏ Đá ↔ Rừng ↔ Ruộng (KHÔNG đổi getZoneAt)
+          const edgeWaveY = Math.sin(ny * 4.5 + 0.6) * 0.045 + Math.cos(ny * 8.2) * 0.018;
+          const edgeWaveX = Math.sin(nx * 5.0 - 0.5) * 0.038;
+          const forestLim = -0.45 + edgeWaveY;
+          const mineLim = 0.45 + edgeWaveY;
+          const southLim = 0.44 + edgeWaveX;
+          const mineSouthLim = 0.44 - edgeWaveX;
+
+          const ditherBand = 0.036;
+          const forestT = Math.max(0, Math.min(1, (forestLim - nx + ditherBand * 0.5) / ditherBand));
+          const forestYOk = Math.max(0, Math.min(1, (southLim - ny + ditherBand * 0.5) / ditherBand));
+          const isForestVis = Math.min(forestT, forestYOk) > bayer;
+
+          const mineT = Math.max(0, Math.min(1, (nx - mineLim + ditherBand * 0.5) / ditherBand));
+          const mineYOk = Math.max(0, Math.min(1, (mineSouthLim - ny + ditherBand * 0.5) / ditherBand));
+          const isMineVis = Math.min(mineT, mineYOk) > bayer;
+
+          const farmEllipse = Math.hypot(nx / 0.43, (ny - 0.59) / 0.165);
+          const farmT = Math.max(0, Math.min(1, (1.03 - farmEllipse) / 0.11));
+          const farmYOk = Math.max(0, Math.min(1, (ny - southLim + ditherBand * 0.5) / ditherBand));
+          const isFarmVis = Math.min(farmT, farmYOk) > bayer && Math.abs(nx) <= 0.48 + Math.sin(ny * 6) * 0.04;
+
+          // Chuyển tiếp Cỏ ↔ Cát bằng dithering Bayer 4x4 (0.785 .. 0.822)
+          const sandT = Math.max(0, Math.min(1, (f - 0.785) / 0.037));
+          const isSandVis = sandT > bayer;
 
           if (isEvil) {
-            if (f > 0.805) {
-              // Bãi cát tro núi lửa rộng quanh đảo khi hóa Ác
-              if (f > 0.925) setPx(ax, ay, n > 0.5 ? 74 : 58, n > 0.5 ? 68 : 54, n > 0.5 ? 66 : 52);
-              else setPx(ax, ay, n > 0.5 ? 92 : 76, n > 0.5 ? 84 : 70, n > 0.5 ? 80 : 66);
-            } else if (zone === "mine" && f < 0.785) {
-              if (n > 0.985) setPx(ax, ay, 255, 132, 54);
-              else if (n > 0.55) setPx(ax, ay, 60, 52, 60);
-              else setPx(ax, ay, 45, 39, 46);
+            if (isSandVis) {
+              // 3 sắc độ cát tro núi lửa: cát ướt sẫm sát mép -> cát tro trung -> tro khô sáng phía trong
+              const wetT = Math.max(0, Math.min(1, (f - 0.902) / 0.028));
+              const midT = Math.max(0, Math.min(1, (f - 0.845) / 0.032));
+              if (wetT > bayer) {
+                setPx(ax, ay, bn > 0.5 ? 58 : 48, bn > 0.5 ? 52 : 44, bn > 0.5 ? 52 : 44);
+              } else if (midT > bayer) {
+                setPx(ax, ay, bn > 0.5 ? 78 : 68, bn > 0.5 ? 70 : 62, bn > 0.5 ? 68 : 60);
+              } else {
+                setPx(ax, ay, bn > 0.5 ? 96 : 84, bn > 0.5 ? 86 : 76, bn > 0.5 ? 82 : 72);
+              }
+            } else if (isMineVis) {
+              const tier = Math.floor((Math.sin(ax * 0.022) + Math.cos(ay * 0.026) + nx * 1.35) * 2.1);
+              const tierNext = Math.floor((Math.sin(ax * 0.022) + Math.cos((ay + 2) * 0.026) + nx * 1.35) * 2.1);
+              if (n > 0.986) setPx(ax, ay, 255, 134, 54);
+              else if (tier !== tierNext) setPx(ax, ay, 26, 20, 26);
+              else if (bn > 0.55) setPx(ax, ay, 62, 52, 62);
+              else setPx(ax, ay, 46, 39, 48);
             } else {
               const crack = Math.abs(
                 Math.sin(ax * 0.11 + Math.sin(ay * 0.09) * 2.2) +
-                Math.cos(ay * 0.13 - Math.cos(ax * 0.08) * 1.9)
+                  Math.cos(ay * 0.13 - Math.cos(ax * 0.08) * 1.9)
               );
               if (crack < 0.085 && f < 0.78) {
                 if (crack < 0.036) setPx(ax, ay, 255, 128, 52);
                 else setPx(ax, ay, 186, 56, 26);
               } else if (crack < 0.16 && f < 0.795) {
                 setPx(ax, ay, 22, 18, 20);
-              } else if (n > 0.55) {
-                setPx(ax, ay, 46, 40, 42);
+              } else if (bn > 0.55) {
+                setPx(ax, ay, 48, 41, 44);
               } else {
-                setPx(ax, ay, 35, 31, 33);
+                setPx(ax, ay, 36, 31, 34);
               }
             }
           } else {
-            if (f > 0.805) {
-              // Bãi cát vàng rộng rãi ven biển 360° (cát ướt sát sóng + gợn cồn cát ấm + vỏ sò lấp lánh!)
-              const duneRipple = Math.sin(ax * 0.16 + Math.cos(ay * 0.12) * 1.8) > 0.65;
-              if (f > 0.925) {
-                setPx(ax, ay, n > 0.5 ? 194 : 178, n > 0.5 ? 162 : 146, n > 0.5 ? 104 : 90);
-              } else if (n > 0.992) {
-                setPx(ax, ay, 253, 246, 228);
-              } else if (duneRipple || n > 0.64) {
-                setPx(ax, ay, 238, 214, 152);
-              } else if (f < 0.825 && n > 0.45) {
-                setPx(ax, ay, 206, 186, 126);
+            if (isSandVis) {
+              // 3 sắc độ cát pixel-art 3–4px: Cát ướt sẫm sát mép nước -> Cát vàng trung -> Cát khô sáng phía trong
+              const wetT = Math.max(0, Math.min(1, (f - 0.902) / 0.032));
+              const midT = Math.max(0, Math.min(1, (f - 0.842) / 0.034));
+              const duneRipple = Math.sin(bx * 0.34 + Math.cos(by * 0.24) * 1.7) > 0.62;
+              if (wetT > bayer) {
+                // Cát ướt sẫm sát mép nước
+                setPx(ax, ay, bn > 0.52 ? 188 : 172, bn > 0.52 ? 152 : 138, bn > 0.52 ? 96 : 84);
+              } else if (midT > bayer) {
+                // Cát vàng ấm có gợn cồn cát nhẹ
+                if (n > 0.993) setPx(ax, ay, 252, 245, 226);
+                else if (duneRipple || bn > 0.62) setPx(ax, ay, 228, 200, 138);
+                else setPx(ax, ay, 214, 185, 122);
               } else {
-                setPx(ax, ay, 222, 194, 130);
+                // Cát khô sáng mịn phía trong sát thảm cỏ
+                if (n > 0.992) setPx(ax, ay, 254, 248, 232);
+                else if (duneRipple || bn > 0.55) setPx(ax, ay, 242, 220, 162);
+                else setPx(ax, ay, 232, 208, 148);
               }
-            } else if (zone === "mine" && f < 0.785) {
-              // KHU MỎ ĐÁ & QUẶNG (ĐÔNG): Đá bazan bậc thang tự nhiên + ánh pha lê lam & quặng vàng
-              const blob = Math.sin(ax * 0.055) * Math.cos(ay * 0.065) + Math.sin((ax - ay) * 0.038) * 0.5;
-              const ridge = Math.abs(Math.sin(ax * 0.045 + ay * 0.03)) > 0.93;
-              if (n > 0.993) setPx(ax, ay, 134, 236, 252);
-              else if (n > 0.988) setPx(ax, ay, 242, 202, 104);
-              else if (ridge) setPx(ax, ay, 72, 82, 92);
-              else if (blob > 0.58) setPx(ax, ay, 128, 142, 152);
-              else if (blob < -0.56) setPx(ax, ay, 80, 91, 100);
-              else if (n > 0.54) setPx(ax, ay, 104, 117, 126);
-              else setPx(ax, ay, 92, 104, 113);
-            } else if (zone === "forest" && f < 0.785) {
-              // KHU RỪNG NGUYÊN SINH (TÂY): Thảm rêu rừng xanh sâu + khoảng sáng nắng xuyên tán + hoa rừng
-              const canopyDapple = Math.sin(ax * 0.07) * Math.cos(ay * 0.08);
-              if (n > 0.994) setPx(ax, ay, 250, 228, 138);
-              else if (n > 0.990) setPx(ax, ay, 132, 242, 222); // đốm nấm linh khí nhỏ
-              else if (canopyDapple + n * 0.28 > 0.48) setPx(ax, ay, 62, 124, 65);
-              else if (n > 0.44) setPx(ax, ay, 45, 99, 52);
-              else setPx(ax, ay, 37, 84, 45);
-            } else if (
-              zone === "farm" &&
-              f < 0.785 &&
-              Math.hypot(nx / 0.44, (ny - 0.59) / 0.17) < 1.0 + (n - 0.5) * 0.07
-            ) {
-              // KHU ĐỒNG RUỘNG BẬC THANG (NAM): Luống đất màu mỡ có đường bờ cỏ chia thửa
-              const terraceBorder = Math.abs(ny - 0.59) < 0.012 || Math.abs(nx) < 0.014;
-              const furrow = ay % 4 === 0;
-              if (terraceBorder) {
-                setPx(ax, ay, 82, 132, 68);
-              } else if (furrow) {
-                setPx(ax, ay, 112, 88, 49);
-              } else if (n > 0.55) {
-                setPx(ax, ay, 152, 124, 68);
+            } else if (isMineVis) {
+              // KHU MỎ ĐÁ PHÍA ĐÔNG: Đá bậc tầng xám đậm–nhạt, đường nứt địa tầng & ánh quặng pha lê
+              const strataVal = Math.sin(ax * 0.022 + Math.cos(ay * 0.018) * 0.9) + Math.cos(ay * 0.028) * 0.85 + nx * 1.45;
+              const tier = Math.floor(strataVal * 2.15);
+              const tierBelow = Math.floor(
+                (Math.sin(ax * 0.022 + Math.cos((ay + 2) * 0.018) * 0.9) + Math.cos((ay + 2) * 0.028) * 0.85 + nx * 1.45) * 2.15
+              );
+              const tierAbove = Math.floor(
+                (Math.sin(ax * 0.022 + Math.cos((ay - 1) * 0.018) * 0.9) + Math.cos((ay - 1) * 0.028) * 0.85 + nx * 1.45) * 2.15
+              );
+              const geoCrack = Math.abs(Math.sin(ax * 0.068 + Math.sin(ay * 0.055) * 2.4) + Math.cos(ay * 0.072 - ax * 0.02)) < 0.055;
+              if (geoCrack) {
+                setPx(ax, ay, 48, 56, 66); // Đường nứt địa tầng sâu
+              } else if (tier !== tierBelow) {
+                setPx(ax, ay, 60, 70, 82); // Mặt đứng bậc tầng tối màu
+              } else if (tier !== tierAbove) {
+                setPx(ax, ay, 148, 160, 170); // Viền bắt nắng trên đỉnh bậc đá
+              } else if (n > 0.994) {
+                setPx(ax, ay, 128, 236, 255); // Ánh pha lê xanh lam lấp lánh
+              } else if (n > 0.990) {
+                setPx(ax, ay, 194, 148, 255); // Ánh pha lê tím lấp lánh
               } else {
-                setPx(ax, ay, 136, 109, 60);
+                const rockShade = (tier & 1) ? 12 : 0;
+                if (bn > 0.66) setPx(ax, ay, 122 + rockShade, 134 + rockShade, 144 + rockShade);
+                else if (bn > 0.30) setPx(ax, ay, 100 + rockShade, 112 + rockShade, 122 + rockShade);
+                else setPx(ax, ay, 82 + rockShade, 94 + rockShade, 104 + rockShade);
               }
-            } else if (f > 0.775) {
-              setPx(ax, ay, n > 0.55 ? 98 : 84, n > 0.55 ? 152 : 134, n > 0.55 ? 78 : 70);
+            } else if (isFarmVis) {
+              // KHU RUỘNG PHÍA NAM: Luống cày nâu xen kẽ sáng–tối có rãnh nước mảnh & bờ cỏ chia thửa
+              const irrChannelH = Math.abs(ny - 0.59) < 0.0095;
+              const irrChannelV = Math.abs(nx) < 0.0085 || Math.abs(Math.abs(nx) - 0.22) < 0.0065;
+              const bankBorderH = Math.abs(ny - 0.59) < 0.017;
+              const bankBorderV = Math.abs(nx) < 0.015 || Math.abs(Math.abs(nx) - 0.22) < 0.013;
+              if (irrChannelH || irrChannelV) {
+                // Rãnh nước tưới mảnh lấp lánh xanh
+                const glint = (ax + ay) % 5 === 0;
+                setPx(ax, ay, glint ? 132 : 56, glint ? 228 : 168, glint ? 242 : 198);
+              } else if (bankBorderH || bankBorderV) {
+                // Bờ cỏ mảnh chia thửa ruộng
+                setPx(ax, ay, bn > 0.5 ? 86 : 72, bn > 0.5 ? 140 : 122, bn > 0.5 ? 70 : 60);
+              } else {
+                // Luống cày xen kẽ sáng–tối (chu kỳ 4px world = 2px art, rãnh 1px art)
+                const furrowPhase = ay % 4;
+                if (furrowPhase === 0) {
+                  setPx(ax, ay, 96, 72, 42); // Rãnh cày sẫm màu
+                } else if (furrowPhase === 1) {
+                  setPx(ax, ay, bn > 0.45 ? 160 : 148, bn > 0.45 ? 128 : 116, bn > 0.45 ? 72 : 64); // Sống luống bắt nắng sáng
+                } else if (furrowPhase === 2) {
+                  setPx(ax, ay, bn > 0.5 ? 140 : 128, bn > 0.5 ? 110 : 100, bn > 0.5 ? 60 : 54); // Thân luống nâu ấm
+                } else {
+                  setPx(ax, ay, 114, 88, 50); // Sườn luống đổ bóng
+                }
+              }
+            } else if (isForestVis) {
+              // KHU RỪNG NGUYÊN SINH (TÂY): 4 sắc độ thảm rêu rừng + dithering nắng xuyên tán
+              const dapple = Math.sin(bx * 0.13) * Math.cos(by * 0.15) * 0.5 + 0.5;
+              const shadeVal = dapple * 0.65 + bn * 0.35;
+              if (n > 0.995) setPx(ax, ay, 248, 226, 134);
+              else if (n > 0.991) setPx(ax, ay, 124, 240, 218);
+              else if (shadeVal > 0.66 + (bayer - 0.5) * 0.25) setPx(ax, ay, 66, 128, 66);
+              else if (shadeVal > 0.46 + (bayer - 0.5) * 0.25) setPx(ax, ay, 50, 108, 56);
+              else if (shadeVal > 0.26 + (bayer - 0.5) * 0.25) setPx(ax, ay, 39, 90, 48);
+              else setPx(ax, ay, 30, 74, 42);
             } else {
-              // Đồng cỏ trung tâm nhiều tầng màu ấm mát + hoa dại li ti
-              const meadow = Math.sin(ax * 0.042) * Math.cos(ay * 0.056) + Math.sin((ax + ay) * 0.025) * 0.4;
-              if (n > 0.994 && f > 0.26 && f < 0.82) {
-                if (n > 0.997) setPx(ax, ay, 250, 228, 138);
-                else setPx(ax, ay, 245, 168, 122);
-              } else if (f < 0.42) {
-                setPx(ax, ay, n > 0.6 ? 82 : 70, n > 0.6 ? 148 : 133, n > 0.6 ? 76 : 68);
-              } else if (meadow + n * 0.35 > 0.42) {
-                setPx(ax, ay, 76, 136, 70);
-              } else if (meadow < -0.45) {
-                setPx(ax, ay, 54, 108, 56);
+              // ĐỒNG CỎ TRUNG TÂM: Texture pixel 3–4px với 4 sắc độ cỏ & chuyển sắc dithering Bayer 4x4
+              const meadow =
+                Math.sin(bx * 0.085) * Math.cos(by * 0.105) * 0.5 +
+                Math.sin((bx + by) * 0.052) * 0.3 +
+                (f < 0.42 ? 0.22 : 0) +
+                (f > 0.74 ? 0.18 : 0);
+              const gTone = meadow * 0.45 + 0.5 + (bn - 0.5) * 0.34;
+              if (n > 0.995 && f > 0.24 && f < 0.77) {
+                if (n > 0.9975) setPx(ax, ay, 252, 232, 140);
+                else setPx(ax, ay, 248, 174, 188);
+              } else if (gTone > 0.72 + (bayer - 0.5) * 0.24) {
+                setPx(ax, ay, 98, 158, 76); // Sắc độ 4: cỏ sáng nắng
+              } else if (gTone > 0.50 + (bayer - 0.5) * 0.24) {
+                setPx(ax, ay, 78, 138, 68); // Sắc độ 3: cỏ xanh ấm
+              } else if (gTone > 0.28 + (bayer - 0.5) * 0.24) {
+                setPx(ax, ay, 60, 118, 60); // Sắc độ 2: cỏ xanh trung
               } else {
-                setPx(ax, ay, 63, 120, 62);
+                setPx(ax, ay, 46, 100, 52); // Sắc độ 1: cỏ xanh sâu
               }
             }
           }
         }
       }
 
-      // 2. Đường mòn đá cuội uốn lượn tự nhiên (Organic Cobblestone Paths — tỉ lệ thích ứng PIXEL_SCALE)
+      // 2. Đường mòn lát đá cuội / gạch cổ pixel có khe hở, rêu bám mép đá & viền cỏ dại
       const gridScale = 3 / PIXEL_SCALE;
       const cx = Math.round(this.centerX / PIXEL_SCALE);
       const cy = Math.round(this.centerY / PIXEL_SCALE);
       const drawOrganicPath = (x0, y0, x1, y1, width, isStoneRoad = false) => {
-        const steps = Math.round(96 * gridScale);
+        const steps = Math.round(108 * gridScale);
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
           const px = Math.round(x0 + (x1 - x0) * t + Math.sin(t * Math.PI * 2.2) * (5 * gridScale));
           const py = Math.round(y0 + (y1 - y0) * t + Math.cos(t * Math.PI * 1.8) * (3.5 * gridScale));
-          for (let oy = -width - 1; oy <= width + 1; oy++) {
-            for (let ox = -width - 1; ox <= width + 1; ox++) {
+          for (let oy = -width - 2; oy <= width + 2; oy++) {
+            for (let ox = -width - 2; ox <= width + 2; ox++) {
               const d2 = ox * ox + oy * oy;
-              if (d2 > (width + 1) * (width + 1)) continue;
+              if (d2 > (width + 2) * (width + 2)) continue;
               const tx = px + ox;
               const ty = py + oy;
-              const st = this.getStreamInfo(tx * PIXEL_SCALE, ty * PIXEL_SCALE);
-              if (st.inStream || st.inPond) continue; // Không đè lên Suối Thần (sẽ có cầu gỗ bắc qua!)
-              const isEdge = d2 > width * width;
-              const cobble = ((tx * 3 + ty * 5) % 7 === 0) || ((tx + ty * 2) % 5 === 0);
-              if (isEdge) {
-                // Viền cỏ đất mờ mềm mại dọc 2 mép đường
-                if (hash(tx, ty) > 0.48) {
-                  if (isEvil) setPx(tx, ty, 38, 33, 35);
-                  else setPx(tx, ty, 108, 108, 66);
+              const wx = tx * PIXEL_SCALE;
+              const wy = ty * PIXEL_SCALE;
+              if (this.getIslandField(wx, wy) > 0.89) continue;
+              const st = this.getStreamInfo(wx, wy);
+              if (st.inStream || st.inPond) continue;
+
+              const distR = Math.sqrt(d2);
+              const edgeN = hash(tx >> 1, ty >> 1);
+              if (distR > width + 0.5) {
+                // Viền cỏ dại & rêu lốm đốm dọc hai mép đường
+                if (edgeN > 0.52) {
+                  if (isEvil) setPx(tx, ty, 38, 32, 34);
+                  else setPx(tx, ty, edgeN > 0.78 ? 58 : 82, edgeN > 0.78 ? 116 : 134, edgeN > 0.78 ? 56 : 64);
                 }
-              } else if (isEvil) {
-                setPx(tx, ty, cobble ? 64 : 50, cobble ? 56 : 44, cobble ? 58 : 46);
+                continue;
+              }
+              if (distR > width - 1.2 && edgeN > 0.68) {
+                // Rêu bám sát mép đá lát đường
+                if (isEvil) setPx(tx, ty, 52, 36, 34);
+                else setPx(tx, ty, 68, 122, 62);
+                continue;
+              }
+
+              // Họa tiết gạch đá cuội có khe hở so le (running bond pixel cobbles)
+              const rowIdx = Math.floor(ty / 3);
+              const colShift = (rowIdx & 1) * 2;
+              const inMortarY = ((ty % 3) + 3) % 3 === 0;
+              const inMortarX = (((tx + colShift) % 4) + 4) % 4 === 0;
+              const stoneId = hash(Math.floor((tx + colShift) / 4), rowIdx);
+              const isMortar = inMortarY || inMortarX;
+
+              if (isEvil) {
+                if (isMortar) setPx(tx, ty, 24, 20, 23);
+                else if (stoneId > 0.58) setPx(tx, ty, 66, 56, 60);
+                else setPx(tx, ty, 50, 43, 47);
               } else if (isStoneRoad) {
-                setPx(tx, ty, cobble ? 148 : 122, cobble ? 158 : 132, cobble ? 164 : 138);
+                if (isMortar) {
+                  // Khe vữa đá có chấm rêu xanh ngẫu nhiên
+                  if (stoneId > 0.82 && distR > width * 0.45) setPx(tx, ty, 72, 118, 66);
+                  else setPx(tx, ty, 82, 90, 96);
+                } else if (stoneId > 0.65) {
+                  setPx(tx, ty, 158, 168, 174);
+                } else if (stoneId > 0.30) {
+                  setPx(tx, ty, 138, 148, 154);
+                } else {
+                  setPx(tx, ty, 122, 132, 140);
+                }
               } else {
-                // Lối đất nện lát đá cuội xen kẽ ấm áp
-                if (cobble) setPx(tx, ty, 174, 154, 114);
-                else setPx(tx, ty, 148, 118, 79);
+                // Lối đá cuội màu đất ấm xen kẽ khe hở
+                if (isMortar) {
+                  if (stoneId > 0.84 && distR > width * 0.45) setPx(tx, ty, 78, 122, 64);
+                  else setPx(tx, ty, 108, 86, 56);
+                } else if (stoneId > 0.62) {
+                  setPx(tx, ty, 184, 162, 118);
+                } else if (stoneId > 0.28) {
+                  setPx(tx, ty, 164, 138, 96);
+                } else {
+                  setPx(tx, ty, 148, 122, 82);
+                }
               }
             }
           }
         }
       };
-      drawOrganicPath(cx, cy, cx - Math.round(255 * gridScale), cy + Math.round(10 * gridScale), Math.round(5 * gridScale), false); // Tây -> Rừng
-      drawOrganicPath(cx, cy, cx + Math.round(255 * gridScale), cy + Math.round(8 * gridScale), Math.round(5 * gridScale), true);  // Đông -> Khu Mỏ Đá
-      drawOrganicPath(cx, cy, cx + Math.round(8 * gridScale), cy + Math.round(168 * gridScale), Math.round(5 * gridScale), false); // Nam -> Đồng Ruộng & Bến Cảng
-      drawOrganicPath(cx, cy, cx - Math.round(10 * gridScale), cy - Math.round(108 * gridScale), Math.round(4 * gridScale), true); // Bắc -> Thánh Địa Phía Bắc
+      drawOrganicPath(cx, cy, cx - Math.round(255 * gridScale), cy + Math.round(10 * gridScale), Math.round(5 * gridScale), false);
+      drawOrganicPath(cx, cy, cx + Math.round(255 * gridScale), cy + Math.round(8 * gridScale), Math.round(5 * gridScale), true);
+      drawOrganicPath(cx, cy, cx + Math.round(8 * gridScale), cy + Math.round(168 * gridScale), Math.round(5 * gridScale), false);
+      drawOrganicPath(cx, cy, cx - Math.round(10 * gridScale), cy - Math.round(108 * gridScale), Math.round(4 * gridScale), true);
 
-      // 3. Cao nguyên Quảng trường Đền Thờ nâng bậc + 4 bậc thang đá cổ (Nhóm 1 & 2)
+      // 3. Quảng trường Đền Thờ nâng bậc lát gạch cổ có khe hở, rêu bám mép đá & 4 bậc thang
       const altarRx = Math.round(72 * gridScale);
       const altarRy = Math.round(41 * gridScale);
       const stairPad = Math.round(6 * gridScale);
@@ -1787,8 +1959,8 @@
       const stairHalfEW = Math.round(6 * gridScale);
       const stairInNS = Math.round(4 * gridScale);
       const stairInEW = Math.round(5 * gridScale);
-      const tileW = Math.max(4, Math.round(6 * gridScale));
-      const tileH = Math.max(3, Math.round(4 * gridScale));
+      const tileW = Math.max(5, Math.round(6 * gridScale));
+      const tileH = Math.max(4, Math.round(4 * gridScale));
       const stepStride = Math.max(2, Math.round(2 * gridScale));
       for (let oy = -altarRy - stairPad; oy <= altarRy + stairPadBot; oy++) {
         for (let ox = -altarRx - stairPad; ox <= altarRx + stairPad; ox++) {
@@ -1796,34 +1968,154 @@
           const isStairNS = Math.abs(ox) <= stairHalfNS && Math.abs(oy) >= altarRy - stairInNS && Math.abs(oy) <= altarRy + stairPad;
           const isStairEW = Math.abs(oy) <= stairHalfEW && Math.abs(ox) >= altarRx - stairInEW && Math.abs(ox) <= altarRx + stairInEW;
           if (isStairNS || isStairEW) {
-            const step = Math.floor((isStairNS ? Math.abs(oy) : Math.abs(ox)) / stepStride) % 2 === 0;
-            if (isEvil) setPx(cx + ox, cy + oy, step ? 66 : 44, step ? 54 : 36, step ? 58 : 40);
-            else setPx(cx + ox, cy + oy, step ? 168 : 136, step ? 176 : 146, step ? 178 : 150);
+            const pos = isStairNS ? Math.abs(oy) : Math.abs(ox);
+            const mod = pos % (stepStride * 2);
+            const isLip = mod === 0;
+            const isStepTop = mod < stepStride;
+            if (isEvil) {
+              setPx(cx + ox, cy + oy, isLip ? 82 : isStepTop ? 62 : 38, isLip ? 66 : isStepTop ? 50 : 32, isLip ? 70 : isStepTop ? 54 : 36);
+            } else {
+              setPx(cx + ox, cy + oy, isLip ? 186 : isStepTop ? 162 : 120, isLip ? 192 : isStepTop ? 170 : 130, isLip ? 194 : isStepTop ? 174 : 136);
+            }
             continue;
           }
-          if (d <= 1.08) {
-            const tile = (Math.floor((ox + 200) / tileW) + Math.floor((oy + 200) / tileH)) % 2 === 0;
+          if (d <= 1.11) {
+            const tx = cx + ox;
+            const ty = cy + oy;
+            const row = Math.floor((oy + 240) / tileH);
+            const colShift = (row & 1) * Math.floor(tileW * 0.5);
+            const col = Math.floor((ox + 240 + colShift) / tileW);
+            const inGapY = ((oy + 240) % tileH) === 0;
+            const inGapX = ((ox + 240 + colShift) % tileW) === 0;
+            const stoneSeed = hash(col, row);
             const runeRing = Math.abs(d - 0.82) < 0.032;
             const innerRing = Math.abs(d - 0.56) < 0.025;
+
+            if (d > 1.04) {
+              // Viền cỏ dại & rêu ôm chân bậc đá quảng trường
+              if (!isEvil && hash(tx >> 1, ty >> 1) > 0.42) {
+                setPx(tx, ty, 58, 114, 56);
+              }
+              continue;
+            }
+
             if (isEvil) {
-              if (d > 0.96) setPx(cx + ox, cy + oy, 22, 18, 22);
-              else if (runeRing || innerRing) setPx(cx + ox, cy + oy, 218, 78, 34);
-              else setPx(cx + ox, cy + oy, tile ? 52 : 42, tile ? 44 : 36, tile ? 48 : 40);
+              if (d > 0.96) setPx(tx, ty, 20, 16, 20);
+              else if (runeRing || innerRing) setPx(tx, ty, 224, 82, 34);
+              else if (inGapX || inGapY) setPx(tx, ty, 26, 21, 25);
+              else setPx(tx, ty, stoneSeed > 0.5 ? 56 : 44, stoneSeed > 0.5 ? 47 : 37, stoneSeed > 0.5 ? 52 : 42);
             } else {
               if (d > 0.96) {
-                // Bậc đá nổi tạo cảm giác cao nguyên
-                setPx(cx + ox, cy + oy, oy > 0 ? 74 : 152, oy > 0 ? 84 : 162, oy > 0 ? 90 : 166);
+                // Bậc đá 3D: viền sáng trên bắc, viền bóng đậm dưới nam + rêu bám khe
+                if (oy > 0) setPx(tx, ty, stoneSeed > 0.78 ? 64 : 76, stoneSeed > 0.78 ? 112 : 86, stoneSeed > 0.78 ? 62 : 94);
+                else setPx(tx, ty, 168, 176, 180);
               } else if (runeRing) {
-                setPx(cx + ox, cy + oy, 118, 214, 226); // Vòng khảm cổ ngữ lam
+                setPx(tx, ty, 116, 218, 232);
               } else if (innerRing) {
-                setPx(cx + ox, cy + oy, 218, 194, 122); // Vòng khảm vàng kim
+                setPx(tx, ty, 224, 198, 122);
+              } else if (inGapX || inGapY) {
+                // Khe vữa cổ & chấm rêu bám ở vòng ngoài quảng trường
+                if (d > 0.68 && stoneSeed > 0.68) setPx(tx, ty, 74, 124, 68);
+                else setPx(tx, ty, 94, 102, 108);
+              } else if (stoneSeed > 0.68) {
+                setPx(tx, ty, 160, 168, 172);
+              } else if (stoneSeed > 0.32) {
+                setPx(tx, ty, 144, 154, 158);
               } else {
-                setPx(cx + ox, cy + oy, tile ? 148 : 134, tile ? 158 : 144, tile ? 162 : 148);
+                setPx(tx, ty, 130, 140, 146);
               }
             }
           }
         }
       }
+
+      // 4. Chi tiết pixel-art vẽ sẵn (0% tốn thêm FPS):
+      //    (a) Các cụm tinh thể pha lê xanh lam / tím lấp lánh trong Khu Mỏ Đá phía Đông
+      const drawCrystalCluster = (wx, wy, isPurple) => {
+        if (this.getIslandField(wx, wy) > 0.76) return;
+        const ax = Math.round(wx / PIXEL_SCALE);
+        const ay = Math.round(wy / PIXEL_SCALE);
+        // Đế đá tối màu dưới cụm tinh thể
+        for (let oy = 0; oy <= 2; oy++) {
+          for (let ox = -4; ox <= 4; ox++) {
+            if (Math.abs(ox) + oy * 1.5 <= 4.5) {
+              setPx(ax + ox, ay + oy, isEvil ? 34 : 58, isEvil ? 26 : 66, isEvil ? 32 : 76);
+            }
+          }
+        }
+        const cDark = isEvil ? [168, 42, 24] : isPurple ? [116, 68, 196] : [36, 156, 204];
+        const cMid = isEvil ? [242, 106, 38] : isPurple ? [174, 118, 248] : [92, 224, 248];
+        const cHi = isEvil ? [255, 218, 112] : isPurple ? [232, 206, 255] : [214, 252, 255];
+        // 3 mũi tinh thể chĩa góc tự nhiên
+        const shards = [
+          { dx: 0, h: 7, lean: 0 },
+          { dx: -3, h: 5, lean: -1 },
+          { dx: 3, h: 5, lean: 1 },
+        ];
+        for (const sh of shards) {
+          for (let k = 0; k < sh.h; k++) {
+            const sx = ax + sh.dx + Math.round((k / sh.h) * sh.lean);
+            const sy = ay - k;
+            const halfW = k < sh.h - 2 ? 1 : 0;
+            for (let ox = -halfW; ox <= halfW; ox++) {
+              const col = ox < 0 ? cDark : ox === 0 && k >= sh.h - 2 ? cHi : cMid;
+              setPx(sx + ox, sy, col[0], col[1], col[2]);
+            }
+          }
+          // Điểm chói trắng trên đỉnh tinh thể
+          setPx(ax + sh.dx + sh.lean, ay - sh.h + 1, 255, 255, 255);
+        }
+      };
+
+      const crystalSpots = [
+        [595, -245, false],
+        [670, -210, true],
+        [845, -180, false],
+        [890, -55, true],
+        [640, -68, false],
+        [735, 36, true],
+        [855, 86, false],
+        [612, 118, true],
+        [775, 168, false],
+        [692, 206, true],
+        [568, -142, false],
+        [818, -268, true],
+      ];
+      for (const [dx, dy, isPurp] of crystalSpots) {
+        drawCrystalCluster(this.centerX + dx, this.centerY + dy, isPurp);
+      }
+
+      //    (b) 2 đống rơm vàng nhỏ pixel-art ở rìa Khu Ruộng phía Nam
+      const drawHaystack = (wx, wy) => {
+        if (this.getIslandField(wx, wy) > 0.78) return;
+        const ax = Math.round(wx / PIXEL_SCALE);
+        const ay = Math.round(wy / PIXEL_SCALE);
+        // Bóng đổ mềm dưới đáy đống rơm
+        for (let ox = -7; ox <= 8; ox++) {
+          setPx(ax + ox, ay + 2, 54, 48, 32, 180);
+          if (Math.abs(ox) <= 6) setPx(ax + ox, ay + 3, 48, 42, 28, 120);
+        }
+        // Thân đống rơm xếp lớp tròn
+        for (let oy = -8; oy <= 1; oy++) {
+          const t = (oy + 8) / 9; // 0 đỉnh -> 1 đáy
+          const hw = Math.round(1.5 + Math.sin(t * Math.PI * 0.78) * 6.2);
+          for (let ox = -hw; ox <= hw; ox++) {
+            const shade = ox < -hw * 0.25 ? 1 : ox > hw * 0.45 ? -1 : 0;
+            const straw = hash(ax + ox, ay + oy) > 0.55;
+            if (isEvil) {
+              setPx(ax + ox, ay + oy, shade > 0 ? 112 : 76, shade > 0 ? 84 : 58, shade > 0 ? 52 : 38);
+            } else if (shade > 0 || (oy < -5 && straw)) {
+              setPx(ax + ox, ay + oy, 242, 206, 102); // Sợi rơm bắt nắng sáng
+            } else if (shade < 0 || oy === 1) {
+              setPx(ax + ox, ay + oy, 152, 110, 42); // Phần rơm khuất sáng
+            } else {
+              setPx(ax + ox, ay + oy, straw ? 222 : 196, straw ? 178 : 150, straw ? 74 : 58);
+            }
+          }
+        }
+      };
+      drawHaystack(this.centerX - 245, this.centerY + 345);
+      drawHaystack(this.centerX + 278, this.centerY + 382);
 
       ctx.putImageData(imgData, 0, 0);
       return layer;
@@ -1894,28 +2186,122 @@
       });
     }
 
-    /** Tạo cụm cỏ lay, nấm linh khí Khu Rừng & cánh hoa/lá bay (Nhóm 4) */
+    /** Tạo toàn bộ chi tiết vi mô trên đảo & bờ biển 1 lần lúc khởi tạo để tối ưu 60 FPS */
     populateMicroDetails() {
       const cx = this.centerX;
       const cy = this.centerY;
-      for (let i = 0; i < 80; i++) {
+      const flowerColors = ["#ffe882", "#ffb6cc", "#9ce4ff", "#fff4dc"];
+
+      // 1. Cụm cỏ & hoa dại lay theo gió trên thảo nguyên / bìa rừng / đồng ruộng
+      for (let i = 0; i < 96; i++) {
         const ang = (i * 2.39996) % (Math.PI * 2);
-        const rad = 0.24 + ((i * 37) % 100) / 160;
+        const rad = 0.22 + ((i * 37) % 100) / 155;
         const x = cx + Math.cos(ang) * this.radiusX * rad;
         const y = cy + Math.sin(ang) * this.radiusY * rad;
         const zone = this.getZoneAt(x, y);
         const st = this.getStreamInfo(x, y);
-        if (this.getIslandField(x, y) < 0.83 && !st.inStream && !st.inPond && zone !== "mine") {
-          this.grassTufts.push({ x, y, phase: Math.random() * Math.PI * 2, hasFlower: i % 5 === 0, flowerCol: i % 10 === 0 ? "#ffe58a" : "#ffb5c8" });
+        if (this.getIslandField(x, y) < 0.79 && !st.inStream && !st.inPond && zone !== "mine") {
+          this.grassTufts.push({
+            x,
+            y,
+            phase: (i * 0.73) % (Math.PI * 2),
+            hasFlower: i % 3 === 0,
+            flowerCol: flowerColors[i % flowerColors.length],
+          });
         }
       }
+
+      // 2. Đá cuội nhỏ rải rác trên đồng cỏ, ven lối mòn & rìa mỏ đá
+      for (let i = 0; i < 64; i++) {
+        const ang = (i * 1.912 + 0.4) % (Math.PI * 2);
+        const rad = 0.28 + ((i * 53) % 100) / 170;
+        const x = cx + Math.cos(ang) * this.radiusX * rad;
+        const y = cy + Math.sin(ang) * this.radiusY * rad;
+        const st = this.getStreamInfo(x, y);
+        const f = this.getIslandField(x, y);
+        if (f > 0.22 && f < 0.78 && !st.inStream && !st.inPond) {
+          this.groundPebbles.push({
+            x: Math.round(x),
+            y: Math.round(y),
+            w: i % 3 === 0 ? 5 : 4,
+            h: i % 4 === 0 ? 4 : 3,
+            tone: i % 3,
+          });
+        }
+      }
+
+      // 3. Vỏ sò, ốc xoắn & sao biển nhỏ pixel-art dọc bãi cát vàng 360°
+      for (let i = 0; i < 42; i++) {
+        const ang = (Math.PI * 2 * i) / 42 + ((i % 3) - 1) * 0.04;
+        const wave = this.getCoastWave(ang);
+        const s = wave * (0.825 + ((i * 29) % 100) / 1150);
+        const x = Math.round(cx + Math.cos(ang) * this.radiusX * s);
+        const y = Math.round(cy + Math.sin(ang) * this.radiusY * s);
+        const st = this.getStreamInfo(x, y);
+        if (st.inStream || st.inPond) continue;
+        // Tránh khu vực cầu cảng phía Nam
+        if (Math.abs(x - (cx + 18)) < 60 && y > cy + this.radiusY * 0.76) continue;
+        const f = this.getIslandField(x, y);
+        if (f >= 0.81 && f <= 0.92) {
+          this.beachShells.push({
+            x,
+            y,
+            kind: i % 4 === 0 ? "starfish" : i % 2 === 0 ? "shell" : "scallop",
+            col: i % 4 === 0 ? (i % 8 === 0 ? "#ff7854" : "#ff9b6a") : i % 2 === 0 ? "#fbf2dc" : "#f5bac8",
+          });
+        }
+      }
+
+      // 4. Bờ đá cuội & khóm lau sậy / cỏ nước dọc hai bên Suối Thần + Hồ Linh Khí
+      const brY = cy + 12;
+      for (let i = 0; i < 24; i++) {
+        const wy = cy - 260 + i * 36;
+        if (Math.abs(wy - brY) < 28) continue;
+        const st = this.getStreamInfo(this.getStreamCenterX(wy), wy);
+        if (this.getIslandField(st.scx, wy) > 0.91) continue;
+        for (const side of [-1, 1]) {
+          const px = Math.round(st.scx + side * (st.streamHalfW + 3 + ((i * 7 + (side > 0 ? 3 : 0)) % 5)));
+          const py = Math.round(wy + ((i * 11) % 9) - 4);
+          this.streamPebbles.push({
+            x: px,
+            y: py,
+            w: (i + (side > 0 ? 1 : 0)) % 2 === 0 ? 5 : 4,
+            h: 3,
+            tone: (i + (side > 0 ? 2 : 0)) % 3,
+          });
+          if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
+            this.streamReeds.push({
+              x: px + side * 4,
+              y: py + 2,
+              phase: (i * 0.9 + side) % (Math.PI * 2),
+              hasCattail: i % 3 === 0,
+            });
+          }
+        }
+      }
+      // Thêm đá cuội & lau sậy quanh Hồ Linh Khí phía Bắc
+      const pondX = cx - 360;
+      const pondY = cy - 295;
+      for (let i = 0; i < 12; i++) {
+        const ang = (Math.PI * 2 * i) / 12 + 0.15;
+        const px = Math.round(pondX + Math.cos(ang) * 65);
+        const py = Math.round(pondY + Math.sin(ang) * 36);
+        this.streamPebbles.push({ x: px, y: py, w: 5, h: 3, tone: i % 3 });
+        if (i % 3 === 0) {
+          this.streamReeds.push({ x: px, y: py - 2, phase: i * 1.1, hasCattail: i % 6 === 0 });
+        }
+      }
+
+      // 5. Nấm linh khí Khu Rừng Tây
       for (let i = 0; i < 18; i++) {
         const x = cx - 535 - ((i * 73) % 330);
         const y = cy - 230 + ((i * 97) % 390);
         if (this.getIslandField(x, y) < 0.82 && this.getZoneAt(x, y) === "forest") {
-          this.spiritMushrooms.push({ x, y, phase: Math.random() * Math.PI * 2 });
+          this.spiritMushrooms.push({ x, y, phase: (i * 0.85) % (Math.PI * 2) });
         }
       }
+
+      // 6. Cánh hoa / lá bay lơ lửng
       for (let i = 0; i < 24; i++) {
         this.petals.push({
           x: cx - 780 + Math.random() * 780,
@@ -1926,6 +2312,148 @@
           color: i % 3 === 0 ? "#ffe596" : i % 3 === 1 ? "#9ef7b0" : "#ffd2dc",
         });
       }
+
+      // 7. Vị trí gợn sóng lấp lánh ánh nắng / ánh trăng ngoài mặt biển (tính sẵn 1 lần)
+      for (let i = 0; i < 88; i++) {
+        const gx = 48 + ((i * 337 + 91) % (WORLD_W - 96));
+        const gy = 36 + ((i * 197 + 53) % (WORLD_H - 72));
+        if (this.getIslandField(gx, gy) < 1.07) continue;
+        this.oceanGlints.push({
+          x: Math.round(gx / 2) * 2,
+          y: Math.round(gy / 2) * 2,
+          len: i % 3 === 0 ? 18 : i % 2 === 0 ? 14 : 10,
+          phase: (i * 1.13) % (Math.PI * 2),
+          speed: 1.4 + (i % 4) * 0.35,
+          tier: i % 3,
+        });
+      }
+    }
+
+    /** Tạo lớp phủ chuyển mùa pixel-art (Xuân / Hạ / Thu / Đông) cache sẵn vào Offscreen Canvas (0% tốn FPS) */
+    getSeasonOverlay(seasonId) {
+      const target = ["spring", "summer", "autumn", "winter"].includes(seasonId) ? seasonId : "spring";
+      if (this._bakedSeasonId === target && this.seasonOverlayCanvas) {
+        return this.seasonOverlayCanvas;
+      }
+      if (!this.seasonOverlayCanvas) {
+        this.seasonOverlayCanvas = createOffscreen(ART_W, ART_H);
+      }
+      const ctx = this.seasonOverlayCanvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, ART_W, ART_H);
+
+      const imgData = ctx.createImageData(ART_W, ART_H);
+      const data = imgData.data;
+      const setPx = (x, y, r, g, b, a) => {
+        if (x < 0 || x >= ART_W || y < 0 || y >= ART_H) return;
+        const idx = (y * ART_W + x) * 4;
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = a;
+      };
+      const hash = (x, y) => {
+        const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return n - Math.floor(n);
+      };
+      const BAYER4 = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5],
+      ];
+
+      for (let ay = 0; ay < ART_H; ay++) {
+        const wy = ay * PIXEL_SCALE;
+        const by = ay >> 1;
+        const bayerRow = BAYER4[by & 3];
+        for (let ax = 0; ax < ART_W; ax++) {
+          const wx = ax * PIXEL_SCALE;
+          const f = this.getIslandField(wx, wy);
+          if (f > 0.955) continue;
+
+          const st = this.getStreamInfo(wx, wy);
+          if (st.inStream || st.inPond) continue;
+
+          const bx = ax >> 1;
+          const bayer = (bayerRow[bx & 3] + 0.5) / 16;
+          const n = hash(ax, ay);
+          const bn = hash(bx, by);
+          const zone = this.getZoneAt(wx, wy);
+          const isSand = f > 0.795;
+
+          if (target === "spring") {
+            if (!isSand && zone !== "mine") {
+              // Xuân: sắc xanh mướt tươi mới + lấm tấm hoa xuân nở trên đồng cỏ
+              if (n > 0.991 && f > 0.22 && f < 0.77) {
+                if (n > 0.9965) setPx(ax, ay, 255, 194, 214, 235);
+                else if (n > 0.9935) setPx(ax, ay, 255, 240, 148, 230);
+                else setPx(ax, ay, 252, 252, 245, 225);
+              } else if (bn > 0.55) {
+                setPx(ax, ay, 92, 214, 106, 22);
+              }
+            }
+          } else if (target === "summer") {
+            // Hạ: nắng vàng ấm chan hòa khắp đảo & bãi cát
+            if (isSand) {
+              setPx(ax, ay, 255, 234, 152, 26);
+            } else if (zone !== "mine") {
+              setPx(ax, ay, 255, 220, 102, 24);
+            } else {
+              setPx(ax, ay, 255, 228, 156, 16);
+            }
+          } else if (target === "autumn") {
+            if (!isSand && zone !== "mine") {
+              // Thu: thảm cỏ ngả vàng đồng ấm áp + lá rụng cam/đỏ/vàng rải rác
+              const patch = Math.sin(bx * 0.08) * Math.cos(by * 0.09) * 0.5 + 0.5;
+              const leafN = hash(ax + 31, ay + 17);
+              if (leafN > 0.986 && f > 0.16 && f < 0.78) {
+                if (leafN > 0.994) setPx(ax, ay, 214, 76, 44, 235); // Lá phong đỏ
+                else if (leafN > 0.990) setPx(ax, ay, 242, 138, 46, 230); // Lá cam
+                else setPx(ax, ay, 248, 204, 72, 225); // Lá vàng
+              } else if (patch * 0.65 + bn * 0.35 > bayer * 0.85) {
+                setPx(ax, ay, 214, 146, 52, 92);
+              } else {
+                setPx(ax, ay, 188, 126, 48, 56);
+              }
+            } else if (isSand) {
+              setPx(ax, ay, 216, 162, 86, 22);
+            }
+          } else if (target === "winter") {
+            // Đông: phủ tuyết trắng mịn có dither dọc rìa cỏ, mỏ đá & khoảng rừng
+            const snowDrift = Math.sin(bx * 0.065) * Math.cos(by * 0.075) * 0.5 + 0.5;
+            const rimSnow = f >= 0.67 && f <= 0.805;
+            const quarrySnow = zone === "mine" && f < 0.79;
+            if (rimSnow) {
+              const rimAmt = Math.max(0, 1 - Math.abs(f - 0.745) / 0.072);
+              const snowProb = rimAmt * 0.78 + snowDrift * 0.25;
+              if (snowProb > bayer) {
+                setPx(ax, ay, bn > 0.5 ? 242 : 220, bn > 0.5 ? 249 : 236, bn > 0.5 ? 255 : 248, 215);
+              } else {
+                setPx(ax, ay, 196, 226, 248, 46);
+              }
+            } else if (quarrySnow) {
+              if (snowDrift * 0.72 + bn * 0.22 > bayer) {
+                setPx(ax, ay, bn > 0.55 ? 238 : 210, bn > 0.55 ? 247 : 230, bn > 0.55 ? 255 : 246, 200);
+              } else {
+                setPx(ax, ay, 168, 206, 236, 48);
+              }
+            } else if (!isSand) {
+              if (snowDrift * 0.58 + bn * 0.25 > bayer + 0.22 && f > 0.24) {
+                setPx(ax, ay, 232, 244, 255, 172);
+              } else {
+                setPx(ax, ay, 186, 222, 248, 52);
+              }
+            } else {
+              setPx(ax, ay, 198, 228, 248, 44);
+            }
+          }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      this._bakedSeasonId = target;
+      return this.seasonOverlayCanvas;
     }
 
     update(dt, alignment, particles, sunState = null) {
@@ -1989,115 +2517,234 @@
       }
     }
 
+    /** Hỗ trợ vẽ đường viền ôm sát hình dáng thật của bờ đảo (getCoastWave) từ mảng _coastRing tính sẵn */
+    traceCoastContour(ctx, scaleX, scaleY, yBias = 0, radialPadX = 0, radialPadY = 0) {
+      const ring = this._coastRing;
+      if (!ring || ring.length === 0) return;
+      ctx.beginPath();
+      for (let i = 0; i < ring.length; i++) {
+        const pt = ring[i];
+        const x = this.centerX + pt.cos * (this.radiusX * pt.wave * scaleX + radialPadX);
+        const y = this.centerY + pt.sin * (this.radiusY * pt.wave * scaleY + radialPadY) + pt.southOff + yBias;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+
     renderOcean(ctx, time, evilRatio, sunState = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
       const sunsetF = sunState ? sunState.sunsetFactor : 0;
 
-      // 1. 4 tầng chiều sâu đại dương (Xanh thẳm -> Lam đại dương -> Ngọc lam vừa -> Ngọc bích nông ven bờ)
-      ctx.fillStyle = evilRatio > 0.6 ? "#12212e" : nightF > 0.5 ? "#0b243b" : "#0e3b5c";
+      // Pha màu đại dương mượt theo Ngày / Hoàng Hôn / Đêm & tỷ lệ evilRatio
+      const mixRGB = (a, b, t) => [
+        Math.round(a[0] + (b[0] - a[0]) * t),
+        Math.round(a[1] + (b[1] - a[1]) * t),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+      ];
+      const toHexStyle = (c, a = 1) =>
+        a >= 0.999 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(2)})`;
+      const resolveWater = (dayC, sunsetC, nightC, evilC) => {
+        let c = dayC;
+        if (sunsetF > 0.01) c = mixRGB(c, sunsetC, Math.min(1, sunsetF * 0.78));
+        if (nightF > 0.01) c = mixRGB(c, nightC, Math.min(1, nightF * 0.88));
+        if (evilRatio > 0.01) c = mixRGB(c, evilC, Math.min(1, evilRatio * 0.85));
+        return c;
+      };
+
+      // 1. 3 tầng độ sâu đại dương ôm sát đường bờ đảo:
+      //    Biển sâu (#09324d) -> Biển trung (#136586) -> Nước nông xanh ngọc (#27a6b6 / #38c4cc, thấy đáy cát mờ)
+      const deepCol = resolveWater([9, 50, 77], [22, 42, 72], [6, 26, 46], [15, 27, 38]);
+      const midCol = resolveWater([19, 101, 134], [42, 84, 118], [13, 52, 82], [26, 48, 63]);
+      const shallowOuterCol = resolveWater([39, 166, 182], [66, 132, 152], [23, 86, 112], [38, 76, 92]);
+      const shallowInnerCol = resolveWater([56, 196, 204], [92, 160, 168], [32, 112, 138], [49, 97, 114]);
+
+      ctx.fillStyle = toHexStyle(deepCol);
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
       ctx.save();
-      ctx.fillStyle = evilRatio > 0.6 ? "#1a3545" : nightF > 0.5 ? "#123854" : "#15587c";
-      ctx.beginPath();
-      ctx.ellipse(this.centerX, this.centerY + 18, this.radiusX + 185, this.radiusY + 145, 0, 0, Math.PI * 2);
+      // Chuyển sắc radial dịu nhẹ từ biển trung ra biển sâu ngoài khơi
+      const deepGrad = ctx.createRadialGradient(
+        this.centerX,
+        this.centerY + 12,
+        this.radiusY * 0.85,
+        this.centerX,
+        this.centerY + 12,
+        this.radiusX * 1.42
+      );
+      deepGrad.addColorStop(0, toHexStyle(midCol, 0.92));
+      deepGrad.addColorStop(0.58, toHexStyle(midCol, 0.42));
+      deepGrad.addColorStop(1, toHexStyle(deepCol, 0));
+      ctx.fillStyle = deepGrad;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // Tầng 2: Biển trung xanh lam ôm theo đường bờ đảo thật
+      ctx.fillStyle = toHexStyle(midCol);
+      this.traceCoastContour(ctx, 1.19, 1.21, 6);
       ctx.fill();
 
-      ctx.fillStyle = evilRatio > 0.6 ? "#23495c" : nightF > 0.5 ? "#194d6b" : "#1e7799";
-      ctx.beginPath();
-      ctx.ellipse(this.centerX, this.centerY + 14, this.radiusX + 102, this.radiusY + 84, 0, 0, Math.PI * 2);
+      // Tầng 3a: Nước nông xanh ngọc (#27a6b6) ôm sát bờ đảo
+      ctx.fillStyle = toHexStyle(shallowOuterCol);
+      this.traceCoastContour(ctx, 1.095, 1.11, 4);
       ctx.fill();
 
-      ctx.fillStyle = evilRatio > 0.6 ? "#2f6073" : nightF > 0.5 ? "#216682" : "#2da1b8";
-      ctx.beginPath();
-      ctx.ellipse(this.centerX, this.centerY + 10, this.radiusX + 46, this.radiusY + 42, 0, 0, Math.PI * 2);
+      // Tầng 3b: Dải nước nông trong vắt (#38c4cc) & ánh đáy cát mờ sát chân đảo
+      ctx.fillStyle = toHexStyle(shallowInnerCol);
+      this.traceCoastContour(ctx, 1.038, 1.046, 2);
       ctx.fill();
 
-      // Rạn san hô / bãi đá ngầm mờ dưới làn nước nông
-      ctx.fillStyle = evilRatio > 0.5 ? "rgba(38, 28, 36, 0.34)" : "rgba(18, 92, 108, 0.34)";
-      for (const rf of this.reefPatches) {
+      const seabedAlpha = Math.max(0.04, 0.21 * (1 - evilRatio * 0.78) * (1 - nightF * 0.55));
+      ctx.fillStyle = `rgba(228, 204, 146, ${seabedAlpha.toFixed(2)})`;
+      this.traceCoastContour(ctx, 1.008, 1.014, 1);
+      ctx.fill();
+
+      // Rạn san hô & bãi đá ngầm dưới làn nước nông
+      for (let i = 0; i < this.reefPatches.length; i++) {
+        const rf = this.reefPatches[i];
+        ctx.fillStyle = evilRatio > 0.5 ? "rgba(38, 26, 36, 0.36)" : "rgba(14, 88, 108, 0.36)";
         ctx.beginPath();
         ctx.ellipse(rf.x, rf.y, rf.rx, rf.ry, 0, 0, Math.PI * 2);
         ctx.fill();
+        if (rf.coral && evilRatio < 0.65) {
+          // Cụm san hô pixel nhỏ lung linh dưới nước trong
+          const cx = Math.round(rf.x);
+          const cy = Math.round(rf.y);
+          ctx.fillStyle = nightF > 0.5 ? "rgba(74, 152, 168, 0.42)" : "rgba(74, 214, 198, 0.42)";
+          ctx.fillRect(cx - 18, cy - 4, 10, 6);
+          ctx.fillRect(cx + 8, cy + 2, 12, 6);
+          ctx.fillStyle = nightF > 0.5 ? "rgba(168, 112, 138, 0.34)" : "rgba(242, 146, 132, 0.38)";
+          ctx.fillRect(cx - 4, cy - 6, 8, 6);
+          ctx.fillRect(cx + 20, cy - 4, 6, 4);
+        }
       }
       ctx.restore();
 
-      // 2. Gợn sóng & ánh nắng lấp lánh trên mặt biển
-      const waveStep = Math.floor(time * 3.5);
-      for (let row = 0; row < 33; row++) {
-        const y = row * 44 + 18;
-        for (let col = 0; col < 22; col++) {
-          const drift = ((col * 112 + row * 41 + waveStep * 6) % (WORLD_W + 80)) - 40;
-          const bobY = Math.round(Math.sin(time * 2.4 + col + row) * 3) * 2;
-          const wx = Math.round(drift / 3) * 3;
-          const wy = Math.round((y + bobY) / 3) * 3;
-          if (this.getIslandField(wx, wy) < 0.98) continue;
+      // 2. Gợn sóng pixel lấp lánh ánh nắng / hoàng hôn / ánh trăng rải rác mặt biển
+      const glintColor =
+        evilRatio > 0.6
+          ? "rgba(162, 118, 108, 0.34)"
+          : sunsetF > 0.35
+            ? "rgba(255, 212, 136, 0.62)"
+            : nightF > 0.45
+              ? "rgba(168, 212, 245, 0.42)"
+              : "rgba(190, 246, 255, 0.58)";
+      const glintSubColor =
+        evilRatio > 0.6
+          ? "rgba(92, 74, 78, 0.32)"
+          : sunsetF > 0.35
+            ? "rgba(245, 162, 104, 0.42)"
+            : nightF > 0.45
+              ? "rgba(94, 152, 196, 0.34)"
+              : "rgba(98, 210, 228, 0.44)";
 
-          if (sunsetF > 0.35 && (row + col) % 3 === 0) {
-            ctx.fillStyle = "rgba(255, 204, 128, 0.65)";
-          } else {
-            ctx.fillStyle = (row + col) % 2 === 0 ? "#4db3cc" : "#80dce8";
-          }
-          ctx.fillRect(wx, wy, 18, 3);
-          ctx.fillRect(wx + 6, wy - 3, 6, 3);
+      for (let i = 0; i < this.oceanGlints.length; i++) {
+        const g = this.oceanGlints[i];
+        const shimmer = Math.sin(time * g.speed + g.phase);
+        if (shimmer < -0.15) continue;
+        const driftX = Math.round((g.x + Math.sin(time * 0.55 + g.phase) * 8) / 2) * 2;
+        const bobY = Math.round((g.y + Math.cos(time * 1.2 + g.phase) * 2) / 2) * 2;
+        const w = Math.max(6, Math.round(g.len * (0.65 + shimmer * 0.35)));
+        ctx.fillStyle = glintSubColor;
+        ctx.fillRect(driftX - 2, bobY + 2, w + 4, 2);
+        ctx.fillStyle = glintColor;
+        ctx.fillRect(driftX, bobY, w, 2);
+        if (shimmer > 0.62) {
+          ctx.fillRect(driftX + Math.floor(w * 0.35), bobY - 2, 4, 2);
         }
       }
 
-      // 3. Bọt sóng vỗ nhịp nhàng quanh bờ cát đảo (2 lớp sóng đuổi nhau)
-      const foamSegments = 136;
-      const foamBreath = Math.sin(time * 2.8) * 5;
-      const foamBreath2 = Math.sin(time * 2.8 - 1.3) * 6;
-      for (let i = 0; i < foamSegments; i++) {
-        const angle = (Math.PI * 2 * i) / foamSegments;
-        const coastWave = this.getCoastWave(angle);
-        const southOffset = Math.sin(angle) > 0 ? Math.sin(angle) * 38 : 0;
+      // 3. 2 lớp sóng bọt trắng pixel-art ôm sát đường bờ đảo thật, dập dềnh nhịp nhàng theo Math.sin(time * 1.8)
+      const ring = this._coastRing;
+      if (ring && ring.length > 0) {
+        const drawFoamBand = (phaseOffset, baseScale, ampPx, baseAlpha, lineW, crestStep) => {
+          const waveSin = Math.sin(time * 1.8 + phaseOffset);
+          const advance = (waveSin + 1) * 0.5; // 0 (rút sóng) -> 1 (vỗ vào bờ)
+          const alpha = baseAlpha * (0.28 + advance * 0.72) * (1 - nightF * 0.25);
+          const radialShift = waveSin * ampPx;
+          const foamRGB = evilRatio > 0.6 ? "192, 184, 190" : sunsetF > 0.38 ? "255, 240, 218" : "238, 253, 255";
 
-        // Sóng lớp ngoài mờ
-        const rx2 = this.radiusX * coastWave * 1.025 + foamBreath2;
-        const ry2 = this.radiusY * coastWave * 1.025 + foamBreath2 * 0.6;
-        const fx2 = Math.round((this.centerX + Math.cos(angle) * rx2) / 3) * 3;
-        const fy2 = Math.round((this.centerY + Math.sin(angle) * ry2 + southOffset) / 3) * 3;
-        ctx.fillStyle = "rgba(182, 240, 255, 0.36)";
-        ctx.fillRect(fx2 - 6, fy2 - 1, 12, 3);
+          ctx.save();
+          ctx.strokeStyle = `rgba(${foamRGB}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = lineW;
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          for (let i = 0; i <= ring.length; i++) {
+            const pt = ring[i % ring.length];
+            const localWob = Math.sin(time * 2.2 + i * 0.42 + phaseOffset) * 2.4;
+            const px = Math.round((this.centerX + pt.cos * (this.radiusX * pt.wave * baseScale + radialShift + localWob)) / 2) * 2;
+            const py = Math.round((this.centerY + pt.sin * (this.radiusY * pt.wave * baseScale + (radialShift + localWob) * 0.62) + pt.southOff) / 2) * 2;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
 
-        // Sóng bọt trắng sát bờ
-        const localRipple = Math.sin(time * 3.5 + i * 0.7) * 3.2 + foamBreath;
-        const rx = this.radiusX * coastWave * 0.992 + localRipple;
-        const ry = this.radiusY * coastWave * 0.992 + localRipple * 0.6;
-        const fx = Math.round((this.centerX + Math.cos(angle) * rx) / 3) * 3;
-        const fy = Math.round((this.centerY + Math.sin(angle) * ry + southOffset) / 3) * 3;
-        ctx.fillStyle = "rgba(232, 252, 255, 0.78)";
-        ctx.fillRect(fx - 6, fy - 1, 12, 3);
+          // Đốm bọt sóng pixel vỡ trắng dọc theo mép sóng khi sóng vỗ cao
+          if (advance > 0.3) {
+            ctx.fillStyle = `rgba(${foamRGB}, ${(alpha * 0.88).toFixed(3)})`;
+            for (let i = 0; i < ring.length; i += crestStep) {
+              const pt = ring[i];
+              const localWob = Math.sin(time * 2.2 + i * 0.42 + phaseOffset) * 2.4;
+              const px = Math.round((this.centerX + pt.cos * (this.radiusX * pt.wave * baseScale + radialShift + localWob)) / 2) * 2;
+              const py = Math.round((this.centerY + pt.sin * (this.radiusY * pt.wave * baseScale + (radialShift + localWob) * 0.62) + pt.southOff) / 2) * 2;
+              ctx.fillRect(px - 4, py - 2, 8, 2);
+              if ((i + Math.floor(time * 2)) % 2 === 0) {
+                ctx.fillRect(px - 2, py, 4, 2);
+              }
+            }
+          }
+          ctx.restore();
+        };
+
+        // Lớp sóng ngoài tan mờ khi rút sóng
+        drawFoamBand(-1.55, 1.022, 7.5, 0.48, 3, 4);
+        // Lớp sóng bọt trắng chính ôm sát mép đảo
+        drawFoamBand(0, 0.996, 6.0, 0.84, 4, 3);
       }
 
-      // 4. Các đảo đá nhỏ / đá ngầm vệ tinh có cây thông tí hon tăng chiều sâu đại dương
+      // 4. Các đảo đá nhỏ / rặng đá san hô ngoài khơi có vòng bọt sóng vỗ quanh chân đá
       for (let idx = 0; idx < this.seaIslets.length; idx++) {
         const isl = this.seaIslets[idx];
-        const pulse = Math.sin(time * 2.6 + idx * 1.4) * 3;
+        const wave = Math.sin(time * 1.8 + idx * 1.35);
+        const pulse = wave * 3.5;
+        const foamA = 0.24 + ((wave + 1) * 0.5) * 0.42;
         ctx.save();
-        ctx.strokeStyle = "rgba(204, 246, 255, 0.45)";
-        ctx.lineWidth = 3;
+        // Vùng nước nông xanh ngọc quanh chân đảo đá vệ tinh
+        ctx.fillStyle = toHexStyle(shallowOuterCol, 0.42);
         ctx.beginPath();
-        ctx.ellipse(isl.x, isl.y + 6, isl.rx + 8 + pulse, isl.ry + 5 + pulse * 0.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(isl.x, isl.y + 6, isl.rx + 18, isl.ry + 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2 vòng bọt sóng vỗ nhịp nhàng quanh chân đá
+        ctx.strokeStyle = `rgba(226, 250, 255, ${(foamA * 0.55).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(isl.x, isl.y + 7, isl.rx + 11 + pulse, isl.ry + 7 + pulse * 0.5, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.fillStyle = evilRatio > 0.5 ? "#292328" : "#5e4c3c";
+        ctx.strokeStyle = `rgba(242, 254, 255, ${foamA.toFixed(2)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(isl.x, isl.y + 6, isl.rx + 5 + pulse * 0.65, isl.ry + 3.5 + pulse * 0.35, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Thân đá 2.5D + chỏm cỏ + thông cổ mini
+        ctx.fillStyle = evilRatio > 0.5 ? "#292328" : "#5c4a3a";
         ctx.beginPath();
         ctx.ellipse(isl.x, isl.y + 8, isl.rx, isl.ry, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = evilRatio > 0.5 ? "#3f383e" : "#7c8b91";
+        ctx.fillStyle = evilRatio > 0.5 ? "#3f383e" : "#7e8e96";
         ctx.beginPath();
         ctx.ellipse(isl.x, isl.y, isl.rx * 0.88, isl.ry * 0.82, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = evilRatio > 0.5 ? "#573229" : "#4b8a4e";
+        ctx.fillStyle = evilRatio > 0.5 ? "#573229" : "#4e9252";
         ctx.beginPath();
         ctx.ellipse(isl.x - 4, isl.y - 3, isl.rx * 0.54, isl.ry * 0.5, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (isl.hasTree) {
-          // Cây thông cổ mini trên đảo đá ngoài khơi
           const tx = Math.round(isl.x - 4);
           const ty = Math.round(isl.y - 6);
           ctx.fillStyle = "#5c3d24";
@@ -2112,12 +2759,24 @@
       }
     }
 
-    renderIslandGround(ctx, time, evilRatio, assets = null, sunState = null) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
+    renderIslandGround(ctx, time, evilRatio, assets = null, sunState = null, seasonId = "spring") {
+      ctx.save();
+      // Tắt smoothing khi phóng 2x lớp địa hình pixel-art để giữ từng chấm dither & gạch lát sắc nét
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.islandGoodLayer, 0, 0, WORLD_W, WORLD_H);
 
-      // Chuyển hóa địa hình Ác LAN TỎA TỪ ĐỀN THỜ RA RÌA ĐẢO (Nhóm 3)!
+      // Lớp phủ chuyển sắc 4 Mùa (Xuân / Hạ / Thu / Đông) đã cache sẵn Offscreen (0% tốn FPS)
+      if (evilRatio < 0.88) {
+        const seasonLayer = this.getSeasonOverlay(seasonId);
+        if (seasonLayer) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - evilRatio * 1.15);
+          ctx.drawImage(seasonLayer, 0, 0, WORLD_W, WORLD_H);
+          ctx.restore();
+        }
+      }
+
+      // Chuyển hóa địa hình Ác LAN TỎA TỪ ĐỀN THỜ RA RÌA ĐẢO
       if (evilRatio > 0.01) {
         if (evilRatio >= 0.96) {
           ctx.drawImage(this.islandEvilLayer, 0, 0, WORLD_W, WORLD_H);
@@ -2160,107 +2819,239 @@
           ctx.restore();
         }
       }
+      ctx.restore();
 
-      // 1. Sóng lấp lánh chạy dọc Suối Thần + Thác Nước (hoặc Thác Dung Nham khi Ác!) đổ xuống bờ biển Nam
-      this.renderSacredStreamAndBridge(ctx, time, evilRatio);
+      // 1. Suối Thần (bờ đá cuội, lau sậy, vệt sóng trôi xuôi dòng, bọt cửa suối & cầu gỗ đổ bóng nước)
+      this.renderSacredStreamAndBridge(ctx, time, evilRatio, seasonId);
 
-      // 2. Cỏ lay gió, hàng rào gỗ đồng ruộng & nấm linh khí phát sáng Khu Rừng (Nhóm 2 & 4)
-      this.renderGroundMicroDetails(ctx, time, evilRatio, sunState);
+      // 2. Chi tiết vi mô: đá cuội, vỏ sò/sao biển, hàng rào ruộng, hoa dại lay gió & nấm linh khí
+      this.renderGroundMicroDetails(ctx, time, evilRatio, sunState, seasonId);
 
-      // 3. Bến Cảng Nam hoàn chỉnh: Cầu cảng gỗ, thùng hàng, đèn lồng bến & Thuyền Buồm Hi-Bit đung đưa!
+      // 3. Bến Cảng Nam hoàn chỉnh: Cầu cảng gỗ, thùng hàng, đèn lồng bến & Thuyền Buồm Hi-Bit đung đưa
       this.renderHarborAndBoat(ctx, time, assets, sunState);
 
       this.renderScorchesAndRing(ctx, time, evilRatio);
     }
 
-    /** Vẽ sóng lấp lánh dọc Suối Thần, Thác Nước đổ xuống biển & Cầu Gỗ nhỏ bắc qua suối */
-    renderSacredStreamAndBridge(ctx, time, evilRatio) {
+    /** Vẽ Suối Thần có bờ đá cuội 2 bên, lau sậy, vệt sóng chảy xuôi dòng theo time, bọt trắng cửa suối & cầu gỗ đổ bóng */
+    renderSacredStreamAndBridge(ctx, time, evilRatio, seasonId = "spring") {
       const isLava = evilRatio > 0.45;
+      const isWinter = seasonId === "winter" && evilRatio < 0.5;
       ctx.save();
-      // Dòng chảy lấp lánh từ Hồ Bắc xuống bờ Nam
-      for (let i = 0; i < 18; i++) {
-        const t = ((i / 18) + time * (isLava ? 0.09 : 0.16)) % 1;
-        const wy = this.centerY - 220 + t * (this.radiusY * 1.48);
-        const wx = this.getStreamCenterX(wy) + Math.sin(time * 3 + i) * 3;
-        if (this.getIslandField(wx, wy) > 0.94) continue;
-        ctx.fillStyle = isLava ? "rgba(255, 224, 108, 0.78)" : "rgba(218, 252, 255, 0.72)";
-        ctx.fillRect(Math.round(wx - 4), Math.round(wy), 8, 3);
+
+      // 1. Bờ đá cuội hai bên dòng suối & Hồ Linh Khí
+      const pebbleCols = isLava
+        ? ["#3c2928", "#543630", "#291c1c"]
+        : isWinter
+          ? ["#a6bccb", "#d8ebf7", "#7d93a3"]
+          : ["#8c9288", "#b4b29c", "#6c736d"];
+      for (let i = 0; i < this.streamPebbles.length; i++) {
+        const pb = this.streamPebbles[i];
+        ctx.fillStyle = "rgba(12, 22, 24, 0.28)";
+        ctx.fillRect(pb.x, pb.y + pb.h, pb.w, 1);
+        ctx.fillStyle = pebbleCols[pb.tone];
+        ctx.fillRect(pb.x, pb.y, pb.w, pb.h);
+        ctx.fillStyle = isLava ? "#7a4a3c" : "#dce6dc";
+        ctx.fillRect(pb.x + 1, pb.y, Math.max(1, pb.w - 3), 1);
       }
 
-      // Thác nước / Thác dung nham đổ qua vách đá Nam xuống mặt biển (chỉ hóa dung nham khi vùng Ác lan tới bờ Nam!)
+      // 2. Vệt sóng dòng chảy pixel trôi xuôi dòng từ Hồ Linh Khí xuống cửa suối
+      const pondX = this.centerX - 360;
+      const pondY = this.centerY - 295;
+      // Gợn sóng nhẹ trên mặt Hồ Linh Khí
+      for (let i = 0; i < 6; i++) {
+        const px = Math.round(pondX - 34 + i * 13 + Math.sin(time * 1.9 + i * 1.3) * 4);
+        const py = Math.round(pondY - 12 + (i % 3) * 11);
+        ctx.fillStyle = isLava ? "rgba(255, 212, 96, 0.72)" : "rgba(216, 252, 255, 0.68)";
+        ctx.fillRect(px, py, 8, 2);
+      }
+      // Vệt sóng chảy dọc thân suối (2 làn sóng tốc độ lệch nhẹ tạo chiều sâu)
+      for (let i = 0; i < 24; i++) {
+        const t = ((i / 24) + time * (isLava ? 0.085 : 0.175)) % 1;
+        const wy = this.centerY - 245 + t * (this.radiusY * 1.50);
+        const lane = (i % 3) - 1;
+        const wx = this.getStreamCenterX(wy) + lane * 4.5 + Math.sin(time * 2.6 + i) * 2;
+        if (this.getIslandField(wx, wy) > 0.945) continue;
+        ctx.fillStyle = isLava ? "rgba(255, 168, 62, 0.55)" : "rgba(156, 240, 250, 0.55)";
+        ctx.fillRect(Math.round(wx - 2), Math.round(wy - 4), 4, 8);
+        ctx.fillStyle = isLava ? "rgba(255, 234, 134, 0.85)" : "rgba(234, 254, 255, 0.82)";
+        ctx.fillRect(Math.round(wx - 1), Math.round(wy - 1), 2, 5);
+      }
+
+      // 3. Khóm lau sậy / cỏ nước rung rinh dọc hai bờ suối
+      const reedCol = isLava ? "#5e4338" : seasonId === "autumn" ? "#c29246" : isWinter ? "#8eb2bc" : "#4ca858";
+      const reedHi = isLava ? "#7c5848" : seasonId === "autumn" ? "#dfb25c" : isWinter ? "#cde6f2" : "#78d274";
+      for (let i = 0; i < this.streamReeds.length; i++) {
+        const rd = this.streamReeds[i];
+        const sway = Math.round(Math.sin(time * 2.3 + rd.phase) * 1.5);
+        ctx.fillStyle = reedCol;
+        ctx.fillRect(rd.x - 2 + sway, rd.y - 8, 2, 8);
+        ctx.fillRect(rd.x + 2 + sway, rd.y - 6, 2, 6);
+        ctx.fillStyle = reedHi;
+        ctx.fillRect(rd.x + sway, rd.y - 10, 2, 10);
+        if (rd.hasCattail && !isLava) {
+          ctx.fillStyle = "#6e4426";
+          ctx.fillRect(rd.x + sway, rd.y - 12, 2, 4);
+        }
+      }
+
+      // 4. Thác nước / Cửa suối đổ ra biển Nam + cụm bọt nước trắng tung tóe sống động
       const fallLava = evilRatio >= 0.86;
       const fallY = this.centerY + this.radiusY * 0.92;
       const fallX = Math.round(this.getStreamCenterX(fallY));
-      ctx.fillStyle = fallLava ? "#e64a1c" : "#3bbbd4";
-      ctx.fillRect(fallX - 11, Math.round(fallY - 2), 22, 46);
-      ctx.fillStyle = fallLava ? "#ffd257" : "#c4f7ff";
-      for (let s = 0; s < 5; s++) {
-        const fy = Math.round(fallY + ((time * 42 + s * 10) % 44));
+      ctx.fillStyle = fallLava ? "#e64a1c" : "#38bcd6";
+      ctx.fillRect(fallX - 11, Math.round(fallY - 2), 22, 44);
+      ctx.fillStyle = fallLava ? "#ff9238" : "#7ae4f5";
+      ctx.fillRect(fallX - 7, Math.round(fallY), 14, 42);
+      ctx.fillStyle = fallLava ? "#ffd257" : "#defaff";
+      for (let s = 0; s < 6; s++) {
+        const fy = Math.round(fallY + ((time * 48 + s * 8) % 42));
         ctx.fillRect(fallX - 8 + (s % 3) * 6, fy, 4, 7);
       }
-      // Bọt tung trắng xóa (hoặc khói hơi nóng) dưới chân thác
-      const splashR = 16 + Math.sin(time * 6) * 3;
-      ctx.fillStyle = fallLava ? "rgba(255, 168, 72, 0.52)" : "rgba(232, 252, 255, 0.65)";
+      // Cụm bọt nước trắng tung tóe liên tục ở cửa suối đổ ra biển
+      const splashBaseY = Math.round(fallY + 43);
+      const splashPulse = Math.sin(time * 5.2) * 3.5;
+      ctx.fillStyle = fallLava ? "rgba(255, 168, 72, 0.45)" : "rgba(218, 250, 255, 0.56)";
       ctx.beginPath();
-      ctx.ellipse(fallX, Math.round(fallY + 46), splashR, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(fallX, splashBaseY, 22 + splashPulse, 9, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = fallLava ? "rgba(255, 226, 132, 0.78)" : "rgba(246, 254, 255, 0.86)";
+      ctx.beginPath();
+      ctx.ellipse(fallX, splashBaseY - 1, 13 - splashPulse * 0.5, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let b = 0; b < 6; b++) {
+        const ang = (b / 6) * Math.PI * 2 + time * 2.4;
+        const hop = Math.abs(Math.sin(time * 5.8 + b * 1.1));
+        const bx = Math.round(fallX + Math.cos(ang) * (10 + hop * 10));
+        const by = Math.round(splashBaseY - 2 - hop * 8);
+        ctx.fillRect(bx, by, 3, 3);
+      }
 
-      // Cầu gỗ nhỏ xinh bắc qua Suối Thần nơi đường mòn sang Khu Rừng đi qua
+      // 5. Cầu gỗ bắc qua Suối Thần có bóng đổ mềm xuống mặt nước & vệt nước rẽ quanh trụ cầu
       const brY = Math.round(this.centerY + 12);
       const brX = Math.round(this.getStreamCenterX(brY));
-      ctx.fillStyle = "rgba(8, 18, 20, 0.35)";
-      ctx.fillRect(brX - 24, brY - 12, 48, 30);
+      // Bóng cầu gỗ đổ xuống mặt nước phía dưới dòng chảy
+      ctx.fillStyle = "rgba(6, 20, 28, 0.42)";
+      ctx.fillRect(brX - 24, brY - 4, 48, 26);
+      ctx.fillStyle = "rgba(6, 20, 28, 0.24)";
+      ctx.fillRect(brX - 22, brY + 20, 44, 6);
+      // Vệt bọt nước nhỏ rẽ dòng dưới chân cầu
+      const pilRip = Math.round(Math.sin(time * 4.5) * 1.5);
+      ctx.fillStyle = isLava ? "rgba(255, 214, 110, 0.55)" : "rgba(222, 252, 255, 0.62)";
+      ctx.fillRect(brX - 14, brY + 16 + pilRip, 8, 2);
+      ctx.fillRect(brX + 6, brY + 15 - pilRip, 8, 2);
+      // Mặt ván & dầm cầu gỗ
       ctx.fillStyle = "#5c3b22";
       ctx.fillRect(brX - 24, brY - 15, 48, 28);
-      ctx.fillStyle = "#91623a";
+      ctx.fillStyle = "#96663d";
       for (let bx = -20; bx <= 16; bx += 7) {
         ctx.fillRect(brX + bx, brY - 13, 5, 24);
+        ctx.fillStyle = "#b07d4f";
+        ctx.fillRect(brX + bx, brY - 13, 2, 24);
+        ctx.fillStyle = "#96663d";
       }
-      // Tay vịn gỗ & 4 trụ cầu
+      // Tay vịn gỗ & 4 trụ cầu mũ đồng
       ctx.fillStyle = "#452915";
       ctx.fillRect(brX - 25, brY - 18, 50, 4);
       ctx.fillRect(brX - 25, brY + 11, 50, 4);
       ctx.fillStyle = "#d9b468";
       ctx.fillRect(brX - 24, brY - 19, 4, 3);
       ctx.fillRect(brX + 20, brY - 19, 4, 3);
+      ctx.fillRect(brX - 24, brY + 10, 4, 3);
+      ctx.fillRect(brX + 20, brY + 10, 4, 3);
       ctx.restore();
     }
 
-    /** Vẽ hàng rào gỗ đồng ruộng, cỏ lay trong gió & nấm linh khí phát sáng Khu Rừng */
-    renderGroundMicroDetails(ctx, time, evilRatio, sunState) {
+    /** Vẽ chi tiết vi mô: đá cuội, vỏ sò/sao biển bãi cát, hàng rào đồng ruộng, hoa dại lay gió & nấm linh khí */
+    renderGroundMicroDetails(ctx, time, evilRatio, sunState, seasonId = "spring") {
       const nightF = sunState ? sunState.nightFactor : 0;
+      const isAutumn = seasonId === "autumn" && evilRatio < 0.5;
+      const isWinter = seasonId === "winter" && evilRatio < 0.5;
       ctx.save();
-      // Hàng rào gỗ đồng ruộng phía Nam
+
+      // 1. Đá cuội nhỏ rải rác trên đảo
+      const landPebCols = evilRatio > 0.55
+        ? ["#3c3336", "#504448", "#2b2427"]
+        : isWinter
+          ? ["#a6b8c4", "#d6e6f2", "#8496a2"]
+          : ["#8b938c", "#adb4aa", "#6e7670"];
+      for (let i = 0; i < this.groundPebbles.length; i++) {
+        const pb = this.groundPebbles[i];
+        ctx.fillStyle = "rgba(12, 20, 18, 0.24)";
+        ctx.fillRect(pb.x, pb.y + pb.h, pb.w, 1);
+        ctx.fillStyle = landPebCols[pb.tone];
+        ctx.fillRect(pb.x, pb.y, pb.w, pb.h);
+      }
+
+      // 2. Vỏ sò & sao biển nhỏ pixel-art trên bãi cát vàng
+      if (evilRatio < 0.65) {
+        for (let i = 0; i < this.beachShells.length; i++) {
+          const sh = this.beachShells[i];
+          ctx.fillStyle = sh.col;
+          if (sh.kind === "starfish") {
+            // Sao biển 5px chữ thập pixel
+            ctx.fillRect(sh.x - 1, sh.y - 3, 2, 6);
+            ctx.fillRect(sh.x - 3, sh.y - 1, 6, 2);
+            ctx.fillStyle = "#ffd6bd";
+            ctx.fillRect(sh.x - 1, sh.y - 1, 2, 2);
+          } else if (sh.kind === "shell") {
+            ctx.fillRect(sh.x - 2, sh.y - 1, 4, 3);
+            ctx.fillStyle = "#d9c29e";
+            ctx.fillRect(sh.x - 1, sh.y + 1, 2, 1);
+          } else {
+            ctx.fillRect(sh.x - 2, sh.y - 2, 4, 3);
+            ctx.fillRect(sh.x - 1, sh.y + 1, 2, 1);
+          }
+        }
+      }
+
+      // 3. Hàng rào gỗ thấp khung Khu Ruộng phía Nam (có bóng đổ nhẹ)
       const fY = Math.round(this.centerY + 162);
       const segments = [
-        [this.centerX - 210, this.centerX - 42],
-        [this.centerX + 58, this.centerX + 225],
+        [this.centerX - 220, this.centerX - 42],
+        [this.centerX + 58, this.centerX + 232],
       ];
       for (const [x0, x1] of segments) {
+        ctx.fillStyle = "rgba(16, 18, 14, 0.26)";
+        ctx.fillRect(Math.round(x0), fY + 2, Math.round(x1 - x0), 3);
         ctx.fillStyle = "#593b22";
         ctx.fillRect(Math.round(x0), fY - 7, Math.round(x1 - x0), 3);
         ctx.fillRect(Math.round(x0), fY - 2, Math.round(x1 - x0), 3);
-        ctx.fillStyle = "#8a5f38";
+        ctx.fillStyle = "#8f633b";
         for (let px = x0; px <= x1; px += 22) {
           ctx.fillRect(Math.round(px - 2), fY - 11, 4, 13);
+          ctx.fillStyle = "#b28150";
+          ctx.fillRect(Math.round(px - 2), fY - 11, 2, 3);
+          ctx.fillStyle = "#8f633b";
         }
       }
 
-      // Cụm cỏ lay theo gió & hoa dại
-      for (const gt of this.grassTufts) {
-        const sway = Math.round(Math.sin(time * 2.4 + gt.phase) * 1.5);
+      // 4. Cụm cỏ & hoa dại rung rinh nhẹ theo gió (đổi màu hài hòa theo 4 Mùa)
+      const grassBaseCol =
+        evilRatio > 0.55
+          ? "#57463e"
+          : isWinter
+            ? "#b4d6e8"
+            : isAutumn
+              ? "#c99642"
+              : "#74cf68";
+      for (let i = 0; i < this.grassTufts.length; i++) {
+        const gt = this.grassTufts[i];
+        const sway = Math.round(Math.sin(time * 2.3 + gt.phase) * 1.5);
         const gx = Math.round(gt.x);
         const gy = Math.round(gt.y);
-        ctx.fillStyle = evilRatio > 0.55 ? "#57463e" : "#74cf68";
+        ctx.fillStyle = grassBaseCol;
         ctx.fillRect(gx - 2 + sway, gy - 4, 2, 4);
         ctx.fillRect(gx + 1 + sway, gy - 5, 2, 5);
-        if (gt.hasFlower && evilRatio < 0.5) {
-          ctx.fillStyle = gt.flowerCol;
+        if (gt.hasFlower && evilRatio < 0.5 && !isWinter) {
+          ctx.fillStyle = isAutumn ? "#f2a444" : gt.flowerCol;
           ctx.fillRect(gx + sway, gy - 6, 3, 3);
+          ctx.fillStyle = "#fff9e2";
+          ctx.fillRect(gx + 1 + sway, gy - 5, 1, 1);
         }
       }
 
-      // Nấm linh khí trong Khu Rừng Tây (ban ngày không phát sáng; ban đêm chỉ 1/3 cụm lấp lánh rất dịu)
+      // 5. Nấm linh khí trong Khu Rừng Tây (ban ngày không phát sáng; ban đêm 1/3 cụm lấp lánh dịu)
       if (evilRatio < 0.55) {
         for (let idx = 0; idx < this.spiritMushrooms.length; idx++) {
           const m = this.spiritMushrooms[idx];
@@ -2468,44 +3259,10 @@
         ctx.restore();
       }
 
-      // 3. Vòng ảnh hưởng gọn gàng & ánh đèn đuốc/hầm mỏ CHỈ bật vào ban đêm (loại bỏ đốm sáng ban ngày & hào quang trùng lặp)
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-
-      const ringPalette = {
-        good: { outer: "rgba(92, 232, 248, 0.12)", inner: "rgba(186, 250, 255, 0.38)" },
-        neutral: { outer: "rgba(242, 207, 104, 0.10)", inner: "rgba(255, 232, 150, 0.34)" },
-        evil: { outer: "rgba(255, 76, 42, 0.14)", inner: "rgba(255, 138, 72, 0.40)" },
-      }[alignmentZone];
-
-      const segments = 112;
-      const ringPulse = 1 + Math.sin(time * 2.2) * 0.008;
-      const scale = influenceScale * ringPulse;
-
-      ctx.beginPath();
-      for (let i = 0; i <= segments; i++) {
-        const angle = (Math.PI * 2 * i) / segments;
-        const wave = this.getCoastWave(angle) * scale;
-        const x = this.centerX + Math.cos(angle) * this.radiusX * wave;
-        const y = this.centerY + Math.sin(angle) * this.radiusY * wave + (Math.sin(angle) > 0 ? 14 : 0);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-
-      ctx.strokeStyle = ringPalette.outer;
-      ctx.lineWidth = 8;
-      ctx.stroke();
-
-      ctx.strokeStyle = ringPalette.inner;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([16, 12]);
-      ctx.lineDashOffset = -time * 22;
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Chỉ bật ánh đèn đuốc & đèn hầm mỏ khi trời tối (ban ngày tắt hẳn để bản đồ trong trẻo)
+      // 3. Ánh đèn đuốc & đèn hầm mỏ CHỈ bật vào ban đêm (đã xóa vòng nét đứt kiểu radar quanh đảo)
       if (nightF > 0.22) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
         for (const lm of this.landmarks) {
           if (lm.type === "torch") {
             const tp = 1 + Math.sin(time * 8 + lm.phase) * 0.06;
@@ -2532,9 +3289,8 @@
             ctx.fill();
           }
         }
+        ctx.restore();
       }
-
-      ctx.restore();
     }
 
     renderLandmark(ctx, lm, time, isEvil, assets = null, sunState = null) {
@@ -2627,11 +3383,20 @@
     renderCloudShadows(ctx, time = 0, evilRatio = 0, sunState = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
       ctx.save();
-      // 1. Bóng mây trôi dịu ngang mặt đảo
-      ctx.fillStyle = `rgba(8, 22, 32, ${(0.08 * (1 - nightF * 0.7)).toFixed(3)})`;
+      // 1. 3 bóng mây lớn mờ (rgba(10, 28, 44, 0.14)) trôi chầm chậm ngang qua toàn bộ mặt đảo & mặt biển
+      const cloudAlpha = Math.max(0.03, 0.14 * (1 - nightF * 0.65));
+      ctx.fillStyle = `rgba(10, 28, 44, ${cloudAlpha.toFixed(3)})`;
       for (const c of this.clouds) {
+        const cx = Math.round(c.x);
+        const cy = Math.round(c.y);
         ctx.beginPath();
-        ctx.ellipse(Math.round(c.x), Math.round(c.y), c.rx, c.ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, c.rx, c.ry, 0, 0, Math.PI * 2);
+        if (c.lobes) {
+          for (const [ox, oy, rx, ry] of c.lobes) {
+            ctx.moveTo(cx + ox + rx, cy + oy);
+            ctx.ellipse(cx + ox, cy + oy, rx, ry, 0, 0, Math.PI * 2);
+          }
+        }
         ctx.fill();
       }
 
@@ -2641,16 +3406,22 @@
         ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
       }
 
-      // 3. Đàn chim hải âu trắng chao lượn ngoài khơi (Nhóm 3)
+      // 3. 3 chú chim hải âu pixel trắng bay lượn chậm trên mặt biển (kèm bóng mờ trên nước)
       if (nightF < 0.65 && evilRatio < 0.65) {
-        ctx.fillStyle = "rgba(246, 252, 255, 0.88)";
         for (const g of this.seagulls) {
           const gx = Math.round(this.centerX + Math.cos(g.angle) * g.rx);
           const gy = Math.round(this.centerY + Math.sin(g.angle) * g.ry);
-          const wing = Math.round(Math.sin(time * 7 + g.flapPhase) * 3);
-          ctx.fillRect(gx - 5, gy + wing, 4, 2);
-          ctx.fillRect(gx - 1, gy, 3, 2);
-          ctx.fillRect(gx + 2, gy + wing, 4, 2);
+          const wing = Math.round(Math.sin(time * 5.6 + g.flapPhase) * 2.6);
+          // Bóng mờ nhỏ trên mặt biển phía dưới chim
+          ctx.fillStyle = "rgba(8, 28, 44, 0.22)";
+          ctx.fillRect(gx - 3, gy + 18, 7, 2);
+          // Thân & sải cánh chim hải âu pixel trắng
+          ctx.fillStyle = "rgba(248, 253, 255, 0.92)";
+          ctx.fillRect(gx - 6, gy + wing, 4, 2);
+          ctx.fillRect(gx - 2, gy + Math.round(wing * 0.4), 2, 2);
+          ctx.fillRect(gx, gy, 3, 2);
+          ctx.fillRect(gx + 3, gy + Math.round(wing * 0.4), 2, 2);
+          ctx.fillRect(gx + 5, gy + wing, 4, 2);
         }
       }
       ctx.restore();
@@ -3362,10 +4133,19 @@
       const vp = this.gameViewport;
       const landscapeRail = this.isLandscapeRailHud();
       const mobileWf = this.isMobileWorkforceLayout();
+      const compactHud = this.isCompactMobileHud();
       if (this._lastMobileWorkforce !== mobileWf) {
         this._lastMobileWorkforce = mobileWf;
         if (mobileWf) {
           this.setWorkforceExpanded(false, false);
+        } else {
+          this.initWorkforceState();
+        }
+      }
+      if (this._lastCompactMobileHud !== compactHud) {
+        this._lastCompactMobileHud = compactHud;
+        if (compactHud && this.dockTrayOpen) {
+          this.setDockTrayOpen(false);
         }
       }
       if (vp) {
@@ -3427,7 +4207,16 @@
       const scaleX = CANVAS_W / Math.max(1, rect.width);
       const scaleY = CANVAS_H / Math.max(1, rect.height);
       if (this.hudHidden) {
-        return { topSafe: 14, leftTopSafe: 14, bottomSafe: 14, rightSafe: 14, mindVisible: false, cssW: rect.width, cssH: rect.height };
+        return {
+          topSafe: 14,
+          leftTopSafe: 14,
+          rightTopSafe: 14,
+          bottomSafe: 14,
+          rightSafe: 14,
+          mindVisible: false,
+          cssW: rect.width,
+          cssH: rect.height,
+        };
       }
       const landscapeRail = this.isLandscapeRailHud();
       const topRect = this.hudTopBar ? this.hudTopBar.getBoundingClientRect() : null;
@@ -3437,14 +4226,25 @@
       const mindRect = mindVisible ? this.mindPanel.getBoundingClientRect() : null;
 
       const topSafe = topRect ? Math.max(14, Math.min(110, Math.ceil((topRect.bottom - rect.top + 8) * scaleY))) : 52;
-      const leftTopSafe = roleRect ? Math.max(topSafe, Math.min(145, Math.ceil((roleRect.bottom - rect.top + 8) * scaleY))) : topSafe;
+      const leftTopSafe =
+        roleRect && roleRect.height > 0
+          ? Math.max(topSafe, Math.min(165, Math.ceil((roleRect.bottom - rect.top + 8) * scaleY)))
+          : topSafe;
       const bottomSafe = landscapeRail
         ? Math.ceil((this.dockTrayOpen ? 58 : 16) * scaleY)
         : dockRect
         ? Math.max(14, Math.min(140, Math.ceil((rect.bottom - dockRect.top + 8) * scaleY)))
         : 64;
-      const rightSafe = mindRect ? Math.max(14, Math.ceil((rect.right - mindRect.left + 10) * scaleX)) : 14;
-      return { topSafe, leftTopSafe, bottomSafe, rightSafe, mindVisible, cssW: rect.width, cssH: rect.height };
+      const rightSafeCss = mindRect ? Math.max(14, Math.ceil(rect.right - mindRect.left + 10)) : 14;
+      const rightSafe = mindRect ? Math.max(14, Math.ceil(rightSafeCss * scaleX)) : 14;
+      const roleReachesRight = Boolean(
+        roleRect &&
+          roleRect.height > 0 &&
+          roleRect.width > 180 &&
+          roleRect.right > rect.right - rightSafeCss - 300
+      );
+      const rightTopSafe = roleReachesRight ? leftTopSafe : topSafe;
+      return { topSafe, leftTopSafe, rightTopSafe, bottomSafe, rightSafe, mindVisible, cssW: rect.width, cssH: rect.height };
     }
 
     isMobileWorkforceLayout() {
@@ -3531,7 +4331,15 @@
       const open = Boolean(this.mindPanel && !this.mindPanel.classList.contains("hidden"));
       if (this.btnMind) this.btnMind.classList.toggle("is-active", open);
       const vp = this.mindPanel ? this.mindPanel.closest(".game-viewport") : null;
-      if (vp) vp.classList.toggle("drawer-open", open);
+      if (vp) {
+        vp.classList.toggle("drawer-open", open);
+        const wide = open && this.mindPanel.classList.contains("is-equip-wide");
+        const dw = open ? (wide ? Math.min(576, Math.round(window.innerWidth * 0.92) + 16) : 384) : 0;
+        vp.style.setProperty("--drawer-w", `${dw}px`);
+      }
+      if (open && typeof this._hidePcTooltip === "function") {
+        this._hidePcTooltip();
+      }
     }
 
     syncMindPanel() {
@@ -4224,6 +5032,7 @@
           const active = btn.dataset.dockTab === target;
           btn.classList.toggle("is-active", active);
           btn.setAttribute("aria-selected", active ? "true" : "false");
+          btn.setAttribute("aria-expanded", this.dockTrayOpen && active ? "true" : "false");
         });
       }
       if (this.dockTabPanels) {
@@ -4245,7 +5054,10 @@
       this.settingsPopover.classList.toggle("hidden", !next);
       this.btnSettingsMenu.classList.toggle("is-active", next);
       this.btnSettingsMenu.setAttribute("aria-expanded", next ? "true" : "false");
-      if (next) this.syncSaveTimeMeta();
+      if (next) {
+        if (typeof this._hidePcTooltip === "function") this._hidePcTooltip();
+        this.syncSaveTimeMeta();
+      }
     }
 
 
@@ -10470,6 +11282,7 @@
         tipEl.classList.add("hidden");
         tipEl.setAttribute("aria-hidden", "true");
       };
+      this._hidePcTooltip = hideTip;
 
       const positionTip = (target) => {
         const rect = target.getBoundingClientRect();
@@ -10488,6 +11301,17 @@
 
       const showTip = (target) => {
         if (!target) return;
+        // Không hiện tooltip đè lên menu Cài đặt hoặc Ngăn kéo Tâm Trí đang mở
+        const settingsOpen = Boolean(this.settingsPopover && !this.settingsPopover.classList.contains("hidden"));
+        const mindOpen = Boolean(this.mindPanel && !this.mindPanel.classList.contains("hidden"));
+        if (settingsOpen && (target === this.btnSettingsMenu || (this.btnSettingsMenu && this.btnSettingsMenu.contains(target)))) {
+          hideTip();
+          return;
+        }
+        if (mindOpen && (target === this.btnMind || (this.btnMind && this.btnMind.contains(target)))) {
+          hideTip();
+          return;
+        }
         const liveTitle = target.getAttribute("title");
         const text = (liveTitle || target.dataset.pcTipSaved || "").trim();
         if (!text) return;
@@ -13470,6 +14294,7 @@
           endlessBounty: this.endlessBounty || null,
           bountiesCompleted: this.bountiesCompleted || 0,
           meta: {
+            elapsed: Number((this.elapsed || 0).toFixed(1)),
             dayClock: Number((this.dayClock || 24).toFixed(1)),
             timeMode: this.timeMode || "auto",
             guideDismissed: Boolean(this.guideDismissed),
@@ -13813,10 +14638,10 @@
           this.waves.warningTimer = 0;
           this.waves.activeBeach = null;
           if (Number.isFinite(data.waves.countdown)) {
-            this.waves.countdown = Math.max(12, Math.min(90, data.waves.countdown));
+            this.waves.countdown = Math.max(12, Math.min(180, data.waves.countdown));
           }
           if (Number.isFinite(data.waves.predatorTimer)) {
-            this.waves.predatorTimer = Math.max(18, Math.min(90, data.waves.predatorTimer));
+            this.waves.predatorTimer = Math.max(18, Math.min(180, data.waves.predatorTimer));
           }
         }
         if (Number.isFinite(data.trialIndex)) {
@@ -13842,6 +14667,9 @@
           this.endlessBounty = this.createNextEndlessBounty();
         }
         if (data.meta && typeof data.meta === "object") {
+          if (Number.isFinite(data.meta.elapsed)) {
+            this.elapsed = Math.max(0, Number(data.meta.elapsed));
+          }
           if (typeof data.meta.firstArtifactGuaranteed === "boolean") {
             this._firstArtifactGuaranteed = data.meta.firstArtifactGuaranteed;
           }
@@ -14900,9 +15728,12 @@
       const cssH = Math.max(320, rect.height || window.innerHeight);
       const scaleX = cssW / Math.max(1, CANVAS_W);
       const scaleY = cssH / Math.max(1, CANVAS_H);
-      const padX = 56;
-      const padTop = 76;
-      const padBottom = 86;
+      const safe = this.getHudSafeInsets();
+      const landscapeRail = this.isLandscapeRailHud();
+      const padLeft = landscapeRail ? 84 : 74;
+      const padRight = Math.max(landscapeRail ? 112 : 74, Math.ceil(safe.rightSafe * scaleX) + 58);
+      const padTop = Math.max(82, Math.ceil(Math.max(safe.leftTopSafe, safe.rightTopSafe) * scaleY) + 36);
+      const padBottom = Math.max(86, Math.ceil(safe.bottomSafe * scaleY) + 20);
 
       const candidates = [];
       const boss = this.waves.getActiveBoss();
@@ -14973,21 +15804,21 @@
         const sc = this.camera.worldToScreen(item.x, item.y);
         const px = sc.x * scaleX;
         const py = sc.y * scaleY;
-        const inView = px >= 28 && px <= cssW - 28 && py >= 48 && py <= cssH - 58;
+        const inView = px >= padLeft - 36 && px <= cssW - padRight + 36 && py >= padTop - 22 && py <= cssH - padBottom + 22;
         if (inView) continue;
 
         activeIds.add(item.id);
-        const cx = cssW * 0.5;
-        const cy = cssH * 0.5;
+        const cx = (padLeft + (cssW - padRight)) * 0.5;
+        const cy = (padTop + (cssH - padBottom)) * 0.5;
         const dx = px - cx;
         const dy = py - cy;
         const ang = Math.atan2(dy, dx);
-        const maxDx = Math.max(40, cx - padX);
-        const maxDy = Math.max(40, Math.min(cy - padTop, cssH - padBottom - cy));
+        const maxDx = Math.max(40, (cssW - padLeft - padRight) * 0.5);
+        const maxDy = Math.max(40, (cssH - padTop - padBottom) * 0.5);
         const tx = Math.abs(dx) > 0.01 ? maxDx / Math.abs(dx) : Infinity;
         const ty = Math.abs(dy) > 0.01 ? maxDy / Math.abs(dy) : Infinity;
         const t = Math.min(tx, ty);
-        const ex = Math.max(padX, Math.min(cssW - padX, cx + dx * t));
+        const ex = Math.max(padLeft, Math.min(cssW - padRight, cx + dx * t));
         const ey = Math.max(padTop, Math.min(cssH - padBottom, cy + dy * t));
 
         let btn = this._edgeAlertNodes.get(item.id);
@@ -15180,8 +16011,9 @@
       ctx.save();
       this.camera.applyTransform(ctx, sx, sy);
 
+      const curSeasonId = typeof this.getCurrentSeason === "function" ? this.getCurrentSeason().id : "spring";
       this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState);
-      this.island.renderIslandGround(ctx, this.elapsed, evilRatio, this.ready ? this.assets : null, sunState);
+      this.island.renderIslandGround(ctx, this.elapsed, evilRatio, this.ready ? this.assets : null, sunState, curSeasonId);
       if (this.fishSchool && this.fishSchool.alive) this.fishSchool.render(ctx);
       if (this.ready) this.creature.renderFootprints(ctx);
       this.renderBeachEcosystem(ctx);
@@ -15393,7 +16225,7 @@
 
       ctx.font = isCompactScreen ? '600 12px "Be Vietnam Pro", sans-serif' : '600 12.5px "Be Vietnam Pro", sans-serif';
       const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 18;
-      const waveY = topY;
+      const waveY = Number.isFinite(safe.rightTopSafe) ? safe.rightTopSafe : topY;
       const wx = Math.round(Math.max(14, maxRight - waveW));
 
       ctx.fillStyle = "rgba(18, 15, 11, 0.9)";

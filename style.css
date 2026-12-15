@@ -887,6 +887,12 @@ button:focus-visible {
   overscroll-behavior: contain;
   padding: 10px;
   z-index: 40;
+  background-color: #19140f;
+  background-image:
+    var(--stone-grain),
+    linear-gradient(180deg, #272017 0%, #1a1510 58%, #120e0a 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1023,7 +1029,7 @@ button:focus-visible {
 }
 
 .game-viewport.drawer-open .workforce-rail {
-  max-width: calc(100vw - 404px);
+  max-width: calc(100vw - var(--drawer-w, 384px) - 24px);
 }
 
 .workforce-toggle-btn {
@@ -4094,28 +4100,33 @@ button:focus-visible {
 
   .workforce-rail.is-expanded {
     right: auto;
+    width: auto;
+    max-width: calc(100vw - max(20px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
     padding: 4px 7px 6px;
     z-index: 34;
+    background-color: #19140f;
   }
 
   .workforce-rail.is-expanded .workforce-items {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
+    overflow-x: visible;
+    gap: 4px 5px;
   }
 
   .role-stepper {
-    min-height: 40px;
+    min-height: 34px;
     width: auto;
-    min-width: 128px;
+    min-width: 96px;
     flex: 0 0 auto;
   }
 
   .role-step-btn {
-    width: 36px;
-    min-width: 36px;
-    min-height: 38px;
-    flex: 0 0 36px;
+    width: 30px;
+    min-width: 30px;
+    min-height: 32px;
+    flex: 0 0 30px;
   }
 
   .workforce-meta-group {
@@ -4818,7 +4829,7 @@ button:focus-visible {
 
 .petition-banner {
   position: absolute;
-  top: calc(var(--hud-top-h) + var(--wf-h) + 18px);
+  top: calc(var(--hud-top-h) + var(--wf-h) + 48px);
   left: 14px;
   z-index: 26;
   width: min(310px, calc(100vw - 28px));
@@ -4830,6 +4841,15 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+@media (min-width: 921px) {
+  .game-viewport.drawer-open .moral-event-card,
+  .game-viewport.drawer-open .guide-banner,
+  .game-viewport.drawer-open .event-banner {
+    left: calc((100vw - var(--drawer-w, 384px)) / 2);
+    max-width: min(440px, calc(100vw - var(--drawer-w, 384px) - 28px));
+  }
 }
 
 .petition-head {
@@ -5733,11 +5753,11 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   .dock-pc-main {
     display: flex;
     align-items: stretch;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: 7px;
+    padding: 6px 9px;
     flex: 0 1 auto;
     min-width: 0;
-    max-width: calc(100% - 412px);
+    max-width: calc(100% - 344px);
     pointer-events: auto;
     background-color: var(--stone-surface);
     background-image:
@@ -5764,15 +5784,15 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   .dock-fixed-left {
     display: flex;
     align-items: center;
-    padding-right: 8px;
+    padding-right: 7px;
     border-right: 1px solid var(--bronze-hairline);
     flex-shrink: 0;
   }
 
   #btnTouchHand {
     min-height: 44px;
-    padding: 6px 10px;
-    font-size: 0.74rem;
+    padding: 6px 9px;
+    font-size: 0.73rem;
     white-space: nowrap;
   }
 
@@ -5811,7 +5831,7 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px 4px;
+    gap: 4px 4px;
     width: auto;
     max-width: 100%;
   }
@@ -5823,8 +5843,8 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     justify-content: center;
     gap: 1px;
     min-height: 38px;
-    padding: 4px 8px;
-    font-size: 0.71rem;
+    padding: 4px 6.5px;
+    font-size: 0.69rem;
     line-height: 1.15;
     white-space: nowrap;
   }
