@@ -1281,9 +1281,9 @@
     }
 
     getStreamInfo(wx, wy) {
-      const pondX = this.centerX - 360;
-      const pondY = this.centerY - 295;
-      const pondDist = Math.hypot((wx - pondX) / 62, (wy - pondY) / 34);
+      const pondX = this.centerX - 760;
+      const pondY = this.centerY - 310;
+      const pondDist = Math.hypot((wx - pondX) / 145, (wy - pondY) / 86);
       const inPond = pondDist <= 1.0;
 
       const ny = (wy - this.centerY) / this.radiusY;
@@ -2159,8 +2159,8 @@
       this.landmarks.push({
         type: "mine_tunnel",
         hiKey: "island_mine_tunnel",
-        x: cx + 760,
-        y: cy - 135,
+        x: cx + 815,
+        y: cy - 108,
         w: 108,
         h: 102,
         solidRadius: 34,
@@ -2168,8 +2168,8 @@
       this.landmarks.push({
         type: "windmill",
         hiKey: "island_windmill",
-        x: cx + 235,
-        y: cy + 325,
+        x: cx + 505,
+        y: cy + 165,
         w: 88,
         h: 130,
         solidRadius: 28,
@@ -2543,6 +2543,26 @@
       return { img: mapImg, w, h };
     }
 
+    /** Tính màu nền biển sâu khớp tuyệt đối với viền ngoài ảnh island_map.webp theo Ngày / Hoàng Hôn / Đêm / Ác */
+    getOceanEdgeStyle(evilRatio = 0, sunState = null) {
+      const nightF = sunState ? sunState.nightFactor : 0;
+      const sunsetF = sunState ? sunState.sunsetFactor : 0;
+      const mixRGB = (a, b, t) => [
+        Math.round(a[0] + (b[0] - a[0]) * t),
+        Math.round(a[1] + (b[1] - a[1]) * t),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+      ];
+      let c = [21, 79, 130];
+      if (sunsetF > 0.01) c = mixRGB(c, [36, 63, 108], Math.min(1, sunsetF * 0.78));
+      if (nightF > 0.01) c = mixRGB(c, [10, 34, 62], Math.min(1, nightF * 0.88));
+      if (evilRatio > 0.01) c = mixRGB(c, [20, 26, 46], Math.min(1, evilRatio * 0.85));
+      return {
+        rgb: c,
+        solid: `rgb(${c[0]},${c[1]},${c[2]})`,
+        zero: `rgba(${c[0]},${c[1]},${c[2]},0)`,
+      };
+    }
+
     renderOcean(ctx, time, evilRatio, sunState = null, assets = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
       const sunsetF = sunState ? sunState.sunsetFactor : 0;
@@ -2565,10 +2585,10 @@
 
       const mapInfo = this._resolveMapImage(assets);
       if (mapInfo) {
-        // 1. Nền biển sâu đồng màu chính xác với mép ảnh (#18568b), tự chuyển tông theo Ngày / Hoàng Hôn / Đêm / Ác
-        const edgeCol = resolveWater([24, 86, 139], [40, 68, 114], [10, 36, 66], [22, 28, 48]);
-        ctx.fillStyle = toHexStyle(edgeCol);
-        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        // 1. Nền biển sâu đồng màu chính xác với mép ảnh island_map.webp (liền mạch ra vô tận mọi tỷ lệ màn hình)
+        const edge = this.getOceanEdgeStyle(evilRatio, sunState);
+        ctx.fillStyle = edge.solid;
+        ctx.fillRect(-1600, -1000, WORLD_W + 3200, WORLD_H + 2000);
 
         // 2. Vẽ ảnh nền Pixel-Art theo chế độ cover căn giữa chuẩn tâm Đền Thờ, giữ nét pixel sắc bén
         const scale = Math.max(WORLD_W / mapInfo.w, WORLD_H / mapInfo.h);
@@ -2581,6 +2601,33 @@
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(mapInfo.img, drawX, drawY, drawW, drawH);
+
+        // Hòa tan mềm 4 mép ngoài ảnh vào màu đại dương vô tận (xóa hoàn toàn đường viền chữ nhật khi zoom xa)
+        const featherX = Math.round(drawW * 0.065);
+        const featherY = Math.round(drawH * 0.065);
+        const gLeft = ctx.createLinearGradient(drawX, 0, drawX + featherX, 0);
+        gLeft.addColorStop(0, edge.solid);
+        gLeft.addColorStop(1, edge.zero);
+        ctx.fillStyle = gLeft;
+        ctx.fillRect(drawX - 2, drawY - 2, featherX + 4, drawH + 4);
+
+        const gRight = ctx.createLinearGradient(drawX + drawW, 0, drawX + drawW - featherX, 0);
+        gRight.addColorStop(0, edge.solid);
+        gRight.addColorStop(1, edge.zero);
+        ctx.fillStyle = gRight;
+        ctx.fillRect(drawX + drawW - featherX - 2, drawY - 2, featherX + 4, drawH + 4);
+
+        const gTop = ctx.createLinearGradient(0, drawY, 0, drawY + featherY);
+        gTop.addColorStop(0, edge.solid);
+        gTop.addColorStop(1, edge.zero);
+        ctx.fillStyle = gTop;
+        ctx.fillRect(drawX - 2, drawY - 2, drawW + 4, featherY + 4);
+
+        const gBottom = ctx.createLinearGradient(0, drawY + drawH, 0, drawY + drawH - featherY);
+        gBottom.addColorStop(0, edge.solid);
+        gBottom.addColorStop(1, edge.zero);
+        ctx.fillStyle = gBottom;
+        ctx.fillRect(drawX - 2, drawY + drawH - featherY - 2, drawW + 4, featherY + 4);
         ctx.restore();
 
         // 3. Vệt sóng pixel lấp lánh ánh nắng / hoàng hôn / ánh trăng ngoài mặt biển
@@ -2604,36 +2651,6 @@
           if (shimmer > 0.7) {
             ctx.fillRect(driftX + Math.floor(w * 0.35), bobY - 2, 4, 2);
           }
-        }
-
-        // 4. Sóng bọt trắng mờ nhịp nhàng quanh bờ đảo (tôn thêm chuyển động sống động trên nền ảnh)
-        const ring = this._coastRing;
-        if (ring && ring.length > 0) {
-          const drawSoftFoam = (phaseOffset, baseScale, ampPx, baseAlpha, lineW) => {
-            const waveSin = Math.sin(time * 1.8 + phaseOffset);
-            const advance = (waveSin + 1) * 0.5;
-            const alpha = baseAlpha * (0.25 + advance * 0.75) * (1 - nightF * 0.28);
-            const radialShift = waveSin * ampPx;
-            const foamRGB = evilRatio > 0.6 ? "198, 182, 206" : sunsetF > 0.38 ? "255, 240, 218" : "238, 253, 255";
-            ctx.save();
-            ctx.strokeStyle = `rgba(${foamRGB}, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = lineW;
-            ctx.lineJoin = "round";
-            ctx.beginPath();
-            for (let i = 0; i <= ring.length; i++) {
-              const pt = ring[i % ring.length];
-              const localWob = Math.sin(time * 2.1 + i * 0.42 + phaseOffset) * 2.2;
-              const px = Math.round((this.centerX + pt.cos * (this.radiusX * pt.wave * baseScale + radialShift + localWob)) / 2) * 2;
-              const py = Math.round((this.centerY + pt.sin * (this.radiusY * pt.wave * baseScale + (radialShift + localWob) * 0.62) + pt.southOff) / 2) * 2;
-              if (i === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
-            ctx.stroke();
-            ctx.restore();
-          };
-          drawSoftFoam(-1.5, 1.032, 6.5, 0.24, 2.5);
-          drawSoftFoam(0, 1.004, 5.0, 0.42, 3.0);
         }
         return;
       }
@@ -3244,10 +3261,10 @@
       ctx.restore();
     }
 
-    /** Vẽ Bến Cảng Nam hoàn chỉnh (cầu cảng, thùng hàng, đèn lồng bến & Thuyền Buồm Hi-Bit đung đưa trên sóng) */
+    /** Vẽ Bến Cảng Nam hoàn chỉnh (cầu cảng căn thẳng chân cầu thang đá Nam, thùng hàng, đèn lồng bến & Thuyền Buồm Hi-Bit) */
     renderHarborAndBoat(ctx, time, assets, sunState) {
-      const pierX = Math.round(this.centerX + 18);
-      const pierY = Math.round(this.centerY + this.radiusY * 0.91);
+      const pierX = Math.round(this.centerX + 172);
+      const pierY = Math.round(this.centerY + this.radiusY * 0.96);
       const nightF = sunState ? sunState.nightFactor : 0;
 
       ctx.save();
@@ -3337,9 +3354,9 @@
       if (zoom > 0.80) return;
       const alpha = Math.max(0, Math.min(0.82, (0.82 - zoom) * 3.8));
       const zones = [
-        { x: this.centerX - 715, y: this.centerY - 265, text: "🌲 Rừng Nguyên Sinh", color: "#9ef7b0" },
-        { x: this.centerX + 715, y: this.centerY - 265, text: "⛏ Mỏ Đá Pha Lê", color: "#bce8ff" },
-        { x: this.centerX + 20, y: this.centerY + 448, text: "🌾 Ruộng & Bến Cảng", color: "#ffe596" },
+        { x: this.centerX - 880, y: this.centerY - 515, text: "🌲 Rừng Nguyên Sinh", color: "#9ef7b0" },
+        { x: this.centerX + 1010, y: this.centerY - 335, text: "⛏ Mỏ Đá Pha Lê", color: "#bce8ff" },
+        { x: this.centerX + 172, y: this.centerY + 545, text: "🌾 Ruộng & Bến Cảng", color: "#ffe596" },
       ];
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -13957,6 +13974,25 @@
     findResourceSpawnSpot(kind) {
       const zone = kind === "grain" ? "farm" : kind === "tree" ? "forest" : "mine";
       if (kind === "grain") {
+        // Ưu tiên gieo lúa trực tiếp lên 2 thửa ruộng đất cày trong bản đồ island_map.webp (vẫn giữ khoảng cách >= 115px khỏi Kho Lúa & Đền Thờ)
+        const cx = this.island.centerX;
+        const cy = this.island.centerY;
+        const farmPlots = [
+          { x0: cx - 172, x1: cx + 68, y0: cy + 305, y1: cy + 455 },
+          { x0: cx + 195, x1: cx + 740, y0: cy + 280, y1: cy + 448 },
+        ];
+        for (let i = 0; i < 20; i++) {
+          const pl = farmPlots[Math.random() < 0.36 ? 0 : 1];
+          const px = Math.round(pl.x0 + Math.random() * (pl.x1 - pl.x0));
+          const py = Math.round(pl.y0 + Math.random() * (pl.y1 - pl.y0));
+          if (
+            this.island.isWalkable(px, py, this.village.buildings, this.altar) &&
+            this.isSafeGrainSpot(px, py, 115) &&
+            !this.resources.some((r) => r.alive && Math.hypot(r.x - px, r.y - py) < 34)
+          ) {
+            return { x: px, y: py };
+          }
+        }
         for (let i = 0; i < 16; i++) {
           const zpt = this.island.getRandomPointInZone("farm", this.village.buildings, this.altar);
           if (zpt && this.isSafeGrainSpot(zpt.x, zpt.y, 115)) return zpt;
@@ -16163,11 +16199,19 @@
       ctx.setTransform(rs, 0, 0, rs, 0, 0);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-
       const evilRatio = this.creature.getEvilTerrainRatio();
       const alignZone = this.creature.getAlignmentZone();
       const sunState = this.island.computeSunState(this.dayClock, this.grandTrialActive ? "night" : this.timeMode);
+      const oceanEdge =
+        this.island && typeof this.island.getOceanEdgeStyle === "function"
+          ? this.island.getOceanEdgeStyle(evilRatio, sunState)
+          : null;
+      if (oceanEdge) {
+        ctx.fillStyle = oceanEdge.solid;
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      } else {
+        ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+      }
 
       let sx = 0;
       let sy = 0;
