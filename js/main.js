@@ -3937,6 +3937,7 @@
       this.btnSalvageCommon = document.getElementById("btnSalvageCommon");
       this.btnSalvageUpToRare = document.getElementById("btnSalvageUpToRare");
       this.btnSalvageAll = document.getElementById("btnSalvageAll");
+      this.btnAutoSalvage = document.getElementById("btnAutoSalvage");
       this.equipSlotsGrid = document.getElementById("equipSlotsGrid");
       this.equipSetSummary = document.getElementById("equipSetSummary");
       this.equipInvCount = document.getElementById("equipInvCount");
@@ -8037,6 +8038,15 @@
       return this.waves.getAliveEnemies().length > 0;
     }
 
+    /** Chặn & đóng băng các bảng Thỉnh Ý / Thỉnh Cầu / Đạo Đức khi đang giao tranh */
+    isCombatPopupBlocked() {
+      if (this.isCombatBusy()) return true;
+      if (this.creature && this.creature.waveCombatLock) return true;
+      if (this.kraken && (this.kraken.active || this.kraken.alive)) return true;
+      if (this.rivalDuel && (this.rivalDuel.state === "active" || this.rivalDuel.state === "challenge")) return true;
+      return false;
+    }
+
     updateVillagerPetitions(dt) {
       if (this.activePetition) {
         const pet = this.activePetition;
@@ -8049,8 +8059,8 @@
           return;
         }
 
-        // Tạm dừng đếm ngược Thỉnh Cầu khi đang có Đợt Quái để người chơi không bị hụt
-        if (!this.isCombatBusy()) {
+        // Tạm dừng đếm ngược Thỉnh Cầu khi đang có giao tranh để người chơi không bị hụt
+        if (!this.isCombatPopupBlocked()) {
           pet.timer -= dt;
         }
         if (pet.timer <= 0) {
@@ -8099,7 +8109,7 @@
         }
       } else {
         // Pacing Director: không thả Thỉnh Cầu mới chồng lên Đợt Quái, Boss, Sự Kiện Đạo Đức hoặc 20s nghỉ hồi phục
-        if (this.activeMoralEvent || this.isCombatBusy() || this.postWaveSafeTimer > 0) return;
+        if (this.activeMoralEvent || this.isCombatPopupBlocked() || this.postWaveSafeTimer > 0) return;
         this.petitionCooldown -= dt;
         if (this.petitionCooldown <= 0) {
           this.spawnVillagerPetition();
@@ -8252,7 +8262,7 @@
       // 4. Banner Thỉnh Cầu Dân Làng
       if (this.petitionBanner) {
         const pet = this.activePetition;
-        const show = Boolean(pet && !this.hudHidden && this.sessionState === "PLAYING" && !this.isCombatBusy());
+        const show = Boolean(pet && !this.hudHidden && this.sessionState === "PLAYING" && !this.isCombatPopupBlocked());
         this.petitionBanner.classList.toggle("hidden", !show);
         if (show) {
           if (this.petitionTitle) this.petitionTitle.textContent = pet.title;
@@ -11132,6 +11142,29 @@
         });
       }
 
+      if (this.btnAutoSalvage) {
+        this.btnAutoSalvage.addEventListener("click", () => {
+          const eq = this.creature && this.creature.equipment;
+          if (!eq || typeof eq.cycleAutoSalvageTier !== "function") return;
+          const tier = eq.cycleAutoSalvageTier();
+          if (this.sfx) {
+            if (typeof this.sfx.click === "function") this.sfx.click();
+            else this.sfx.pickup();
+          }
+          const labels = {
+            off: "Tắt Tự Rã đồ khi nhặt",
+            common: "Auto-Rã: Tự rã đồ Thường",
+            rare: "Auto-Rã: Tự rã ≤ Hiếm",
+            epic: "Auto-Rã: Tự rã ≤ Sử Thi",
+          };
+          if (this.particles && this.creature) {
+            this.particles.spawnText(this.creature.x, this.creature.y - 45, `💎 ${labels[tier] || labels.off}`, "#9be8ff", 19);
+          }
+          this.syncEquipmentUI();
+          this.saveProgress();
+        });
+      }
+
       if (this.btnEqToggle) {
         this.btnEqToggle.addEventListener("click", () => {
           const eqMgr = this.creature.equipment;
@@ -12278,8 +12311,8 @@
         this.btnCreatureMiracle.textContent = "⚡ Sói Niệm Sét";
       }
 
-      // Hiển thị Bảng Thỉnh Ý Thần Linh khi Sói Thần dừng lại chờ Thánh Chỉ (KHÔNG bao giờ hiện khi đang có đợt quái!)
-      const waitingDecree = Boolean(!c.waveCombatLock && c.aiState === "WAITING_DECREE" && c.pendingQuestion);
+      // Hiển thị Bảng Thỉnh Ý Thần Linh khi Sói Thần dừng lại chờ Thánh Chỉ (KHÔNG bao giờ hiện khi đang giao tranh!)
+      const waitingDecree = Boolean(!this.isCombatPopupBlocked() && c.aiState === "WAITING_DECREE" && c.pendingQuestion);
       if (this.oracleModal) {
         const wasHidden = this.oracleModal.classList.contains("hidden");
         this.oracleModal.classList.toggle("hidden", !waitingDecree);
@@ -12482,7 +12515,9 @@
           ? res.salvagedEssence > 0
             ? `🎒 Đã cất vào Kho: ${name} (rã đồ cũ +${res.salvagedEssence}💎)`
             : `🎒 Đã cất vào Kho: ${name}`
-          : `💎 Kho đầy -> Tự rã +${res.salvagedEssence} Kim Cương`;
+          : res.autoSalvaged
+            ? `💎 Tự rã ${name} (+${res.salvagedEssence}💎)`
+            : `💎 Kho đầy -> Tự rã +${res.salvagedEssence} Kim Cương`;
         this.particles.spawnText(fxX, fxY - 28, msg, "#9be8ff", 20);
       }
       this.syncEquipmentUI();
@@ -12623,6 +12658,17 @@
       if (this.equipBadgeCount) this.equipBadgeCount.textContent = String(eqMgr.inventory.length);
       if (this.equipEssenceText) this.equipEssenceText.textContent = String(eqMgr.essence);
       if (this.equipInvCount) this.equipInvCount.textContent = `${eqMgr.inventory.length}/${eqMgr.maxInventory}`;
+      if (this.btnAutoSalvage) {
+        const tier = eqMgr.autoSalvageTier || "off";
+        const tierTextMap = {
+          off: "Tự Rã: Tắt",
+          common: "Tự Rã: Thường",
+          rare: "Tự Rã: ≤ Hiếm",
+          epic: "Tự Rã: ≤ Sử Thi",
+        };
+        this.btnAutoSalvage.textContent = tierTextMap[tier] || tierTextMap.off;
+        this.btnAutoSalvage.classList.toggle("is-active", tier !== "off");
+      }
 
       if (this.equipSlotsGrid) {
         const cards = this.equipSlotsGrid.querySelectorAll("[data-slot]");
@@ -13480,6 +13526,13 @@
 
     updateMoralEvent(dt) {
       if (!this.activeMoralEvent) return;
+      if (this.isCombatPopupBlocked()) {
+        if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
+        return;
+      }
+      if (this.moralEventModal && this.sessionState === "PLAYING" && this.activeMoralEvent.timer > 0) {
+        this.moralEventModal.classList.remove("hidden");
+      }
       this.activeMoralEvent.timer -= dt;
       if (this.moralEventTimerEl) {
         this.moralEventTimerEl.textContent = `${Math.max(0, Math.ceil(this.activeMoralEvent.timer))}s`;
@@ -14873,6 +14926,7 @@
                   nonBossDryKills: eq.nonBossDryKills,
                   bossDryMythic: eq.bossDryMythic,
                   firstBossDropped: eq.firstBossDropped,
+                  autoSalvageTier: eq.autoSalvageTier || "off",
                 }
               : null,
           },
@@ -15216,6 +15270,9 @@
             if (Number.isFinite(deq.nonBossDryKills)) c.equipment.nonBossDryKills = deq.nonBossDryKills;
             if (Number.isFinite(deq.bossDryMythic)) c.equipment.bossDryMythic = deq.bossDryMythic;
             if (typeof deq.firstBossDropped === "boolean") c.equipment.firstBossDropped = deq.firstBossDropped;
+            if (typeof c.equipment.setAutoSalvageTier === "function") {
+              c.equipment.setAutoSalvageTier(deq.autoSalvageTier || "off");
+            }
             if (typeof c.equipment.syncNextUidFromState === "function") {
               c.equipment.syncNextUidFromState();
             }
@@ -16269,7 +16326,7 @@
         if (this.postWaveSafeTimer > 0) {
           this.postWaveSafeTimer = Math.max(0, this.postWaveSafeTimer - dt);
         }
-        if (!this.isCombatBusy() && this.postWaveSafeTimer <= 0 && !this.activePetition && !this.activeMoralEvent) {
+        if (!this.isCombatPopupBlocked() && this.postWaveSafeTimer <= 0 && !this.activePetition && !this.activeMoralEvent) {
           this.islandEventTimer -= dt;
           if (this.islandEventTimer <= 0) {
             this.islandEventTimer = 110 + Math.random() * 25;

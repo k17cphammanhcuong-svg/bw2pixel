@@ -3969,9 +3969,73 @@ test("Endless Balance Patch: Wave 40 linear cap (~71x), Overflow DR -> MaxHP/Reg
   assert.ok(htmlSrc.includes("js/village.js?v=17"), "index.html bumped village.js");
   assert.ok(htmlSrc.includes("js/combat.js?v=20"), "index.html bumped combat.js");
   assert.ok(htmlSrc.includes("js/creature.js?v=24"), "index.html bumped creature.js");
-  assert.ok(htmlSrc.includes("js/main.js?v=35"), "index.html bumped main.js");
-  assert.ok(swSrc.includes("bw2pixel-cache-v28"), "sw.js cache bumped to v28");
+  assert.match(htmlSrc, /js\/main\.js\?v=3[5-9]/, "index.html bumped main.js");
+  assert.match(swSrc, /bw2pixel-cache-v2[89]/, "sw.js cache bumped");
 });
+
+test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js"]);
+  const { EquipmentManager } = sb.BW2;
+  const eq = new EquipmentManager();
+
+  // Default tier & cycle order
+  assert.equal(eq.autoSalvageTier, "off", "Default autoSalvageTier must be off");
+  assert.equal(eq.cycleAutoSalvageTier(), "common");
+  assert.equal(eq.cycleAutoSalvageTier(), "rare");
+  assert.equal(eq.cycleAutoSalvageTier(), "epic");
+  assert.equal(eq.cycleAutoSalvageTier(), "off");
+  assert.equal(eq.setAutoSalvageTier("invalid_tier"), "off", "Unknown tier falls back to off");
+
+  // Set tier to "rare": common & rare auto-salvaged, epic & mythic stored
+  assert.equal(eq.setAutoSalvageTier("rare"), "rare");
+  const commonItem = eq.createItem({ slot: "claw", rarity: "common", element: "light" });
+  const rareItem = eq.createItem({ slot: "armor", rarity: "rare", element: "sea" });
+  const epicItem = eq.createItem({ slot: "crest", rarity: "epic", element: "flame" });
+  const mythicItem = eq.createItem({ slot: "collar", rarity: "mythic", element: "light" });
+
+  const expectedCommonVal = eq.getSalvageValue(commonItem);
+  const expectedRareVal = eq.getSalvageValue(rareItem);
+
+  const resCommon = eq.addToInventory(commonItem);
+  assert.equal(resCommon.stored, false, "Common item must not be stored when tier=rare");
+  assert.equal(resCommon.autoSalvaged, true, "Common item must report autoSalvaged=true");
+  assert.equal(resCommon.salvagedEssence, expectedCommonVal);
+  assert.equal(eq.essence, expectedCommonVal);
+
+  const resRare = eq.addToInventory(rareItem);
+  assert.equal(resRare.stored, false, "Rare item must not be stored when tier=rare");
+  assert.equal(resRare.autoSalvaged, true, "Rare item must report autoSalvaged=true");
+  assert.equal(resRare.salvagedEssence, expectedRareVal);
+  assert.equal(eq.essence, expectedCommonVal + expectedRareVal);
+
+  const resEpic = eq.addToInventory(epicItem);
+  assert.equal(resEpic.stored, true, "Epic item must be stored when tier=rare");
+  assert.notEqual(resEpic.autoSalvaged, true);
+
+  const resMythic = eq.addToInventory(mythicItem);
+  assert.equal(resMythic.stored, true, "Mythic item must be stored when tier=rare");
+  assert.equal(eq.inventory.length, 2, "Only epic & mythic should be in inventory");
+
+  // Locked items and Mythic items are NEVER auto-salvaged even at tier="epic"
+  eq.setAutoSalvageTier("epic");
+  const lockedCommon = eq.createItem({ slot: "claw", rarity: "common", element: "light" });
+  lockedCommon.locked = true;
+  assert.equal(eq.shouldAutoSalvage(lockedCommon), false, "Locked item must never auto-salvage");
+  assert.equal(eq.shouldAutoSalvage(mythicItem), false, "Mythic item must never auto-salvage");
+  assert.equal(eq.shouldAutoSalvage(epicItem), true, "Unlocked epic item auto-salvages at tier=epic");
+
+  // Static checks for UI wiring, combat popup blocking, and cache bumps
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes('id="btnAutoSalvage"'), "index.html contains btnAutoSalvage button");
+  assert.ok(htmlSrc.includes("js/equipment.js?v=20261216a"), "index.html bumped equipment.js");
+  assert.ok(htmlSrc.includes("js/main.js?v=36"), "index.html bumped main.js to v=36");
+  assert.ok(swSrc.includes("bw2pixel-cache-v29"), "sw.js cache bumped to v29");
+  assert.ok(mainSrc.includes("isCombatPopupBlocked()"), "js/main.js defines isCombatPopupBlocked()");
+  assert.ok(mainSrc.includes("autoSalvageTier"), "js/main.js saves/loads autoSalvageTier");
+});
+
 
 
 

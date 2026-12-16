@@ -51,6 +51,9 @@
     },
   };
 
+  const AUTO_SALVAGE_TIERS = ["off", "common", "rare", "epic"];
+  const RARITY_RANK = { common: 1, rare: 2, epic: 3, mythic: 4 };
+
   const ELEMENTS = {
     light: { id: "light", label: "Thủy Quang", goodLabel: "Thánh", evilLabel: "U Quang", color: "#7cf5ff" },
     flame: { id: "flame", label: "Hỏa Ám", goodLabel: "Thánh Hỏa", evilLabel: "Ma", color: "#ff7242" },
@@ -321,11 +324,31 @@
       this.maxInventory = 16;
       this.essence = 0; // Kim Cương (giữ tên trường essence để tương thích bản lưu cũ)
       this.selectedItemId = null;
+      this.autoSalvageTier = "off";
 
       // Bảo hiểm (Pity)
       this.nonBossDryKills = 0;
       this.bossDryMythic = 0;
       this.firstBossDropped = false;
+    }
+
+    setAutoSalvageTier(tier) {
+      this.autoSalvageTier = AUTO_SALVAGE_TIERS.includes(tier) ? tier : "off";
+      return this.autoSalvageTier;
+    }
+
+    cycleAutoSalvageTier() {
+      const idx = AUTO_SALVAGE_TIERS.indexOf(this.autoSalvageTier);
+      const nextIdx = (idx + 1) % AUTO_SALVAGE_TIERS.length;
+      this.autoSalvageTier = AUTO_SALVAGE_TIERS[nextIdx];
+      return this.autoSalvageTier;
+    }
+
+    shouldAutoSalvage(item) {
+      if (!item || item.locked || item.rarity === "mythic" || this.autoSalvageTier === "off") {
+        return false;
+      }
+      return (RARITY_RANK[item.rarity] || 1) <= (RARITY_RANK[this.autoSalvageTier] || 0);
     }
 
     /** Đồng bộ bộ đếm UID sau khi nạp bản lưu & chuẩn hóa đồ cũ lên trần +15 */
@@ -636,6 +659,11 @@
 
     addToInventory(item) {
       if (!item) return { stored: false, salvagedEssence: 0 };
+      if (this.shouldAutoSalvage(item)) {
+        const gained = this.getSalvageValue(item);
+        this.essence += gained;
+        return { stored: false, salvagedEssence: gained, autoSalvaged: true };
+      }
       if (this.inventory.length < this.maxInventory) {
         this.inventory.push(item);
         if (!this.selectedItemId) this.selectedItemId = item.uid;
