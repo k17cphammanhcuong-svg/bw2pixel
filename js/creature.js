@@ -1615,10 +1615,12 @@
         }
       }
 
-      // 2) Hồn Bạo Diệt Quái (corpse_blast): nổ lan 125px bằng 14%/22%/30% MaxHP của quái vừa chết
+      // 2) Hồn Bạo Diệt Quái (corpse_blast): nổ lan 125px bằng 10%/16%/22% MaxHP của quái vừa chết (trần 6×ATK Sói, giảm một nửa lên Boss)
       if ((bl.corpseBlastPct || 0) > 0 && blastDepth < 3) {
         const radius = bl.corpseBlastRadius || 125;
-        const blastDmg = Math.max(8, Math.round((deadEnemy.maxHp || 60) * (bl.corpseBlastPct / 100)));
+        const rawBlast = Math.round((deadEnemy.maxHp || 60) * (bl.corpseBlastPct / 100));
+        const maxBlastCap = Math.max(40, Math.round((this.atk || 25) * 6));
+        const blastDmg = Math.max(8, Math.min(rawBlast, maxBlastCap));
         if (particles) {
           particles.spawnRing(deadEnemy.x, deadEnemy.y - 12, radius, "#ff8c42");
           particles.spawnText(deadEnemy.x, deadEnemy.y - 42, `💥 HỒN BẠO! (${blastDmg})`, "#ff9e5e", 20);
@@ -1630,7 +1632,8 @@
           const d = Math.hypot(other.x - deadEnemy.x, other.y - deadEnemy.y);
           if (d <= radius) {
             const ang = Math.atan2(other.y - deadEnemy.y, other.x - deadEnemy.x);
-            const chainKilled = other.takeDamage(blastDmg, {
+            const targetBlastDmg = other.kind === "boss" ? Math.max(4, Math.round(blastDmg * 0.5)) : blastDmg;
+            const chainKilled = other.takeDamage(targetBlastDmg, {
               particles,
               sfx: null,
               knockVx: Math.cos(ang) * 140,
@@ -1665,21 +1668,22 @@
       const bl = this.getBlessingBonuses();
       const apex = this.getApexBonuses();
       const drCap = apex.endlessArmorLv > 0 ? 78 : 75;
+      const rawDrPct =
+        (rawEq.damageReduce || 0) +
+        bl.damageReduceBonus +
+        (apex.defenseDamageReducePct || 0) +
+        (apex.endlessDamageReducePct || 0);
+      const overflowDrPct = Math.max(0, rawDrPct - drCap);
       const infinitePowerMult = 1 + Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) * 0.04;
       const eq = Object.assign({}, rawEq, {
         hpRegen: rawEq.hpRegen || 0,
-        maxHpRegenPct: rawEq.maxHpRegenPct || 0,
+        maxHpRegenPct: (rawEq.maxHpRegenPct || 0) + overflowDrPct * 0.15,
         cleaveBonusPct: rawEq.cleaveBonusPct || 0,
         combatRegenPerSec: bl.combatRegenPerSec || 0,
         critChance: Math.min(90, (rawEq.critChance || 0) + bl.critChanceBonus),
         critDmgMultBonus: bl.critDmgMultBonus || 0,
-        damageReduce: Math.min(
-          drCap,
-          (rawEq.damageReduce || 0) +
-            bl.damageReduceBonus +
-            (apex.defenseDamageReducePct || 0) +
-            (apex.endlessDamageReducePct || 0)
-        ),
+        damageReduce: Math.min(drCap, rawDrPct),
+        overflowDrPct,
         reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus,
         lifestealPct: (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0),
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
@@ -1692,7 +1696,7 @@
 
       const prevMax = this.maxHp || 157;
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
-      const apexHpMult = 1 + ((apex.defenseMaxHpPct || 0) + (apex.endlessMaxHpPct || 0)) / 100;
+      const apexHpMult = 1 + ((apex.defenseMaxHpPct || 0) + (apex.endlessMaxHpPct || 0) + overflowDrPct * 1.5) / 100;
       const eqMaxHpPctMult = 1 + (rawEq.maxHpPct || 0) / 100;
       const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0)) * guardianHpMult;
       const soulBonus = Math.min(1200, Math.max(0, Math.floor(Number(this.soulHarvestBonusHp) || 0)));

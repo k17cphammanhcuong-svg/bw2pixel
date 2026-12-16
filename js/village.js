@@ -1668,16 +1668,36 @@
       };
     }
 
+    getMaxMilitaryTechLevel() {
+      return 12;
+    }
+
     getMilitaryTechMult() {
       return 1 + Math.max(0, Math.floor(this.militaryTechLv || 0)) * 0.15;
     }
 
     canAffordMilitaryTech() {
+      if (Math.max(0, Math.floor(this.militaryTechLv || 0)) >= this.getMaxMilitaryTechLevel()) return false;
       const c = this.getMilitaryTechCost();
       return this.wood >= c.wood && this.stone >= c.stone && this.grain >= c.grain;
     }
 
     upgradeMilitaryTech(particles = null, sfx = null) {
+      const maxLv = this.getMaxMilitaryTechLevel();
+      const curLv = Math.max(0, Math.floor(this.militaryTechLv || 0));
+      if (curLv >= maxLv) {
+        if (sfx) sfx.error();
+        if (particles && this.altar) {
+          particles.spawnText(
+            this.altar.x,
+            this.altar.y - 96,
+            `⚔ Rèn Quân Đảo đã đạt cấp tối đa (Lv.${maxLv})!`,
+            "#ffe27a",
+            20
+          );
+        }
+        return { ok: false, maxed: true, level: curLv };
+      }
       const c = this.getMilitaryTechCost();
       if (this.wood < c.wood || this.stone < c.stone || this.grain < c.grain) {
         if (sfx) sfx.error();
@@ -1695,7 +1715,7 @@
       this.wood = Math.max(0, this.wood - c.wood);
       this.stone = Math.max(0, this.stone - c.stone);
       this.grain = Math.max(0, this.grain - c.grain);
-      this.militaryTechLv = Math.max(0, Math.floor(this.militaryTechLv || 0)) + 1;
+      this.militaryTechLv = curLv + 1;
       const pct = Math.round((this.getMilitaryTechMult() - 1) * 100);
       if (sfx && typeof sfx.buildDone === "function") sfx.buildDone();
       else if (sfx && typeof sfx.growUp === "function") sfx.growUp();

@@ -2757,10 +2757,10 @@
       this.hpPct = Number.isFinite(opts.hpPct)
         ? Math.max(0, opts.hpPct)
         : lvl >= 3
-          ? 0.045
+          ? 0.03
           : lvl === 2
-            ? 0.032
-            : 0.02;
+            ? 0.022
+            : 0.015;
       this.slowDuration = Number.isFinite(opts.slowDuration) ? opts.slowDuration : 1.8;
       this.slowPct = Number.isFinite(opts.slowPct) ? opts.slowPct : 25;
       this.alive = true;
@@ -3134,11 +3134,12 @@
       this.secondaryBeach = secondaryBeach;
 
       const diffMult = this.getDifficultyMult();
+      const wLin = Math.min(w, 10);
       const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
       const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
       const endlessBossAtkMult = w > 10 ? Math.pow(1.095, w - 10) : 1.0;
-      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessHpMult * diffMult;
-      const baseAtkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * diffMult;
+      const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
+      const baseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
       const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
@@ -3333,11 +3334,12 @@
     /** Triệu hồi 1–2 Hải Quái con lên bờ khi Kraken Cuồng Nộ tung Đập Sóng Đại Dương */
     spawnKrakenMinions(shoreX, shoreY, count = 1, particles = null) {
       const w = Math.max(1, this.waveNumber || 1);
+      const wLin = Math.min(w, 10);
       const diffMult = this.getDifficultyMult();
       const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
       const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
-      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessHpMult * diffMult;
-      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessRegularAtkMult * diffMult;
+      const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
+      const atkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * endlessRegularAtkMult * diffMult;
       const spawned = [];
       for (let i = 0; i < count; i++) {
         const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.6;
@@ -3449,10 +3451,13 @@
             if (e.kind === "boss" && e.pendingSummons > 0) {
               const count = e.pendingSummons;
               e.pendingSummons = 0;
+              const w = Math.max(1, this.waveNumber || 1);
+              const wLin = Math.min(w, 10);
               const diffMult = this.getDifficultyMult();
-              const endlessMult = this.waveNumber > 10 ? Math.pow(1.11, this.waveNumber - 10) : 1.0;
-              const hpScale = (1 + (this.waveNumber - 1) * 0.14 + Math.max(0, this.waveNumber - 4) * 0.14) * endlessMult * diffMult;
-              const atkScale = (1 + (this.waveNumber - 1) * 0.06 + Math.max(0, this.waveNumber - 4) * 0.10) * endlessMult * diffMult;
+              const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
+              const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
+              const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
+              const atkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * endlessRegularAtkMult * diffMult;
               for (let k = 0; k < count; k++) {
                 const ang = (Math.PI * 2 * k) / count;
                 let rx = e.x + Math.cos(ang) * 76;

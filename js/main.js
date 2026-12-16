@@ -8230,17 +8230,23 @@
         this.creature && this.creature.titanTimer > 0 ? `🔥 ${Math.ceil(this.creature.titanTimer)}s` : "115M"
       );
 
-      // 3b. Rèn Quân Đảo (ngốn Gỗ/Đá/Lúa cuối game -> +15% HP & ST Dân Quân + Tháp Canh mỗi cấp)
+      // 3b. Rèn Quân Đảo (ngốn Gỗ/Đá/Lúa cuối game -> +15% HP & ST Dân Quân + Tháp Canh mỗi cấp, tối đa Lv.12)
       if (this.btnMilitaryTech && this.village && typeof this.village.getMilitaryTechCost === "function") {
         const techLv = Math.max(0, Math.floor(this.village.militaryTechLv || 0));
+        const maxTechLv = this.village.getMaxMilitaryTechLevel ? this.village.getMaxMilitaryTechLevel() : 12;
+        const isMaxed = techLv >= maxTechLv;
         const tc = this.village.getMilitaryTechCost();
-        const canBuy = this.village.canAffordMilitaryTech();
-        this.btnMilitaryTech.classList.toggle("is-dim", !canBuy);
+        const canBuy = !isMaxed && this.village.canAffordMilitaryTech();
+        this.btnMilitaryTech.classList.toggle("is-dim", isMaxed || !canBuy);
         if (this.militaryTechMeta) {
-          this.militaryTechMeta.textContent = `Lv.${techLv} · ${tc.wood}G·${tc.stone}Đ·${tc.grain}L`;
+          this.militaryTechMeta.textContent = isMaxed
+            ? "Lv." + techLv + " (MAX)"
+            : `Lv.${techLv} · ${tc.wood}G·${tc.stone}Đ·${tc.grain}L`;
         }
         const curPct = techLv * 15;
-        this.btnMilitaryTech.title = `Rèn Quân Đảo (hiện Lv.${techLv} · +${curPct}% HP & ST Dân Quân + Tháp Canh) · Cấp tiếp: ${tc.wood} Gỗ · ${tc.stone} Đá · ${tc.grain} Lúa (+15% vĩnh viễn)`;
+        this.btnMilitaryTech.title = isMaxed
+          ? `Rèn Quân Đảo đã đạt cấp tối đa Lv.${techLv} (+${curPct}% HP & ST Dân Quân + Tháp Canh)`
+          : `Rèn Quân Đảo (hiện Lv.${techLv}/${maxTechLv} · +${curPct}% HP & ST Dân Quân + Tháp Canh) · Cấp tiếp: ${tc.wood} Gỗ · ${tc.stone} Đá · ${tc.grain} Lúa (+15% vĩnh viễn)`;
       }
 
       // 4. Banner Thỉnh Cầu Dân Làng
@@ -15073,7 +15079,7 @@
             ? Math.max(0, Math.floor(data.village.petitionImpressivenessBonus))
             : 0;
           this.village.militaryTechLv = Number.isFinite(data.village.militaryTechLv)
-            ? Math.max(0, Math.floor(data.village.militaryTechLv))
+            ? Math.min(12, Math.max(0, Math.floor(data.village.militaryTechLv)))
             : 0;
           // Khôi phục toàn bộ công trình đã xây & cấp nâng cấp (hỗ trợ cả khi 0 công trình)
           if (Array.isArray(data.village.buildings)) {

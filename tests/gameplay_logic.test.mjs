@@ -1728,7 +1728,7 @@ test("KrakenBoss dynamic HP/slap scaling, Enrage (-35% armor vs x2 Lightning), i
 
   assert.ok(r10 && r15);
   const w10Scale = 1 + (10 - 1) * 0.14 + (10 - 4) * 0.14;
-  const w15Scale = (1 + (15 - 1) * 0.14 + (15 - 4) * 0.14) * Math.pow(1.11, 5);
+  const w15Scale = w10Scale * Math.pow(1.11, 5);
   const expectedRatio = w15Scale / w10Scale;
   const actualHpRatio = r15.maxHp / r10.maxHp;
   assert.ok(
@@ -2385,7 +2385,7 @@ test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 60
   normalEnemy.hp = 1000;
   const projLv3 = new Projectile({ x: 1200, y: 900, target: normalEnemy, damage: 30, towerLevel: 3 });
   projLv3.update(0.1, null, null, village, null, [normalEnemy]);
-  assert.equal(1000 - normalEnemy.hp, 30 + Math.round(1000 * 0.045), "Lv3 tower arrow deals base + 4.5% MaxHP");
+  assert.equal(1000 - normalEnemy.hp, 30 + Math.round(1000 * 0.03), "Lv3 tower arrow deals base + 3.0% MaxHP");
   assert.equal(normalEnemy.frostSlowPct, 25, "Tower arrow applies 25% slow");
   assert.ok(normalEnemy.frostSlowTimer >= 1.7, "Tower slow lasts ~1.8s");
 
@@ -2394,7 +2394,7 @@ test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 60
   bossEnemy.hp = 2000;
   const projBoss = new Projectile({ x: 1200, y: 900, target: bossEnemy, damage: 30, towerLevel: 3 });
   projBoss.update(0.25, null, null, village, null, [bossEnemy]);
-  assert.equal(2000 - bossEnemy.hp, 30 + Math.round(2000 * 0.0225), "Tower % MaxHP is halved on Bosses (2.25%)");
+  assert.equal(2000 - bossEnemy.hp, 30 + Math.round(2000 * 0.015), "Tower % MaxHP is halved on Bosses (1.5%)");
 
   // 6. Military Tech upgrade (smooth 1.25^lv + <= 88% resource cap at Lv.10+) & Militia scaling + -30% aura reduction near Tower/Wolf
   village.wood = 2000;
@@ -3369,7 +3369,8 @@ test("Gói A: Endless ATK splits 1.075 (regular) vs 1.095 (boss) vs 1.11 (HP), a
   wm.waveNumber = 21;
   wm.spawnWaveEnemies(null, null, null);
   const w = 21;
-  const baseAtkScale = 1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10;
+  const wLin = Math.min(w, 10);
+  const baseAtkScale = 1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10;
   const boss = wm.enemies.find((e) => e.isBossLike());
   const raider = wm.enemies.find((e) => e.kind === "raider");
   assert.ok(boss && raider, "Wave 21 spawns both boss and regular raiders");
@@ -3727,7 +3728,7 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
 
   const maxHpBeforeKill = wolf.maxHp;
   wolf.onWolfKillEnemy(deadEnemy, { enemies: [deadEnemy, bystanderNear, bystanderFar] });
-  assert.equal(bystanderNear.hp, 200 - Math.round(200 * 0.14), "Corpse Blast deals 14% of dead enemy's MaxHP within 125px");
+  assert.equal(bystanderNear.hp, 200 - Math.round(200 * 0.10), "Corpse Blast deals 10% of dead enemy's MaxHP within 125px");
   assert.equal(bystanderFar.hp, 200, "Enemies outside 125px take no Corpse Blast damage");
   assert.equal(wolf.soulHarvestBonusHp, 3, "Soul Harvest Lv.1 grants +3 permanent MaxHP per kill");
   assert.equal(wolf.maxHp, maxHpBeforeKill + 3, "Wolf MaxHP increases immediately by Soul Harvest bonus");
@@ -3737,7 +3738,7 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes("btnWolfSkillE") && htmlSrc.includes("btnWolfSkillT"), "index.html contains #btnWolfSkillE and #btnWolfSkillT");
   assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
-  assert.ok(/bw2pixel-cache-v2[67]/.test(swSrc), "sw.js cache bumped to v26+");
+  assert.ok(/bw2pixel-cache-v2[6-9]/.test(swSrc), "sw.js cache bumped to v26+");
 });
 
 test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
@@ -3843,11 +3844,133 @@ test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Q
   // Static cache & UI checks
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes("js/village.js?v=16"), "index.html bumped village.js to v16");
-  assert.ok(htmlSrc.includes("js/combat.js?v=19"), "index.html bumped combat.js to v19");
-  assert.ok(htmlSrc.includes("js/main.js?v=34"), "index.html bumped main.js to v34");
-  assert.ok(swSrc.includes("bw2pixel-cache-v27"), "sw.js cache bumped to v27");
+  assert.ok(/js\/village\.js\?v=(1[6-9]|[2-9]\d)/.test(htmlSrc), "index.html bumped village.js to v16+");
+  assert.ok(/js\/combat\.js\?v=(19|[2-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v19+");
+  assert.ok(/js\/main\.js\?v=(3[4-9]|[4-9]\d)/.test(htmlSrc), "index.html bumped main.js to v34+");
+  assert.ok(/bw2pixel-cache-v2[7-9]/.test(swSrc), "sw.js cache bumped to v27+");
   assert.ok(!mainSrc.includes("<small>(+15M)</small>"), "btnCallWave no longer shows old +15M label");
+});
+
+test("Endless Balance Patch: Wave 40 linear cap (~71x), Overflow DR -> MaxHP/Regen, Lv.12 Military Tech cap, and Corpse Blast / Tower %HP rebalance", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { WaveManager, Enemy, Projectile, Creature, VillageManager, computeBlessingBonuses } = sb.BW2;
+
+  const island = {
+    centerX: 1440,
+    centerY: 864,
+    radiusX: 900,
+    radiusY: 540,
+    isOnLand: () => true,
+    getBeachSpots: () => [
+      { id: "south", name: "Bãi Nam", spawnX: 1440, spawnY: 1300, inlandX: 1440, inlandY: 1180 },
+      { id: "east", name: "Bãi Đông", spawnX: 2200, spawnY: 864, inlandX: 2050, inlandY: 864 },
+    ],
+  };
+
+  // 1. Wave 40 linear cap at wLin=10: hpScale = 3.10 * 1.11^30 ≈ 70.97x (NOT ~263x)
+  const wm40 = new WaveManager(island, {});
+  wm40.waveNumber = 40;
+  wm40.spawnWaveEnemies(null, null, null);
+  const r40 = wm40.enemies.find((e) => e.kind === "raider");
+  const baseRaider = new Enemy({ kind: "raider", sprites: {} });
+  const expectedHpScale40 = (1 + 9 * 0.14 + 6 * 0.14) * Math.pow(1.11, 30);
+  assert.ok(expectedHpScale40 > 70 && expectedHpScale40 < 72, `Wave 40 HP scale should be ~71x (got ${expectedHpScale40.toFixed(2)})`);
+  assert.equal(r40.maxHp, Math.round(baseRaider.maxHp * expectedHpScale40), "Wave 40 raider HP matches wLin=10 capped formula");
+
+  // Boss pendingSummons at Wave 40 uses 1.075^(w-10) for ATK (not 1.11)
+  const boss40 = new Enemy({ kind: "boss", x: 1440, y: 864, sprites: {}, hasLanded: true });
+  boss40.pendingSummons = 1;
+  wm40.enemies = [boss40];
+  wm40.state = "ACTIVE";
+  wm40.update(0.05, { island, village: null, creature: null, villagers: [], resources: [] });
+  const summonedRaider = wm40.enemies.find((e) => e.kind === "raider");
+  const expectedAtkScale40 = (1 + 9 * 0.06 + 6 * 0.10) * Math.pow(1.075, 30);
+  assert.ok(summonedRaider, "Boss summons minion raider");
+  assert.equal(summonedRaider.atk, Math.round(baseRaider.atk * expectedAtkScale40), "Boss summoned minion uses 1.075^(w-10) ATK scale");
+
+  // 2. Overflow DR past 78% cap produces overflowDrPct > 0 and increases maxHp + equipStats.maxHpRegenPct
+  const wolfBase = new Creature(500, 500);
+  wolfBase.growth = 100;
+  wolfBase.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 8 };
+  wolfBase.endlessUpgrades = { armor: 1, might: 0 };
+  wolfBase.syncCombatStats(null);
+  const hpAtCap = wolfBase.maxHp;
+  const regenAtCap = wolfBase.equipStats.maxHpRegenPct || 0;
+
+  const wolfOver = new Creature(500, 500);
+  wolfOver.growth = 100;
+  wolfOver.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 8 };
+  wolfOver.endlessUpgrades = { armor: 10, might: 0 };
+  wolfOver.addBlessing("def_up");
+  wolfOver.addBlessing("def_up");
+  wolfOver.addBlessing("def_up");
+  wolfOver.addBlessing("def_up");
+  wolfOver.equipment.computeStats = () => ({ damageReduce: 40, maxHpRegenPct: 0 });
+  wolfOver.syncCombatStats(null);
+  assert.equal(wolfOver.equipStats.damageReduce, 78, "Hard DR cap stays at 78% with endlessArmorLv > 0");
+  assert.ok(wolfOver.equipStats.overflowDrPct > 0, `Overflow DR must be > 0 (got ${wolfOver.equipStats.overflowDrPct})`);
+  assert.ok(wolfOver.maxHp > hpAtCap, "Overflow DR increases Wolf maxHp");
+  assert.ok(
+    Math.abs(wolfOver.equipStats.maxHpRegenPct - (regenAtCap + wolfOver.equipStats.overflowDrPct * 0.15)) < 0.001,
+    "Overflow DR converts to +0.15% MaxHP/s combat regen per 1% DR overflow"
+  );
+
+  // 3. Military Tech caps at Lv.12 (maxed: true)
+  const altar = { x: 1440, y: 864, hp: 600, maxHp: 600, syncMaxHp() {} };
+  const village = new VillageManager(altar, null);
+  assert.equal(village.getMaxMilitaryTechLevel(), 12);
+  village.militaryTechLv = 12;
+  village.wood = 9999;
+  village.stone = 9999;
+  village.grain = 9999;
+  assert.equal(village.canAffordMilitaryTech(), false, "Cannot buy Military Tech past Lv.12");
+  const maxedRes = village.upgradeMilitaryTech();
+  assert.equal(maxedRes.ok, false);
+  assert.equal(maxedRes.maxed, true);
+  assert.equal(maxedRes.level, 12);
+
+  // 4. corpse_blast Lv.3 returns 22%, caps at 6*ATK and halves vs boss; Tower Lv.3 hpPct === 0.03
+  const wolfBlast = new Creature(500, 500);
+  wolfBlast.growth = 50;
+  wolfBlast.addBlessing("corpse_blast");
+  wolfBlast.addBlessing("corpse_blast");
+  wolfBlast.addBlessing("corpse_blast");
+  wolfBlast.syncCombatStats(null);
+  assert.equal(wolfBlast.getBlessingBonuses().corpseBlastPct, 22, "corpse_blast Lv.3 must return 22%");
+  wolfBlast.atk = 50; // maxBlastCap = 300
+  const hugeDead = new Enemy({ kind: "brute", x: 520, y: 500, sprites: {} });
+  hugeDead.maxHp = 10000; // raw 22% = 2200 -> capped at 300
+  hugeDead.hp = 0;
+  hugeDead.alive = false;
+  const nearBoss = new Enemy({ kind: "boss", x: 560, y: 500, sprites: {} });
+  nearBoss.maxHp = 5000;
+  nearBoss.hp = 5000;
+  wolfBlast.onWolfKillEnemy(hugeDead, { enemies: [hugeDead, nearBoss] });
+  assert.equal(nearBoss.hp, 5000 - 150, "Corpse blast caps at 6x Wolf ATK (300) and halves to 150 vs Boss");
+
+  const pLv3 = new Projectile({ x: 0, y: 0, target: nearBoss, damage: 20, towerLevel: 3 });
+  const pLv2 = new Projectile({ x: 0, y: 0, target: nearBoss, damage: 20, towerLevel: 2 });
+  const pLv1 = new Projectile({ x: 0, y: 0, target: nearBoss, damage: 20, towerLevel: 1 });
+  assert.equal(pLv3.hpPct, 0.03, "Lv.3 tower arrow hpPct === 0.03");
+  assert.equal(pLv2.hpPct, 0.022, "Lv.2 tower arrow hpPct === 0.022");
+  assert.equal(pLv1.hpPct, 0.015, "Lv.1 tower arrow hpPct === 0.015");
+
+  // Cache bump checks
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes("js/blessings.js?v=20261216a"), "index.html bumped blessings.js");
+  assert.ok(htmlSrc.includes("js/village.js?v=17"), "index.html bumped village.js");
+  assert.ok(htmlSrc.includes("js/combat.js?v=20"), "index.html bumped combat.js");
+  assert.ok(htmlSrc.includes("js/creature.js?v=24"), "index.html bumped creature.js");
+  assert.ok(htmlSrc.includes("js/main.js?v=35"), "index.html bumped main.js");
+  assert.ok(swSrc.includes("bw2pixel-cache-v28"), "sw.js cache bumped to v28");
 });
 
 

@@ -222,14 +222,14 @@
       category: "Tấn Công",
       maxStack: 3,
       describeNext: (nextLv) => {
-        const vals = [14, 22, 30];
+        const vals = [10, 16, 22];
         const pct = vals[Math.min(vals.length - 1, Math.max(0, nextLv - 1))];
-        return `Quái bị Sói hạ gục nổ tung 125px gây ${pct}% Max HP của quái vừa chết lên địch xung quanh`;
+        return `Quái bị Sói hạ gục nổ tung 125px gây ${pct}% Max HP của quái vừa chết lên địch xung quanh (giảm một nửa lên Boss)`;
       },
       describeCurrent: (lv) => {
-        const vals = [14, 22, 30];
+        const vals = [10, 16, 22];
         const pct = vals[Math.min(vals.length - 1, Math.max(0, lv - 1))];
-        return `Nổ lan 125px: ${pct}% MaxHP quái chết`;
+        return `Nổ lan 125px: ${pct}% MaxHP (1/2 lên Boss)`;
       },
     },
     undying_will: {
@@ -385,7 +385,7 @@
     const thornsReflectPct = pickTier(thornsLv, [18, 32, 48]);
     const swarmWardPct = pickTier(swarmWardLv, [8, 15, 22]);
     const comboBarrierPct = pickTier(comboBarrierLv, [8, 13, 18]);
-    const corpseBlastPct = pickTier(corpseBlastLv, [14, 22, 30]);
+    const corpseBlastPct = pickTier(corpseBlastLv, [10, 16, 22]);
     const undyingDuration = pickTier(undyingWillLv, [2.2, 3.0]);
     const undyingCooldown = pickTier(undyingWillLv, [60, 45]);
     const frostAuraSlowPct = pickTier(frostAuraLv, [20, 32]);
