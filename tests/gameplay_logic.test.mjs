@@ -3599,7 +3599,7 @@ test("Gói A: Villager Petition priority command, stranded cleanup on death, and
   assert.ok(htmlSrc.includes("btnSalvageUpToRare") && htmlSrc.includes("btnSalvageAll"), "1-tap salvage buttons in index.html");
   assert.ok(htmlSrc.includes("btnEqLock") && htmlSrc.includes("btnEqReroll") && htmlSrc.includes("btnEqAscend"), "Lock/Reroll/Ascend buttons in index.html");
   assert.ok(htmlSrc.includes("apexEndlessBox") && htmlSrc.includes("btnEndlessArmor") && htmlSrc.includes("btnEndlessMight"), "Endless Forge UI in index.html");
-  assert.ok(/bw2pixel-cache-v2[5-9]/.test(swSrc), "Service Worker cache bumped cleanly");
+  assert.ok(/bw2pixel-cache-v(2[5-9]|[3-9]\d)/.test(swSrc), "Service Worker cache bumped cleanly");
   assert.ok(mainSrc.includes("clearAllStrandedVillagers"), "main.js clears isStranded across villagers");
   assert.ok(mainSrc.includes('commandPetitionPriority'), "main.js uses commandPetitionPriority for petition banner buttons");
 });
@@ -3738,7 +3738,7 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes("btnWolfSkillE") && htmlSrc.includes("btnWolfSkillT"), "index.html contains #btnWolfSkillE and #btnWolfSkillT");
   assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
-  assert.ok(/bw2pixel-cache-v2[6-9]/.test(swSrc), "sw.js cache bumped to v26+");
+  assert.ok(/bw2pixel-cache-v(2[6-9]|[3-9]\d)/.test(swSrc), "sw.js cache bumped to v26+");
 });
 
 test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
@@ -3847,7 +3847,7 @@ test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Q
   assert.ok(/js\/village\.js\?v=(1[6-9]|[2-9]\d)/.test(htmlSrc), "index.html bumped village.js to v16+");
   assert.ok(/js\/combat\.js\?v=(19|[2-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v19+");
   assert.ok(/js\/main\.js\?v=(3[4-9]|[4-9]\d)/.test(htmlSrc), "index.html bumped main.js to v34+");
-  assert.ok(/bw2pixel-cache-v2[7-9]/.test(swSrc), "sw.js cache bumped to v27+");
+  assert.ok(/bw2pixel-cache-v(2[7-9]|[3-9]\d)/.test(swSrc), "sw.js cache bumped to v27+");
   assert.ok(!mainSrc.includes("<small>(+15M)</small>"), "btnCallWave no longer shows old +15M label");
 });
 
@@ -3970,7 +3970,7 @@ test("Endless Balance Patch: Wave 40 linear cap (~71x), Overflow DR -> MaxHP/Reg
   assert.ok(htmlSrc.includes("js/combat.js?v=20"), "index.html bumped combat.js");
   assert.ok(htmlSrc.includes("js/creature.js?v=24"), "index.html bumped creature.js");
   assert.match(htmlSrc, /js\/main\.js\?v=3[5-9]/, "index.html bumped main.js");
-  assert.match(swSrc, /bw2pixel-cache-v2[89]/, "sw.js cache bumped");
+  assert.match(swSrc, /bw2pixel-cache-v(2[89]|3\d)/, "sw.js cache bumped");
 });
 
 test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
@@ -4030,11 +4030,363 @@ test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes('id="btnAutoSalvage"'), "index.html contains btnAutoSalvage button");
   assert.ok(htmlSrc.includes("js/equipment.js?v=20261216a"), "index.html bumped equipment.js");
-  assert.ok(htmlSrc.includes("js/main.js?v=36"), "index.html bumped main.js to v=36");
-  assert.ok(swSrc.includes("bw2pixel-cache-v29"), "sw.js cache bumped to v29");
+  assert.match(htmlSrc, /js\/main\.js\?v=3[6-9]/, "index.html bumped main.js to v36+");
+  assert.match(swSrc, /bw2pixel-cache-v(29|3\d)/, "sw.js cache bumped to v29+");
+  const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const saveSysSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
   assert.ok(mainSrc.includes("isCombatPopupBlocked()"), "js/main.js defines isCombatPopupBlocked()");
-  assert.ok(mainSrc.includes("autoSalvageTier"), "js/main.js saves/loads autoSalvageTier");
+  assert.ok(
+    uiHudSrc.includes("autoSalvageTier") && saveSysSrc.includes("autoSalvageTier"),
+    "ui_hud.js and save_system.js handle autoSalvageTier"
+  );
 });
+
+test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 methods & full save/records compatibility", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/village.js",
+    "js/entities.js",
+    "js/equipment.js",
+    "js/save_system.js",
+  ]);
+
+  const mixin = sb.BW2.SaveSystemMixin;
+  assert.ok(mixin && typeof mixin === "object", "BW2.SaveSystemMixin must be exported");
+
+  const expected15 = [
+    "loadRecords",
+    "saveRecords",
+    "formatSavedAt",
+    "syncSaveTimeMeta",
+    "inspectSavedProgress",
+    "openSaveChoiceModal",
+    "closeSaveChoiceModal",
+    "openResetConfirmModal",
+    "closeResetConfirmModal",
+    "saveProgress",
+    "exportSaveCode",
+    "importSaveCode",
+    "loadProgress",
+    "resetProgressInPlace",
+    "resetProgress",
+  ];
+  assert.equal(Object.keys(mixin).length, 15, "SaveSystemMixin must expose exactly 15 methods");
+  for (const name of expected15) {
+    assert.equal(typeof mixin[name], "function", `SaveSystemMixin.${name} must be a function`);
+  }
+
+  // Provide mock localStorage + btoa/atob + MAIN_SHARED in sandbox
+  const store = new Map();
+  sb.window.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  sb.window.btoa = (s) => Buffer.from(s, "binary").toString("base64");
+  sb.window.atob = (s) => Buffer.from(s, "base64").toString("binary");
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    MAX_VISIBLE_VILLAGERS: 20,
+    SEASON_DURATION: 210,
+    SEASONS: [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }],
+    ParticleSystem: class {},
+    DivineHand: class {},
+  };
+
+  // Records round-trip via bw2_records_v1
+  const fakeGame = Object.assign(Object.create(mixin), {
+    ready: true,
+    sessionState: "PLAYING",
+    elapsed: 42,
+    dayClock: 60,
+    timeMode: "auto",
+    difficulty: "normal",
+    peacePause: false,
+    seasonIndex: 1,
+    seasonTimer: 120,
+    trials: [{ id: "t1", goal: 5, progress: 3 }],
+    trialIndex: 0,
+    villagers: [],
+    altar: { x: 1440, y: 800, hp: 580, maxHp: 600, syncMaxHp() {} },
+    island: { centerX: 1440, centerY: 864, isOnLand: () => true },
+    village: {
+      wood: 123,
+      stone: 45,
+      grain: 67,
+      mana: 88,
+      maxMana: 250,
+      militaryTechLv: 9,
+      reservePop: 3,
+      buildings: [],
+      refreshSynergies() {},
+      recalculateMaxMana() {},
+      clampResources() {},
+    },
+    creature: {
+      growth: 85,
+      alignment: 40,
+      hunger: 80,
+      energy: 90,
+      mood: 85,
+      bond: 75,
+      creativity: 60,
+      hp: 400,
+      maxHp: 500,
+      ultCharge: 55,
+      x: 1440,
+      y: 900,
+      lastStageIndex: 8,
+      weights: {},
+      habitDecrees: {},
+      personality: {},
+      activeArchetypeId: "guardian",
+      spellKnowledge: {},
+      apexUpgrades: { hp: 3, atk: 2, speed: 1, magic: 2, defense: 4 },
+      endlessUpgrades: { armor: 5, might: 3 },
+      blessings: { corpse_blast: 2 },
+      infinitePowerStacks: 2,
+      soulHarvestBonusHp: 350,
+      hasMetKraken: true,
+      krakenOracleAsked: true,
+      equipment: new sb.BW2.EquipmentManager(),
+      isEvil: () => false,
+      updateGrowthScale() {},
+      syncCombatStats() {},
+      getArchetype: () => ({ id: "guardian" }),
+      pushLog() {},
+    },
+    waves: { waveNumber: 12, wavesCleared: 11, totalKilled: 99, countdown: 45, predatorTimer: 60, enemies: [], seaPredators: [] },
+    weather: { kind: "sunny", timer: 30, duration: 50, lastHarsh: null },
+    miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+    clearAllStrandedVillagers() {},
+    getWeatherMeta: () => ({ duration: 50 }),
+    getCurrentSeason: () => ({ id: "summer" }),
+    syncDifficultyUI() {},
+    _readTutorialDone: () => true,
+    recordArchetypeUnlocked() {},
+    recordBestWave() {},
+    getTotalPop: () => 4,
+  });
+
+  // Default loadRecords() when storage is empty + formatSavedAt(Date.now())
+  const defaultRec = fakeGame.loadRecords();
+  assert.deepEqual(JSON.parse(JSON.stringify(defaultRec)), {
+    bestWave: 0,
+    totalKrakenDefeated: 0,
+    totalEnemiesKilled: 0,
+    duelsWon: 0,
+    unlockedArchetypes: [],
+    clearedNightmare: false,
+  });
+  const formattedNow = fakeGame.formatSavedAt(Date.now());
+  assert.ok(typeof formattedNow === "string" && formattedNow.length > 0, "formatSavedAt(Date.now()) returns non-empty string");
+
+  fakeGame.records = {
+    bestWave: 15,
+    totalKrakenDefeated: 2,
+    totalEnemiesKilled: 240,
+    duelsWon: 3,
+    unlockedArchetypes: ["guardian", "mystic"],
+    clearedNightmare: true,
+  };
+  fakeGame.saveRecords();
+  assert.ok(store.has("bw2_records_v1"), "saveRecords writes to bw2_records_v1");
+  const loadedRec = fakeGame.loadRecords();
+  assert.equal(loadedRec.bestWave, 15);
+  assert.equal(loadedRec.clearedNightmare, true);
+
+  // Save -> Inspect -> Export -> Import (Base64 & JSON) -> Reject garbage -> Load round-trip
+  fakeGame.creature.equipment.setAutoSalvageTier("rare");
+  assert.equal(fakeGame.saveProgress({ manual: false }), true, "saveProgress succeeds");
+  assert.ok(store.has("bw2_dao_than_thoai_save_v1"), "saveProgress writes to bw2_dao_than_thoai_save_v1");
+
+  const inspected = fakeGame.inspectSavedProgress();
+  assert.equal(inspected.v, 3);
+  assert.equal(inspected.village.militaryTechLv, 9);
+  assert.equal(inspected.creature.endlessUpgrades.armor, 5);
+  assert.equal(inspected.creature.equipment.autoSalvageTier, "rare");
+
+  const code = fakeGame.exportSaveCode({ silent: true });
+  const rawJson = store.get("bw2_dao_than_thoai_save_v1");
+  assert.ok(typeof code === "string" && code.length > 40, "exportSaveCode returns base64 string");
+
+  // Garbage input rejected cleanly without crashing or overwriting existing save
+  assert.equal(fakeGame.importSaveCode("!!!not_valid_base64_or_json!!!", { reload: false }), false);
+  assert.equal(fakeGame.importSaveCode("", { reload: false }), false);
+  assert.equal(fakeGame.importSaveCode("{}", { reload: false }), false);
+  assert.equal(store.get("bw2_dao_than_thoai_save_v1"), rawJson, "Invalid import preserves existing save");
+
+  // Valid JSON import
+  store.delete("bw2_dao_than_thoai_save_v1");
+  assert.equal(fakeGame.importSaveCode(rawJson, { reload: false }), true, "importSaveCode accepts raw JSON");
+  assert.ok(store.has("bw2_dao_than_thoai_save_v1"));
+
+  // Valid Base64 import
+  store.delete("bw2_dao_than_thoai_save_v1");
+  assert.equal(fakeGame.importSaveCode(code, { reload: false }), true, "importSaveCode restores save from Base64");
+
+  // Mutate fields then loadProgress to verify restoration
+  fakeGame.village.militaryTechLv = 0;
+  fakeGame.creature.endlessUpgrades = { armor: 0, might: 0 };
+  fakeGame.creature.equipment.setAutoSalvageTier("off");
+  assert.equal(fakeGame.loadProgress(), true, "loadProgress succeeds");
+  assert.equal(fakeGame.village.militaryTechLv, 9, "militaryTechLv restored");
+  assert.equal(fakeGame.creature.endlessUpgrades.armor, 5, "endlessUpgrades restored");
+  assert.equal(fakeGame.creature.equipment.autoSalvageTier, "rare", "autoSalvageTier restored");
+
+  // Static guardrails on main.js, index.html, sw.js
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(mainSrc.includes("global.BW2.MAIN_SHARED = {"), "main.js exports MAIN_SHARED");
+  assert.ok(
+    mainSrc.includes("Object.assign(BlackAndWhiteGame.prototype, global.BW2.SaveSystemMixin)"),
+    "main.js attaches SaveSystemMixin to BlackAndWhiteGame.prototype"
+  );
+  for (const name of expected15) {
+    assert.equal(
+      new RegExp(`^    ${name}\\(`, "m").test(mainSrc),
+      false,
+      `main.js must no longer define ${name}() directly`
+    );
+  }
+  const saveTagIdx = htmlSrc.indexOf("js/save_system.js");
+  const mainTagMatch = htmlSrc.match(/js\/main\.js\?v=3[7-9]/);
+  const mainTagIdx = mainTagMatch ? htmlSrc.indexOf(mainTagMatch[0]) : -1;
+  assert.ok(saveTagIdx > 0 && mainTagIdx > saveTagIdx, "index.html loads js/save_system.js before js/main.js?v=37+");
+  assert.match(swSrc, /bw2pixel-cache-v3\d/, "sw.js cache bumped to v30+");
+});
+
+test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure method execution", () => {
+  const sb = loadBrowserScripts(["js/ui_hud.js"]);
+  const mixin = sb.BW2.UiHudMixin;
+  assert.ok(mixin && typeof mixin === "object", "BW2.UiHudMixin must be exported");
+
+  const expected35 = [
+    "isCompactMobileHud",
+    "isLandscapeRailHud",
+    "syncOrientationLock",
+    "syncHudLayoutMetrics",
+    "setHudHidden",
+    "getHudSafeInsets",
+    "syncTouchModeChip",
+    "syncDrawerButtons",
+    "syncMindPanel",
+    "syncBlessingsUI",
+    "openBlessingDraft",
+    "renderBlessingDraftCards",
+    "selectBlessingChoice",
+    "closeBlessingDraft",
+    "rerollBlessingDraft",
+    "getManualBlessingCost",
+    "triggerManualBlessingDraw",
+    "resetBlessings",
+    "syncDifficultyUI",
+    "syncPeacePauseUI",
+    "syncQuestUI",
+    "syncExpansionHUD",
+    "syncHUD",
+    "setMindTab",
+    "showApexNotice",
+    "syncUpgradeUI",
+    "syncEquipmentUI",
+    "openBuildingUpgradePopup",
+    "closeBuildingUpgradePopup",
+    "updateBuildingUpgradePopupPosition",
+    "getGuideStep",
+    "syncGuideUI",
+    "openRecordsModal",
+    "closeRecordsModal",
+    "showVictoryModal",
+  ];
+  assert.equal(Object.keys(mixin).length, 35, "UiHudMixin must expose exactly 35 methods");
+  for (const name of expected35) {
+    assert.equal(typeof mixin[name], "function", `UiHudMixin.${name} must be a function`);
+  }
+
+  // Test pure/mock methods directly in sandbox without ReferenceError
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    MAX_VISIBLE_VILLAGERS: 20,
+    SEASON_DURATION: 210,
+    SEASONS: [],
+    getCanvasW: () => 896,
+    getCanvasH: () => 414,
+  };
+  const mockHudGame = Object.assign(Object.create(mixin), {
+    manualBlessingDraws: 0,
+    tutorialDone: false,
+    guideDismissed: false,
+    tutorialStep: 2,
+    hudHidden: false,
+    canvas: {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 896, height: 414 }),
+    },
+  });
+
+  // 1) isCompactMobileHud & isLandscapeRailHud
+  sb.window.innerWidth = 896;
+  sb.window.innerHeight = 414;
+  assert.equal(mockHudGame.isCompactMobileHud(), true, "896x414 iPhone 11 landscape is compact mobile HUD");
+  assert.equal(mockHudGame.isLandscapeRailHud(), true, "896x414 iPhone 11 landscape uses landscape rail HUD");
+
+  sb.window.innerWidth = 1280;
+  sb.window.innerHeight = 720;
+  assert.equal(mockHudGame.isCompactMobileHud(), false, "1280x720 desktop is not compact mobile HUD");
+  assert.equal(mockHudGame.isLandscapeRailHud(), false, "1280x720 desktop is not landscape rail HUD");
+
+  // 2) getManualBlessingCost
+  const c0 = mockHudGame.getManualBlessingCost();
+  assert.equal(c0.mana, 0, "Manual blessing draw costs 0 mana");
+  assert.equal(c0.essence, 25, "First manual blessing draw costs 25 essence");
+  mockHudGame.manualBlessingDraws = 2;
+  const c2 = mockHudGame.getManualBlessingCost();
+  assert.equal(c2.mana, 0);
+  assert.equal(c2.essence, Math.round(25 * Math.pow(1.3, 2)));
+
+  // 3) getGuideStep
+  assert.equal(mockHudGame.getGuideStep(), 2, "Returns active tutorial step 2");
+  mockHudGame.guideDismissed = true;
+  assert.equal(mockHudGame.getGuideStep(), 0, "Returns 0 when guide is dismissed");
+
+  // 4) getHudSafeInsets reads dynamic canvas getters cleanly
+  const insets = mockHudGame.getHudSafeInsets();
+  assert.ok(
+    Number.isFinite(insets.topSafe) &&
+      Number.isFinite(insets.leftTopSafe) &&
+      Number.isFinite(insets.bottomSafe) &&
+      Number.isFinite(insets.rightSafe),
+    "getHudSafeInsets returns finite safe inset numbers using MAIN_SHARED canvas getters"
+  );
+
+  // Static guardrails
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(mainSrc.includes("getCanvasW: () => CANVAS_W"), "main.js exports getCanvasW getter in MAIN_SHARED");
+  assert.ok(mainSrc.includes("getCanvasH: () => CANVAS_H"), "main.js exports getCanvasH getter in MAIN_SHARED");
+  assert.ok(
+    mainSrc.includes("Object.assign(BlackAndWhiteGame.prototype, global.BW2.UiHudMixin)"),
+    "main.js attaches UiHudMixin to BlackAndWhiteGame.prototype"
+  );
+  assert.ok(/^    renderCanvasHUD\(ctx\)/m.test(mainSrc), "renderCanvasHUD(ctx) remains in js/main.js");
+  for (const name of expected35) {
+    assert.equal(
+      new RegExp(`^    ${name}\\(`, "m").test(mainSrc),
+      false,
+      `main.js must no longer define ${name}() directly`
+    );
+  }
+  const saveIdx = htmlSrc.indexOf("js/save_system.js");
+  const uiIdx = htmlSrc.indexOf("js/ui_hud.js?v=1");
+  const mainIdx = htmlSrc.indexOf("js/main.js?v=38");
+  assert.ok(saveIdx > 0 && uiIdx > saveIdx && mainIdx > uiIdx, "index.html loads save_system.js -> ui_hud.js?v=1 -> main.js?v=38");
+  assert.ok(swSrc.includes("bw2pixel-cache-v31"), "sw.js cache bumped to v31");
+});
+
+
 
 
 
