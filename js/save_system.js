@@ -228,6 +228,7 @@
             reservePop: Math.max(0, Math.floor(this.village.reservePop || 0)),
             petitionImpressivenessBonus: Math.max(0, Math.floor(this.village.petitionImpressivenessBonus || 0)),
             militaryTechLv: Math.max(0, Math.floor(this.village.militaryTechLv || 0)),
+            wonderRelics: Array.isArray(this.village.wonderRelics) ? [...this.village.wonderRelics] : [],
             buildings: savedBuildings,
           },
           villagers: savedVillagers,
@@ -423,6 +424,16 @@
           this.village.militaryTechLv = Number.isFinite(data.village.militaryTechLv)
             ? Math.min(12, Math.max(0, Math.floor(data.village.militaryTechLv)))
             : 0;
+          const validRelicDefs = global.BW2 && global.BW2.WONDER_RELICS ? global.BW2.WONDER_RELICS : null;
+          this.village.wonderRelics = Array.isArray(data.village.wonderRelics)
+            ? Array.from(
+                new Set(
+                  data.village.wonderRelics.filter((id) =>
+                    typeof id === "string" && (!validRelicDefs || Boolean(validRelicDefs[id]))
+                  )
+                )
+              )
+            : [];
           // Khôi phục toàn bộ công trình đã xây & cấp nâng cấp (hỗ trợ cả khi 0 công trình)
           if (Array.isArray(data.village.buildings)) {
             const restored = [];
@@ -563,6 +574,13 @@
             }
             if (typeof c.equipment.syncNextUidFromState === "function") {
               c.equipment.syncNextUidFromState();
+            }
+            if (typeof c.equipment.setSalvageBonusMult === "function") {
+              c.equipment.setSalvageBonusMult(
+                this.village && typeof this.village.hasWonderRelic === "function" && this.village.hasWonderRelic("ancient_forge")
+                  ? 1.2
+                  : 1.0
+              );
             }
           }
           c.spriteKey = c.isEvil() ? "wolf_evil" : "wolf_good";
@@ -845,6 +863,8 @@
 
       this.projectiles = [];
       this.shrineHealBeams = [];
+      this.wonderBeaconCd = 0;
+      this.wonderBeaconBeams = [];
       this.lootDrops = [];
       this.villagers = [];
       this.resources = [];

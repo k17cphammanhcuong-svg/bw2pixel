@@ -3464,7 +3464,7 @@ test("Gói A: 5th Apex Defense branch (Lv.8 Phản Chấn Hộ Thể) + Wave 11+
   assert.ok(wolf.maxHp > hpBeforeEndless, "Endless Armor increases MaxHP");
   assert.ok(wolf.atk > atkBefore, "Endless Might increases ATK");
   assert.ok(wolf.equipStats.spellPower >= 3, "Endless Might increases Wolf Spell Power (+3%/lv)");
-  assert.equal(wolf.getEndlessUpgradeCost("armor").diamond, Math.round(55 * 1.26), "Endless Forge cost scales by 1.26x");
+  assert.equal(wolf.getEndlessUpgradeCost("armor").diamond, 100, "Endless Forge Lv.1 -> Lv.2 costs 100💎 (55 + 40 + 5)");
 });
 
 test("Gói A: Equipment +15 milestones, Lock, Reroll (35💎), Ascend (60/140/300💎) & 1-tap Salvage respecting locks", () => {
@@ -3966,10 +3966,10 @@ test("Endless Balance Patch: Wave 40 linear cap (~71x), Overflow DR -> MaxHP/Reg
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes("js/blessings.js?v=20261216a"), "index.html bumped blessings.js");
-  assert.ok(htmlSrc.includes("js/village.js?v=17"), "index.html bumped village.js");
-  assert.ok(htmlSrc.includes("js/combat.js?v=20"), "index.html bumped combat.js");
-  assert.ok(htmlSrc.includes("js/creature.js?v=24"), "index.html bumped creature.js");
-  assert.match(htmlSrc, /js\/main\.js\?v=3[5-9]/, "index.html bumped main.js");
+  assert.match(htmlSrc, /js\/village\.js\?v=(1[7-9]|[2-9]\d)/, "index.html bumped village.js");
+  assert.match(htmlSrc, /js\/combat\.js\?v=(2\d|[3-9]\d)/, "index.html bumped combat.js");
+  assert.match(htmlSrc, /js\/creature\.js\?v=(2[4-9]|[3-9]\d)/, "index.html bumped creature.js");
+  assert.match(htmlSrc, /js\/main\.js\?v=(3[5-9]|[4-9]\d)/, "index.html bumped main.js");
   assert.match(swSrc, /bw2pixel-cache-v(2[89]|3\d)/, "sw.js cache bumped");
 });
 
@@ -4029,8 +4029,8 @@ test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes('id="btnAutoSalvage"'), "index.html contains btnAutoSalvage button");
-  assert.ok(htmlSrc.includes("js/equipment.js?v=20261216a"), "index.html bumped equipment.js");
-  assert.match(htmlSrc, /js\/main\.js\?v=3[6-9]/, "index.html bumped main.js to v36+");
+  assert.match(htmlSrc, /js\/equipment\.js\?v=20261216[a-z]/, "index.html bumped equipment.js");
+  assert.match(htmlSrc, /js\/main\.js\?v=(3[6-9]|[4-9]\d)/, "index.html bumped main.js to v36+");
   assert.match(swSrc, /bw2pixel-cache-v(29|3\d)/, "sw.js cache bumped to v29+");
   const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
   const saveSysSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
@@ -4252,7 +4252,7 @@ test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 metho
     );
   }
   const saveTagIdx = htmlSrc.indexOf("js/save_system.js");
-  const mainTagMatch = htmlSrc.match(/js\/main\.js\?v=3[7-9]/);
+  const mainTagMatch = htmlSrc.match(/js\/main\.js\?v=(3[7-9]|[4-9]\d)/);
   const mainTagIdx = mainTagMatch ? htmlSrc.indexOf(mainTagMatch[0]) : -1;
   assert.ok(saveTagIdx > 0 && mainTagIdx > saveTagIdx, "index.html loads js/save_system.js before js/main.js?v=37+");
   assert.match(swSrc, /bw2pixel-cache-v3\d/, "sw.js cache bumped to v30+");
@@ -4426,8 +4426,230 @@ test("55) Altar economy popover groups 3 secondary buttons while preserving all 
   assert.ok(uiHudSrc.includes('this.btnAltarEconomyMenu.classList.toggle("has-ready", econReady)'), "ui_hud.js syncs has-ready class on btnAltarEconomyMenu");
 
   // 4) Cache version bumps
-  assert.ok(htmlSrc.includes("style.css?v=21"), "index.html bumps style.css to v=21");
-  assert.ok(htmlSrc.includes("js/ui_hud.js?v=2"), "index.html bumps js/ui_hud.js to v=2");
-  assert.ok(htmlSrc.includes("js/main.js?v=39"), "index.html bumps js/main.js to v=39");
-  assert.ok(swSrc.includes("bw2pixel-cache-v32"), "sw.js bumps CACHE_NAME to bw2pixel-cache-v32");
+  assert.match(htmlSrc, /style\.css\?v=(2[1-9]|[3-9]\d)/, "index.html bumps style.css to v=21+");
+  assert.match(htmlSrc, /js\/ui_hud\.js\?v=([2-9]|\d{2,})/, "index.html bumps js/ui_hud.js to v=2+");
+  assert.match(htmlSrc, /js\/main\.js\?v=(39|[4-9]\d)/, "index.html bumps js/main.js to v=39+");
+  assert.match(swSrc, /bw2pixel-cache-v3[2-9]/, "sw.js bumps CACHE_NAME to v32+");
 });
+
+test("56) Final Endless Balance: polynomial Forge cost & exponential bonus, Kraken Endless HP floor/diamonds, and 35% Militia & Tower resonance", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, KrakenBoss, MilitiaUnit } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+
+  // 1) Endless Forge cost (Lv.0=55, Lv.10=955, Lv.20=2855) & exponential bonuses (Lv.20 armor=119%, might=141%)
+  const wolf0 = new Creature(500, 500);
+  wolf0.growth = 100;
+  wolf0.endlessUpgrades = { armor: 0, might: 0 };
+  wolf0.syncCombatStats(village);
+  assert.equal(wolf0.getEndlessUpgradeCost("might").diamond, 55, "Endless Might Lv.0 costs 55💎");
+
+  wolf0.endlessUpgrades.might = 10;
+  assert.equal(wolf0.getEndlessUpgradeCost("might").diamond, 955, "Endless Might Lv.10 costs 955💎");
+
+  const wolf20 = new Creature(500, 500);
+  wolf20.growth = 100;
+  wolf20.endlessUpgrades = { armor: 20, might: 20 };
+  wolf20.syncCombatStats(village);
+  assert.equal(wolf20.getEndlessUpgradeCost("might").diamond, 2855, "Endless Might Lv.20 costs 2855💎");
+  const apex20 = wolf20.getApexBonuses();
+  assert.equal(apex20.endlessAtkPct, 141, "Endless Might Lv.20 grants +141% ATK");
+  assert.equal(apex20.endlessMaxHpPct, 119, "Endless Armor Lv.20 grants +119% MaxHP");
+  assert.equal(apex20.endlessDamageReducePct, 40, "Endless Armor Lv.20 keeps +40% DR (2%/lv)");
+  assert.equal(apex20.endlessSpellPct, 60, "Endless Might Lv.20 keeps +60% Spell Power (3%/lv)");
+
+  // 2) KrakenBoss Wave 40 Endless HP floor >= 30000
+  const krakenW40 = new KrakenBoss({ waveNumber: 40, difficulty: "normal" });
+  assert.ok(krakenW40.maxHp >= 30000, `KrakenBoss Wave 40 maxHp (${krakenW40.maxHp}) must be >= 30000`);
+  const krakenW8 = new KrakenBoss({ waveNumber: 8, difficulty: "normal" });
+  assert.ok(krakenW8.maxHp < 5000, "KrakenBoss pre-Endless (Wave 8) keeps standard HP curve");
+
+  // 3) MilitiaUnit 35% Endless Forge resonance (Lv.20 vs Lv.0 >= +35% maxHp & atk)
+  wolf0.endlessUpgrades = { armor: 0, might: 0 };
+  wolf0.syncCombatStats(village);
+  const militiaLv0 = new MilitiaUnit({ x: 720, y: 450, sprites: {}, slotIndex: 0 });
+  militiaLv0.syncScaledStats(village, 30, wolf0);
+
+  const militiaLv20 = new MilitiaUnit({ x: 720, y: 450, sprites: {}, slotIndex: 0 });
+  militiaLv20.syncScaledStats(village, 30, wolf20);
+
+  assert.ok(
+    militiaLv20.maxHp >= militiaLv0.maxHp * 1.35,
+    `Militia maxHp with Endless Lv.20 (${militiaLv20.maxHp}) should be >= 1.35x Lv.0 (${militiaLv0.maxHp})`
+  );
+  assert.ok(
+    militiaLv20.scaledAtk >= militiaLv0.scaledAtk * 1.35,
+    `Militia atk with Endless Lv.20 (${militiaLv20.scaledAtk}) should be >= 1.35x Lv.0 (${militiaLv0.scaledAtk})`
+  );
+
+  // 4) Static guardrails for Kraken Endless diamond bonus, Watchtower 35% resonance, and v33 cache bump
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(mainSrc.includes("krakenEndlessBonus"), "main.js adds krakenEndlessBonus diamonds on Kraken defeat");
+  assert.ok(mainSrc.includes("towerEndlessMult"), "main.js multiplies towerEndlessMult (35% resonance) into Watchtower damage");
+  assert.match(htmlSrc, /js\/combat\.js\?v=(2[1-9]|[3-9]\d)/, "index.html bumps js/combat.js to v=21+");
+  assert.match(htmlSrc, /js\/creature\.js\?v=(2[5-9]|[3-9]\d)/, "index.html bumps js/creature.js to v=25+");
+  assert.match(htmlSrc, /js\/main\.js\?v=(4\d|[5-9]\d)/, "index.html bumps js/main.js to v=40+");
+  assert.match(swSrc, /bw2pixel-cache-v3[3-9]/, "sw.js bumps CACHE_NAME to v33+");
+});
+
+test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder Relics", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, Building, EquipmentManager, MilitiaUnit, WONDER_RELICS } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(500, 500);
+  wolf.growth = 100;
+
+  // 1) Alignment Doctrine states: Good / Neutral / Evil
+  wolf.alignment = 40;
+  const goodDoc = wolf.getAlignmentDoctrine();
+  assert.equal(goodDoc.id, "good");
+  assert.equal(goodDoc.allyHealPct, 4);
+  assert.equal(goodDoc.buildingRegenPct, 1.2);
+  assert.equal(goodDoc.festivalReducePct, 25);
+  assert.equal(goodDoc.destructiveSpellCdMult, 1.0);
+
+  wolf.alignment = 0;
+  const neuDoc = wolf.getAlignmentDoctrine();
+  assert.equal(neuDoc.id, "neutral");
+  assert.equal(neuDoc.buildingRegenPct, 0.4);
+  assert.equal(neuDoc.harvestBonusPct, 10);
+
+  wolf.alignment = -35;
+  const evilDoc = wolf.getAlignmentDoctrine();
+  assert.equal(evilDoc.id, "evil");
+  assert.equal(evilDoc.harvestBonusPct, 30);
+  assert.equal(evilDoc.evilLifestealPct, 8);
+  assert.equal(evilDoc.destructiveSpellCdMult, 0.7);
+
+  // Neutral harvest (+10% on villager fromHarvest) & Evil harvest (+30%) + Evil bloodlustStacks cap 5
+  wolf.alignment = 0;
+  village.recalculateMaxMana(wolf);
+  village.wood = 0;
+  village.addWood(100, { fromHarvest: true });
+  assert.equal(village.wood, 110, "Neutral doctrine adds +10% villager harvest");
+
+  wolf.alignment = -35;
+  village.recalculateMaxMana(wolf);
+  village.wood = 0;
+  village.addWood(100);
+  assert.equal(village.wood, 130, "Evil doctrine adds +30% wood harvest");
+
+  wolf.syncCombatStats(village);
+  const baseAtkEvil = wolf.atk;
+  const baseSpdEvil = wolf.equipStats.atkSpeedMult;
+  assert.ok(wolf.equipStats.lifestealPct >= 8, "Evil doctrine adds +8% lifestealPct");
+
+  for (let i = 0; i < 8; i++) {
+    wolf.onWolfKillEnemy({ x: 520, y: 500, alive: false }, { village, enemies: [] });
+  }
+  assert.equal(wolf.bloodlustStacks, 5, "Evil bloodlustStacks caps at 5");
+  assert.ok(wolf.bloodlustTimer > 5.5, "bloodlustTimer refreshes to 6s on kill");
+  assert.ok(wolf.atk > baseAtkEvil, `Evil bloodlust increases ATK (${wolf.atk} > ${baseAtkEvil})`);
+  assert.ok(wolf.equipStats.atkSpeedMult > baseSpdEvil, "Evil bloodlust increases atkSpeedMult");
+
+  // Good Festival Holy Shield (-25% damage to Altar, Building, Militia) & building auto-regen
+  wolf.alignment = 40;
+  village.recalculateMaxMana(wolf);
+  village.festivalTimer = 20;
+  const house = new Building({ type: "house", x: 580, y: 520, sprites: {}, built: true, level: 1 });
+  house.hp = Math.round(house.maxHp * 0.5);
+  village.buildings.push(house);
+  const hpBeforeRegen = house.hp;
+  village.update(1.0, null, { creature: wolf, villagers: [], elapsed: 10 });
+  assert.ok(house.hp > hpBeforeRegen, "Good doctrine auto-regenerates living built buildings");
+  assert.equal(altar.festivalHolyShield, true, "Altar receives festivalHolyShield during Good festival");
+  assert.equal(house.festivalHolyShield, true, "Building receives festivalHolyShield during Good festival");
+
+  const altarBeforeHit = altar.hp;
+  altar.takeDamage(100, null, null);
+  assert.equal(altarBeforeHit - altar.hp, 75, "Altar takes 25% less damage under Good Festival Holy Shield");
+
+  const mil = new MilitiaUnit({ x: 520, y: 500, sprites: {}, slotIndex: 0 });
+  mil.maxHp = 400;
+  mil.hp = 400;
+  mil.takeDamage(100, null, null, 40, village);
+  // Good alignment >= 20 gives 0.75x AND Good Festival Holy Shield gives another 0.75x => round(100 * 0.75 * 0.75) = 56
+  assert.equal(400 - mil.hp, 56, "Militia receives -25% Festival Holy Shield stacked with Good shield");
+
+  // 2) Wonder Relics slots (0 without Wonder / W10, 1 at W15, 2 at W20, 3 at W25) & unlock
+  assert.ok(WONDER_RELICS && WONDER_RELICS.eternal_frost && WONDER_RELICS.ancient_forge && WONDER_RELICS.celestial_beacon);
+  assert.equal(village.getUnlockedWonderRelicSlots(25), 0, "0 Wonder Relic slots without a built Wonder");
+
+  const wonder = new Building({ type: "wonder", x: 640, y: 520, sprites: {}, built: true, level: 1 });
+  village.buildings.push(wonder);
+  assert.equal(village.getUnlockedWonderRelicSlots(10), 0, "Wave 10 => 0 slots");
+  assert.equal(village.getUnlockedWonderRelicSlots(15), 1, "Wave 15 => 1 slot");
+  assert.equal(village.getUnlockedWonderRelicSlots(20), 2, "Wave 20 => 2 slots");
+  assert.equal(village.getUnlockedWonderRelicSlots(25), 3, "Wave 25 => 3 slots");
+
+  village.wood = 2000;
+  village.stone = 2000;
+  village.grain = 2000;
+  const cost0 = village.getNextWonderRelicCost();
+  assert.ok(cost0 && cost0.wood > 0 && cost0.stone > 0 && cost0.grain > 0, "First relic has valid resource cost");
+
+  const unlockedFrost = village.unlockWonderRelic("eternal_frost", 15, null, null);
+  assert.equal(unlockedFrost && unlockedFrost.ok, true, "unlockWonderRelic('eternal_frost', 15) succeeds");
+  assert.equal(village.hasWonderRelic("eternal_frost"), true, "hasWonderRelic('eternal_frost') is true");
+  assert.equal(village.wood, 2000 - cost0.wood, "Wood deducted accurately");
+  assert.equal(village.stone, 2000 - cost0.stone, "Stone deducted accurately");
+  assert.equal(village.grain, 2000 - cost0.grain, "Grain deducted accurately");
+
+  // Cannot unlock 2nd relic at Wave 15 (only 1 slot) or duplicate relic at Wave 20
+  assert.equal(village.unlockWonderRelic("ancient_forge", 15, null, null).ok, false, "Blocked when slots full at Wave 15");
+  assert.equal(village.unlockWonderRelic("eternal_frost", 20, null, null).ok, false, "Duplicate relic rejected");
+  assert.equal(village.unlockWonderRelic("ancient_forge", 20, null, null).ok, true, "2nd relic unlocks at Wave 20");
+
+  // 3) Ancient Forge +20% salvage diamond bonus
+  const eq = new EquipmentManager();
+  const rareClaw = eq.createItem({ slot: "claw", rarity: "rare", element: "light" });
+  const baseSalvage = eq.getSalvageValue(rareClaw);
+  eq.setSalvageBonusMult(1.2);
+  const boostedSalvage = eq.getSalvageValue(rareClaw);
+  assert.equal(boostedSalvage, Math.round(baseSalvage * 1.2), "Ancient Forge boosts salvage value by +20%");
+
+  // 4) Static guardrails for Celestial Beacon, UI, Save/Load, and v34 cache bump
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const combatSrc = fs.readFileSync(path.resolve(process.cwd(), "js/combat.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  assert.ok(mainSrc.includes("celestial_beacon") && mainSrc.includes("wonderBeaconBeams"), "main.js implements Celestial Beacon attack & beams");
+  assert.ok(mainSrc.includes("destructiveSpellCdMult"), "main.js applies Evil destructiveSpellCdMult to Lightning & Meteor");
+  assert.ok(combatSrc.includes("eternal_frost"), "combat.js applies Eternal Frost movement & attack speed slow");
+  assert.ok(uiHudSrc.includes("buWonderRelics") && uiHudSrc.includes("mindDoctrineBadge"), "ui_hud.js renders Wonder Relics & Doctrine badge");
+  assert.ok(saveSrc.includes("wonderRelics"), "save_system.js saves & restores wonderRelics");
+  assert.ok(htmlSrc.includes('id="buWonderRelics"') && htmlSrc.includes('id="mindDoctrineBadge"'), "index.html contains #buWonderRelics & #mindDoctrineBadge");
+  assert.ok(htmlSrc.includes("js/creature.js?v=26"), "index.html bumped creature.js to v=26");
+  assert.ok(htmlSrc.includes("js/village.js?v=18"), "index.html bumped village.js to v=18");
+  assert.ok(htmlSrc.includes("js/equipment.js?v=20261216b"), "index.html bumped equipment.js to v=20261216b");
+  assert.ok(htmlSrc.includes("js/combat.js?v=22"), "index.html bumped combat.js to v=22");
+  assert.ok(htmlSrc.includes("js/save_system.js?v=2"), "index.html bumped save_system.js to v=2");
+  assert.ok(htmlSrc.includes("js/ui_hud.js?v=3"), "index.html bumped ui_hud.js to v=3");
+  assert.ok(htmlSrc.includes("js/main.js?v=41"), "index.html bumped main.js to v=41");
+  assert.ok(swSrc.includes("bw2pixel-cache-v34"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v34");
+});
+
+

@@ -422,6 +422,9 @@
       this.worldActCooldowns = {};
       this.stunnedTimer = 0;
       this.combatStunTimer = 0;
+      this.bloodlustStacks = 0;
+      this.bloodlustTimer = 0;
+      this.holyAuraHealCd = 0;
       this.syncCombatStats(null);
 
       // Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — 0% đến 100%, bỏ mở khóa tự động!)
@@ -893,9 +896,9 @@
         defenseCrowdReducePct: defLv * 5,
         endlessArmorLv,
         endlessMightLv,
-        endlessMaxHpPct: endlessArmorLv * 4,
+        endlessMaxHpPct: Math.round((Math.pow(1.04, endlessArmorLv) - 1) * 100),
         endlessDamageReducePct: endlessArmorLv * 2,
-        endlessAtkPct: endlessMightLv * 6,
+        endlessAtkPct: Math.round((Math.pow(1.045, endlessMightLv) - 1) * 100),
         endlessSpellPct: endlessMightLv * 3,
         totalPoints: hpLv + atkLv + spdLv + magLv + defLv,
         maxTotalPoints: this.getMaxApexPoints(),
@@ -1005,7 +1008,7 @@
       const lv = Math.max(0, Math.floor(Number((this.endlessUpgrades && this.endlessUpgrades[key]) || 0) || 0));
       return {
         mana: 0,
-        diamond: Math.round(55 * Math.pow(1.26, lv)),
+        diamond: Math.round(55 + lv * 40 + lv * lv * 5),
         level: lv,
       };
     }
@@ -1592,6 +1595,45 @@
       );
     }
 
+    /** Học thuyết 2 nhánh Thiện / Ác (Thánh Đảo vs Hắc Đảo) */
+    getAlignmentDoctrine() {
+      const a = Number(this.alignment) || 0;
+      if (a >= 30) {
+        return {
+          id: "good",
+          label: "☀️ Thánh Đảo",
+          allyHealPct: 4,
+          buildingRegenPct: 1.2,
+          festivalReducePct: 25,
+          harvestBonusPct: 0,
+          evilLifestealPct: 0,
+          destructiveSpellCdMult: 1.0,
+        };
+      }
+      if (a <= -25) {
+        return {
+          id: "evil",
+          label: "🔥 Hắc Đảo",
+          allyHealPct: 0,
+          buildingRegenPct: 0,
+          festivalReducePct: 0,
+          harvestBonusPct: 30,
+          evilLifestealPct: 8,
+          destructiveSpellCdMult: 0.7,
+        };
+      }
+      return {
+        id: "neutral",
+        label: "⚖ Trung Lập",
+        allyHealPct: 0,
+        buildingRegenPct: 0.4,
+        festivalReducePct: 0,
+        harvestBonusPct: 10,
+        evilLifestealPct: 0,
+        destructiveSpellCdMult: 1.0,
+      };
+    }
+
     /** Kích hoạt hiệu ứng Cổ Ngữ khi Sói hạ gục 1 quái: Hút Hồn Cổ Thần (+MaxHP vĩnh viễn) & Hồn Bạo Diệt Quái (nổ lan 125px) */
     onWolfKillEnemy(deadEnemy, ctxObj = {}) {
       if (!deadEnemy || deadEnemy._wolfKillProcessed || deadEnemy.isDuelBoss) return;
@@ -1600,6 +1642,13 @@
       const bl = this.getBlessingBonuses();
       const { enemies = [], village = null, particles = null, sfx = null, onEnemyKilled = null } = ctxObj;
       const blastDepth = Number(ctxObj._blastDepth || 0);
+
+      // 0) Nhánh Hắc Đảo (Cuồng Huyết): hạ địch tích tối đa 5 tầng (+4% ATK & +6% tốc đánh/tầng trong 6s)
+      if (this.getAlignmentDoctrine().id === "evil") {
+        this.bloodlustStacks = Math.min(5, (this.bloodlustStacks || 0) + 1);
+        this.bloodlustTimer = 6.0;
+        this.syncCombatStats(village);
+      }
 
       // 1) Hút Hồn Cổ Thần (soul_harvest): +3/+5/+7 MaxHP vĩnh viễn mỗi quái hạ (tối đa +1200)
       if ((bl.soulHarvestPerKill || 0) > 0) {
@@ -1667,6 +1716,9 @@
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
       const bl = this.getBlessingBonuses();
       const apex = this.getApexBonuses();
+      const doctrine = typeof this.getAlignmentDoctrine === "function" ? this.getAlignmentDoctrine() : null;
+      const bloodlustStacks =
+        doctrine && doctrine.id === "evil" ? Math.min(5, Math.max(0, Math.floor(Number(this.bloodlustStacks) || 0))) : 0;
       const drCap = apex.endlessArmorLv > 0 ? 78 : 75;
       const rawDrPct =
         (rawEq.damageReduce || 0) +
@@ -1685,11 +1737,12 @@
         damageReduce: Math.min(drCap, rawDrPct),
         overflowDrPct,
         reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus,
-        lifestealPct: (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0),
+        lifestealPct:
+          (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0) + (doctrine ? doctrine.evilLifestealPct || 0 : 0),
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
         spellPower: (rawEq.spellPower || 0) + (apex.endlessSpellPct || 0),
         speedBonus: rawEq.speedBonus || 0,
-        atkSpeedMult: bl.atkSpeedMult || 1,
+        atkSpeedMult: (bl.atkSpeedMult || 1) * (bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.06 : 1),
       });
       this.equipStats = eq;
       const arch = typeof this.getArchetype === "function" ? this.getArchetype() : ARCHETYPES.origin;
@@ -1708,6 +1761,7 @@
       }
       this.hp = Math.min(this.maxHp, Math.max(0, this.hp));
       const evilAtkMult = this.isEvil() ? 1.25 : 1.0;
+      const bloodlustAtkMult = bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.04 : 1.0;
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
       const titanAtkMult = this.titanTimer > 0 ? 1.8 : 1.0;
@@ -1718,6 +1772,7 @@
       const baseAtk =
         (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) *
         evilAtkMult *
+        bloodlustAtkMult *
         feralAtkMult *
         nightBuffMult *
         titanAtkMult *
@@ -3046,6 +3101,29 @@
         if (killed) {
           this.shiftAlignment(+2, particles, null);
           this.onWolfKillEnemy(target, { enemies: activeEnemies, village, particles, sfx, onEnemyKilled });
+        }
+
+        // Nhánh Thánh Đảo: đòn đánh cận chiến phát vòng Thánh Quang hồi 4% MaxHP cho Dân Quân trong 180px (hồi chiêu 1.5s)
+        const hitDoctrine = this.getAlignmentDoctrine();
+        if (hitDoctrine.id === "good" && (this.holyAuraHealCd || 0) <= 0) {
+          const militiaPool = Array.isArray(ctxObj.militia)
+            ? ctxObj.militia
+            : Array.isArray(this._activeMilitia)
+              ? this._activeMilitia
+              : [];
+          const nearMilitia = militiaPool.filter(
+            (m) => m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= 180
+          );
+          if (nearMilitia.length > 0) {
+            for (const m of nearMilitia) {
+              const healAmt = Math.max(1, Math.round((m.maxHp || 100) * ((hitDoctrine.allyHealPct || 4) / 100)));
+              m.hp = Math.min(m.maxHp, (m.hp || 0) + healAmt);
+            }
+            this.holyAuraHealCd = 1.5;
+            if (particles && typeof particles.spawnRing === "function") {
+              particles.spawnRing(this.x, this.y - 10, 180, "#fff2a6");
+            }
+          }
         }
 
         const blOnHit = this.getBlessingBonuses();
@@ -6080,6 +6158,15 @@
         onKrakenDefeated = null,
       } = ctxObj;
 
+      this._activeMilitia = Array.isArray(ctxObj.militia) ? ctxObj.militia : [];
+      if (this.holyAuraHealCd > 0) this.holyAuraHealCd = Math.max(0, this.holyAuraHealCd - dt);
+      if (this.bloodlustTimer > 0) {
+        this.bloodlustTimer = Math.max(0, this.bloodlustTimer - dt);
+        if (this.bloodlustTimer <= 0 && (this.bloodlustStacks || 0) > 0) {
+          this.bloodlustStacks = 0;
+          this.syncCombatStats(village);
+        }
+      }
       if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
       if (this._dirLockTimer > 0) this._dirLockTimer = Math.max(0, this._dirLockTimer - dt);
       if (this._observeBuildCd > 0) this._observeBuildCd = Math.max(0, this._observeBuildCd - dt);

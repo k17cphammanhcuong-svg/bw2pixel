@@ -1140,7 +1140,7 @@
           const dropY = altar.y + 14;
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
-            village.addWood(25);
+            village.addWood(25, { fromHarvest: true });
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(altar.x, altar.y - 84, "+25 Gỗ", "#e8be72", 20);
           }
@@ -1209,7 +1209,7 @@
                 (b) => b && b.alive && b.built && (b.type === "school" || (b.type === "granary" && (b.level || 1) >= 2))
               );
             const stoneYield = hasStoneBonus ? Math.round(18 * 1.25) : 18;
-            village.addStone(stoneYield);
+            village.addStone(stoneYield, { fromHarvest: true });
             if (sfx) sfx.pickup();
             if (particles) {
               particles.spawnText(
@@ -1281,7 +1281,7 @@
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
             const gained = Math.round(20 * village.getGrainMultiplier());
-            village.addGrain(20);
+            village.addGrain(20, { fromHarvest: true });
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(depot.x, depot.y - 78, `+${gained} Lúa`, "#ffe27a", 20);
           }
@@ -1392,7 +1392,7 @@
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
             const gained = Math.round(20 * village.getGrainMultiplier());
-            village.addGrain(20);
+            village.addGrain(20, { fromHarvest: true });
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(depot.x, depot.y - 78, `+${gained} Lúa`, "#ffe27a", 19);
           }
@@ -1404,7 +1404,7 @@
           const dropY = altar.y + 14;
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
-            village.addWood(25);
+            village.addWood(25, { fromHarvest: true });
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(altar.x, altar.y - 84, "+25 Gỗ", "#e8be72", 19);
           }

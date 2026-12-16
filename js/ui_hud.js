@@ -1099,6 +1099,20 @@
         this.mindPersonalityTitle.textContent = c.getPersonalityTitle();
         if (arch && arch.color) this.mindPersonalityTitle.style.color = arch.color;
       }
+      if (this.mindDoctrineBadge && typeof c.getAlignmentDoctrine === "function") {
+        const doc = c.getAlignmentDoctrine();
+        let summary = "+10% thu hoạch · Hồi công trình 0.4%/s";
+        if (doc.id === "good") {
+          summary = "Hồi 4% Dân Quân · Hồi công trình 1.2%/s · Lễ Hội -25% ST";
+        } else if (doc.id === "evil") {
+          const stacks = Math.max(0, Math.floor(c.bloodlustStacks || 0));
+          summary = `+30% thu hoạch · +8% hút máu · -30% hồi Sét/Thiên Thạch${stacks > 0 ? ` · 🩸×${stacks}` : ""}`;
+        }
+        this.mindDoctrineBadge.textContent = `${doc.label} · ${summary}`;
+        this.mindDoctrineBadge.classList.toggle("is-good", doc.id === "good");
+        this.mindDoctrineBadge.classList.toggle("is-evil", doc.id === "evil");
+        this.mindDoctrineBadge.classList.toggle("is-neutral", doc.id === "neutral");
+      }
       if (arch) {
         if (this.mindPersonalityBox) {
           this.mindPersonalityBox.style.borderColor = arch.id !== "origin" ? arch.color : "#44606e";
@@ -1749,6 +1763,80 @@
           this.btnConfirmBuildUpgrade.textContent = `⬆ Nâng Cấp (${cost.wood}G·${cost.stone}Đ${cost.essence ? `·${cost.essence}💎` : ""})`;
         }
       }
+      if (this.buWonderRelics) {
+        if (bld.type === "wonder" && this.village && global.BW2 && global.BW2.WONDER_RELICS) {
+          const waveNum = this.waves ? this.waves.waveNumber || 0 : 0;
+          const slots =
+            typeof this.village.getUnlockedWonderRelicSlots === "function"
+              ? this.village.getUnlockedWonderRelicSlots(waveNum)
+              : 0;
+          const unlocked = Array.isArray(this.village.wonderRelics) ? this.village.wonderRelics : [];
+          const nextCost =
+            typeof this.village.getNextWonderRelicCost === "function"
+              ? this.village.getNextWonderRelicCost()
+              : null;
+          const relicList = Object.values(global.BW2.WONDER_RELICS);
+          const unlockWaves = [15, 20, 25];
+          const nextReqWave = unlockWaves[Math.min(unlockWaves.length - 1, unlocked.length)] || 25;
+          const canAfford = Boolean(
+            nextCost &&
+              this.village.wood >= nextCost.wood &&
+              this.village.stone >= nextCost.stone &&
+              this.village.grain >= nextCost.grain
+          );
+          const rowsHtml = relicList
+            .map((relic) => {
+              const owned = unlocked.includes(relic.id);
+              let actionHtml = "";
+              if (owned) {
+                actionHtml = `<span class="bu-relic-tag is-owned">✓ Đã khắc</span>`;
+              } else if (unlocked.length < slots && nextCost) {
+                actionHtml = `<button class="mythic-btn btn-gold bu-relic-btn ${canAfford ? "" : "is-dim"}" type="button" data-wonder-relic="${relic.id}" title="${relic.desc}">Khắc (${nextCost.wood}G·${nextCost.stone}Đ·${nextCost.grain}L)</button>`;
+              } else {
+                actionHtml = `<span class="bu-relic-tag is-locked">🔒 Mở ở Đợt ${nextReqWave}</span>`;
+              }
+              return `<div class="bu-relic-row ${owned ? "is-owned" : ""}">` +
+                `<div class="bu-relic-info">` +
+                `<strong class="bu-relic-name">${relic.name || relic.label || relic.id}</strong>` +
+                `<small class="bu-relic-desc">${relic.desc}</small>` +
+                `</div>` +
+                actionHtml +
+                `</div>`;
+            })
+            .join("");
+          this.buWonderRelics.innerHTML =
+            `<div class="bu-relic-header"><span>✦ THÁNH TÍCH KỲ QUAN</span><small>${unlocked.length}/${slots} ô (Đợt ${waveNum})</small></div>` +
+            rowsHtml;
+          this.buWonderRelics.classList.remove("hidden");
+          if (!this._buWonderRelicsBound) {
+            this._buWonderRelicsBound = true;
+            this.buWonderRelics.addEventListener("click", (ev) => {
+              const btn = ev.target && ev.target.closest ? ev.target.closest("[data-wonder-relic]") : null;
+              if (!btn) return;
+              const relicId = btn.getAttribute("data-wonder-relic");
+              if (!relicId || !this.village || typeof this.village.unlockWonderRelic !== "function") return;
+              const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
+              const res = this.village.unlockWonderRelic(relicId, curWave, this.particles, this.sfx);
+              if (res && res.ok) {
+                if (this.creature && this.creature.equipment && typeof this.creature.equipment.setSalvageBonusMult === "function") {
+                  this.creature.equipment.setSalvageBonusMult(this.village.hasWonderRelic("ancient_forge") ? 1.2 : 1.0);
+                }
+                if (typeof this.saveProgress === "function") this.saveProgress();
+                if (this.selectedBuilding) this.openBuildingUpgradePopup(this.selectedBuilding);
+                if (typeof this.syncHUD === "function") this.syncHUD();
+              } else {
+                if (this.sfx && typeof this.sfx.error === "function") this.sfx.error();
+                if (this.particles && this.selectedBuilding && res && res.reason) {
+                  this.particles.spawnText(this.selectedBuilding.x, this.selectedBuilding.y - (this.selectedBuilding.h || 72) - 18, res.reason, "#ff8a75", 17);
+                }
+              }
+            });
+          }
+        } else {
+          this.buWonderRelics.classList.add("hidden");
+          this.buWonderRelics.innerHTML = "";
+        }
+      }
       this._demolishConfirmId = null;
       if (this.btnDemolishBuilding) {
         const pct = (bld.level || 1) >= 2 ? "75%" : "50%";
@@ -1775,8 +1863,9 @@
       const CANVAS_H = shared.getCanvasH ? shared.getCanvasH() : 540;
       if (!this.selectedBuilding || !this.selectedBuilding.alive || !this.buildingUpgradePopup) return;
       const sp = this.camera.worldToScreen(this.selectedBuilding.x, this.selectedBuilding.y - this.selectedBuilding.h - 14);
-      const pw = 228;
-      const ph = 186;
+      const isWonder = this.selectedBuilding.type === "wonder";
+      const pw = isWonder ? 268 : 228;
+      const ph = isWonder ? 344 : 186;
       const safe = this.getHudSafeInsets();
       const maxX = Math.max(14, CANVAS_W - safe.rightSafe - pw);
       const px = Math.max(14, Math.min(maxX, sp.x - pw / 2));

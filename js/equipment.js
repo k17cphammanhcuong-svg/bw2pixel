@@ -325,11 +325,16 @@
       this.essence = 0; // Kim Cương (giữ tên trường essence để tương thích bản lưu cũ)
       this.selectedItemId = null;
       this.autoSalvageTier = "off";
+      this.salvageBonusMult = 1.0;
 
       // Bảo hiểm (Pity)
       this.nonBossDryKills = 0;
       this.bossDryMythic = 0;
       this.firstBossDropped = false;
+    }
+
+    setSalvageBonusMult(mult) {
+      this.salvageBonusMult = Math.max(1.0, Number(mult) || 1.0);
     }
 
     setAutoSalvageTier(tier) {
@@ -713,7 +718,8 @@
       const base = (RARITIES[item.rarity] || RARITIES.common).salvageEssence;
       const levelBonus = item.level * 8;
       const luckBonus = item.affix && item.affix.id === "sea_luck" ? 1.15 : 1.0;
-      return Math.round((base + levelBonus) * luckBonus);
+      const relicBonus = Math.max(1.0, Number(this.salvageBonusMult) || 1.0);
+      return Math.round((base + levelBonus) * luckBonus * relicBonus);
     }
 
     salvageItem(uid) {

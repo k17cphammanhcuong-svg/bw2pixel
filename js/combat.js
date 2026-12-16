@@ -1418,8 +1418,11 @@
           return;
         }
 
+        const hasWonderFrostFly = Boolean(
+          village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
+        );
         const frostMultFly = this.frostSlowTimer > 0 ? Math.max(0.4, 1 - (this.frostSlowPct || 0) / 100) : 1;
-        const flySpeed = this.speed * (this.slowTimer > 0 ? 0.55 : 1) * frostMultFly;
+        const flySpeed = this.speed * (this.slowTimer > 0 ? 0.55 : 1) * frostMultFly * (hasWonderFrostFly ? 0.82 : 1.0);
 
         if (this.carryingVillager) {
           const v = this.carryingVillager;
@@ -1517,7 +1520,7 @@
             this.isMoving = true;
             this.updateFacing(dx);
           } else if (this.attackCooldown <= 0) {
-            this.attackCooldown = this.attackCadence;
+            this.attackCooldown = this.attackCadence * (hasWonderFrostFly ? 1.12 : 1.0);
             if (fallbackTarget === creature) {
               creature.takeDamage(this.atk, { particles, sfx, attacker: this, village });
             } else if (village && village.altar && typeof village.altar.takeDamage === "function") {
@@ -2004,8 +2007,12 @@
       const t = chosen.target;
       const extraRadius = chosen.kind === "building" ? (t.solidRadius || 28) * 0.75 : chosen.kind === "wolf" ? 44 : 12;
       const reach = this.attackRange + extraRadius;
+      const hasWonderFrost = Boolean(
+        village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
+      );
+      const wonderFrostCdMult = hasWonderFrost ? 1.12 : 1.0;
       const frostMult = this.frostSlowTimer > 0 ? Math.max(0.35, 1 - (this.frostSlowPct || 0) / 100) : 1;
-      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * frostMult * bmSpdMult;
+      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * frostMult * bmSpdMult * (hasWonderFrost ? 0.82 : 1.0);
 
       // Hành vi hỗ trợ hậu phương của Pháp Sư Hải Tặc (pirate_shaman): giữ tầm 150–210px & hồi +14% HP + khiên -25% ST mỗi 5.5s
       if (this.isShaman && this.hasLanded) {
@@ -2116,13 +2123,13 @@
         this.updateFacing(dxT);
         if (this.attackCooldown <= 0) {
           const frostAtkMultS = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
-          this.attackCooldown = this.attackCadence / frostAtkMultS;
+          this.attackCooldown = (this.attackCadence / frostAtkMultS) * wonderFrostCdMult;
           const atkDebuffMultS = this.atkDebuffTimer > 0 ? Math.max(0.5, 1 - (this.atkDebuffPct || 30) / 100) : 1;
           const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * atkDebuffMultS));
           if (chosen.kind === "wolf") {
             creature.takeDamage(effAtk, { particles, sfx, triggerShake, attacker: this, village, onEnemyKilled: ctxObj.onEnemyKilled });
           } else if (chosen.kind === "militia") {
-            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
+            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0, village);
           } else if (chosen.kind === "building") {
             t.takeDamage(effAtk, particles, sfx);
           }
@@ -2158,7 +2165,7 @@
         this.updateFacing(t.x - this.x);
         if (this.attackCooldown <= 0) {
           const frostAtkMult = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
-          const baseCd = (this.shadowFrenzyTimer > 0 ? this.attackCadence / 1.4 : this.attackCadence) / frostAtkMult;
+          const baseCd = ((this.shadowFrenzyTimer > 0 ? this.attackCadence / 1.4 : this.attackCadence) / frostAtkMult) * wonderFrostCdMult;
           const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
           let crowdExtraCd = 0;
           if (chosen.kind === "wolf" && !this.isBossLike() && creature) {
@@ -2204,7 +2211,7 @@
               onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
             });
           } else if (chosen.kind === "militia") {
-            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
+            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0, village);
           } else if (chosen.kind === "villager") {
             if (this.kind === "devourer" && !this.devourTarget && t.alive && !t.isHeld && !t.isAirborne) {
               this.devourTarget = t;
@@ -3629,11 +3636,18 @@
       const techMult = village && typeof village.getMilitaryTechMult === "function"
         ? village.getMilitaryTechMult()
         : 1;
+      const apex = creature && typeof creature.getApexBonuses === "function" ? creature.getApexBonuses() : null;
+      const endlessHpResonance = 1 + (((apex && apex.endlessMaxHpPct) || 0) * 0.35) / 100;
+      const endlessAtkResonance = 1 + (((apex && apex.endlessAtkPct) || 0) * 0.35) / 100;
       const waveLv = Math.max(0, Math.floor(waveNumber || 0));
       const wolfHpShare = creature && Number.isFinite(creature.maxHp) ? creature.maxHp * 0.18 : 0;
       const wolfAtkShare = creature && Number.isFinite(creature.atk) ? creature.atk * 0.14 : 0;
-      const nextMaxHp = Math.round((this.baseMaxHp + bStats.hpBonus + waveLv * 18 + wolfHpShare) * techMult);
-      const nextAtk = Math.round((this.baseAtk + bStats.atkBonus + waveLv * 2.6 + wolfAtkShare) * techMult);
+      const nextMaxHp = Math.round(
+        (this.baseMaxHp + bStats.hpBonus + waveLv * 18 + wolfHpShare) * techMult * endlessHpResonance
+      );
+      const nextAtk = Math.round(
+        (this.baseAtk + bStats.atkBonus + waveLv * 2.6 + wolfAtkShare) * techMult * endlessAtkResonance
+      );
       if (nextMaxHp > this.maxHp) {
         this.hp = Math.min(nextMaxHp, this.hp + (nextMaxHp - this.maxHp));
       }
@@ -3642,12 +3656,13 @@
       this.scaledAtk = nextAtk;
     }
 
-    takeDamage(amount, particles, sfx, alignment = 0) {
+    takeDamage(amount, particles, sfx, alignment = 0, village = null) {
       if (!this.alive) return false;
-      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% ST; đứng gần Tháp Canh / Sói Thần: giảm thêm 30% ST!
+      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% ST; đứng gần Tháp Canh / Sói Thần: giảm thêm 30% ST; Lễ Hội Thánh Đảo: -25% ST!
       const shieldMult = alignment >= 20 ? 0.75 : 1.0;
       const auraMult = this._nearDefenseAura ? 0.7 : 1.0;
-      const dmg = Math.max(1, Math.round(amount * shieldMult * auraMult));
+      const festHolyMult = (village && village.festivalTimer > 0 && alignment >= 30) || this._festivalHolyShield ? 0.75 : 1.0;
+      const dmg = Math.max(1, Math.round(amount * shieldMult * auraMult * festHolyMult));
       this.hp = Math.max(0, this.hp - dmg);
       this.hitFlash = 0.2;
       if (sfx) sfx.hit(false);
@@ -3969,7 +3984,9 @@
       this.sizeScale = Math.min(1.65, Number((1 + elapsedMinutes * 0.035 + killedCount * 0.08).toFixed(2)));
       const baseHp = 520 + this.waveNumber * 120 + killedCount * 280;
       const scaleByWolf = Math.round((opts.creatureAtk || 25) * 18 + (opts.creatureMaxHp || 180) * 1.35);
-      this.maxHp = Math.round(Math.max(baseHp, scaleByWolf) * this.difficultyMult * this.sizeScale);
+      const endlessBossFloor =
+        this.waveNumber > 10 ? Math.round(560 * 3.1 * Math.pow(1.11, this.waveNumber - 10) * 0.85) : 0;
+      this.maxHp = Math.round(Math.max(baseHp, scaleByWolf, endlessBossFloor) * this.difficultyMult * this.sizeScale);
       this.hp = this.maxHp;
       this.alive = true;
       this.defeated = false;

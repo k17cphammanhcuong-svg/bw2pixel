@@ -3744,6 +3744,8 @@
       this.buildingUpgradePopup = document.getElementById("buildingUpgradePopup");
       this.buTitle = document.getElementById("buTitle");
       this.buInfo = document.getElementById("buInfo");
+      this.buWonderRelics = document.getElementById("buWonderRelics");
+      this.mindDoctrineBadge = document.getElementById("mindDoctrineBadge");
       this.btnConfirmBuildUpgrade = document.getElementById("btnConfirmBuildUpgrade");
       this.btnDemolishBuilding = document.getElementById("btnDemolishBuilding");
       this.btnCloseBuildUpgrade = document.getElementById("btnCloseBuildUpgrade");
@@ -4052,6 +4054,8 @@
       this.spellCooldowns = { rain: 0, lightning: 0, shield: 0, meteor: 0 };
       this.projectiles = [];
       this.shrineHealBeams = [];
+      this.wonderBeaconCd = 0;
+      this.wonderBeaconBeams = [];
       this.lootDrops = [];
 
       this.villagers = [];
@@ -6573,8 +6577,16 @@
 
       const aliveEnemies = this.waves ? this.waves.getAliveEnemies() : [];
       let hadDeath = false;
+      const isGoodFestival = Boolean(
+        this.village &&
+          this.village.festivalTimer > 0 &&
+          this.creature &&
+          typeof this.creature.getAlignmentDoctrine === "function" &&
+          this.creature.getAlignmentDoctrine().id === "good"
+      );
       for (const m of this.militia) {
         if (!m || !m.alive) continue;
+        m._festivalHolyShield = isGoodFestival;
         m.update(dt, {
           island: this.island,
           village: this.village,
@@ -8006,7 +8018,11 @@
       const diamondLuckPct = blLoot ? blLoot.diamondBonusPct || 0 : 0;
       const nightmareDiaMult = this.difficulty === "nightmare" ? 1.25 : 1.0;
       const diamondLuckMult = (1 + diamondLuckPct / 100) * nightmareDiaMult;
-      const rareLuckBonus = blLoot ? blLoot.rareDropBonus || 0 : 0;
+      const forgeLuckBonus =
+        this.village && typeof this.village.hasWonderRelic === "function" && this.village.hasWonderRelic("ancient_forge")
+          ? 0.35
+          : 0;
+      const rareLuckBonus = (blLoot ? blLoot.rareDropBonus || 0 : 0) + forgeLuckBonus;
 
       // Mục 2: Thưởng đặc biệt khi hạ 1 trong 6 Thần Thú Địch
       if (enemy.isRivalBeast) {
@@ -8226,7 +8242,12 @@
     castLightning(x, y) {
       if (!this.checkSpellCooldown("lightning", x, y)) return false;
       if (!this.village.spendManaForSpell("lightning", x, y, this.particles, this.sfx)) return false;
-      this.spellCooldowns.lightning = SPELL_COOLDOWNS.lightning;
+      const lightDoc =
+        this.creature && typeof this.creature.getAlignmentDoctrine === "function"
+          ? this.creature.getAlignmentDoctrine()
+          : null;
+      this.spellCooldowns.lightning =
+        SPELL_COOLDOWNS.lightning * (lightDoc && Number.isFinite(lightDoc.destructiveSpellCdMult) ? lightDoc.destructiveSpellCdMult : 1.0);
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -8479,7 +8500,12 @@
       if (!this.village.spendManaForSpell("meteor", x, y, this.particles, this.sfx)) {
         return false;
       }
-      this.spellCooldowns.meteor = SPELL_COOLDOWNS.meteor;
+      const meteorDoc =
+        this.creature && typeof this.creature.getAlignmentDoctrine === "function"
+          ? this.creature.getAlignmentDoctrine()
+          : null;
+      this.spellCooldowns.meteor =
+        SPELL_COOLDOWNS.meteor * (meteorDoc && Number.isFinite(meteorDoc.destructiveSpellCdMult) ? meteorDoc.destructiveSpellCdMult : 1.0);
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -11615,7 +11641,8 @@
       const scaleRewardMult = 0.95 + kScale * 0.45;
       const bonusDiamonds = Math.min(60, killTier * 10);
       const baseDiamonds = this.applyNightmareDiamondBonus(25 + bonusDiamonds);
-      const totalDiamonds = Math.round(baseDiamonds * scaleRewardMult);
+      const krakenEndlessBonus = Math.max(0, Math.floor(((this.waves ? this.waves.waveNumber : 0) - 10) / 5)) * 4;
+      const totalDiamonds = Math.round(baseDiamonds * scaleRewardMult) + krakenEndlessBonus;
       const bonusStone = killTier * 15;
       const totalStone = Math.round((35 + bonusStone) * scaleRewardMult);
       this.village.addGrain(60, { skipMultiplier: true });
@@ -13215,12 +13242,66 @@
           this.showVictoryModal();
         }
 
-        // 2. Công trình Phòng thủ & Bổ trợ: Tháp Canh Cấp 1-3 (Cấp 3 bắn 2 tia cùng lúc! + Cộng hưởng Đài Thần bắn sét nảy) & Đài Chiến Thần
+        // 2. Công trình Phòng thủ & Bổ trợ: Tháp Canh Cấp 1-3 (Cấp 3 bắn 2 tia cùng lúc! + Cộng hưởng Đài Thần bắn sét nảy), Đài Chiến Thần & Hải Đăng Thiên Nhãn (Kỳ Quan)
+        if (this.creature && this.creature.equipment && typeof this.creature.equipment.setSalvageBonusMult === "function") {
+          const hasAncientForge = Boolean(
+            this.village && typeof this.village.hasWonderRelic === "function" && this.village.hasWonderRelic("ancient_forge")
+          );
+          this.creature.equipment.setSalvageBonusMult(hasAncientForge ? 1.2 : 1.0);
+        }
         this.shrineHealBeams = [];
+        if (this.wonderBeaconCd > 0) this.wonderBeaconCd = Math.max(0, this.wonderBeaconCd - dt);
+        for (let i = this.wonderBeaconBeams.length - 1; i >= 0; i--) {
+          this.wonderBeaconBeams[i].timer -= dt;
+          if (this.wonderBeaconBeams[i].timer <= 0) this.wonderBeaconBeams.splice(i, 1);
+        }
         const aliveEnemies = this.waves.getAliveEnemies();
+        const hasCelestialBeacon = Boolean(
+          this.village && typeof this.village.hasWonderRelic === "function" && this.village.hasWonderRelic("celestial_beacon")
+        );
         for (const b of this.village.buildings) {
           if (!b.alive || !b.built) continue;
-          if (b.type === "tower" && b.fireCooldown <= 0 && aliveEnemies.length > 0) {
+          if (b.type === "wonder" && hasCelestialBeacon && this.wonderBeaconCd <= 0 && aliveEnemies.length > 0) {
+            const beaconRange = 520;
+            const candidates = aliveEnemies
+              .filter((e) => e.alive && !e.isHeld)
+              .map((e) => ({
+                e,
+                d: Math.hypot(e.x - b.x, e.y - b.y),
+                prio: e.kind === "harpy_raider" || e.kind === "pirate_shaman" ? 0 : 1,
+              }))
+              .filter((o) => o.d <= beaconRange)
+              .sort((a, z) => (a.prio !== z.prio ? a.prio - z.prio : a.d - z.d));
+            if (candidates.length > 0) {
+              const target = candidates[0].e;
+              this.wonderBeaconCd = 3.5;
+              const techMult =
+                this.village && typeof this.village.getMilitaryTechMult === "function"
+                  ? this.village.getMilitaryTechMult()
+                  : 1;
+              const isBoss = Boolean((target.isBossLike && target.isBossLike()) || target.kind === "boss");
+              const beaconDmg = Math.round(120 * techMult + (target.maxHp || 0) * (isBoss ? 0.0125 : 0.025));
+              target.takeDamage(beaconDmg, {
+                particles: this.particles,
+                sfx: this.sfx,
+                source: "tower",
+                village: this.village,
+                onKilled: (en, src) => this.handleEnemyKilled(en, src),
+              });
+              this.wonderBeaconBeams.push({
+                sx: b.x,
+                sy: b.y - (b.h || 78) + 8,
+                tx: target.x,
+                ty: target.y - (target.drawHeight || 32) * 0.5,
+                timer: 0.45,
+                maxTime: 0.45,
+              });
+              if (this.particles) {
+                this.particles.spawnRing(target.x, target.y - 12, 46, "#aefaff");
+                this.particles.spawnText(target.x, target.y - (target.drawHeight || 32) - 18, `🗼 -${beaconDmg}`, "#ffe88a", 18);
+              }
+            }
+          } else if (b.type === "tower" && b.fireCooldown <= 0 && aliveEnemies.length > 0) {
             const lvl = b.level || 1;
             const syn = typeof this.village.getBuildingSynergy === "function" ? this.village.getBuildingSynergy(b) : null;
             const arcane = Boolean(syn && syn.towerArcane);
@@ -13243,7 +13324,16 @@
                 this.village && typeof this.village.getMilitaryTechMult === "function"
                   ? this.village.getMilitaryTechMult()
                   : 1;
-              const dmg = Math.round((b.def.damage || 16) * (1 + (lvl - 1) * 0.45) * allyTowerMult * techTowerMult);
+              const towerEndlessMult =
+                1 +
+                (((this.creature && typeof this.creature.getApexBonuses === "function"
+                  ? this.creature.getApexBonuses().endlessAtkPct
+                  : 0) || 0) *
+                  0.35) /
+                  100;
+              const dmg = Math.round(
+                (b.def.damage || 16) * (1 + (lvl - 1) * 0.45) * allyTowerMult * techTowerMult * towerEndlessMult
+              );
               for (let s = 0; s < Math.min(shots, inRange.length); s++) {
                 this.projectiles.push(
                   new Projectile({
@@ -13317,6 +13407,7 @@
           resources: this.resources,
           villagers: this.villagers,
           village: this.village,
+          militia: this.militia,
           enemies: combatEnemies,
           particles: this.particles,
           sfx: this.sfx,
@@ -14185,6 +14276,28 @@
           ctx.lineWidth = 3;
           ctx.setLineDash([8, 6]);
           ctx.lineDashOffset = -this.elapsed * 45;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Tia Thánh Quang từ Hải Đăng Thiên Nhãn (Thánh Tích Kỳ Quan)
+      if (this.wonderBeaconBeams && this.wonderBeaconBeams.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const bm of this.wonderBeaconBeams) {
+          const alpha = Math.max(0.1, Math.min(1, bm.timer / (bm.maxTime || 0.45)));
+          ctx.strokeStyle = `rgba(255, 230, 128, ${(0.68 * alpha).toFixed(2)})`;
+          ctx.lineWidth = 10 * alpha + 3;
+          ctx.beginPath();
+          ctx.moveTo(bm.sx, bm.sy);
+          ctx.lineTo(bm.tx, bm.ty);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(174, 250, 255, ${(0.95 * alpha).toFixed(2)})`;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(bm.sx, bm.sy);
+          ctx.lineTo(bm.tx, bm.ty);
           ctx.stroke();
         }
         ctx.restore();

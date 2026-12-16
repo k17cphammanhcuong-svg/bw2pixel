@@ -653,7 +653,8 @@
     }
 
     takeDamage(amount, particles = null, sfx = null) {
-      const dmg = Math.max(1, Math.round(Number(amount) || 0));
+      const festMult = this.festivalHolyShield ? 0.75 : 1.0;
+      const dmg = Math.max(1, Math.round((Number(amount) || 0) * festMult));
       this.hp = Math.max(0, this.hp - dmg);
       this.hitFlash = 0.25;
       this.shakeTimer = 0.22;
@@ -892,7 +893,8 @@
 
     takeDamage(amount, particles, sfx) {
       if (!this.alive || this.isRuin) return false;
-      this.hp = Math.max(0, this.hp - amount);
+      const effAmount = this.festivalHolyShield ? Math.max(1, Math.round(amount * 0.75)) : amount;
+      this.hp = Math.max(0, this.hp - effAmount);
       this.shakeTimer = 0.2;
       if (sfx) sfx.hit(false);
       if (particles) {
@@ -1507,8 +1509,11 @@
       this.festivalsHeld = 0;
       this._apexSpellCostReducePct = 0;
       this._apexHarvestBonusPct = 0;
+      this._doctrine = null;
+      this._doctrineHarvestBonusPct = 0;
       this.seasonId = "spring";
       this.militaryTechLv = 0;
+      this.wonderRelics = [];
       this.grainUpkeepTimer = 0;
       this.starving = false;
     }
@@ -1625,6 +1630,11 @@
         this._apexSpellCostReducePct = Math.min(40, Math.max(0, Number(apex.spellCostReducePct) || 0));
         this._apexHarvestBonusPct = Math.max(0, Number(apex.harvestBonusPct) || 0);
       }
+      if (creature && typeof creature.getAlignmentDoctrine === "function") {
+        const doctrine = creature.getAlignmentDoctrine();
+        this._doctrine = doctrine;
+        this._doctrineHarvestBonusPct = doctrine ? Math.max(0, Number(doctrine.harvestBonusPct) || 0) : 0;
+      }
       return this.maxMana;
     }
 
@@ -1641,6 +1651,71 @@
         }
       }
       return cap;
+    }
+
+    hasWonderRelic(id) {
+      return Array.isArray(this.wonderRelics) && this.wonderRelics.includes(id);
+    }
+
+    getUnlockedWonderRelicSlots(waveNumber = 0) {
+      const w = Math.max(0, Math.floor(Number(waveNumber) || 0));
+      if (w < 15 || this.getBuiltCount("wonder") <= 0) return 0;
+      if (w >= 25) return 3;
+      if (w >= 20) return 2;
+      return 1;
+    }
+
+    getNextWonderRelicCost() {
+      const count = Array.isArray(this.wonderRelics) ? this.wonderRelics.length : 0;
+      if (count >= 3) return null;
+      const table = [
+        { wood: 600, stone: 450, grain: 800 },
+        { wood: 1100, stone: 850, grain: 1400 },
+        { wood: 1800, stone: 1400, grain: 2200 },
+      ];
+      const raw = table[count];
+      const maxAllowed = Math.floor(this.getResourceCap() * 0.92);
+      return {
+        wood: Math.min(maxAllowed, raw.wood),
+        stone: Math.min(maxAllowed, raw.stone),
+        grain: Math.min(maxAllowed, raw.grain),
+      };
+    }
+
+    unlockWonderRelic(relicId, waveNumber = 0, particles = null, sfx = null) {
+      const def = WONDER_RELICS[relicId];
+      if (!def) return { ok: false, reason: "Thánh Tích không hợp lệ." };
+      if (!Array.isArray(this.wonderRelics)) this.wonderRelics = [];
+      if (this.wonderRelics.includes(relicId)) {
+        return { ok: false, reason: "Thánh Tích này đã được khắc!" };
+      }
+      const slots = this.getUnlockedWonderRelicSlots(waveNumber);
+      if (this.wonderRelics.length >= slots) {
+        const nextWave = this.wonderRelics.length === 0 ? 15 : this.wonderRelics.length === 1 ? 20 : 25;
+        return { ok: false, reason: `Cần Kỳ Quan và đạt Đợt ${nextWave} để mở thêm slot Thánh Tích!` };
+      }
+      const cost = this.getNextWonderRelicCost();
+      if (!cost) return { ok: false, reason: "Đã khắc đủ 3/3 Thánh Tích Kỳ Quan!" };
+      if (this.wood < cost.wood || this.stone < cost.stone || this.grain < cost.grain) {
+        return {
+          ok: false,
+          reason: `Thiếu tài nguyên (${Math.floor(this.wood)}/${cost.wood}G · ${Math.floor(this.stone)}/${cost.stone}Đ · ${Math.floor(this.grain)}/${cost.grain}L)`,
+        };
+      }
+      this.wood -= cost.wood;
+      this.stone -= cost.stone;
+      this.grain -= cost.grain;
+      this.wonderRelics.push(relicId);
+      const wonder = this.buildings.find((b) => b && b.alive && b.built && b.type === "wonder") || this.altar;
+      if (sfx) {
+        if (typeof sfx.victory === "function") sfx.victory();
+        else if (typeof sfx.buildComplete === "function") sfx.buildComplete();
+      }
+      if (particles && wonder) {
+        particles.spawnRing(wonder.x, wonder.y - 16, 135, "#ffe880");
+        particles.spawnText(wonder.x, wonder.y - (wonder.h || 78) - 22, `✨ KHẮC THÁNH TÍCH: ${def.name}!`, "#ffe880", 23);
+      }
+      return { ok: true, relicId, total: this.wonderRelics.length, cost };
     }
 
     clampResources() {
@@ -2033,22 +2108,36 @@
       return true;
     }
 
+    getDoctrineHarvestMult(opts = null) {
+      if (opts && opts.skipMultiplier) return 1;
+      const doc = this._doctrine;
+      if (!doc || !doc.harvestBonusPct) return 1;
+      if (doc.id === "evil") return 1 + Math.max(0, Number(doc.harvestBonusPct) || 0) / 100;
+      if (doc.id === "neutral" && opts && opts.fromHarvest) {
+        return 1 + Math.max(0, Number(doc.harvestBonusPct) || 0) / 100;
+      }
+      return 1;
+    }
+
     addWood(amount, opts = null) {
       const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
-      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
+      const docMult = this.getDoctrineHarvestMult(opts);
+      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult * docMult;
       const cap = this.getResourceCap();
       this.wood = Math.min(cap, Math.max(0, this.wood + Math.round(amount * mult)));
     }
 
     addStone(amount, opts = null) {
-      const mult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
+      const docMult = this.getDoctrineHarvestMult(opts);
+      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * docMult;
       const cap = this.getResourceCap();
       this.stone = Math.min(cap, Math.max(0, this.stone + Math.round(amount * mult)));
     }
 
     addGrain(amount, opts = null) {
       const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
-      const harvestMult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
+      const docMult = this.getDoctrineHarvestMult(opts);
+      const harvestMult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult * docMult;
       const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier() * harvestMult;
       const cap = this.getResourceCap();
       this.grain = Math.min(cap, Math.max(0, this.grain + Math.round(amount * mult)));
@@ -2167,16 +2256,58 @@
         }
       }
 
+      // Học thuyết Thánh Đảo / Trung Lập: tự hồi máu công trình & Đền Thờ + Khiên Lễ Hội -25% sát thương
+      const activeDoctrine =
+        creature && typeof creature.getAlignmentDoctrine === "function" ? creature.getAlignmentDoctrine() : this._doctrine;
+      const holyFestShield = Boolean(this.festivalTimer > 0 && activeDoctrine && activeDoctrine.festivalReducePct > 0);
+      if (this.altar) {
+        this.altar.festivalHolyShield = holyFestShield;
+      }
+      const regenPct =
+        activeDoctrine && activeDoctrine.buildingRegenPct > 0
+          ? this.festivalTimer > 0
+            ? 2.5
+            : activeDoctrine.buildingRegenPct
+          : 0;
+      if (regenPct > 0 && this.altar && this.altar.hp > 0 && this.altar.hp < this.altar.maxHp) {
+        this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + (regenPct / 100) * this.altar.maxHp * dt);
+      }
+
       for (const b of this.buildings) {
-        if (b.alive) b.update(dt, particles, bCtx);
+        if (b.alive) {
+          b.festivalHolyShield = holyFestShield;
+          if (regenPct > 0 && b.built && !b.isRuin && b.hp > 0 && b.hp < b.maxHp) {
+            b.hp = Math.min(b.maxHp, b.hp + (regenPct / 100) * b.maxHp * dt);
+          }
+          b.update(dt, particles, bCtx);
+        }
       }
       this.buildings = this.buildings.filter((b) => b.alive);
     }
   }
 
+  const WONDER_RELICS = {
+    eternal_frost: {
+      id: "eternal_frost",
+      name: "❄️ Sương Giá Vĩnh Cửu",
+      desc: "-18% tốc chạy & -12% tốc đánh toàn bộ Hải Quái",
+    },
+    ancient_forge: {
+      id: "ancient_forge",
+      name: "🔥 Lò Đúc Cổ Thần",
+      desc: "+35% tỷ lệ rớt đồ hiếm & +20% Kim Cương khi rã đồ",
+    },
+    celestial_beacon: {
+      id: "celestial_beacon",
+      name: "🗼 Hải Đăng Thiên Nhãn",
+      desc: "Kỳ Quan bắn tia Thánh Quang mỗi 3.5s (tầm 520px, ưu tiên Harpy/Pháp Sư)",
+    },
+  };
+
   const IMPRESSIVENESS_MILESTONES = [300, 600, 1000, 1500, 2200, 3000];
 
   global.BW2 = global.BW2 || {};
+  global.BW2.WONDER_RELICS = WONDER_RELICS;
   global.BW2.IMPRESSIVENESS_MILESTONES = IMPRESSIVENESS_MILESTONES;
   global.BW2.SPELL_COSTS = SPELL_COSTS;
   global.BW2.MAX_TOTAL_POP = MAX_TOTAL_POP;
