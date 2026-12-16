@@ -178,6 +178,29 @@
       ctx.fillRect(13, 9, 2, 2);
     });
 
+    // Thịt Kraken Phát Sáng (Rơi từ Kraken Cổ Đại sizeScale >= 1.35 — hào quang ngọc lam + vàng)
+    sprites.kraken_meat = makePixelSprite(24, 20, (ctx) => {
+      // Khối thịt xúc tu cổ đại ánh ngọc lam + tím sẫm
+      ctx.fillStyle = "#1a3c4a";
+      ctx.fillRect(3, 5, 18, 11);
+      ctx.fillStyle = "#208c84";
+      ctx.fillRect(4, 6, 16, 9);
+      // Vân cơ phát sáng xanh ngọc & ánh vàng cổ ngữ
+      ctx.fillStyle = "#4ef5dc";
+      ctx.fillRect(6, 7, 11, 5);
+      ctx.fillStyle = "#ffe57a";
+      ctx.fillRect(8, 8, 5, 3);
+      ctx.fillRect(15, 10, 3, 2);
+      // Viền trắng vàng óng ánh
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(9, 8, 2, 1);
+      ctx.fillRect(14, 7, 2, 1);
+      // Hai đầu gân xương ngà
+      ctx.fillStyle = "#f7f0d4";
+      ctx.fillRect(1, 8, 3, 4);
+      ctx.fillRect(20, 8, 3, 4);
+    });
+
     // Mâm Lễ Vật Đền Thờ (Lễ Hội Làng dâng cho Sói Thần)
     sprites.feast = makePixelSprite(24, 20, (ctx) => {
       // Mâm đồng vàng cổ đại
@@ -628,6 +651,7 @@
         }
       }
       if (this.hp <= 0) {
+        this.isStranded = false;
         this.cancelBreeding();
         this.alive = false;
         if (particles) particles.spawnText(this.x, this.y - 24, `${this.name} ngã xuống!`, "#ff6647", 19);
@@ -869,6 +893,49 @@
             particles.spawnRing(this.x, this.y, 34, "#9ef5c8");
             particles.spawnText(this.x, this.y - 26, `${this.name} TRƯỞNG THÀNH!`, "#9ef5c8", 20);
           }
+        }
+      }
+
+      // Ưu tiên #1: Dân biết né Yêu Điểu Hải Tặc (harpy_raider <= 165px) -> hiện ⚠ & chạy nhanh về Tháp Canh -> Nhà Dân -> Đền Thờ
+      if (enemies.length > 0 && !this.isKidnapped) {
+        let harpyThreat = null;
+        let harpyDist = 165;
+        for (const e of enemies) {
+          if (!e || !e.alive || e.kind !== "harpy_raider" || e.isHeld || e.isAirborne) continue;
+          if (e.carryingVillager === this) continue;
+          const d = Math.hypot(e.x - this.x, e.y - this.y);
+          if (d <= harpyDist) {
+            harpyDist = d;
+            harpyThreat = e;
+          }
+        }
+        if (harpyThreat) {
+          this.showEmote("⚠", "#ffd85e", 1.2);
+          let shelter = null;
+          if (village && Array.isArray(village.buildings)) {
+            const towers = village.buildings.filter((b) => b && b.alive && b.built && b.type === "tower");
+            if (towers.length > 0) {
+              shelter = this.findNearest(towers);
+            } else {
+              const houses = village.buildings.filter((b) => b && b.alive && b.built && b.type === "house");
+              if (houses.length > 0) shelter = this.findNearest(houses);
+            }
+          }
+          if (!shelter && village && village.altar) {
+            shelter = village.altar;
+          }
+          if (shelter) {
+            const sx = shelter.x;
+            const sy = shelter.y + 18;
+            const distShelter = Math.hypot(sx - this.x, sy - this.y);
+            if (distShelter > 24) {
+              this.moveStep(sx, sy, this.speed * 1.35, dt, island);
+            } else {
+              this.isMoving = false;
+              this.updateFacing(harpyThreat.x - this.x);
+            }
+          }
+          return;
         }
       }
 
@@ -1521,6 +1588,29 @@
         }
       }
 
+      // Sinh hoạt Ban Đêm quanh lửa trại ở rìa quảng trường Đền Thờ khi yên bình (nightFactor > 0.45)
+      const sunState = ctxObj.sunState || null;
+      const hasActiveRaid = enemies.some((e) => e && e.alive && !e.isDuelBoss);
+      if (sunState && sunState.nightFactor > 0.45 && !hasActiveRaid && village && village.altar) {
+        const fireX = village.altar.x + 88;
+        const fireY = village.altar.y + 52;
+        const seed = this.windPhase || 0.7;
+        const seatAng = (seed * 5.7) % (Math.PI * 2);
+        const seatR = 32 + Math.abs(Math.sin(seed * 11.3)) * 22;
+        const gx = fireX + Math.cos(seatAng) * seatR;
+        const gy = fireY + Math.sin(seatAng) * seatR * 0.65;
+        if (Math.hypot(gx - this.x, gy - this.y) > 14) {
+          this.moveStep(gx, gy, this.speed * 0.94, dt, island);
+        } else {
+          this.isMoving = false;
+          this.updateFacing(fireX - this.x);
+          if (!this.emote && Math.random() < dt * 0.14) {
+            this.showEmote(Math.random() < 0.55 ? "🔥" : "✨", "#ffbe6b", 1.8);
+          }
+        }
+        return;
+      }
+
       if (this.state === "IDLE") {
         this.isMoving = false;
         this.stateTimer -= dt;
@@ -1627,6 +1717,7 @@
     tree: { name: "Cây cổ thụ", drawHeight: 60, pickRadius: 26, pickable: true, restitution: 0.35, shadowScale: 0.38 },
     ore: { name: "Vỉa Quặng Đá", drawHeight: 44, pickRadius: 26, pickable: false, restitution: 0.3, shadowScale: 0.48 },
     sea_meat: { name: "Thịt Hải Quái", drawHeight: 22, pickRadius: 20, pickable: true, restitution: 0.42, shadowScale: 0.48 },
+    kraken_meat: { name: "Thịt Kraken Phát Sáng", drawHeight: 24, pickRadius: 22, pickable: true, restitution: 0.4, shadowScale: 0.5 },
     feast: { name: "Mâm Lễ Vật", drawHeight: 24, pickRadius: 22, pickable: true, restitution: 0.35, shadowScale: 0.5 },
     treasure: { name: "Rương Kho Báu Biển", drawHeight: 28, pickRadius: 28, pickable: false, restitution: 0.3, shadowScale: 0.52 },
   };
@@ -1723,12 +1814,17 @@
             return;
           }
         }
-        // Rương Kho Báu & Mâm Lễ Vật: thêm hào quang vàng / lam lấp lánh để dễ nhận biết trên cát
-        if (this.kind === "treasure" || this.kind === "feast" || this.kind === "sea_meat") {
+        // Rương Kho Báu, Mâm Lễ Vật, Thịt Hải Quái & Thịt Kraken Phát Sáng: hào quang lấp lánh
+        if (
+          this.kind === "treasure" ||
+          this.kind === "feast" ||
+          this.kind === "sea_meat" ||
+          this.kind === "kraken_meat"
+        ) {
           const pulse = 0.5 + Math.sin(this.animTime * 4.5 + this.windPhase) * 0.5;
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          const auraR = this.kind === "treasure" ? 30 + pulse * 8 : 22 + pulse * 5;
+          const auraR = this.kind === "treasure" ? 30 + pulse * 8 : this.kind === "kraken_meat" ? 28 + pulse * 7 : 22 + pulse * 5;
           const g = ctx.createRadialGradient(
             Math.round(this.x),
             Math.round(this.y - this.z - 10),
@@ -1740,6 +1836,10 @@
           if (this.kind === "treasure") {
             g.addColorStop(0, `rgba(255, 232, 122, ${(0.45 + pulse * 0.25).toFixed(2)})`);
             g.addColorStop(0.6, `rgba(102, 242, 255, ${(0.22 + pulse * 0.14).toFixed(2)})`);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+          } else if (this.kind === "kraken_meat") {
+            g.addColorStop(0, `rgba(255, 230, 122, ${(0.52 + pulse * 0.24).toFixed(2)})`);
+            g.addColorStop(0.52, `rgba(62, 245, 216, ${(0.36 + pulse * 0.2).toFixed(2)})`);
             g.addColorStop(1, "rgba(0,0,0,0)");
           } else if (this.kind === "feast") {
             g.addColorStop(0, `rgba(255, 214, 102, ${(0.42 + pulse * 0.2).toFixed(2)})`);
@@ -1761,6 +1861,17 @@
           ctx.textAlign = "center";
           ctx.fillStyle = "#ffe885";
           ctx.fillText("💎 RƯƠNG BIỂN", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
+          ctx.restore();
+        } else if (this.kind === "kraken_meat") {
+          ctx.save();
+          ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "rgba(8, 20, 26, 0.9)";
+          ctx.lineWidth = 2.5;
+          const lbl = "✨ THỊT KRAKEN";
+          ctx.strokeText(lbl, Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
+          ctx.fillStyle = "#62ffe4";
+          ctx.fillText(lbl, Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
           ctx.restore();
         }
         return;

@@ -452,6 +452,42 @@
       ctx.fillRect(22, 21, 2, 2);
     });
 
+    // 8B. Pháp Sư Hải Tặc (pirate_shaman — mũ đầu lâu + gậy pha lê xanh ngọc phát sáng, 32x34)
+    s.pirate_shaman = makePixelSprite(32, 34, (ctx) => {
+      // Áo choàng hải tặc thẫm viền ngọc lục bảo
+      ctx.fillStyle = "#16202b";
+      ctx.fillRect(8, 14, 14, 17);
+      ctx.fillStyle = "#223644";
+      ctx.fillRect(10, 15, 10, 14);
+      ctx.fillStyle = "#27b870";
+      ctx.fillRect(8, 28, 14, 3);
+      ctx.fillRect(13, 16, 4, 12);
+      // Khăn cổ & mặt tối + mắt xanh phát sáng
+      ctx.fillStyle = "#12151f";
+      ctx.fillRect(10, 9, 10, 6);
+      ctx.fillStyle = "#4dff91";
+      ctx.fillRect(12, 11, 2, 2);
+      ctx.fillRect(16, 11, 2, 2);
+      // Mũ hải tặc 3 góc + đầu lâu trắng
+      ctx.fillStyle = "#191c26";
+      ctx.fillRect(6, 5, 18, 5);
+      ctx.fillRect(9, 2, 12, 4);
+      ctx.fillStyle = "#e8f2ee";
+      ctx.fillRect(13, 4, 4, 4);
+      ctx.fillStyle = "#191c26";
+      ctx.fillRect(14, 5, 1, 1);
+      ctx.fillRect(16, 5, 1, 1);
+      // Gậy pha lê phép thuật phát sáng xanh ngọc bên tay phải
+      ctx.fillStyle = "#6e4726";
+      ctx.fillRect(24, 10, 3, 21);
+      ctx.fillStyle = "#20c96f";
+      ctx.fillRect(22, 4, 7, 7);
+      ctx.fillStyle = "#66ffaa";
+      ctx.fillRect(23, 5, 5, 5);
+      ctx.fillStyle = "#e6fff2";
+      ctx.fillRect(25, 6, 2, 2);
+    });
+
     // 9. Sói Bóng Đêm (rival_shadow_wolf — dự phòng nếu sheet 4 chân chưa tải, 64x52)
     s.rival_shadow_wolf = makePixelSprite(64, 52, (ctx) => {
       ctx.fillStyle = "#120a1f";
@@ -693,6 +729,21 @@
       manaReward: 14,
       shadowScale: 0.36,
     },
+    pirate_shaman: {
+      kind: "pirate_shaman",
+      name: "🧙 Pháp Sư Hải Tặc",
+      isShaman: true,
+      drawHeight: 38,
+      maxHp: 94,
+      atk: 9,
+      speed: 58,
+      attackRange: 175,
+      attackCadence: 1.5,
+      pickable: true,
+      pickRadius: 26,
+      manaReward: 18,
+      shadowScale: 0.46,
+    },
     rival_shadow_wolf: {
       kind: "rival_shadow_wolf",
       name: "🌑 Sói Bóng Đêm",
@@ -862,9 +913,18 @@
       this.escapePoint = null;
       this.swoopTimer = 0;
 
+      // Cơ chế Pháp Sư Hải Tặc (pirate_shaman): giữ tầm sau lưng đồng đội, hồi máu + tạo khiên giảm sát thương
+      this.isShaman = Boolean(def.isShaman);
+      this.shamanHealCd = 3.0;
+      this.shamanBeamTargets = [];
+      this.shamanBeamTimer = 0;
+      this.shamanShieldTimer = 0;
+
       this.hitFlash = 0;
       this.stunTimer = 0;
       this.slowTimer = 0;
+      this.atkDebuffTimer = 0;
+      this.atkDebuffPct = 0;
       this.wetTimer = 0;
       this.aggroWolfTimer = 0;
       this.knockVx = 0;
@@ -1029,8 +1089,11 @@
         }
       }
 
-      // Giáp Phản Đòn của Huyền Vũ Thạch Quy (-45% sát thương, phản lại 35% sát thương cận chiến)
+      // Giáp Phản Đòn của Huyền Vũ Thạch Quy (-45% sát thương, phản lại 35% sát thương cận chiến) + Khiên Pháp Sư Hải Tặc (-25% ST)
       let shieldMult = this.isBossLike() && this.bossShieldTimer > 0 ? 0.72 : 1;
+      if ((this.shamanShieldTimer || 0) > 0) {
+        shieldMult *= 0.75;
+      }
       if (this.reflectShieldTimer > 0) {
         shieldMult *= 0.55;
         const meleeReflect = source === "wolf" || source === "militia";
@@ -1306,6 +1369,10 @@
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       if (this.aggroWolfTimer > 0) this.aggroWolfTimer = Math.max(0, this.aggroWolfTimer - dt);
       if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+      if (this.atkDebuffTimer > 0) {
+        this.atkDebuffTimer = Math.max(0, this.atkDebuffTimer - dt);
+        if (this.atkDebuffTimer <= 0) this.atkDebuffPct = 0;
+      }
       if (this.wetTimer > 0) {
         this.wetTimer = Math.max(0, this.wetTimer - dt);
         if (particles && Math.random() < dt * 5.0) {
@@ -1326,6 +1393,11 @@
       if (this.bossShieldTimer > 0) this.bossShieldTimer = Math.max(0, this.bossShieldTimer - dt);
       if (this.shadowFrenzyTimer > 0) this.shadowFrenzyTimer = Math.max(0, this.shadowFrenzyTimer - dt);
       if (this.reflectShieldTimer > 0) this.reflectShieldTimer = Math.max(0, this.reflectShieldTimer - dt);
+      if (this.shamanShieldTimer > 0) this.shamanShieldTimer = Math.max(0, this.shamanShieldTimer - dt);
+      if (this.shamanBeamTimer > 0) {
+        this.shamanBeamTimer = Math.max(0, this.shamanBeamTimer - dt);
+        if (this.shamanBeamTimer <= 0) this.shamanBeamTargets = [];
+      }
       if (this.swoopTimer > 0) this.swoopTimer = Math.max(0, this.swoopTimer - dt);
 
       // Hành vi riêng cho Quái Bay Bắt Dân (harpy_raider): bay vượt địa hình, quắp dân và bay ra biển
@@ -1928,6 +2000,132 @@
       const frostMult = this.frostSlowTimer > 0 ? Math.max(0.35, 1 - (this.frostSlowPct || 0) / 100) : 1;
       const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * frostMult * bmSpdMult;
 
+      // Hành vi hỗ trợ hậu phương của Pháp Sư Hải Tặc (pirate_shaman): giữ tầm 150–210px & hồi +14% HP + khiên -25% ST mỗi 5.5s
+      if (this.isShaman && this.hasLanded) {
+        const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
+        this.shamanHealCd = (this.shamanHealCd ?? 3.0) - dt;
+        if (this.shamanHealCd <= 0) {
+          const candidates = allyPool
+            .filter(
+              (a) =>
+                a &&
+                a.alive &&
+                a !== this &&
+                !a.isHeld &&
+                !a.isAirborne &&
+                Math.hypot(a.x - this.x, a.y - this.y) <= 280
+            )
+            .sort((a, b) => a.hp / Math.max(1, a.maxHp) - b.hp / Math.max(1, b.maxHp))
+            .slice(0, 3);
+          if (candidates.length > 0) {
+            this.shamanHealCd = 5.5;
+            this.shamanBeamTargets = candidates;
+            this.shamanBeamTimer = 1.3;
+            for (const ally of candidates) {
+              const healAmt = Math.max(6, Math.round(ally.maxHp * 0.14));
+              ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+              ally.shamanShieldTimer = Math.max(ally.shamanShieldTimer || 0, 3.5);
+              if (particles) {
+                particles.spawnRing(ally.x, ally.y - 10, 44, "#4dff91");
+                particles.spawnText(ally.x, ally.y - (ally.drawHeight || 30) - 10, `+${healAmt} 🛡`, "#7dffb2", 18);
+              }
+            }
+            if (sfx) sfx.rain();
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 14, 72, "#4dff91");
+              particles.spawnText(this.x, this.y - this.drawHeight - 18, "🌿 +14% HP & Khiên!", "#62ff9e", 21);
+            }
+          } else {
+            this.shamanHealCd = 1.2;
+          }
+        }
+
+        // Giữ vị trí hậu phương cách tuyến đầu / mục tiêu khoảng 150–210px
+        const frontAllies = allyPool.filter(
+          (a) => a && a.alive && a !== this && !a.isShaman && !a.isFlying && !a.isHeld && !a.isAirborne
+        );
+        let anchorX = t.x;
+        let anchorY = t.y;
+        let desiredMin = 150;
+        let desiredMax = 210;
+        if (frontAllies.length > 0) {
+          let nearestFront = frontAllies[0];
+          let bestFD = Math.hypot(nearestFront.x - this.x, nearestFront.y - this.y);
+          for (let i = 1; i < frontAllies.length; i++) {
+            const fd = Math.hypot(frontAllies[i].x - this.x, frontAllies[i].y - this.y);
+            if (fd < bestFD) {
+              bestFD = fd;
+              nearestFront = frontAllies[i];
+            }
+          }
+          // Đứng lùi sau đồng đội tuyến đầu so với mục tiêu khoảng 165px
+          const fx = nearestFront.x - t.x;
+          const fy = nearestFront.y - t.y;
+          const flen = Math.hypot(fx, fy) || 1;
+          anchorX = nearestFront.x + (fx / flen) * 165;
+          anchorY = nearestFront.y + (fy / flen) * 165;
+          const distAnchor = Math.hypot(anchorX - this.x, anchorY - this.y);
+          if (distAnchor > 34) {
+            const nx = this.x + ((anchorX - this.x) / distAnchor) * effSpeed * dt;
+            const ny = this.y + ((anchorY - this.y) / distAnchor) * effSpeed * dt;
+            if (!island || island.isOnLand(nx, ny)) {
+              this.x = nx;
+              this.y = ny;
+              this.isMoving = true;
+              this.updateFacing(anchorX - this.x);
+              return;
+            }
+          }
+          this.isMoving = false;
+          this.updateFacing(t.x - this.x);
+          return;
+        }
+        // Không còn đồng đội tuyến đầu -> giữ khoảng cách 150–210px với mục tiêu và bắn phép nhẹ
+        const dxT = t.x - this.x;
+        const dyT = t.y - this.y;
+        const distT = Math.hypot(dxT, dyT) || 1;
+        if (distT < desiredMin) {
+          const rx = this.x - (dxT / distT) * effSpeed * 0.85 * dt;
+          const ry = this.y - (dyT / distT) * effSpeed * 0.85 * dt;
+          if (!island || island.isOnLand(rx, ry)) {
+            this.x = rx;
+            this.y = ry;
+            this.isMoving = true;
+            this.updateFacing(-dxT);
+            return;
+          }
+        } else if (distT > desiredMax) {
+          const ax = this.x + (dxT / distT) * effSpeed * dt;
+          const ay = this.y + (dyT / distT) * effSpeed * dt;
+          if (!island || island.isOnLand(ax, ay)) {
+            this.x = ax;
+            this.y = ay;
+            this.isMoving = true;
+            this.updateFacing(dxT);
+            return;
+          }
+        }
+        this.isMoving = false;
+        this.updateFacing(dxT);
+        if (this.attackCooldown <= 0) {
+          const frostAtkMultS = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
+          this.attackCooldown = this.attackCadence / frostAtkMultS;
+          const atkDebuffMultS = this.atkDebuffTimer > 0 ? Math.max(0.5, 1 - (this.atkDebuffPct || 30) / 100) : 1;
+          const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * atkDebuffMultS));
+          if (chosen.kind === "wolf") {
+            creature.takeDamage(effAtk, { particles, sfx, triggerShake, attacker: this, village, onEnemyKilled: ctxObj.onEnemyKilled });
+          } else if (chosen.kind === "militia") {
+            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
+          } else if (chosen.kind === "building") {
+            t.takeDamage(effAtk, particles, sfx);
+          }
+          if (particles) {
+            particles.spawnRing(t.x, t.y - 12, 34, "#4dff91");
+          }
+        }
+        return;
+      }
+
       if (chosen.dist > reach) {
         const dx = t.x - this.x;
         const dy = t.y - this.y;
@@ -1952,7 +2150,30 @@
         this.isMoving = false;
         this.updateFacing(t.x - this.x);
         if (this.attackCooldown <= 0) {
-          this.attackCooldown = this.shadowFrenzyTimer > 0 ? this.attackCadence / 1.4 : this.attackCadence;
+          const frostAtkMult = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
+          const baseCd = (this.shadowFrenzyTimer > 0 ? this.attackCadence / 1.4 : this.attackCadence) / frostAtkMult;
+          const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
+          let crowdExtraCd = 0;
+          if (chosen.kind === "wolf" && !this.isBossLike() && creature) {
+            const nearWolf = allyPool
+              .filter(
+                (a) =>
+                  a &&
+                  a.alive &&
+                  !a.isHeld &&
+                  !a.isAirborne &&
+                  !a.isFlying &&
+                  !a.isShaman &&
+                  !a.isBossLike() &&
+                  Math.hypot(a.x - creature.x, a.y - creature.y) <= 75
+              )
+              .sort((a, b) => Math.hypot(a.x - creature.x, a.y - creature.y) - Math.hypot(b.x - creature.x, b.y - creature.y));
+            const myRank = nearWolf.indexOf(this);
+            if (nearWolf.length >= 5 && (myRank === -1 || myRank >= 4)) {
+              crowdExtraCd = 0.45;
+            }
+          }
+          this.attackCooldown = baseCd + crowdExtraCd;
           this.hitCount += 1;
           const auraWeakenPct =
             creature &&
@@ -1961,7 +2182,8 @@
               ? creature.getApexBonuses().auraWeakenPct || 0
               : 0;
           const auraMult = Math.max(0.7, 1 - auraWeakenPct / 100);
-          const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * auraMult));
+          const atkDebuffMult = this.atkDebuffTimer > 0 ? Math.max(0.5, 1 - (this.atkDebuffPct || 30) / 100) : 1;
+          const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * auraMult * atkDebuffMult));
 
           if (chosen.kind === "wolf") {
             creature.takeDamage(effAtk, {
@@ -1969,6 +2191,7 @@
               sfx,
               triggerShake,
               attacker: this,
+              enemies: allyPool,
               village,
               onEnemyKilled: ctxObj.onEnemyKilled,
               onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
@@ -2304,6 +2527,56 @@
           ctx.filter = "brightness(2.3) saturate(1.5)";
         }
         super.render(ctx, assets, showDebug);
+        ctx.restore();
+      }
+
+      // Hiệu ứng Pháp Sư Hải Tặc (pirate_shaman): tia nối hồi máu & buff xanh ngọc tới đồng đội
+      if (this.isShaman && this.shamanBeamTimer > 0 && Array.isArray(this.shamanBeamTargets) && this.shamanBeamTargets.length > 0) {
+        const beamAlpha = Math.max(0.18, Math.min(1, this.shamanBeamTimer / 0.85));
+        const sx = Math.round(this.x + this.facing * 12);
+        const sy = Math.round(this.y - this.z - this.drawHeight * 0.68);
+        ctx.save();
+        ctx.lineCap = "round";
+        for (const ally of this.shamanBeamTargets) {
+          if (!ally || !ally.alive) continue;
+          const ax = Math.round(ally.x);
+          const ay = Math.round(ally.y - (ally.z || 0) - (ally.drawHeight || 28) * 0.48);
+          ctx.strokeStyle = `rgba(54, 245, 138, ${(0.55 * beamAlpha).toFixed(2)})`;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ax, ay);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(214, 255, 232, ${(0.9 * beamAlpha).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ax, ay);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Khiên giảm -25% sát thương từ Pháp Sư Hải Tặc (vòng ngọc lục bảo quanh quái được buff)
+      if ((this.shamanShieldTimer || 0) > 0) {
+        ctx.save();
+        const sr = Math.max(18, Math.round(this.drawHeight * 0.56));
+        ctx.strokeStyle = "rgba(77, 255, 145, 0.84)";
+        ctx.fillStyle = "rgba(42, 214, 118, 0.14)";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.round(this.x),
+          Math.round(this.y - this.z - this.drawHeight * 0.42),
+          sr,
+          Math.round(sr * 0.72),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -2829,9 +3102,11 @@
       this.secondaryBeach = secondaryBeach;
 
       const diffMult = this.getDifficultyMult();
-      const endlessMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
-      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessMult * diffMult;
-      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessMult * diffMult;
+      const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
+      const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
+      const endlessBossAtkMult = w > 10 ? Math.pow(1.095, w - 10) : 1.0;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessHpMult * diffMult;
+      const baseAtkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * diffMult;
       const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
@@ -2883,6 +3158,14 @@
         for (let i = 0; i < harpyCount; i++) roster.push("harpy_raider");
       }
 
+      // Từ Đợt 5 trở đi: bổ sung 1–2 Pháp Sư Hải Tặc (pirate_shaman) hỗ trợ hồi máu & tạo khiên từ hậu phương
+      let hasShamanInWave = false;
+      if (w >= 5) {
+        const shamanCount = w >= 8 ? 2 : 1;
+        for (let i = 0; i < shamanCount; i++) roster.push("pirate_shaman");
+        hasShamanInWave = true;
+      }
+
       const isBossKind = (k) => k === "boss" || RIVAL_BEAST_KINDS.includes(k);
       const primaryRoster = [];
       const secondaryRoster = [];
@@ -2906,12 +3189,13 @@
           const spreadAngle = (idx - (group.length - 1) / 2) * 0.28;
           const sx = targetBeach.spawnX + Math.sin(spreadAngle) * 78 + (Math.random() - 0.5) * 26;
           const sy = targetBeach.spawnY + Math.cos(spreadAngle) * 18 + (Math.random() - 0.5) * 16;
+          const enemyAtkScale = baseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult);
           const enemy = new Enemy({
             kind,
             x: sx,
             y: sy,
             hpScale,
-            atkScale,
+            atkScale: enemyAtkScale,
             sprites: this.sprites,
             landingTarget: {
               x: targetBeach.inlandX + (Math.random() - 0.5) * 90,
@@ -2973,6 +3257,16 @@
             );
           }
         }
+        if (hasShamanInWave && !this._shamanAlertShown) {
+          this._shamanAlertShown = true;
+          particles.spawnText(
+            primaryBeach.inlandX,
+            primaryBeach.inlandY - 92,
+            "🧙 PHÁP SƯ HẢI TẶC XUẤT HIỆN! Nhấc ném biển hoặc giáng Sét trước!",
+            "#62ff9e",
+            23
+          );
+        }
       }
       if (typeof onWaveStarted === "function") {
         onWaveStarted(w, { isGrandTrial, isBossWave, bossKind, isPincer, primaryBeach, secondaryBeach });
@@ -3008,9 +3302,10 @@
     spawnKrakenMinions(shoreX, shoreY, count = 1, particles = null) {
       const w = Math.max(1, this.waveNumber || 1);
       const diffMult = this.getDifficultyMult();
-      const endlessMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
-      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessMult * diffMult;
-      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessMult * diffMult;
+      const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
+      const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessHpMult * diffMult;
+      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessRegularAtkMult * diffMult;
       const spawned = [];
       for (let i = 0; i < count; i++) {
         const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.6;
@@ -3115,9 +3410,10 @@
         }
       } else if (this.state === "ACTIVE") {
         const spawnedExtras = [];
+        const enemyCtx = Object.assign({}, ctxObj, { allies: this.enemies });
         for (const e of this.enemies) {
           if (e.alive) {
-            e.update(dt, ctxObj);
+            e.update(dt, enemyCtx);
             if (e.kind === "boss" && e.pendingSummons > 0) {
               const count = e.pendingSummons;
               e.pendingSummons = 0;
@@ -4108,11 +4404,50 @@
       }
 
       if (this.phase === "telegraph") {
-        // Bóng đen khổng lồ đang trồi từ đáy biển + thanh đếm ngược cảnh báo
+        // Bóng xúc tu tối đen lượn dưới mặt nước nông + bọt nước sủi lên báo trước điểm Kraken sắp trồi
         const prog = Math.max(0, Math.min(1, 1 - this.telegraphTimer / Math.max(0.1, this.telegraphDuration)));
-        ctx.fillStyle = `rgba(38, 16, 68, ${0.35 + prog * 0.45})`;
+        const dxS = sx - cx;
+        const dyS = sy - cy;
+        const angS = Math.atan2(dyS, dxS);
+        ctx.save();
+        ctx.lineCap = "round";
+        for (let t = 0; t < 4; t++) {
+          const sp = (t - 1.5) * 0.36;
+          const a = angS + sp;
+          const reachLen = (68 + prog * 74 + (t % 2) * 18) * sc;
+          const wave = Math.sin(this.animTime * 6.5 + t * 1.6) * 18 * sc;
+          const px = -Math.sin(a);
+          const py = Math.cos(a);
+          const endX = cx + Math.cos(a) * reachLen + px * wave;
+          const endY = cy + Math.sin(a) * reachLen * 0.72 + py * wave * 0.6;
+          const midX = (cx + endX) * 0.5 + px * wave * 1.1;
+          const midY = (cy + endY) * 0.5 + py * wave * 0.55;
+          ctx.strokeStyle = "rgba(5, 18, 32, 0.55)";
+          ctx.lineWidth = (18 + prog * 8) * sc;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + 4);
+          ctx.quadraticCurveTo(midX, midY, endX, endY);
+          ctx.stroke();
+        }
+        // Bọt nước sủi lên tại vùng trồi & mép bờ nông
+        for (let b = 0; b < 7; b++) {
+          const ph = (this.animTime * 1.9 + b * 0.37) % 1;
+          const ba = b * 0.92 + this.animTime * 0.8;
+          const br = (20 + b * 9) * sc;
+          const bxB = cx + Math.cos(ba) * br + dxS * 0.25 * prog;
+          const byB = cy + Math.sin(ba) * br * 0.55 + dyS * 0.25 * prog - ph * 14;
+          ctx.strokeStyle = `rgba(175, 245, 255, ${(0.62 * (1 - ph)).toFixed(2)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(Math.round(bxB), Math.round(byB), 3 + ph * 6.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Bóng đen khổng lồ đang trồi từ đáy biển + thanh đếm ngược cảnh báo
+        ctx.fillStyle = `rgba(5, 18, 32, ${(0.45 + prog * 0.32).toFixed(2)})`;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, (46 + prog * 28) * sc, (28 + prog * 18) * sc, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, (48 + prog * 30) * sc, (30 + prog * 19) * sc, 0, 0, Math.PI * 2);
         ctx.fill();
 
         const bw = 148;
@@ -4134,6 +4469,38 @@
         ctx.fillText(warnText, cx, by - 7);
         ctx.restore();
         return;
+      }
+
+      // Trước khi quật xúc tu lên bờ (slamWindupTimer > 0): vẽ bóng xúc tu tối lượn dưới nước nông + bọt nước sủi lên tại điểm sắp đập!
+      if (this.slamWindupTimer > 0) {
+        const sProg = Math.max(0, Math.min(1, 1 - this.slamWindupTimer / Math.max(0.1, this.slamWindupDuration || 1.2)));
+        ctx.save();
+        ctx.lineCap = "round";
+        const slamWave = Math.sin(this.animTime * 11) * 16 * sc;
+        ctx.strokeStyle = "rgba(5, 18, 32, 0.55)";
+        ctx.lineWidth = (24 + sProg * 12) * sc;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + 4);
+        ctx.quadraticCurveTo((cx + sx) * 0.5 + slamWave, (cy + sy) * 0.5 - 12, sx, sy + 4);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(5, 18, 32, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 4, (36 + sProg * 30) * sc, (18 + sProg * 15) * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let b = 0; b < 6; b++) {
+          const ph = (this.animTime * 2.5 + b * 0.31) % 1;
+          const ba = b * 1.05 + this.animTime * 1.4;
+          const bxB = sx + Math.cos(ba) * (16 + b * 6) * sc;
+          const byB = sy + Math.sin(ba) * (9 + b * 3) * sc - ph * 12;
+          ctx.strokeStyle = `rgba(175, 245, 255, ${(0.65 * (1 - ph)).toFixed(2)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(Math.round(bxB), Math.round(byB), 2.5 + ph * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // 2. Thân / Đầu Kraken khổng lồ màu tím mực đậm nửa chìm nửa nổi (phóng to theo sizeScale)

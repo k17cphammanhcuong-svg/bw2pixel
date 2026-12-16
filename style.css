@@ -1519,6 +1519,47 @@ button:focus-visible {
   font-size: 0.76rem;
 }
 
+.apex-endless-box {
+  margin-top: 6px;
+  padding: 8px 9px;
+  background: rgba(20, 26, 30, 0.92);
+  border: 1px solid rgba(114, 232, 247, 0.42);
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apex-endless-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.apex-endless-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #9be8ff;
+}
+
+.apex-endless-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+
+.apex-endless-btn {
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 6px;
+  font-size: 0.71rem;
+  white-space: normal;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.25;
+}
+
 .drawer-body {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -2107,7 +2148,28 @@ button:focus-visible {
   gap: 6px;
 }
 
+.equip-salvage-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.equip-salvage-bar .mythic-btn {
+  padding: 3px 6px;
+  min-height: 26px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.btn-danger-soft {
+  border-color: rgba(255, 118, 96, 0.58) !important;
+  color: #ffb8ac !important;
+}
+
 .equip-inv-cell {
+  position: relative;
   appearance: none;
   height: 50px;
   display: flex;
@@ -2140,6 +2202,15 @@ button:focus-visible {
   font-weight: 700;
   color: var(--imperial-gold);
   line-height: 1;
+}
+
+.equip-inv-cell .eq-cell-lock {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 0.65rem;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .equip-tab-body {
@@ -2206,8 +2277,8 @@ button:focus-visible {
 .equip-inspector {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 12px 13px;
+  gap: 6px;
+  padding: 9px 10px;
   background: rgba(20, 16, 12, 0.94);
   border: 1.5px solid var(--bronze-base);
   border-radius: var(--radius-control);
@@ -2218,28 +2289,28 @@ button:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
 }
 
 .eq-insp-rar {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 700;
   flex-shrink: 0;
 }
 
 .eq-insp-meta {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   color: var(--ink-muted);
 }
 
 .eq-insp-set-notice {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  font-size: 0.76rem;
+  gap: 2px;
+  font-size: 0.73rem;
   font-weight: 600;
-  line-height: 1.38;
-  padding: 6px 9px;
+  line-height: 1.3;
+  padding: 4px 8px;
   border-radius: var(--radius-control);
   background: rgba(24, 20, 15, 0.88);
   border: 1px solid rgba(227, 193, 122, 0.28);
@@ -2259,24 +2330,43 @@ button:focus-visible {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 0.83rem;
-  line-height: 1.35;
+  gap: 3px;
+  font-size: 0.76rem;
+  line-height: 1.28;
   color: #dcf1f7;
 }
 
 .eq-insp-actions {
   display: grid;
-  grid-template-columns: 1fr 1.25fr 1fr;
-  gap: 7px;
-  margin-top: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 2px;
 }
 
 .eq-insp-actions .mythic-btn {
-  min-height: 36px;
-  padding: 5px 7px;
-  font-size: 0.78rem;
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 0.7rem;
   justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eq-insp-actions > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.eq-insp-actions-secondary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1px;
+}
+
+.eq-insp-actions-secondary .mythic-btn {
+  min-height: 27px;
+  padding: 3px 5px;
+  font-size: 0.68rem;
 }
 
 @media (max-width: 960px), (max-height: 540px) {
@@ -4495,13 +4585,36 @@ button:focus-visible {
   .dock-fixed-right .zoom-cluster .mythic-btn,
   #btnWolfUlt {
     width: 104px;
-    min-height: 29px;
-    padding: 3px 6px;
+    min-height: 26px;
+    padding: 2px 6px;
     font-size: 11px;
     line-height: 1.1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .dock-combat-cluster .wolf-skill-stack {
+    width: 104px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .dock-combat-cluster .wolf-mini-skills-row {
+    width: 104px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .command-dock .dock-combat-cluster .wolf-mini-skills-row .mythic-btn.btn-wolf-mini {
+    width: 100%;
+    min-width: 0;
+    min-height: 23px;
+    padding: 2px 3px;
+    font-size: 10px;
+    line-height: 1.05;
   }
 
   .dock-tab-panels {
@@ -5294,6 +5407,50 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   box-shadow: inset 0 1px 0 rgba(255, 220, 200, 0.25), 0 0 10px rgba(255, 118, 82, 0.45);
 }
 
+.wolf-skill-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wolf-mini-skills-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.btn-wolf-mini {
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 5px;
+  font-size: 0.68rem;
+  line-height: 1.05;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-wolf-quake {
+  border-color: rgba(255, 178, 72, 0.58);
+  background: linear-gradient(180deg, rgba(84, 52, 22, 0.95) 0%, rgba(44, 26, 12, 0.96) 100%);
+  color: #ffe9c4;
+}
+
+.btn-wolf-quake.is-ready {
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.28), 0 0 9px rgba(255, 170, 56, 0.46);
+}
+
+.btn-wolf-aegis {
+  border-color: rgba(92, 240, 255, 0.58);
+  background: linear-gradient(180deg, rgba(22, 62, 78, 0.95) 0%, rgba(12, 34, 46, 0.96) 100%);
+  color: #dcfbff;
+}
+
+.btn-wolf-aegis.is-ready {
+  box-shadow: inset 0 1px 0 rgba(210, 252, 255, 0.28), 0 0 9px rgba(92, 240, 255, 0.48);
+}
+
 .blessing-modal-backdrop {
   z-index: 165;
   background: rgba(6, 12, 18, 0.84);
@@ -5953,6 +6110,34 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     font-size: 0.61rem;
     opacity: 0.9;
     font-family: var(--font-num);
+  }
+
+  .dock-combat-cluster .wolf-skill-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 118px;
+  }
+
+  .dock-combat-cluster .wolf-mini-skills-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    width: 100%;
+  }
+
+  .dock-combat-cluster .wolf-mini-skills-row .mythic-btn.btn-wolf-mini {
+    flex-direction: row;
+    min-height: 20px;
+    padding: 2px 4px;
+    font-size: 0.64rem;
+    line-height: 1;
+  }
+
+  .dock-combat-cluster .wolf-skill-stack .btn-lv7-skill {
+    min-height: 22px;
+    padding: 2px 6px;
+    font-size: 0.68rem;
   }
 
   /* Nhãn phím tắt PC (chỉ hiện trên máy tính, tự động giữ nguyên ngay cả khi JS cập nhật innerHTML) */

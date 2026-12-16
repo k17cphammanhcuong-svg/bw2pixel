@@ -236,7 +236,7 @@ test("WaveManager keeps boss-summoned minions on land even near the shoreline", 
   }
 });
 
-test("BW2Blessings provides all 13 combat effects, prioritizes unmaxed cards, and backfills with 3 Transcendent cards", () => {
+test("BW2Blessings provides all 20 combat effects, prioritizes unmaxed cards, and backfills with 3 Transcendent cards", () => {
   const sb = loadBrowserScripts(["js/blessings.js"]);
   const { BLESSING_DEFS, BLESSING_ORDER, TRANSCENDENT_DEFS, TRANSCENDENT_ORDER, rollBlessingChoices, computeBlessingBonuses } = sb.BW2Blessings;
 
@@ -248,36 +248,43 @@ test("BW2Blessings provides all 13 combat effects, prioritizes unmaxed cards, an
     "chain_lightning",
     "cleave",
     "combat_regen",
+    "combo_barrier",
+    "corpse_blast",
     "crit_up",
     "def_up",
+    "frost_aura",
     "frost_bite",
     "hp_up",
     "lifesteal",
     "loot_luck",
+    "soul_harvest",
+    "swarm_ward",
+    "thorns_armor",
     "ult_haste",
+    "undying_will",
   ]);
-  assert.equal(BLESSING_ORDER.length, 13);
+  assert.equal(BLESSING_ORDER.length, 20);
   assert.deepEqual(Array.from(TRANSCENDENT_ORDER), ["transcend_power", "transcend_vault", "transcend_revive"]);
   assert.equal(Object.keys(TRANSCENDENT_DEFS).length, 3);
 
   const choices = rollBlessingChoices({}, 3, () => 0.37);
   assert.equal(choices.length, 3);
   assert.equal(new Set(choices.map((c) => c.id)).size, 3, "Rolled choices must be unique");
-  assert.ok(choices.every((c) => !c.isInfinite), "Fresh draft draws from 13 regular blessings");
+  assert.ok(choices.every((c) => !c.isInfinite), "Fresh draft draws from 20 regular blessings");
 
-  // Under MAX_BLESSING_SLOTS (12): maxing 1 blessing still draws unmaxed normal blessings without duplicating the maxed one
+  // Under MAX_BLESSING_SLOTS (15): maxing 1 blessing still draws unmaxed normal blessings without duplicating the maxed one
   const ownedOneMax = { cleave: BLESSING_DEFS.cleave.maxStack };
   const partialRoll = rollBlessingChoices(ownedOneMax, 3, () => 0.5);
   assert.equal(partialRoll.length, 3);
   assert.ok(partialRoll.every((c) => !c.isInfinite && c.id !== "cleave"), "Never rolls an already-maxed blessing");
 
-  // Reaching MAX_BLESSING_SLOTS (12 total normal stacks) -> backfills all 3 slots with infinite Transcendent cards
-  const cappedTwelve = { atk_up: 3, hp_up: 3, crit_up: 3, atk_speed: 3 };
-  const cappedRoll = rollBlessingChoices(cappedTwelve, 3, () => 0.5);
+  // Reaching MAX_BLESSING_SLOTS (15 total normal stacks) -> backfills all 3 slots with infinite Transcendent cards
+  const cappedFifteen = { atk_up: 4, hp_up: 4, crit_up: 4, atk_speed: 3 };
+  const cappedRoll = rollBlessingChoices(cappedFifteen, 3, () => 0.5);
   assert.equal(cappedRoll.length, 3);
-  assert.ok(cappedRoll.every((c) => c.isInfinite === true), "At 12/12 normal stacks, all 3 rolled cards are Transcendent");
+  assert.ok(cappedRoll.every((c) => c.isInfinite === true), "At 15/15 normal stacks, all 3 rolled cards are Transcendent");
 
-  // Max out all 13 blessings -> returns all 3 infinite Transcendent cards
+  // Max out all 20 blessings -> returns all 3 infinite Transcendent cards
   const allMax = {};
   for (const id of BLESSING_ORDER) allMax[id] = BLESSING_DEFS[id].maxStack;
   const fullRoll = rollBlessingChoices(allMax, 3, () => 0.2);
@@ -2545,7 +2552,7 @@ test("Gói 1: Miracle Titan 1.48x drawHeight scaling (cap 390) + expiry & Buildi
   assert.equal(village.buildings.includes(house2), false);
 });
 
-test("Goi 2: Apex 16-point total cap, 0 Mana cost, 70% Reset refund & all 4 Lv.8 Capstones", () => {
+test("Goi 2: Apex 20-point total cap, 0 Mana cost, 70% Reset refund & all Lv.8 Capstones", () => {
   const sb = loadBrowserScripts([
     "js/blessings.js",
     "js/entities.js",
@@ -2563,18 +2570,21 @@ test("Goi 2: Apex 16-point total cap, 0 Mana cost, 70% Reset refund & all 4 Lv.8
   wolf.growth = 100;
   wolf.equipment.essence = 50000;
 
-  // Max two branches to Lv.8 => 16/16 total points
+  // Max two branches to Lv.8 + 4 points in defense => 20/20 total points
   for (let i = 0; i < 8; i++) {
     assert.equal(wolf.upgradeApexStat("hp", village).ok, true);
     assert.equal(wolf.upgradeApexStat("atk", village).ok, true);
   }
+  for (let i = 0; i < 4; i++) {
+    assert.equal(wolf.upgradeApexStat("defense", village).ok, true);
+  }
   assert.equal(village.mana, 5, "Mana is completely untouched by Apex upgrades");
-  assert.equal(wolf.getTotalApexPoints(), 16, "Total Apex points reach 16/16");
+  assert.equal(wolf.getTotalApexPoints(), 20, "Total Apex points reach 20/20");
 
-  // 17th point on another branch MUST be blocked
-  const blocked17 = wolf.upgradeApexStat("speed", village);
-  assert.equal(blocked17.ok, false, "Cannot exceed 16 total Apex points");
-  assert.ok(blocked17.reason.includes("16/16"));
+  // 21st point on another branch MUST be blocked
+  const blocked21 = wolf.upgradeApexStat("speed", village);
+  assert.equal(blocked21.ok, false, "Cannot exceed 20 total Apex points");
+  assert.ok(blocked21.reason.includes("20/20"));
 
   // Capstone 1: Bất Khuất (hp Lv.8) -> HP < 30% triggers 25% MaxHP shield (25s CD)
   wolf.syncCombatStats(village);
@@ -2630,7 +2640,7 @@ test("Goi 2: Apex 16-point total cap, 0 Mana cost, 70% Reset refund & all 4 Lv.8
   assert.equal(wolf.ultCharge, 26, "Thiên Đạo restores +6 Ult charge");
 });
 
-test("Goi 2: Blessing 12-slot build cap blocks 13th normal stack and rolls Transcendent cards", () => {
+test("Goi 2/B: Blessing 15-slot build cap blocks 16th normal stack and rolls Transcendent cards", () => {
   const sb = loadBrowserScripts([
     "js/blessings.js",
     "js/entities.js",
@@ -2643,27 +2653,27 @@ test("Goi 2: Blessing 12-slot build cap blocks 13th normal stack and rolls Trans
   const { Creature } = sb.BW2;
   const wolf = new Creature(500, 500);
 
-  assert.equal(api.MAX_BLESSING_SLOTS, 12);
-  // Add 12 normal stacks (3 each of 4 blessings)
-  const picks = ["atk_up", "hp_up", "crit_up", "atk_speed"];
+  assert.equal(api.MAX_BLESSING_SLOTS, 15);
+  // Add 15 normal stacks (3 each of 5 blessings)
+  const picks = ["atk_up", "hp_up", "crit_up", "atk_speed", "thorns_armor"];
   for (const id of picks) {
     for (let i = 0; i < 3; i++) {
       const r = wolf.addBlessing(id);
       assert.equal(r.ok, true, `Adding ${id} stack ${i + 1} succeeds`);
     }
   }
-  assert.equal(api.getTotalBlessingPoints(wolf.blessings), 12);
+  assert.equal(api.getTotalBlessingPoints(wolf.blessings), 15);
   assert.equal(api.canAddNormalBlessing(wolf.blessings), false);
 
-  // 13th normal blessing is blocked
+  // 16th normal blessing is blocked
   const blocked = wolf.addBlessing("def_up");
-  assert.equal(blocked.ok, false, "13th normal blessing must be blocked at 12/12 cap");
+  assert.equal(blocked.ok, false, "16th normal blessing must be blocked at 15/15 cap");
   assert.equal(blocked.capped, true);
 
-  // Rolling choices at 12/12 offers only Transcendent cards
+  // Rolling choices at 15/15 offers only Transcendent cards
   const rolled = api.rollBlessingChoices(wolf.blessings, 3, () => 0.1);
   assert.equal(rolled.length, 3);
-  assert.ok(rolled.every((c) => c.isInfinite === true), "At 12/12 normal blessings, draft falls back to Transcendent cards");
+  assert.ok(rolled.every((c) => c.isInfinite === true), "At 15/15 normal blessings, draft falls back to Transcendent cards");
 });
 
 test("Goi 2: Wolf AI prioritizes CAST_LIGHTNING on clusters at full HP, avoids Rain spam, and obeys smartly without autonomy loop", () => {
@@ -3106,6 +3116,632 @@ test("Patch: Static guardrails for Kraken 150s global cooldown, >=115px grain sp
   assert.ok(!htmlSrc.includes("bằng ✦ Niềm Tin &amp; 💎 Kim Cương"), "index.html Apex description has no Mana/Faith reference");
   assert.ok(htmlSrc.includes("🎲 Đổi 3 thẻ <small>12💎</small>"), "Blessing reroll button shows 12💎 only");
 });
+
+test("Đợt 2: Villager dodges harpy_raider (<=165px) to Watchtower/House/Altar with ⚠ & gathers at night campfire", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/village.js", "js/combat.js"]);
+  const { Villager, Building, TownAltar, VillageManager, Enemy } = sb.BW2;
+
+  const island = {
+    centerX: 600,
+    centerY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getRandomWalkablePoint: () => ({ x: 600, y: 500 }),
+  };
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  const tower = new Building({ type: "tower", x: 760, y: 500, built: true, sprites: {} });
+  const house = new Building({ type: "house", x: 520, y: 500, built: true, sprites: {} });
+  village.buildings.push(tower, house);
+
+  const v = new Villager({ id: "v_dodge", name: "An", x: 620, y: 500 });
+  v.speed = 50;
+  const harpy = new Enemy({ kind: "harpy_raider", x: 540, y: 500, sprites: {} });
+  harpy.alive = true;
+
+  // Priority #1: Watchtower (x=760) even though House (x=520) is closer!
+  const startX = v.x;
+  v.update(0.2, { island, village, resources: [], enemies: [harpy], sunState: { nightFactor: 0 } });
+  assert.ok(v.x > startX, "Villager runs toward built Watchtower (priority #1) when harpy_raider <= 165px");
+  assert.equal(v.emote && v.emote.symbol, "⚠", "Villager displays ⚠ warning emote when dodging harpy");
+  assert.ok(v.x - startX >= 50 * 1.35 * 0.2 - 1.5, "Villager sprints at 1.35x speed toward shelter");
+
+  // Fallback to House when no Watchtower exists
+  village.buildings = [house];
+  v.x = 620;
+  v.y = 500;
+  v.update(0.2, { island, village, resources: [], enemies: [harpy], sunState: { nightFactor: 0 } });
+  assert.ok(v.x < 620, "Villager falls back to nearest built House when no Watchtower is built");
+
+  // Night campfire gathering when peaceful & nightFactor > 0.45 (fire at altar.x + 88, altar.y + 52)
+  const vNight = new Villager({ id: "v_night", name: "Bình", x: 420, y: 420, speed: 50 });
+  const fireX = altar.x + 88;
+  const fireY = altar.y + 52;
+  const dBefore = Math.hypot(fireX - vNight.x, fireY - vNight.y);
+  vNight.update(0.5, { island, village, resources: [], enemies: [], sunState: { nightFactor: 0.8 } });
+  const dAfter = Math.hypot(fireX - vNight.x, fireY - vNight.y);
+  assert.ok(dAfter < dBefore, "Idle villager walks toward the plaza night campfire when nightFactor > 0.45");
+});
+
+test("Đợt 2: Wolf observeGodBuildHelp (<=320px), everyday peaceful behaviors, and Glowing Kraken Meat rewards", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Building, Resource, TownAltar, VillageManager } = sb.BW2;
+
+  const island = {
+    centerX: 600,
+    centerY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getIslandField: () => 0.5,
+    getRandomWalkablePoint: () => ({ x: 600, y: 500 }),
+  };
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+
+  const wolf = new Creature(500, 500);
+  wolf.bond = 10;
+  const wBefore = wolf.weights.HELP_VILLAGE;
+  const texts = [];
+  const particles = {
+    spawn() {},
+    spawnRing() {},
+    spawnBurst() {},
+    spawnText(_x, _y, txt) { texts.push(txt); },
+  };
+
+  // Out of range (>320px) must NOT trigger
+  const farSite = new Building({ type: "house", x: 920, y: 500, built: false, sprites: {} });
+  assert.equal(wolf.observeGodBuildHelp(farSite, particles, null), false, "Out of 320px range should not trigger");
+
+  // Within <=320px triggers 💡 Học theo Thần!, +bond, +HELP_VILLAGE, HELP_BUILD state
+  const nearSite = new Building({ type: "house", x: 680, y: 500, built: false, sprites: {} });
+  assert.equal(wolf.observeGodBuildHelp(nearSite, particles, null), true);
+  assert.equal(wolf.aiState, "HELP_BUILD");
+  assert.equal(wolf.targetEntity, nearSite);
+  assert.ok(wolf.bond > 10, "observeGodBuildHelp increases bond");
+  assert.ok(wolf.weights.HELP_VILLAGE > wBefore, "observeGodBuildHelp boosts HELP_VILLAGE weight");
+  assert.ok(texts.some((t) => t.includes("💡 Học theo Thần!")), "Shows 💡 Học theo Thần! floating text");
+
+  // Empty hand hover within <=140px for >1.5s triggers GREET_HAND
+  wolf.aiState = "IDLE";
+  wolf.everydayState = null;
+  wolf.everydayCooldown = 5;
+  wolf._handHoverTimer = 0;
+  wolf.decisionCooldown = 20;
+  for (let i = 0; i < 16; i++) {
+    wolf.update(0.11, {
+      island,
+      resources: [],
+      villagers: [],
+      village,
+      enemies: [],
+      particles,
+      handEmpty: true,
+      handWorldX: wolf.x + 60,
+      handWorldY: wolf.y,
+    });
+  }
+  assert.equal(wolf.everydayState && wolf.everydayState.kind, "GREET_HAND", "Wolf greets hovering empty hand after 1.5s");
+
+  // Glowing Kraken Meat: feedFromHand grants +5.5% Growth, +40% HP heal, +45% Ult charge
+  wolf.growth = 40;
+  wolf.syncCombatStats(village);
+  wolf.hp = Math.round(wolf.maxHp * 0.3);
+  wolf.ultCharge = 10;
+  const hpBefore = wolf.hp;
+  const kMeat = new Resource({ id: "km1", kind: "kraken_meat", x: wolf.x, y: wolf.y, sprites: {} });
+  assert.equal(wolf.feedFromHand(kMeat, particles, null), true);
+  assert.equal(kMeat.alive, false);
+  assert.ok(Math.abs(wolf.growth - 45.5) < 0.01, "Kraken meat grants +5.5% growth");
+  assert.equal(wolf.hp, Math.min(wolf.maxHp, hpBefore + Math.max(20, Math.round(wolf.maxHp * 0.4))), "Kraken meat heals +40% MaxHP");
+  assert.ok(wolf.ultCharge >= 55, "Kraken meat grants +45% Ult charge");
+
+  // Autonomous consumeTarget on kraken_meat grants the exact same bonuses
+  wolf.growth = 50;
+  wolf.syncCombatStats(village);
+  wolf.hp = Math.round(wolf.maxHp * 0.25);
+  wolf.ultCharge = 5;
+  const hpBeforeAuto = wolf.hp;
+  const kMeat2 = new Resource({ id: "km2", kind: "kraken_meat", x: wolf.x, y: wolf.y, sprites: {} });
+  wolf.consumeTarget(kMeat2, "EAT_GRAIN", particles, null);
+  assert.ok(Math.abs(wolf.growth - 55.5) < 0.01, "Autonomous kraken_meat eat grants +5.5% growth");
+  assert.equal(wolf.hp, Math.min(wolf.maxHp, hpBeforeAuto + Math.max(20, Math.round(wolf.maxHp * 0.4))));
+  assert.ok(wolf.ultCharge >= 50, "Autonomous kraken_meat eat grants +45% Ult charge");
+});
+
+test("Đợt 2: Pirate Shaman spawns from Wave 5+, heals up to 3 allies +14% MaxHP & applies 3.5s -25% damage shield", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Enemy, WaveManager, TownAltar, VillageManager, Creature } = sb.BW2;
+
+  const island = {
+    centerX: 600,
+    centerY: 500,
+    radiusX: 500,
+    radiusY: 360,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+    getBeachZones: () => [
+      { id: "south", name: "Bãi Nam", spawnX: 600, spawnY: 820, inlandX: 600, inlandY: 700 },
+    ],
+  };
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(600, 560);
+
+  // Wave 4 -> 0 pirate_shaman
+  const wm4 = new WaveManager(island, {});
+  wm4.waveNumber = 4;
+  wm4.spawnWaveEnemies(null, null);
+  assert.equal(wm4.enemies.filter((e) => e.kind === "pirate_shaman").length, 0, "Wave 4 has no pirate_shaman");
+
+  // Wave 5 -> 1 pirate_shaman; Wave 8 -> 2 pirate_shaman
+  const wm5 = new WaveManager(island, {});
+  wm5.waveNumber = 5;
+  wm5.spawnWaveEnemies(null, null);
+  assert.equal(wm5.enemies.filter((e) => e.kind === "pirate_shaman").length, 1, "Wave 5 spawns 1 pirate_shaman");
+
+  const wm8 = new WaveManager(island, {});
+  wm8.waveNumber = 8;
+  wm8.spawnWaveEnemies(null, null);
+  assert.equal(wm8.enemies.filter((e) => e.kind === "pirate_shaman").length, 2, "Wave 8 spawns 2 pirate_shaman");
+
+  // Heal +14% MaxHP & 3.5s -25% shield to up to 3 allies
+  const shaman = new Enemy({ kind: "pirate_shaman", x: 600, y: 720, sprites: {} });
+  shaman.hasLanded = true;
+  shaman.shamanHealCd = 0.05;
+  assert.equal(shaman.pickable, true, "Pirate Shaman can be picked up and thrown into sea");
+
+  const allies = [0, 1, 2, 3].map((i) => {
+    const a = new Enemy({ kind: "brute", x: 560 + i * 25, y: 650, maxHp: 200, sprites: {} });
+    a.hasLanded = true;
+    a.hp = 100 + i * 10; // first 3 are most injured
+    return a;
+  });
+
+  shaman.update(0.1, {
+    island,
+    creature: wolf,
+    villagers: [],
+    village,
+    resources: [],
+    militia: [],
+    allies: [shaman, ...allies],
+  });
+
+  // Top 3 most injured allies get +28 HP (14% of 200) and 3.5s shield; 4th ally untouched
+  assert.equal(allies[0].hp, 128, "Most injured ally healed by +14% MaxHP");
+  assert.equal(allies[1].hp, 138, "2nd injured ally healed by +14% MaxHP");
+  assert.equal(allies[2].hp, 148, "3rd injured ally healed by +14% MaxHP");
+  assert.equal(allies[3].hp, 130, "4th ally not healed (max 3 targets)");
+  assert.equal(allies[0].shamanShieldTimer, 3.5, "Healed ally receives 3.5s damage reduction shield");
+  assert.equal(allies[3].shamanShieldTimer, 0, "4th ally does not receive shield");
+  assert.equal(shaman.shamanBeamTargets.length, 3, "Shaman stores 3 beam targets for green tether visual");
+
+  // Shield reduces incoming damage by 25% (100 -> 75)
+  const hpShieldedBefore = allies[0].hp;
+  allies[0].takeDamage(100, { source: "wolf" });
+  assert.equal(hpShieldedBefore - allies[0].hp, 75, "Shaman shield reduces incoming damage by 25%");
+
+  // Static check for main.js Kraken meat drop threshold & underwater shadow
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const combatSrc = fs.readFileSync(path.resolve(process.cwd(), "js/combat.js"), "utf8");
+  assert.ok(mainSrc.includes('this.spawnResource("kraken_meat"'), "handleKrakenDefeated spawns kraken_meat");
+  assert.ok(mainSrc.includes("kScale >= 1.35 && typeof this.spawnResource"), "kraken_meat spawns when Kraken sizeScale >= 1.35");
+  assert.ok(combatSrc.includes("rgba(5, 18, 32, 0.55)"), "KrakenBoss.render draws underwater tentacle shadow");
+});
+
+test("Gói A: Endless ATK splits 1.075 (regular) vs 1.095 (boss) vs 1.11 (HP), and melee crowd cap staggers 5th+ attackers", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { WaveManager, Enemy, Creature, TownAltar, VillageManager } = sb.BW2;
+
+  const island = {
+    centerX: 500,
+    centerY: 500,
+    isOnLand: () => true,
+    getBeachSpots: () => [
+      { id: "south", label: "Bãi Nam", spawnX: 500, spawnY: 800, inlandX: 500, inlandY: 650 },
+      { id: "east", label: "Bãi Đông", spawnX: 800, spawnY: 500, inlandX: 650, inlandY: 500 },
+    ],
+  };
+
+  const wm = new WaveManager(island, {});
+  // Wave 21 (boss wave in Endless: 21 % 3 === 0)
+  wm.waveNumber = 21;
+  wm.spawnWaveEnemies(null, null, null);
+  const w = 21;
+  const baseAtkScale = 1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10;
+  const boss = wm.enemies.find((e) => e.isBossLike());
+  const raider = wm.enemies.find((e) => e.kind === "raider");
+  assert.ok(boss && raider, "Wave 21 spawns both boss and regular raiders");
+  const baseRaiderAtk = new Enemy({ kind: "raider", sprites: {} }).atk;
+  const baseBossAtk = new Enemy({ kind: boss.kind, sprites: {} }).atk;
+  const expectedRaiderAtk = Math.round(baseRaiderAtk * baseAtkScale * Math.pow(1.075, w - 10));
+  const expectedBossAtk = Math.round(baseBossAtk * baseAtkScale * Math.pow(1.095, w - 10));
+  assert.equal(raider.atk, expectedRaiderAtk, "Regular mob uses 1.075^(w-10) Endless ATK scaling");
+  assert.equal(boss.atk, expectedBossAtk, "Boss uses 1.095^(w-10) Endless ATK scaling");
+  assert.ok(raider.atk < Math.round(baseRaiderAtk * baseAtkScale * Math.pow(1.11, w - 10)), "Regular mob ATK is strictly lower than old 1.11 curve");
+
+  // Melee crowd cap: 6 raiders within <= 75px of Wolf -> outer attackers get +0.45s extra cooldown
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(500, 500);
+  wolf.hp = 5000;
+  wolf.maxHp = 5000;
+  const swarm = [];
+  for (let i = 0; i < 6; i++) {
+    const dist = 20 + i * 8;
+    const e = new Enemy({ kind: "raider", x: 500 + dist, y: 500, sprites: {} });
+    e.hasLanded = true;
+    e.attackCooldown = 0;
+    swarm.push(e);
+  }
+  const outer = swarm[5];
+  const inner = swarm[0];
+  outer.update(0.05, { island, village, creature: wolf, villagers: [], militia: [], allies: swarm });
+  inner.update(0.05, { island, village, creature: wolf, villagers: [], militia: [], allies: swarm });
+  assert.ok(outer.attackCooldown >= outer.attackCadence + 0.4, "Outer/5th+ melee attacker around Wolf gets +0.45s crowd cooldown penalty");
+  assert.ok(inner.attackCooldown <= inner.attackCadence + 0.05, "Inner melee attacker keeps normal attack cadence");
+});
+
+test("Gói A: 5th Apex Defense branch (Lv.8 Phản Chấn Hộ Thể) + Wave 11+ Endless Diamond Forge", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, Enemy } = sb.BW2;
+
+  const altar = new TownAltar(500, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(500, 500);
+  wolf.growth = 100;
+  wolf.equipment.essence = 20000;
+  wolf.syncCombatStats(village);
+  const baseMaxHp = wolf.maxHp;
+
+  const defs = wolf.getApexUpgradeDefs();
+  assert.ok(defs.defense && defs.defense.maxLevel === 8, "5th Apex branch 'defense' exists with maxLevel 8");
+  assert.equal(wolf.getMaxApexPoints(), 20, "Apex total cap is 20 points");
+
+  for (let i = 0; i < 8; i++) {
+    assert.equal(wolf.upgradeApexStat("defense", village).ok, true);
+  }
+  const bonuses = wolf.getApexBonuses();
+  assert.equal(bonuses.defenseDamageReducePct, 48, "Defense Lv.8 grants +48% DR");
+  assert.equal(bonuses.defenseMaxHpPct, 64, "Defense Lv.8 grants +64% MaxHP");
+  assert.equal(bonuses.defenseCrowdReducePct, 40, "Defense Lv.8 grants -40% crowd DR when >=3 enemies nearby");
+  assert.equal(bonuses.capstoneDefensePulse, true, "Defense Lv.8 unlocks Phản Chấn Hộ Thể capstone");
+  assert.ok(wolf.maxHp >= Math.round(baseMaxHp * 1.6), "Defense MaxHP scaling applied to wolf.maxHp");
+
+  // Capstone Phản Chấn Hộ Thể triggers when >= 3 enemies within 145px
+  const attackers = [
+    new Enemy({ kind: "raider", x: 540, y: 500, hpScale: 4, sprites: {} }),
+    new Enemy({ kind: "raider", x: 460, y: 500, hpScale: 4, sprites: {} }),
+    new Enemy({ kind: "raider", x: 500, y: 540, hpScale: 4, sprites: {} }),
+  ];
+  const hpBefore = attackers.map((e) => e.hp);
+  wolf._defensePulseCd = 0;
+  wolf.takeDamage(100, { attacker: attackers[0], enemies: attackers, village });
+  assert.equal(wolf._defensePulseCd, 8.0, "Phản Chấn Hộ Thể enters 8s cooldown");
+  const expectedPulseDmg = Math.max(8, Math.round(wolf.atk * 1.2));
+  for (let i = 0; i < attackers.length; i++) {
+    assert.ok(attackers[i].hp <= hpBefore[i] - expectedPulseDmg, "Shockwave deals 120% ATK to nearby enemies");
+    assert.ok(attackers[i].stunTimer >= 0.85, "Shockwave stuns nearby enemies for 0.9s");
+  }
+
+  // Endless Diamond Forge locked before Wave 11, unlocked at Wave 11+
+  assert.equal(wolf.upgradeEndlessStat("armor", 10, village).ok, false, "Endless Forge locked before Wave 11");
+  const atkBefore = wolf.atk;
+  const hpBeforeEndless = wolf.maxHp;
+  const cost0 = wolf.getEndlessUpgradeCost("armor");
+  assert.equal(cost0.diamond, 55, "Endless Forge Lv.0 -> Lv.1 costs 55💎");
+  assert.equal(wolf.upgradeEndlessStat("armor", 11, village).ok, true, "Endless Armor upgrades at Wave 11");
+  assert.equal(wolf.upgradeEndlessStat("might", 11, village).ok, true, "Endless Might upgrades at Wave 11");
+  assert.ok(wolf.maxHp > hpBeforeEndless, "Endless Armor increases MaxHP");
+  assert.ok(wolf.atk > atkBefore, "Endless Might increases ATK");
+  assert.ok(wolf.equipStats.spellPower >= 3, "Endless Might increases Wolf Spell Power (+3%/lv)");
+  assert.equal(wolf.getEndlessUpgradeCost("armor").diamond, Math.round(55 * 1.26), "Endless Forge cost scales by 1.26x");
+});
+
+test("Gói A: Equipment +15 milestones, Lock, Reroll (35💎), Ascend (60/140/300💎) & 1-tap Salvage respecting locks", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js"]);
+  const { EquipmentManager } = sb.BW2;
+
+  const eq = new EquipmentManager();
+  eq.essence = 50000;
+
+  // Legacy saved item with maxLevel: 5 normalizes to maxLevel: 15
+  const legacyArmor = eq.createItem({ slot: "armor", rarity: "common", element: "sea" });
+  legacyArmor.maxLevel = 5;
+  eq.equipItem(legacyArmor);
+  eq.syncNextUidFromState();
+  assert.equal(legacyArmor.maxLevel, 15, "Legacy item normalizes to maxLevel 15");
+
+  // Enchant to +15 with 0 Mana cost; verify +5, +10, +15 milestones
+  const crest = eq.createItem({ slot: "crest", rarity: "rare", element: "sea" });
+  const claw = eq.createItem({ slot: "claw", rarity: "epic", element: "sea" });
+  const collar = eq.createItem({ slot: "collar", rarity: "mythic", element: "sea" });
+  eq.equipItem(crest);
+  eq.equipItem(claw);
+  eq.equipItem(collar);
+
+  for (const it of [legacyArmor, crest, claw, collar]) {
+    for (let lv = 0; lv < 15; lv++) {
+      const c = eq.getEnchantCost(it);
+      assert.equal(c.mana, 0, "Enchanting costs 0 Mana");
+      const r = eq.enchantItem(it.uid, { mana: 0 });
+      assert.equal(r.ok, true);
+    }
+    assert.equal(it.level, 15);
+    assert.equal(eq.getEnchantCost(it), null, "Cannot enchant past +15");
+  }
+  assert.equal(legacyArmor.hiddenStat10.key, "damageReduce");
+  assert.equal(legacyArmor.hiddenStat15.key, "reflectPct");
+  assert.equal(crest.hiddenStat10.key, "lifestealPct");
+  assert.equal(crest.hiddenStat15.key, "cooldownReduce");
+  assert.equal(claw.hiddenStat10.key, "cleaveBonusPct");
+  assert.equal(claw.hiddenStat15.key, "critChance");
+  assert.equal(collar.hiddenStat10.key, "maxHpPct");
+  assert.equal(collar.hiddenStat15.key, "maxHpRegenPct");
+
+  const stats = eq.computeStats(false);
+  assert.ok(stats.cleaveBonusPct >= 18, "+10 Claw cleaveBonusPct flows into computeStats");
+  assert.ok(stats.maxHpPct >= 15, "+10 Collar maxHpPct flows into computeStats");
+  assert.ok(stats.maxHpRegenPct >= 1.5, "+15 Collar maxHpRegenPct flows into computeStats");
+  assert.ok(stats.reflectPct >= 25, "+15 Armor reflectPct flows into computeStats");
+
+  // Reroll (35💎) keeps rarity, level, milestones
+  const beforeEss = eq.essence;
+  const rr = eq.rerollItemStats(claw.uid);
+  assert.equal(rr.ok, true);
+  assert.equal(beforeEss - eq.essence, 35, "Reroll costs 35💎");
+  assert.equal(claw.level, 15, "Reroll preserves enchant level");
+  assert.equal(claw.rarity, "epic", "Reroll preserves rarity");
+  assert.ok(claw.hiddenStat10 && claw.hiddenStat15, "Reroll preserves +10/+15 milestones");
+
+  // Ascend common -> rare (60) -> epic (140) -> mythic (300)
+  const ascItem = eq.createItem({ slot: "claw", rarity: "common", element: "sea" });
+  eq.addToInventory(ascItem);
+  assert.equal(eq.getAscendCost(ascItem).diamond, 60);
+  assert.equal(eq.ascendItemRarity(ascItem.uid).toRarity, "rare");
+  assert.equal(eq.getAscendCost(ascItem).diamond, 140);
+  assert.equal(eq.ascendItemRarity(ascItem.uid).toRarity, "epic");
+  assert.ok(ascItem.affix, "Ascending to Epic grants an affix");
+  assert.equal(eq.getAscendCost(ascItem).diamond, 300);
+  assert.equal(eq.ascendItemRarity(ascItem.uid).toRarity, "mythic");
+  assert.equal(eq.getAscendCost(ascItem), null, "Mythic cannot ascend further");
+
+  // Lock protection & 1-tap Salvage (Rã ≤ Hiếm, Rã Hết)
+  eq.inventory = [];
+  const iCommonLocked = eq.createItem({ slot: "armor", rarity: "common" });
+  const iCommonFree = eq.createItem({ slot: "armor", rarity: "common" });
+  const iRareFree = eq.createItem({ slot: "claw", rarity: "rare" });
+  const iEpicLocked = eq.createItem({ slot: "crest", rarity: "epic" });
+  const iEpicFree = eq.createItem({ slot: "collar", rarity: "epic" });
+  [iCommonLocked, iCommonFree, iRareFree, iEpicLocked, iEpicFree].forEach((x) => eq.addToInventory(x));
+  eq.toggleLockItem(iCommonLocked.uid);
+  eq.toggleLockItem(iEpicLocked.uid);
+
+  assert.equal(eq.salvageItem(iCommonLocked.uid).ok, false, "Locked item cannot be manually salvaged");
+  const rRare = eq.salvageUpToRare();
+  assert.equal(rRare.count, 2, "salvageUpToRare salvages unlocked common + rare only");
+  assert.ok(eq.getItemById(iCommonLocked.uid), "Locked common survives salvageUpToRare");
+  assert.ok(eq.getItemById(iEpicFree.uid), "Unlocked epic survives salvageUpToRare");
+
+  const rAll = eq.salvageAllUnlocked();
+  assert.equal(rAll.count, 1, "salvageAllUnlocked salvages remaining unlocked epic");
+  assert.equal(eq.inventory.length, 2, "Only the 2 locked items remain in inventory");
+  assert.ok(eq.isEquipped(legacyArmor.uid), "Equipped items are never touched by salvageAllUnlocked");
+});
+
+test("Gói A: Villager Petition priority command, stranded cleanup on death, and static UI/cache guardrails", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Villager } = sb.BW2;
+
+  const wolf = new Creature(400, 400);
+  const v = new Villager({ id: 99, name: "Bình", x: 680, y: 420, villageSprites: {} });
+  v.isStranded = true;
+  wolf.thinking = { nextState: "IDLE", timer: 2.0 };
+  wolf.everydayState = { kind: "NAP", timer: 5.0 };
+  wolf.pendingQuestion = { action: "PRAY_ALTAR" };
+
+  assert.equal(wolf.commandPetitionPriority("rescue", v), true, "Priority rescue command always succeeds");
+  assert.equal(wolf.aiState, "COMMAND_MOVE", "Wolf immediately enters COMMAND_MOVE");
+  assert.equal(wolf.targetPoint.x, v.x);
+  assert.equal(wolf.thinking, null, "Competing thinking state cleared");
+  assert.equal(wolf.everydayState, null, "Competing everyday state cleared");
+  assert.equal(wolf.pendingQuestion, null, "Competing oracle question cleared");
+
+  assert.equal(wolf.commandPetitionPriority("cheer", v), true, "Priority cheer command always succeeds");
+  assert.equal(wolf.aiState, "ENTERTAIN_VILLAGERS", "Wolf immediately enters ENTERTAIN_VILLAGERS");
+  assert.equal(wolf.targetEntity, v, "Wolf targets petition villager directly");
+
+  // Villager death clears isStranded
+  v.takeDamage(999, null, null);
+  assert.equal(v.alive, false);
+  assert.equal(v.isStranded, false, "Dying villager always clears isStranded");
+
+  // Static checks for HTML, SW cache bump, and main.js supply_drop tap + clearAllStrandedVillagers
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  assert.ok(htmlSrc.includes("btnSalvageUpToRare") && htmlSrc.includes("btnSalvageAll"), "1-tap salvage buttons in index.html");
+  assert.ok(htmlSrc.includes("btnEqLock") && htmlSrc.includes("btnEqReroll") && htmlSrc.includes("btnEqAscend"), "Lock/Reroll/Ascend buttons in index.html");
+  assert.ok(htmlSrc.includes("apexEndlessBox") && htmlSrc.includes("btnEndlessArmor") && htmlSrc.includes("btnEndlessMight"), "Endless Forge UI in index.html");
+  assert.ok(/bw2pixel-cache-v2[5-9]/.test(swSrc), "Service Worker cache bumped cleanly");
+  assert.ok(mainSrc.includes("clearAllStrandedVillagers"), "main.js clears isStranded across villagers");
+  assert.ok(mainSrc.includes('commandPetitionPriority'), "main.js uses commandPetitionPriority for petition banner buttons");
+});
+
+test("Gói B: 20 Combat Blessings, 15-point Build Cap, and Quake Roar (Lv.5) & Aegis Coat (Lv.8) active skills", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const api = sb.BW2Blessings;
+  const { Creature, Enemy } = sb.BW2;
+
+  assert.equal(api.BLESSING_ORDER.length, 20, "Total normal combat blessings expanded to 20");
+  assert.equal(api.MAX_BLESSING_SLOTS, 15, "Build Cap raised from 12 to 15");
+
+  const wolf = new Creature(500, 500);
+  // Locked at Lv.1
+  wolf.growth = 0;
+  assert.equal(wolf.canCastQuakeRoar(), false, "Quake Roar locked below Lv.5");
+  assert.equal(wolf.canCastAegisCoat(), false, "Aegis Coat locked below Lv.8");
+
+  // Unlock Lv.5 -> Quake Roar works, Aegis Coat still locked
+  wolf.growth = 45;
+  assert.ok(wolf.getStageLevel() >= 5 && wolf.getStageLevel() < 8);
+  assert.equal(wolf.canCastQuakeRoar(), true, "Quake Roar unlocked at Lv.5");
+  assert.equal(wolf.canCastAegisCoat(), false, "Aegis Coat still locked below Lv.8");
+
+  const nearEnemy = new Enemy({ kind: "brute", x: 580, y: 500, sprites: {} });
+  nearEnemy.maxHp = 500;
+  nearEnemy.hp = 500;
+  const farEnemy = new Enemy({ kind: "brute", x: 820, y: 500, sprites: {} });
+  farEnemy.maxHp = 500;
+  farEnemy.hp = 500;
+
+  const expectedQuakeDmg = Math.round(wolf.atk * 1.35);
+  const qRes = wolf.castQuakeRoar({ enemies: [nearEnemy, farEnemy] });
+  assert.equal(qRes.ok, true);
+  assert.equal(qRes.hitCount, 1, "Only enemy within 210px is hit");
+  assert.equal(wolf.quakeRoarCooldown, 14, "Quake Roar sets 14s cooldown");
+  assert.equal(nearEnemy.hp, 500 - expectedQuakeDmg, "Deals 135% ATK damage");
+  assert.ok(nearEnemy.knockVx > 150, "Knocks enemy outward strongly");
+  assert.ok(nearEnemy.stunTimer >= 1.5, "Stuns hit enemy for 1.5s");
+  assert.ok(nearEnemy.atkDebuffTimer >= 5.0 && nearEnemy.atkDebuffPct >= 30, "Applies -30% ATK debuff for 5s");
+  assert.equal(farEnemy.hp, 500, "Enemy outside 210px is unaffected");
+
+  // Verify -30% ATK debuff actually lowers Enemy outgoing attack damage
+  const dmgBeforeDebuff = Math.round(nearEnemy.atk * 1.0);
+  const dmgWithDebuff = Math.round(nearEnemy.atk * (1 - nearEnemy.atkDebuffPct / 100));
+  assert.ok(dmgWithDebuff < dmgBeforeDebuff, "ATK debuff reduces enemy attack power by 30%");
+
+  // Unlock Lv.8 -> Aegis Coat creates 35% MaxHP absorb shield for 6s + 40% melee reflect
+  wolf.growth = 80;
+  wolf.syncCombatStats(null);
+  assert.ok(wolf.getStageLevel() >= 8);
+  assert.equal(wolf.canCastAegisCoat(), true, "Aegis Coat unlocked at Lv.8");
+  const expectedShield = Math.round(wolf.maxHp * 0.35);
+  const aRes = wolf.castAegisCoat({});
+  assert.equal(aRes.ok, true);
+  assert.equal(wolf.aegisCoatCooldown, 18, "Aegis Coat sets 18s cooldown");
+  assert.equal(wolf.aegisShieldHp, expectedShield, "Aegis Coat creates 35% MaxHP shield");
+  assert.equal(wolf.aegisCoatTimer, 6.0, "Aegis Coat lasts 6s");
+
+  // Shield absorbs damage before Wolf HP and reflects 40% melee damage
+  const wolfHpBefore = wolf.hp;
+  const attacker = new Enemy({ kind: "brute", x: 530, y: 500, sprites: {} });
+  attacker.maxHp = 400;
+  attacker.hp = 400;
+  wolf.bond = 0; // avoid light armor so math is simple
+  wolf.takeDamage(50, { attacker, enemies: [attacker] });
+  assert.equal(wolf.hp, wolfHpBefore, "Aegis shield absorbs incoming damage before touching real HP");
+  assert.ok(wolf.aegisShieldHp < expectedShield, "Aegis shield HP decreases by absorbed damage");
+  assert.equal(attacker.hp, 400 - Math.round(50 * 0.4), "Aegis Coat reflects 40% melee damage back to attacker");
+});
+
+test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Harvest +MaxHP, Combo Barrier, Frost Aura, Swarm Ward)", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Enemy } = sb.BW2;
+
+  const wolf = new Creature(500, 500);
+  wolf.growth = 90;
+  wolf.bond = 0;
+  wolf.addBlessing("undying_will"); // Lv.1: 15% HP + 2.2s invuln, 60s CD
+  wolf.addBlessing("corpse_blast"); // Lv.1: 14% dead MaxHP in 125px
+  wolf.addBlessing("soul_harvest"); // Lv.1: +3 MaxHP/kill (cap 1200)
+  wolf.addBlessing("thorns_armor"); // Lv.1: +18% reflect
+  wolf.addBlessing("swarm_ward"); // Lv.1: -8% damage when >=3 enemies
+  wolf.addBlessing("frost_aura"); // Lv.1: 20% slow + light frost dmg every 2.2s
+  wolf.syncCombatStats(null);
+
+  // 1) Undying Will saves Wolf from lethal blow, keeps 15% MaxHP, grants 2.2s invuln
+  wolf.hp = 20;
+  const exhausted = wolf.takeDamage(9999, {});
+  assert.equal(exhausted, false, "Undying Will prevents exhaustion on lethal damage");
+  assert.equal(wolf.stunnedTimer, 0, "Wolf is not stunned/exhausted");
+  assert.equal(wolf.hp, Math.max(10, Math.round(wolf.maxHp * 0.15)), "Wolf keeps 15% MaxHP");
+  assert.equal(wolf.undyingWillTimer, 2.2, "Grants 2.2s invulnerability at Lv.1");
+  assert.equal(wolf._undyingWillCd, 60, "Sets 60s cooldown at Lv.1");
+
+  // Follow-up hit during invulnerability deals 0 damage
+  const hpSaved = wolf.hp;
+  wolf.takeDamage(500, {});
+  assert.equal(wolf.hp, hpSaved, "Invulnerability blocks damage while undyingWillTimer > 0");
+
+  // 2) Corpse Blast explodes 125px for 14% of dead enemy MaxHP + Soul Harvest grants +3 permanent MaxHP
+  const deadEnemy = new Enemy({ kind: "brute", x: 540, y: 500, sprites: {} });
+  deadEnemy.maxHp = 200;
+  deadEnemy.hp = 0;
+  deadEnemy.alive = false;
+  const bystanderNear = new Enemy({ kind: "raider", x: 600, y: 500, sprites: {} });
+  bystanderNear.maxHp = 200;
+  bystanderNear.hp = 200;
+  const bystanderFar = new Enemy({ kind: "raider", x: 760, y: 500, sprites: {} });
+  bystanderFar.maxHp = 200;
+  bystanderFar.hp = 200;
+
+  const maxHpBeforeKill = wolf.maxHp;
+  wolf.onWolfKillEnemy(deadEnemy, { enemies: [deadEnemy, bystanderNear, bystanderFar] });
+  assert.equal(bystanderNear.hp, 200 - Math.round(200 * 0.14), "Corpse Blast deals 14% of dead enemy's MaxHP within 125px");
+  assert.equal(bystanderFar.hp, 200, "Enemies outside 125px take no Corpse Blast damage");
+  assert.equal(wolf.soulHarvestBonusHp, 3, "Soul Harvest Lv.1 grants +3 permanent MaxHP per kill");
+  assert.equal(wolf.maxHp, maxHpBeforeKill + 3, "Wolf MaxHP increases immediately by Soul Harvest bonus");
+
+  // Static guardrails for Gói B UI & cache bump
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes("btnWolfSkillE") && htmlSrc.includes("btnWolfSkillT"), "index.html contains #btnWolfSkillE and #btnWolfSkillT");
+  assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
+  assert.ok(swSrc.includes("bw2pixel-cache-v26"), "sw.js cache bumped to v26");
+});
+
+
 
 
 

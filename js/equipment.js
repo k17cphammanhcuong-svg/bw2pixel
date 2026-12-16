@@ -328,7 +328,7 @@
       this.firstBossDropped = false;
     }
 
-    /** Đồng bộ bộ đếm UID sau khi nạp bản lưu để tránh trùng lặp UID trang bị mới */
+    /** Đồng bộ bộ đếm UID sau khi nạp bản lưu & chuẩn hóa đồ cũ lên trần +15 */
     syncNextUidFromState() {
       let maxNum = nextItemUid;
       const scan = (item) => {
@@ -337,6 +337,14 @@
         if (m) {
           const n = parseInt(m[1], 10);
           if (Number.isFinite(n) && n >= maxNum) maxNum = n + 1;
+        }
+        if (!item.maxLevel || item.maxLevel < 15) item.maxLevel = 15;
+        item.locked = Boolean(item.locked);
+        if (item.level >= 10 && !item.hiddenStat10) {
+          item.hiddenStat10 = this.getMilestoneStat(item.slot, 10);
+        }
+        if (item.level >= 15 && !item.hiddenStat15) {
+          item.hiddenStat15 = this.getMilestoneStat(item.slot, 15);
         }
       };
       for (const slot of SLOT_ORDER) {
@@ -354,32 +362,40 @@
       }
     }
 
-    getItemById(uid) {
-      for (const slot of SLOT_ORDER) {
-        if (this.equipped[slot] && this.equipped[slot].uid === uid) return this.equipped[slot];
+    getMilestoneStat(slot, tier) {
+      if (tier === 5) {
+        const pool5 = {
+          armor: { key: "maxHp", value: 45, label: "Dòng Ẩn +5: +45 HP tối đa" },
+          crest: { key: "spellPower", value: 18, label: "Dòng Ẩn +5: +18% Uy lực Phép" },
+          claw: { key: "atk", value: 12, label: "Dòng Ẩn +5: +12 ATK" },
+          collar: { key: "speedBonus", value: 12, label: "Dòng Ẩn +5: +12% Tốc độ chạy" },
+        };
+        return pool5[slot] ? Object.assign({}, pool5[slot]) : null;
       }
-      return this.inventory.find((it) => it.uid === uid) || null;
+      if (tier === 10) {
+        const pool10 = {
+          armor: { key: "damageReduce", value: 12, label: "Đột Phá +10: +12% Giảm ST" },
+          crest: { key: "lifestealPct", value: 10, label: "Đột Phá +10: +10% Hút Máu" },
+          claw: { key: "cleaveBonusPct", value: 18, label: "Đột Phá +10: +18% ST Đánh Lan" },
+          collar: { key: "maxHpPct", value: 15, label: "Đột Phá +10: +15% MaxHP" },
+        };
+        return pool10[slot] ? Object.assign({}, pool10[slot]) : null;
+      }
+      if (tier === 15) {
+        const pool15 = {
+          armor: { key: "reflectPct", value: 25, label: "Thần Khí +15: Phản 25% ST cận chiến" },
+          crest: { key: "cooldownReduce", value: 12, label: "Thần Khí +15: -12% Hồi chiêu kỹ năng" },
+          claw: { key: "critChance", value: 20, label: "Thần Khí +15: +20% Chí Mạng" },
+          collar: { key: "maxHpRegenPct", value: 1.5, label: "Thần Khí +15: Hồi 1.5% MaxHP/giây" },
+        };
+        return pool15[slot] ? Object.assign({}, pool15[slot]) : null;
+      }
+      return null;
     }
 
-    isEquipped(uid) {
-      return SLOT_ORDER.some((s) => this.equipped[s] && this.equipped[s].uid === uid);
-    }
-
-    getItemDisplayName(item, isEvil = false) {
-      if (!item) return "";
-      const base = isEvil ? item.baseEvil : item.baseGood;
-      return item.level > 0 ? `${base} +${item.level}` : base;
-    }
-
-    createItem({ slot = null, rarity = "common", element = null, setId = null } = {}) {
-      const chosenSlot = slot || pickRandom(SLOT_ORDER);
-      const chosenRarity = RARITIES[rarity] ? rarity : "common";
-      const tplList = ITEM_TEMPLATES[chosenSlot][chosenRarity];
-      const tpl = pickRandom(tplList);
-      const chosenElement = element || pickRandom(["light", "flame", "sea"]);
-      const mult = RARITIES[chosenRarity].statMult;
+    rollBaseStats(chosenSlot, chosenRarity) {
+      const mult = (RARITIES[chosenRarity] || RARITIES.common).statMult;
       const roll = () => 0.9 + Math.random() * 0.22;
-
       const stats = {};
       if (chosenSlot === "armor") {
         stats.maxHp = Math.round((26 + Math.random() * 14) * mult * roll());
@@ -414,30 +430,58 @@
           stats.energyRegen = Math.round((1.5 + Math.random() * 1.2) * 10) / 10;
         }
       }
+      return stats;
+    }
+
+    pickAffixForSlot(chosenSlot) {
+      const affixPool = {
+        armor: [
+          { id: "low_hp_shield", label: "Khiên Hộ Mệnh: Giảm thêm 20% sát thương khi HP < 40%" },
+          { id: "thorns", label: "Gai Phản Đòn: Phản lại 12% sát thương cận chiến" },
+        ],
+        crest: [
+          { id: "rain_heal", label: "Mưa Thánh: Phép Mưa hồi +28 HP cho Sói & dân làng" },
+          { id: "lightning_chain", label: "Sét Lan: Phép Sét giật lan thêm 2 kẻ địch gần" },
+        ],
+        claw: [
+          { id: "lifesteal", label: "Hút Sinh Lực: Đòn cắn hồi 8% sát thương gây ra" },
+          { id: "heavy_knock", label: "Cuồng Lực: Tăng 40% đẩy lùi & +10% choáng" },
+        ],
+        collar: [
+          { id: "swift_hunt", label: "Thần Hành: Tăng 12% tốc độ đánh khi truy kích" },
+          { id: "sea_luck", label: "Phúc Hải Thần: +15% Kim Cương khi phân giải" },
+        ],
+      };
+      return affixPool[chosenSlot] ? pickRandom(affixPool[chosenSlot]) : null;
+    }
+
+    getItemById(uid) {
+      for (const slot of SLOT_ORDER) {
+        if (this.equipped[slot] && this.equipped[slot].uid === uid) return this.equipped[slot];
+      }
+      return this.inventory.find((it) => it.uid === uid) || null;
+    }
+
+    isEquipped(uid) {
+      return SLOT_ORDER.some((s) => this.equipped[s] && this.equipped[s].uid === uid);
+    }
+
+    getItemDisplayName(item, isEvil = false) {
+      if (!item) return "";
+      const base = isEvil ? item.baseEvil : item.baseGood;
+      return item.level > 0 ? `${base} +${item.level}` : base;
+    }
+
+    createItem({ slot = null, rarity = "common", element = null, setId = null } = {}) {
+      const chosenSlot = slot || pickRandom(SLOT_ORDER);
+      const chosenRarity = RARITIES[rarity] ? rarity : "common";
+      const tplList = ITEM_TEMPLATES[chosenSlot][chosenRarity];
+      const tpl = pickRandom(tplList);
+      const chosenElement = element || pickRandom(["light", "flame", "sea"]);
+      const stats = this.rollBaseStats(chosenSlot, chosenRarity);
 
       // Hiệu ứng đặc biệt cho Sử Thi & Thần Thoại
-      let affix = null;
-      if (chosenRarity === "epic" || chosenRarity === "mythic") {
-        const affixPool = {
-          armor: [
-            { id: "low_hp_shield", label: "Khiên Hộ Mệnh: Giảm thêm 20% sát thương khi HP < 40%" },
-            { id: "thorns", label: "Gai Phản Đòn: Phản lại 12% sát thương cận chiến" },
-          ],
-          crest: [
-            { id: "rain_heal", label: "Mưa Thánh: Phép Mưa hồi +28 HP cho Sói & dân làng" },
-            { id: "lightning_chain", label: "Sét Lan: Phép Sét giật lan thêm 2 kẻ địch gần" },
-          ],
-          claw: [
-            { id: "lifesteal", label: "Hút Sinh Lực: Đòn cắn hồi 8% sát thương gây ra" },
-            { id: "heavy_knock", label: "Cuồng Lực: Tăng 40% đẩy lùi & +10% choáng" },
-          ],
-          collar: [
-            { id: "swift_hunt", label: "Thần Hành: Tăng 12% tốc độ đánh khi truy kích" },
-            { id: "sea_luck", label: "Phúc Hải Thần: +15% Kim Cương khi phân giải" },
-          ],
-        };
-        affix = pickRandom(affixPool[chosenSlot]);
-      }
+      const affix = chosenRarity === "epic" || chosenRarity === "mythic" ? this.pickAffixForSlot(chosenSlot) : null;
 
       return {
         uid: `eq_${nextItemUid++}_${Math.random().toString(36).slice(2, 5)}`,
@@ -448,10 +492,13 @@
         baseEvil: tpl.baseEvil,
         setId: setId || tpl.setId || null,
         level: 0,
-        maxLevel: 5,
+        maxLevel: 15,
+        locked: false,
         stats,
         affix,
         hiddenStat: null, // Mở khóa ở +5
+        hiddenStat10: null, // Mở khóa ở +10
+        hiddenStat15: null, // Mở khóa ở +15 (Thần Khí)
       };
     }
 
@@ -594,8 +641,8 @@
         if (!this.selectedItemId) this.selectedItemId = item.uid;
         return { stored: true, salvagedEssence: 0 };
       }
-      // Kho đầy -> tự phân giải món Thường cũ nhất hoặc chính món mới
-      const commonIdx = this.inventory.findIndex((it) => it.rarity === "common");
+      // Kho đầy -> tự phân giải món Thường chưa khóa cũ nhất hoặc chính món mới
+      const commonIdx = this.inventory.findIndex((it) => it.rarity === "common" && !it.locked);
       if (commonIdx >= 0 && item.rarity !== "common") {
         const removed = this.inventory.splice(commonIdx, 1)[0];
         const gained = this.getSalvageValue(removed);
@@ -644,6 +691,9 @@
     salvageItem(uid) {
       const idx = this.inventory.findIndex((it) => it.uid === uid);
       if (idx < 0) return { ok: false, essence: 0, reason: "Không thể phân giải đồ đang mặc!" };
+      if (this.inventory[idx].locked) {
+        return { ok: false, essence: 0, reason: "Trang bị đang khóa 🔒 — mở khóa trước khi rã!" };
+      }
       const item = this.inventory.splice(idx, 1)[0];
       const gained = this.getSalvageValue(item);
       this.essence += gained;
@@ -657,7 +707,7 @@
       let count = 0;
       let totalEssence = 0;
       for (let i = this.inventory.length - 1; i >= 0; i--) {
-        if (this.inventory[i].rarity === "common") {
+        if (this.inventory[i].rarity === "common" && !this.inventory[i].locked) {
           const item = this.inventory.splice(i, 1)[0];
           totalEssence += this.getSalvageValue(item);
           count += 1;
@@ -670,52 +720,172 @@
       return { count, essence: totalEssence };
     }
 
+    /** Rã 1 chạm toàn bộ đồ Thường + Hiếm chưa khóa trong kho */
+    salvageUpToRare() {
+      let count = 0;
+      let totalEssence = 0;
+      for (let i = this.inventory.length - 1; i >= 0; i--) {
+        const it = this.inventory[i];
+        if (!it || it.locked) continue;
+        if (it.rarity === "common" || it.rarity === "rare") {
+          this.inventory.splice(i, 1);
+          totalEssence += this.getSalvageValue(it);
+          count += 1;
+        }
+      }
+      this.essence += totalEssence;
+      if (this.selectedItemId && !this.getItemById(this.selectedItemId)) {
+        this.selectedItemId = this.inventory[0]?.uid || null;
+      }
+      return { count, essence: totalEssence };
+    }
+
+    /** Rã 1 chạm toàn bộ trang bị chưa khóa trong kho (không đụng đồ đang mặc hoặc đang khóa) */
+    salvageAllUnlocked() {
+      let count = 0;
+      let totalEssence = 0;
+      for (let i = this.inventory.length - 1; i >= 0; i--) {
+        const it = this.inventory[i];
+        if (!it || it.locked) continue;
+        this.inventory.splice(i, 1);
+        totalEssence += this.getSalvageValue(it);
+        count += 1;
+      }
+      this.essence += totalEssence;
+      if (this.selectedItemId && !this.getItemById(this.selectedItemId)) {
+        this.selectedItemId = this.inventory[0]?.uid || null;
+      }
+      return { count, essence: totalEssence };
+    }
+
+    toggleLockItem(uid) {
+      const item = this.getItemById(uid);
+      if (!item) return { ok: false, reason: "Không tìm thấy trang bị." };
+      item.locked = !item.locked;
+      return { ok: true, item, locked: item.locked };
+    }
+
+    getRerollCost() {
+      return { diamond: 35 };
+    }
+
+    /** Tẩy Dòng (35💎): roll lại chỉ số cơ bản ngẫu nhiên, giữ nguyên phẩm chất, slot, bộ, cấp & mốc đột phá */
+    rerollItemStats(uid) {
+      const item = this.getItemById(uid);
+      if (!item) return { ok: false, reason: "Không tìm thấy trang bị." };
+      const cost = this.getRerollCost().diamond;
+      if (this.essence < cost) {
+        return { ok: false, reason: `Thiếu Kim Cương (${this.essence}/${cost}💎)` };
+      }
+      this.essence -= cost;
+      const newStats = this.rollBaseStats(item.slot, item.rarity);
+      item.stats = newStats;
+      return { ok: true, item, cost };
+    }
+
+    getAscendCost(item) {
+      if (!item) return null;
+      const map = {
+        common: { nextRarity: "rare", diamond: 60 },
+        rare: { nextRarity: "epic", diamond: 140 },
+        epic: { nextRarity: "mythic", diamond: 300 },
+      };
+      return map[item.rarity] || null;
+    }
+
+    /** Thăng Phẩm: Thường -> Hiếm (60💎) -> Sử Thi (140💎) -> Thần Thoại (300💎) */
+    ascendItemRarity(uid) {
+      const item = this.getItemById(uid);
+      if (!item) return { ok: false, reason: "Không tìm thấy trang bị." };
+      const plan = this.getAscendCost(item);
+      if (!plan) return { ok: false, reason: "Đã đạt phẩm chất tối đa (Thần Thoại)!" };
+      if (this.essence < plan.diamond) {
+        return { ok: false, reason: `Thiếu Kim Cương (${this.essence}/${plan.diamond}💎)` };
+      }
+      const prevRarity = item.rarity;
+      const nextRarity = plan.nextRarity;
+      this.essence -= plan.diamond;
+      item.rarity = nextRarity;
+
+      const prevMult = (RARITIES[prevRarity] || RARITIES.common).statMult;
+      const nextMult = (RARITIES[nextRarity] || RARITIES.mythic).statMult;
+      const ratio = nextMult / Math.max(0.5, prevMult);
+      const rolled = this.rollBaseStats(item.slot, nextRarity);
+      const curStats = item.stats || {};
+      const merged = {};
+      for (const [k, v] of Object.entries(curStats)) {
+        if (k === "damageReduce" || k === "hpRegen" || k === "energyRegen") {
+          merged[k] = Math.round(v * ratio * 10) / 10;
+        } else {
+          merged[k] = Math.max(1, Math.round(v * ratio));
+        }
+      }
+      for (const [k, v] of Object.entries(rolled)) {
+        if (merged[k] === undefined) merged[k] = v;
+      }
+      if (merged.damageReduce) merged.damageReduce = Math.min(28, merged.damageReduce);
+      if (merged.cooldownReduce) merged.cooldownReduce = Math.min(36, merged.cooldownReduce);
+      if (merged.critChance) merged.critChance = Math.min(35, merged.critChance);
+      item.stats = merged;
+
+      if ((nextRarity === "epic" || nextRarity === "mythic") && !item.affix) {
+        item.affix = this.pickAffixForSlot(item.slot);
+      }
+      if (!item.maxLevel || item.maxLevel < 15) item.maxLevel = 15;
+      return { ok: true, item, fromRarity: prevRarity, toRarity: nextRarity, cost: plan.diamond };
+    }
+
     getEnchantCost(item) {
-      if (!item || item.level >= item.maxLevel) return null;
+      if (!item) return null;
+      const maxLv = Math.max(15, item.maxLevel || 15);
+      if (item.level >= maxLv) return null;
       const rarityFactor = item.rarity === "mythic" ? 2.0 : item.rarity === "epic" ? 1.5 : item.rarity === "rare" ? 1.2 : 1.0;
       const nextLv = item.level + 1;
+      const baseCost = 10 + nextLv * 7 + Math.max(0, nextLv - 5) * 4 + Math.max(0, nextLv - 10) * 8;
       return {
-        essence: Math.round((8 + nextLv * 7) * rarityFactor),
-        mana: Math.round((10 + nextLv * 6) * rarityFactor),
+        essence: Math.round(baseCost * rarityFactor),
+        mana: 0,
       };
     }
 
     enchantItem(uid, village) {
       const item = this.getItemById(uid);
       if (!item) return { ok: false, reason: "Không tìm thấy trang bị." };
-      if (item.level >= item.maxLevel) return { ok: false, reason: "Đã đạt cấp tối đa +5!" };
+      if (!item.maxLevel || item.maxLevel < 15) item.maxLevel = 15;
+      if (item.level >= item.maxLevel) return { ok: false, reason: `Đã đạt cấp tối đa +${item.maxLevel}!` };
       const cost = this.getEnchantCost(item);
       if (this.essence < cost.essence) {
-        return { ok: false, reason: `Thiếu Kim Cương (${this.essence}/${cost.essence})` };
-      }
-      if (village && village.mana < cost.mana) {
-        return { ok: false, reason: `Thiếu Niềm Tin (${Math.floor(village.mana)}/${cost.mana})` };
+        return { ok: false, reason: `Thiếu Kim Cương (${this.essence}/${cost.essence}💎)` };
       }
 
       this.essence -= cost.essence;
-      if (village) village.mana = Math.max(0, village.mana - cost.mana);
       item.level += 1;
 
-      // Mở khóa Dòng Ẩn khi đạt +5!
+      // Mở khóa 3 mốc đột phá: +5 (Dòng Ẩn), +10 (Đột Phá), +15 (Thần Khí)
       let unlockedHidden = false;
+      let unlockedMilestone = 0;
       if (item.level === 5 && !item.hiddenStat) {
         unlockedHidden = true;
-        const hiddenPool = {
-          armor: { key: "maxHp", value: 45, label: "Dòng Ẩn +5: +45 HP tối đa" },
-          crest: { key: "spellPower", value: 18, label: "Dòng Ẩn +5: +18% Uy lực Phép" },
-          claw: { key: "atk", value: 12, label: "Dòng Ẩn +5: +12 ATK" },
-          collar: { key: "speedBonus", value: 12, label: "Dòng Ẩn +5: +12% Tốc độ chạy" },
-        };
-        item.hiddenStat = hiddenPool[item.slot];
+        unlockedMilestone = 5;
+        item.hiddenStat = this.getMilestoneStat(item.slot, 5);
+      } else if (item.level === 10 && !item.hiddenStat10) {
+        unlockedHidden = true;
+        unlockedMilestone = 10;
+        item.hiddenStat10 = this.getMilestoneStat(item.slot, 10);
+      } else if (item.level === 15 && !item.hiddenStat15) {
+        unlockedHidden = true;
+        unlockedMilestone = 15;
+        item.hiddenStat15 = this.getMilestoneStat(item.slot, 15);
       }
 
-      return { ok: true, item, unlockedHidden };
+      return { ok: true, item, unlockedHidden, unlockedMilestone };
     }
 
     /** Tính tổng chỉ số cộng thêm + hiệu ứng cộng hưởng Thiện/Ác + Hiệu ứng Bộ 2/4 món */
     computeStats(isEvil = false) {
       const total = {
         maxHp: 0,
+        maxHpPct: 0,
         atk: 0,
         damageReduce: 0,
         reflectPct: 0,
@@ -724,8 +894,10 @@
         spellRadius: 0,
         critChance: 0,
         lifestealPct: 0,
+        cleaveBonusPct: 0,
         speedBonus: 0,
         hpRegen: 0,
+        maxHpRegenPct: 0,
         energyRegen: 0,
         affixes: new Set(),
         setCounts: { ocean_god: 0, war_wolf: 0 },
@@ -760,8 +932,10 @@
         if (s.hpRegen) total.hpRegen += s.hpRegen * mult;
         if (s.energyRegen) total.energyRegen += s.energyRegen * mult;
 
-        if (item.hiddenStat) {
-          total[item.hiddenStat.key] = (total[item.hiddenStat.key] || 0) + item.hiddenStat.value;
+        for (const ms of [item.hiddenStat, item.hiddenStat10, item.hiddenStat15]) {
+          if (ms && ms.key) {
+            total[ms.key] = (total[ms.key] || 0) + ms.value;
+          }
         }
         if (item.affix) {
           total.affixes.add(item.affix.id);
@@ -790,10 +964,10 @@
         total.hasWarWolf4 = true;
       }
 
-      total.damageReduce = Math.min(48, Math.round(total.damageReduce));
-      total.cooldownReduce = Math.min(45, Math.round(total.cooldownReduce));
-      total.critChance = Math.min(55, Math.round(total.critChance));
-      total.speedBonus = Math.min(45, Math.round(total.speedBonus));
+      total.damageReduce = Math.min(58, Math.round(total.damageReduce));
+      total.cooldownReduce = Math.min(52, Math.round(total.cooldownReduce));
+      total.critChance = Math.min(75, Math.round(total.critChance));
+      total.speedBonus = Math.min(48, Math.round(total.speedBonus));
       if (total.affixes.has("lifesteal")) total.lifestealPct += 8;
       if (total.affixes.has("thorns")) total.reflectPct += 12;
 
@@ -821,11 +995,13 @@
       if (s.energyRegen) lines.push(`+${(s.energyRegen * mult).toFixed(1)} Thể lực/giây`);
       if (item.affix) lines.push(`✦ ${item.affix.label}`);
       if (item.hiddenStat) lines.push(`★ ${item.hiddenStat.label}`);
+      if (item.hiddenStat10) lines.push(`★★ ${item.hiddenStat10.label}`);
+      if (item.hiddenStat15) lines.push(`👑 ${item.hiddenStat15.label}`);
       if (resonance > 1.0) lines.push(`✧ Cộng hưởng ${ELEMENTS[item.element].label} (+20%)`);
       return lines;
     }
 
-    /** Tính bảng chỉ số thực tế của 1 món (đã gồm cộng hưởng bản chất, cấp cường hóa và dòng ẩn +5) */
+    /** Tính bảng chỉ số thực tế của 1 món (đã gồm cộng hưởng bản chất, cấp cường hóa và các mốc +5/+10/+15) */
     getItemEffectiveStats(item, isEvil = false) {
       if (!item) return {};
       const resonance =
@@ -851,9 +1027,11 @@
       if (s.hpRegen) out.hpRegen = rDec(s.hpRegen);
       if (s.energyRegen) out.energyRegen = rDec(s.energyRegen);
 
-      if (item.hiddenStat && item.hiddenStat.key) {
-        const hk = item.hiddenStat.key;
-        out[hk] = Math.round(((out[hk] || 0) + item.hiddenStat.value) * 10) / 10;
+      for (const ms of [item.hiddenStat, item.hiddenStat10, item.hiddenStat15]) {
+        if (ms && ms.key) {
+          const hk = ms.key;
+          out[hk] = Math.round(((out[hk] || 0) + ms.value) * 10) / 10;
+        }
       }
       return out;
     }
@@ -868,18 +1046,21 @@
 
       const statMeta = [
         { key: "maxHp", unit: "", dec: false, fmt: (v) => `+${v} HP tối đa` },
+        { key: "maxHpPct", unit: "%", dec: false, fmt: (v) => `+${v}% MaxHP` },
         { key: "atk", unit: "", dec: false, fmt: (v) => `+${v} Sức mạnh ATK` },
         { key: "def", unit: "", dec: false, fmt: (v) => `+${v} Phòng thủ DEF` },
         { key: "damageReduce", unit: "%", dec: true, fmt: (v) => `-${v.toFixed(1)}% Sát thương nhận` },
         { key: "reflectPct", unit: "%", dec: false, fmt: (v) => `Phản ${v}% sát thương` },
-        { key: "cooldownReduce", unit: "%", dec: false, fmt: (v) => `-${v}% Hồi chiêu phép` },
+        { key: "cooldownReduce", unit: "%", dec: false, fmt: (v) => `-${v}% Hồi chiêu kỹ năng` },
         { key: "spellPower", unit: "%", dec: false, fmt: (v) => `+${v}% Uy lực phép` },
         { key: "spellRadius", unit: "%", dec: false, fmt: (v) => `+${v}% Phạm vi phép` },
         { key: "atkSpeed", unit: "%", dec: false, fmt: (v) => `+${v}% Tốc độ đánh` },
         { key: "critChance", unit: "%", dec: false, fmt: (v) => `+${v}% Tỷ lệ chí mạng` },
         { key: "lifestealPct", unit: "%", dec: false, fmt: (v) => `Hút ${v}% máu khi cắn` },
+        { key: "cleaveBonusPct", unit: "%", dec: false, fmt: (v) => `+${v}% ST Đánh Lan` },
         { key: "speedBonus", unit: "%", dec: false, fmt: (v) => `+${v}% Tốc độ di chuyển` },
         { key: "hpRegen", unit: "", dec: true, fmt: (v) => `+${v.toFixed(1)} HP/giây` },
+        { key: "maxHpRegenPct", unit: "%", dec: true, fmt: (v) => `Hồi ${v.toFixed(1)}% MaxHP/giây` },
         { key: "energyRegen", unit: "", dec: true, fmt: (v) => `+${v.toFixed(1)} Thể lực/giây` },
       ];
 
@@ -907,6 +1088,8 @@
       const extraLines = [];
       if (item.affix) extraLines.push(`✦ ${item.affix.label}`);
       if (item.hiddenStat) extraLines.push(`★ ${item.hiddenStat.label}`);
+      if (item.hiddenStat10) extraLines.push(`★★ ${item.hiddenStat10.label}`);
+      if (item.hiddenStat15) extraLines.push(`👑 ${item.hiddenStat15.label}`);
       if (resonance > 1.0) extraLines.push(`✧ Cộng hưởng ${ELEMENTS[item.element].label} (+20%)`);
 
       // Đếm số món từng bộ trước & sau khi đổi / tháo

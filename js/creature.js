@@ -377,20 +377,42 @@
       this.combatHitCount = 0;
       this.equipVfxTimer = 0;
       this.slamJumpTimer = 0;
-      // Nâng cấp Thần Lực Cự Thú (chỉ mở khóa tại Mức 10 — 100% Trưởng Thành)
+      // Nâng cấp Thần Lực Cự Thú (chỉ mở khóa tại Mức 10 — ≥90% Trưởng Thành)
       this.apexUpgrades = {
         hp: 0,
         atk: 0,
         speed: 0,
         magic: 0,
+        defense: 0,
       };
-      // Cổ Ngữ Chiến Đấu ngẫu nhiên (13 Cổ Ngữ + 3 Thẻ Siêu Việt vô hạn)
+      // Lò Luyện Kim Cương Vô Hạn (mở khóa từ Đợt 11+)
+      this.endlessUpgrades = {
+        armor: 0,
+        might: 0,
+      };
+      // Cổ Ngữ Chiến Đấu ngẫu nhiên (20 Cổ Ngữ + 3 Thẻ Siêu Việt vô hạn)
       this.blessings = {};
       this.infinitePowerStacks = 0;
+      this.soulHarvestBonusHp = 0;
       this.lv7SkillCooldown = 0;
       this.lv7SkillMaxCooldown = 22.0;
+      this.quakeRoarCooldown = 0;
+      this.quakeRoarMaxCooldown = 14.0;
+      this.aegisCoatCooldown = 0;
+      this.aegisCoatMaxCooldown = 18.0;
+      this.aegisCoatTimer = 0;
+      this.aegisShieldHp = 0;
+      this.aegisShieldMaxHp = 0;
+      this.comboShieldHp = 0;
+      this.comboShieldMaxHp = 0;
+      this.comboShieldTimer = 0;
       this.undyingShieldHp = 0;
       this._undyingShieldCd = 0;
+      this.undyingWillTimer = 0;
+      this._undyingWillCd = 0;
+      this._frostAuraTimer = 0;
+      this._defensePulseCd = 0;
+      this._nearbyEnemyCount = 0;
       this.maxHp = 157;
       this.hp = 157;
       this.atk = 21;
@@ -518,6 +540,10 @@
       this.impactFlashes = []; // Lóe sáng va chạm 4 cánh (Impact Flash Star) tại đúng frame chạm đòn
       this.groundCracks = []; // Vết nứt chấn địa + cụm bụi nổ khi tung Heavy Slam / Chí Mạng
       this.idleYawnTimer = 18.0;
+      this.everydayCooldown = 16 + Math.random() * 10;
+      this.everydayState = null; // { kind: "NAP_TREE" | "CHASE_BUTTERFLY" | "GREET_HAND", timer, targetX, targetY, arrived, zTimer }
+      this._handHoverTimer = 0;
+      this._observeBuildCd = 0;
 
       // Khóa chiến đấu tuyệt đối & Động học di chuyển mượt / Thế chiến đấu
       this.waveCombatLock = false;
@@ -744,7 +770,7 @@
     }
 
     getMaxApexPoints() {
-      return 16;
+      return 20;
     }
 
     getApexUpgradeDefs() {
@@ -797,18 +823,30 @@
           baseDiamond: 40,
           maxLevel: 8,
         },
+        defense: {
+          key: "defense",
+          icon: "🛡",
+          name: "Thần Giáp Bất Hoại",
+          perLevelText: "+6% Giảm ST · +8% MaxHP · -5% ST khi bị ≥3 quái vây",
+          capstoneTitle: "Phản Chấn Hộ Thể",
+          capstoneDesc: "Bị đánh khi ≥3 quái quanh 145px → đẩy lùi, 120% ATK & choáng 0.9s (hồi 8s)",
+          baseMana: 0,
+          stepMana: 0,
+          baseDiamond: 40,
+          maxLevel: 8,
+        },
       };
     }
 
     getTotalApexPoints() {
-      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
+      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       const clampLv = (v) => Math.min(8, Math.max(0, Math.floor(Number(v) || 0)));
-      return clampLv(u.hp) + clampLv(u.atk) + clampLv(u.speed) + clampLv(u.magic);
+      return clampLv(u.hp) + clampLv(u.atk) + clampLv(u.speed) + clampLv(u.magic) + clampLv(u.defense);
     }
 
     getApexSpentDiamonds() {
-      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
-      const keys = ["hp", "atk", "speed", "magic"];
+      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
+      const keys = ["hp", "atk", "speed", "magic", "defense"];
       let total = 0;
       for (const k of keys) {
         const lv = Math.min(8, Math.max(0, Math.floor(Number(u[k]) || 0)));
@@ -831,12 +869,16 @@
     }
 
     getApexBonuses() {
-      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0 };
+      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       const clampLv = (v) => Math.min(8, Math.max(0, Math.floor(Number(v) || 0)));
       const hpLv = clampLv(u.hp);
       const atkLv = clampLv(u.atk);
       const spdLv = clampLv(u.speed);
       const magLv = clampLv(u.magic);
+      const defLv = clampLv(u.defense);
+      const eu = this.endlessUpgrades || { armor: 0, might: 0 };
+      const endlessArmorLv = Math.max(0, Math.floor(Number(eu.armor) || 0));
+      const endlessMightLv = Math.max(0, Math.floor(Number(eu.might) || 0));
       return {
         allyDmgBonusPct: hpLv * 8,
         auraWeakenPct: Math.min(24, hpLv * 3),
@@ -846,12 +888,22 @@
         ultPowerBonusPct: spdLv * 12,
         spellCostReducePct: Math.min(32, magLv * 4),
         harvestBonusPct: magLv * 8,
-        totalPoints: hpLv + atkLv + spdLv + magLv,
+        defenseDamageReducePct: defLv * 6,
+        defenseMaxHpPct: defLv * 8,
+        defenseCrowdReducePct: defLv * 5,
+        endlessArmorLv,
+        endlessMightLv,
+        endlessMaxHpPct: endlessArmorLv * 4,
+        endlessDamageReducePct: endlessArmorLv * 2,
+        endlessAtkPct: endlessMightLv * 6,
+        endlessSpellPct: endlessMightLv * 3,
+        totalPoints: hpLv + atkLv + spdLv + magLv + defLv,
         maxTotalPoints: this.getMaxApexPoints(),
         capstoneUndying: hpLv >= 8,
         capstoneDragonSlayer: atkLv >= 8,
         capstoneThunderHaste: spdLv >= 8,
         capstoneHeavenlyDao: magLv >= 8,
+        capstoneDefensePulse: defLv >= 8,
       };
     }
 
@@ -878,7 +930,7 @@
       }
 
       if (this.equipment) this.equipment.essence = Math.max(0, this.equipment.essence - cost.diamond);
-      if (!this.apexUpgrades) this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0 };
+      if (!this.apexUpgrades) this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       this.apexUpgrades[statKey] = curLv + 1;
 
       if (village && typeof village.recalculateMaxMana === "function") {
@@ -927,7 +979,7 @@
       if (this.equipment) {
         this.equipment.essence = Math.max(0, curDiamond - resetCost) + refund;
       }
-      this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0 };
+      this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       if (village && typeof village.recalculateMaxMana === "function") {
         village.recalculateMaxMana(this);
       }
@@ -945,6 +997,48 @@
       }
       this.pushLog(`♻ Tẩy ${totalPts} điểm Apex (-${resetCost}💎, hoàn lại +${refund}💎 = 70% tổng đã tiêu).`);
       return { ok: true, clearedPoints: totalPts, cost: resetCost, totalSpent, refund };
+    }
+
+    /** Chi phí Lò Luyện Kim Cương Vô Hạn (mở khóa từ Đợt 11+) */
+    getEndlessUpgradeCost(key) {
+      if (key !== "armor" && key !== "might") return null;
+      const lv = Math.max(0, Math.floor(Number((this.endlessUpgrades && this.endlessUpgrades[key]) || 0) || 0));
+      return {
+        mana: 0,
+        diamond: Math.round(55 * Math.pow(1.26, lv)),
+        level: lv,
+      };
+    }
+
+    /** Nâng cấp Rèn Giáp Vô Hạn / Rèn Lực Vô Hạn bằng Kim Cương (chỉ từ Đợt 11+) */
+    upgradeEndlessStat(key, waveNumber = 0, village = null, particles = null, sfx = null) {
+      if ((Number(waveNumber) || 0) < 11) {
+        return { ok: false, reason: "Mở khóa Lò Luyện Vô Hạn từ Đợt 11 trở đi!" };
+      }
+      const cost = this.getEndlessUpgradeCost(key);
+      if (!cost) return { ok: false, reason: "Lò Luyện không hợp lệ." };
+      const curDiamond = this.equipment ? this.equipment.essence : 0;
+      if (curDiamond < cost.diamond) {
+        return { ok: false, reason: `Thiếu Kim Cương (${curDiamond}/${cost.diamond}💎)` };
+      }
+      if (this.equipment) this.equipment.essence = Math.max(0, curDiamond - cost.diamond);
+      if (!this.endlessUpgrades) this.endlessUpgrades = { armor: 0, might: 0 };
+      this.endlessUpgrades[key] = cost.level + 1;
+      this.syncCombatStats(village);
+      if (sfx) sfx.growUp();
+      const label = key === "armor" ? "🛡 Rèn Giáp Vô Hạn" : "⚔ Rèn Lực Vô Hạn";
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 18, 120, key === "armor" ? "#7cf5ff" : "#ffb454");
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 18,
+          `${label} Lv.${this.endlessUpgrades[key]}!`,
+          key === "armor" ? "#8ef7ff" : "#ffe27a",
+          22
+        );
+      }
+      this.pushLog(`${label} đạt Lv.${this.endlessUpgrades[key]} (-${cost.diamond}💎).`);
+      return { ok: true, key, level: this.endlessUpgrades[key], cost };
     }
 
     /** Thức Tỉnh Lv.8 Phước Lành Thần Đảo — Thiên Đạo: mỗi khi Thần niệm phép, Sói hồi +8% Thể Lực & +6% Nộ */
@@ -1319,6 +1413,249 @@
       return { ok: true, meta };
     }
 
+    /** Kỹ năng chủ động 2 — Gầm Địa Chấn (Mở khóa ở Mức 5, phím E, hồi chiêu 14s) */
+    getQuakeRoarMeta() {
+      const lv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+      return {
+        id: "quake_roar",
+        unlocked: lv >= 5,
+        unlockLevel: 5,
+        icon: "🌊",
+        name: "Gầm Địa Chấn",
+        shortName: "Địa Chấn",
+        desc: "Hất văng toàn bộ quái trong 210px, gây 135% ATK, choáng 1.5s & giảm 30% ATK địch trong 5s!",
+        accent: "#ffae42",
+      };
+    }
+
+    canCastQuakeRoar() {
+      const lv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+      return lv >= 5 && (this.quakeRoarCooldown || 0) <= 0 && !this.isStunned();
+    }
+
+    castQuakeRoar(ctxObj = {}) {
+      const meta = this.getQuakeRoarMeta();
+      if (!meta.unlocked) return { ok: false, reason: "🌊 Gầm Địa Chấn mở khóa ở Mức 5!" };
+      if ((this.quakeRoarCooldown || 0) > 0) {
+        return { ok: false, reason: `🌊 Gầm Địa Chấn đang hồi (${Math.ceil(this.quakeRoarCooldown)}s)!` };
+      }
+      if (this.isStunned()) return { ok: false, reason: "Sói đang hồi sức!" };
+
+      const {
+        enemies = [],
+        village = null,
+        particles = null,
+        sfx = null,
+        triggerShake = null,
+        onEnemyKilled = null,
+        kraken = null,
+        onKrakenDefeated = null,
+        island = null,
+      } = ctxObj;
+      const eq = this.equipStats || {};
+      const apex = this.getApexBonuses();
+      const bossDmgMult = 1 + (apex.bossDmgBonusPct || 0) / 100;
+      const cdMult = Math.max(0.4, 1 - (eq.cooldownReduce || 0) / 100);
+      this.quakeRoarCooldown = Math.round((this.quakeRoarMaxCooldown || 14.0) * cdMult * 10) / 10;
+
+      this.playActionAnim("wolf_roar_howl", 0.85);
+      if (triggerShake) triggerShake(10, 0.28);
+      if (sfx) {
+        if (typeof sfx.warHorn === "function") sfx.warHorn();
+        else if (typeof sfx.thunder === "function") sfx.thunder();
+      }
+
+      const radius = 210;
+      const baseDmg = Math.max(10, Math.round(this.atk * 1.35));
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 10, radius, "#ffaa38");
+        particles.spawnRing(this.x, this.y - 10, Math.round(radius * 0.62), "#ffe27a");
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 20,
+          "🌊 GẦM ĐỊA CHẤN! (135% ATK · -30% ATK ĐỊCH)",
+          "#ffbe5c",
+          24
+        );
+      }
+
+      let hitCount = 0;
+      for (const e of enemies) {
+        if (!e || !e.alive || e.isHeld) continue;
+        const d = Math.hypot(e.x - this.x, e.y - this.y);
+        if (d <= radius) {
+          hitCount++;
+          const ang = d > 1 ? Math.atan2(e.y - this.y, e.x - this.x) : Math.random() * Math.PI * 2;
+          const isBoss = typeof e.isBossLike === "function" ? e.isBossLike() : e.kind === "boss";
+          const effDmg = isBoss ? Math.round(baseDmg * bossDmgMult) : baseDmg;
+          e.atkDebuffTimer = Math.max(e.atkDebuffTimer || 0, 5.0);
+          e.atkDebuffPct = Math.max(e.atkDebuffPct || 0, 30);
+          const killed = e.takeDamage(effDmg, {
+            particles,
+            sfx: null,
+            knockVx: Math.cos(ang) * 310,
+            knockVy: Math.sin(ang) * 310,
+            stunDuration: 1.5,
+            source: "wolf",
+            village,
+            creature: this,
+            attacker: this,
+            island,
+            onKilled: onEnemyKilled,
+          });
+          if (killed) {
+            this.onWolfKillEnemy(e, { enemies, village, particles, sfx, onEnemyKilled });
+          }
+        }
+      }
+      if (
+        kraken &&
+        kraken.alive &&
+        kraken.phase === "active" &&
+        Math.hypot(kraken.shoreX - this.x, kraken.shoreY - this.y) <= radius + 80
+      ) {
+        kraken.takeDamage(Math.round(baseDmg * bossDmgMult), {
+          source: "wolf",
+          creature: this,
+          particles,
+          sfx,
+          island,
+          onKrakenDefeated,
+        });
+      }
+      this.pushLog(`🌊 Gầm Địa Chấn hất văng ${hitCount} địch (135% ATK, choáng 1.5s, -30% ATK 5s)!`);
+      return { ok: true, meta, hitCount };
+    }
+
+    /** Kỹ năng chủ động 3 — Khiên Nguyên Tố (Mở khóa ở Mức 8, phím T, hồi chiêu 18s) */
+    getAegisCoatMeta() {
+      const lv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+      return {
+        id: "aegis_coat",
+        unlocked: lv >= 8,
+        unlockLevel: 8,
+        icon: "🛡",
+        name: "Khiên Nguyên Tố",
+        shortName: "Khiên NT",
+        desc: "Tạo lớp giáp hấp thụ 35% Max HP trong 6s & phản 40% sát thương cận chiến lên quái đánh trúng!",
+        accent: "#5cf0ff",
+      };
+    }
+
+    canCastAegisCoat() {
+      const lv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+      return lv >= 8 && (this.aegisCoatCooldown || 0) <= 0 && !this.isStunned();
+    }
+
+    castAegisCoat(ctxObj = {}) {
+      const meta = this.getAegisCoatMeta();
+      if (!meta.unlocked) return { ok: false, reason: "🛡 Khiên Nguyên Tố mở khóa ở Mức 8!" };
+      if ((this.aegisCoatCooldown || 0) > 0) {
+        return { ok: false, reason: `🛡 Khiên Nguyên Tố đang hồi (${Math.ceil(this.aegisCoatCooldown)}s)!` };
+      }
+      if (this.isStunned()) return { ok: false, reason: "Sói đang hồi sức!" };
+
+      const { particles = null, sfx = null } = ctxObj;
+      const eq = this.equipStats || {};
+      const cdMult = Math.max(0.4, 1 - (eq.cooldownReduce || 0) / 100);
+      this.aegisCoatCooldown = Math.round((this.aegisCoatMaxCooldown || 18.0) * cdMult * 10) / 10;
+
+      const shieldAmt = Math.max(20, Math.round(this.maxHp * 0.35));
+      this.aegisShieldHp = shieldAmt;
+      this.aegisShieldMaxHp = shieldAmt;
+      this.aegisCoatTimer = 6.0;
+
+      if (sfx) {
+        if (typeof sfx.creatureBless === "function") sfx.creatureBless();
+        else if (typeof sfx.shield === "function") sfx.shield();
+      }
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 16, 128, "#5cf0ff");
+        particles.spawnRing(this.x, this.y - 16, 92, "#ffe27a");
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 22,
+          `🛡 KHIÊN NGUYÊN TỐ! (+${shieldAmt} GIÁP · PHẢN 40%)`,
+          "#7cf5ff",
+          24
+        );
+      }
+      this.pushLog(`🛡 Khiên Nguyên Tố: hấp thụ ${shieldAmt} ST (35% MaxHP · 6s) & phản 40% ST cận chiến!`);
+      return { ok: true, meta, shieldAmt };
+    }
+
+    getTotalShieldHp() {
+      return (
+        Math.max(0, Math.round(this.aegisShieldHp || 0)) +
+        Math.max(0, Math.round(this.comboShieldHp || 0)) +
+        Math.max(0, Math.round(this.undyingShieldHp || 0))
+      );
+    }
+
+    /** Kích hoạt hiệu ứng Cổ Ngữ khi Sói hạ gục 1 quái: Hút Hồn Cổ Thần (+MaxHP vĩnh viễn) & Hồn Bạo Diệt Quái (nổ lan 125px) */
+    onWolfKillEnemy(deadEnemy, ctxObj = {}) {
+      if (!deadEnemy || deadEnemy._wolfKillProcessed || deadEnemy.isDuelBoss) return;
+      deadEnemy._wolfKillProcessed = true;
+
+      const bl = this.getBlessingBonuses();
+      const { enemies = [], village = null, particles = null, sfx = null, onEnemyKilled = null } = ctxObj;
+      const blastDepth = Number(ctxObj._blastDepth || 0);
+
+      // 1) Hút Hồn Cổ Thần (soul_harvest): +3/+5/+7 MaxHP vĩnh viễn mỗi quái hạ (tối đa +1200)
+      if ((bl.soulHarvestPerKill || 0) > 0) {
+        const cap = bl.soulHarvestCap || 1200;
+        const curBonus = Math.max(0, Math.floor(Number(this.soulHarvestBonusHp) || 0));
+        if (curBonus < cap) {
+          const addHp = Math.min(cap - curBonus, bl.soulHarvestPerKill);
+          this.soulHarvestBonusHp = curBonus + addHp;
+          this.syncCombatStats(village);
+          if (particles) {
+            particles.spawnText(this.x, this.y - this.drawHeight - 12, `✨ +${addHp} MaxHP`, "#d9a7ff", 17);
+          }
+        }
+      }
+
+      // 2) Hồn Bạo Diệt Quái (corpse_blast): nổ lan 125px bằng 14%/22%/30% MaxHP của quái vừa chết
+      if ((bl.corpseBlastPct || 0) > 0 && blastDepth < 3) {
+        const radius = bl.corpseBlastRadius || 125;
+        const blastDmg = Math.max(8, Math.round((deadEnemy.maxHp || 60) * (bl.corpseBlastPct / 100)));
+        if (particles) {
+          particles.spawnRing(deadEnemy.x, deadEnemy.y - 12, radius, "#ff8c42");
+          particles.spawnText(deadEnemy.x, deadEnemy.y - 42, `💥 HỒN BẠO! (${blastDmg})`, "#ff9e5e", 20);
+        }
+        if (sfx && typeof sfx.hit === "function") sfx.hit(true);
+        const pool = Array.isArray(enemies) ? enemies : [];
+        for (const other of pool) {
+          if (!other || !other.alive || other === deadEnemy || other.isHeld) continue;
+          const d = Math.hypot(other.x - deadEnemy.x, other.y - deadEnemy.y);
+          if (d <= radius) {
+            const ang = Math.atan2(other.y - deadEnemy.y, other.x - deadEnemy.x);
+            const chainKilled = other.takeDamage(blastDmg, {
+              particles,
+              sfx: null,
+              knockVx: Math.cos(ang) * 140,
+              knockVy: Math.sin(ang) * 140,
+              source: "wolf",
+              village,
+              creature: this,
+              attacker: this,
+              onKilled: onEnemyKilled,
+            });
+            if (chainKilled) {
+              this.onWolfKillEnemy(other, {
+                enemies: pool,
+                village,
+                particles,
+                sfx,
+                onEnemyKilled,
+                _blastDepth: blastDepth + 1,
+              });
+            }
+          }
+        }
+      }
+    }
+
     /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Cổ Ngữ + Thẻ Siêu Việt */
     syncCombatStats(village) {
       const buffs = village && typeof village.getShrineBuffs === "function"
@@ -1326,17 +1663,27 @@
         : { hpBonus: 0, atkBonus: 0 };
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
       const bl = this.getBlessingBonuses();
+      const apex = this.getApexBonuses();
+      const drCap = apex.endlessArmorLv > 0 ? 78 : 75;
       const infinitePowerMult = 1 + Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) * 0.04;
       const eq = Object.assign({}, rawEq, {
         hpRegen: rawEq.hpRegen || 0,
+        maxHpRegenPct: rawEq.maxHpRegenPct || 0,
+        cleaveBonusPct: rawEq.cleaveBonusPct || 0,
         combatRegenPerSec: bl.combatRegenPerSec || 0,
         critChance: Math.min(90, (rawEq.critChance || 0) + bl.critChanceBonus),
         critDmgMultBonus: bl.critDmgMultBonus || 0,
-        damageReduce: Math.min(68, (rawEq.damageReduce || 0) + bl.damageReduceBonus),
+        damageReduce: Math.min(
+          drCap,
+          (rawEq.damageReduce || 0) +
+            bl.damageReduceBonus +
+            (apex.defenseDamageReducePct || 0) +
+            (apex.endlessDamageReducePct || 0)
+        ),
         reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus,
         lifestealPct: (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0),
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
-        spellPower: rawEq.spellPower || 0,
+        spellPower: (rawEq.spellPower || 0) + (apex.endlessSpellPct || 0),
         speedBonus: rawEq.speedBonus || 0,
         atkSpeedMult: bl.atkSpeedMult || 1,
       });
@@ -1345,8 +1692,13 @@
 
       const prevMax = this.maxHp || 157;
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
+      const apexHpMult = 1 + ((apex.defenseMaxHpPct || 0) + (apex.endlessMaxHpPct || 0)) / 100;
+      const eqMaxHpPctMult = 1 + (rawEq.maxHpPct || 0) / 100;
       const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0)) * guardianHpMult;
-      this.maxHp = Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1) * infinitePowerMult);
+      const soulBonus = Math.min(1200, Math.max(0, Math.floor(Number(this.soulHarvestBonusHp) || 0)));
+      this.maxHp =
+        Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1) * apexHpMult * eqMaxHpPctMult * infinitePowerMult) +
+        soulBonus;
       if (this.maxHp > prevMax) {
         this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
       }
@@ -1358,6 +1710,7 @@
       const isWinterSeason = ((village && village.seasonId) || this._seasonId) === "winter";
       const winterAtkMult = isWinterSeason ? 1.15 : 1.0;
       const winterSpeedMult = isWinterSeason ? 1.15 : 1.0;
+      const endlessAtkMult = 1 + (apex.endlessAtkPct || 0) / 100;
       const baseAtk =
         (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) *
         evilAtkMult *
@@ -1365,7 +1718,7 @@
         nightBuffMult *
         titanAtkMult *
         winterAtkMult;
-      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * infinitePowerMult);
+      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult);
       this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult);
     }
 
@@ -1404,22 +1757,41 @@
       if (this.isStunned()) return false;
       const { particles, sfx, triggerShake, attacker = null, isKraken = false } = opts;
 
-      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 18% sát thương + Khiên Thánh + Giáp trang bị + Sát Tinh Đại Dương
+      // Bất Tử Ý Chí (undying_will): miễn nhiễm sát thương trong thời gian bất tử
+      if ((this.undyingWillTimer || 0) > 0) {
+        if (particles) {
+          particles.spawnText(this.x, this.y - this.drawHeight * 0.82, "🔥 BẤT TỬ!", "#ffe27a", 22);
+        }
+        return false;
+      }
+
+      // Bạch Lang (Thiện + gắn kết >= 15) có Giáp Ánh Sáng giảm 18% sát thương + Khiên Thánh + Giáp trang bị + Thần Giáp Bất Hoại + Kháng Vây Đông
       const hasLightArmor = !this.isEvil() && this.bond >= 15;
       const hasTauntShield = (this.tauntShieldTimer || 0) > 0;
+      const hadAegisCoat = (this.aegisCoatTimer || 0) > 0 && (this.aegisShieldHp || 0) > 0;
+      const apex = this.getApexBonuses();
+      const bl = this.getBlessingBonuses();
+      const drCap = apex.endlessArmorLv > 0 ? 78 : 75;
+      const enemyPool = Array.isArray(opts.enemies) ? opts.enemies : null;
+      const nearbyEnemies = enemyPool
+        ? enemyPool.filter((e) => e && e.alive && !e.isHeld && Math.hypot(e.x - this.x, e.y - this.y) <= 145)
+        : null;
+      const nearbyCount = nearbyEnemies ? nearbyEnemies.length : this._nearbyEnemyCount || 0;
+      const crowdDrPct = nearbyCount >= 3 ? (apex.defenseCrowdReducePct || 0) + (bl.swarmWardPct || 0) : 0;
+
       let dmgMult = hasLightArmor ? 0.82 : 1.0;
       if (hasTauntShield) {
         dmgMult *= 0.65;
       }
       const eq = this.equipStats || {};
-      if (eq.damageReduce > 0) {
-        dmgMult *= Math.max(0.45, 1 - eq.damageReduce / 100);
+      const combinedDrPct = Math.min(drCap, (eq.damageReduce || 0) + crowdDrPct);
+      if (combinedDrPct > 0) {
+        dmgMult *= Math.max(1 - drCap / 100, 1 - combinedDrPct / 100);
       }
       if (eq.affixes && eq.affixes.has("low_hp_shield") && this.hp < this.maxHp * 0.4) {
         dmgMult *= 0.8;
       }
       if (isKraken || (attacker && attacker.kind === "boss")) {
-        const apex = this.getApexBonuses();
         if (apex.bossDmgReducePct > 0) {
           dmgMult *= Math.max(0.4, 1 - apex.bossDmgReducePct / 100);
         }
@@ -1427,7 +1799,20 @@
       const finalDmg = Math.max(2, Math.round(amount * dmgMult));
 
       let effectiveDmg = finalDmg;
-      if ((this.undyingShieldHp || 0) > 0) {
+      // 1) Khiên Nguyên Tố (aegisCoat)
+      if ((this.aegisShieldHp || 0) > 0 && (this.aegisCoatTimer || 0) > 0 && effectiveDmg > 0) {
+        const absorbed = Math.min(this.aegisShieldHp, effectiveDmg);
+        this.aegisShieldHp = Math.max(0, this.aegisShieldHp - absorbed);
+        effectiveDmg = Math.max(0, effectiveDmg - absorbed);
+      }
+      // 2) Khiên Liên Kích (combo_barrier)
+      if ((this.comboShieldHp || 0) > 0 && (this.comboShieldTimer || 0) > 0 && effectiveDmg > 0) {
+        const absorbed = Math.min(this.comboShieldHp, effectiveDmg);
+        this.comboShieldHp = Math.max(0, this.comboShieldHp - absorbed);
+        effectiveDmg = Math.max(0, effectiveDmg - absorbed);
+      }
+      // 3) Khiên Bất Khuất (Apex Lv.8 HP)
+      if ((this.undyingShieldHp || 0) > 0 && effectiveDmg > 0) {
         const absorbed = Math.min(this.undyingShieldHp, effectiveDmg);
         this.undyingShieldHp = Math.max(0, this.undyingShieldHp - absorbed);
         effectiveDmg = Math.max(0, effectiveDmg - absorbed);
@@ -1438,8 +1823,7 @@
 
       // Thức Tỉnh Lv.8 Uy Áp Cổ Vương — Bất Khuất: HP xuống < 30% tự tạo Khiên 25% MaxHP (hồi 25s)
       if (this.hp > 0 && this.hp < this.maxHp * 0.3 && (this._undyingShieldCd || 0) <= 0) {
-        const apexDef = this.getApexBonuses();
-        if (apexDef.capstoneUndying) {
+        if (apex.capstoneUndying) {
           const shieldAmt = Math.max(20, Math.round(this.maxHp * 0.25));
           this.undyingShieldHp = (this.undyingShieldHp || 0) + shieldAmt;
           this._undyingShieldCd = 25;
@@ -1458,36 +1842,81 @@
         }
       }
 
+      // Thức Tỉnh Lv.8 Thần Giáp Bất Hoại — Phản Chấn Hộ Thể: bị đánh khi ≥3 quái trong 145px -> sóng chấn đẩy lùi, 120% ATK & choáng 0.9s (hồi 8s)
+      if (this.hp > 0 && apex.capstoneDefensePulse && nearbyCount >= 3 && (this._defensePulseCd || 0) <= 0) {
+        this._defensePulseCd = 8.0;
+        const pulseDmg = Math.max(8, Math.round(this.atk * 1.2));
+        const targets = nearbyEnemies && nearbyEnemies.length > 0 ? nearbyEnemies : attacker && attacker.alive ? [attacker] : [];
+        for (const en of targets) {
+          if (!en || !en.alive) continue;
+          const ang = Math.atan2(en.y - this.y, en.x - this.x);
+          en.takeDamage(pulseDmg, {
+            particles,
+            sfx: null,
+            knockVx: Math.cos(ang) * 240,
+            knockVy: Math.sin(ang) * 240,
+            stunDuration: 0.9,
+            source: "wolf",
+            village: opts.village,
+            onKilled: opts.onEnemyKilled,
+          });
+        }
+        if (sfx) sfx.thunder();
+        if (triggerShake) triggerShake(8, 0.22);
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 14, 152, "#7cf5ff");
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 28,
+            `🛡 PHẢN CHẤN HỘ THỂ! (${pulseDmg} ST)`,
+            "#8ef7ff",
+            24
+          );
+        }
+        this.pushLog(`🛡 Thức Tỉnh Phản Chấn Hộ Thể: sóng chấn ${pulseDmg} ST + đẩy lùi + choáng 0.9s!`);
+      }
+
       if (sfx) sfx.hit(effectiveDmg >= 20);
       if (particles) {
         particles.spawnText(
           this.x + (Math.random() - 0.5) * 24,
           this.y - this.drawHeight * 0.8,
           effectiveDmg === 0 ? "🛡 ĐỠ ĐÒN!" : `-${effectiveDmg}`,
-          effectiveDmg === 0 || hasLightArmor || (eq.damageReduce > 0) ? "#8edfff" : "#ff5938",
+          effectiveDmg === 0 || hasLightArmor || combinedDrPct > 0 ? "#8edfff" : "#ff5938",
           23
         );
       }
 
-      // Phản đòn từ Chiến Giáp + Khiên Thánh (+35% sát thương cận chiến khi Khiên còn hiệu lực)
-      const shieldReflectPct = hasTauntShield ? 35 : 0;
+      // Phản đòn từ Chiến Giáp + Cổ Ngữ Giáp Gai + Khiên Thánh (+35%) + Khiên Nguyên Tố (+40%)
+      const shieldReflectPct = (hasTauntShield ? 35 : 0) + (hadAegisCoat ? 40 : 0);
       const totalReflectPct = (eq.reflectPct || 0) + shieldReflectPct;
       if (attacker && attacker.alive && totalReflectPct > 0) {
         const refDmg = Math.max(2, Math.round(amount * (totalReflectPct / 100)));
-        attacker.takeDamage(refDmg, {
+        const refKilled = attacker.takeDamage(refDmg, {
           particles,
           sfx: null,
           source: "wolf",
           village: opts.village,
+          creature: this,
+          attacker: this,
           onKilled: opts.onEnemyKilled,
         });
-        if (shieldReflectPct > 0 && particles) {
-          particles.spawnRing(attacker.x, attacker.y - 10, 42, "#8ceeff");
+        if (refKilled) {
+          this.onWolfKillEnemy(attacker, {
+            enemies: enemyPool || [],
+            village: opts.village,
+            particles,
+            sfx,
+            onEnemyKilled: opts.onEnemyKilled,
+          });
+        }
+        if ((shieldReflectPct > 0 || (bl.thornsReflectPct || 0) > 0) && particles) {
+          particles.spawnRing(attacker.x, attacker.y - 10, 42, hadAegisCoat ? "#5cf0ff" : "#8ceeff");
           particles.spawnText(
             attacker.x,
             attacker.y - (attacker.drawHeight || 28) - 16,
             `🛡 Phản -${refDmg}`,
-            "#8ceeff",
+            hadAegisCoat ? "#5cf0ff" : "#8ceeff",
             17
           );
         }
@@ -1520,6 +1949,30 @@
       }
 
       if (this.hp <= 0) {
+        // Bất Tử Ý Chí (undying_will): giữ lại 15% MaxHP & bất tử 2.2s/3.0s (hồi 60s/45s)
+        if ((bl.undyingWillLevel || 0) > 0 && (this._undyingWillCd || 0) <= 0) {
+          this.hp = Math.max(10, Math.round(this.maxHp * 0.15));
+          this.undyingWillTimer = bl.undyingDuration || 2.2;
+          this._undyingWillCd = bl.undyingCooldown || 60;
+          if (sfx) {
+            if (typeof sfx.victory === "function") sfx.victory();
+            else if (typeof sfx.creatureBless === "function") sfx.creatureBless();
+          }
+          if (triggerShake) triggerShake(9, 0.24);
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 16, 150, "#ffd452");
+            particles.spawnRing(this.x, this.y - 16, 105, "#ff7a38");
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 24,
+              `🔥 BẤT TỬ Ý CHÍ! (${this.undyingWillTimer.toFixed(1)}s)`,
+              "#ffe880",
+              26
+            );
+          }
+          this.pushLog(`🔥 Bất Tử Ý Chí kích hoạt: giữ 15% HP & bất tử ${this.undyingWillTimer.toFixed(1)}s!`);
+          return false;
+        }
         if (this.titanTimer > 0) {
           // Hóa Khổng Lồ: Miễn kiệt sức & giữ lại 10% HP chiến đấu tiếp!
           this.hp = Math.max(10, Math.round(this.maxHp * 0.1));
@@ -2588,9 +3041,21 @@
         }
         if (killed) {
           this.shiftAlignment(+2, particles, null);
+          this.onWolfKillEnemy(target, { enemies: activeEnemies, village, particles, sfx, onEnemyKilled });
         }
 
         const blOnHit = this.getBlessingBonuses();
+        // Khiên Liên Kích (combo_barrier): mỗi đòn đánh thứ 5 tạo khiên 8%/13%/18% MaxHP trong 4s
+        if ((blOnHit.comboBarrierPct || 0) > 0 && this.combatHitCount % 5 === 0) {
+          const barrierAmt = Math.max(12, Math.round(this.maxHp * (blOnHit.comboBarrierPct / 100)));
+          this.comboShieldHp = Math.max(this.comboShieldHp || 0, barrierAmt);
+          this.comboShieldMaxHp = Math.max(this.comboShieldMaxHp || 0, this.comboShieldHp);
+          this.comboShieldTimer = blOnHit.comboBarrierDuration || 4.0;
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 14, 96, "#66f2ff");
+            particles.spawnText(this.x, this.y - this.drawHeight - 18, `💠 KHIÊN +${barrierAmt}`, "#66f2ff", 19);
+          }
+        }
         if (target.alive && blOnHit.frostSlowPct > 0) {
           target.frostSlowTimer = Math.max(target.frostSlowTimer || 0, blOnHit.frostSlowDuration || 2.5);
           target.frostSlowPct = Math.max(target.frostSlowPct || 0, blOnHit.frostSlowPct);
@@ -2667,7 +3132,8 @@
         const baseSplashR = isWarWave || st.isHeavySlam ? 138 : evil ? 98 : 80;
         const baseSplashMult = isWarWave ? 0.72 : st.isHeavySlam ? 0.65 : evil ? 0.55 : 0.45;
         const splashR = Math.max(baseSplashR, bl.cleaveRadius || 0);
-        const splashMult = bl.cleaveLevel > 0 ? Math.max(baseSplashMult, bl.cleaveDmgMult) : baseSplashMult;
+        const cleaveBonusMult = 1 + ((eq.cleaveBonusPct || 0) / 100);
+        const splashMult = (bl.cleaveLevel > 0 ? Math.max(baseSplashMult, bl.cleaveDmgMult) : baseSplashMult) * cleaveBonusMult;
         for (const other of activeEnemies) {
           if (!other.alive || other === target) continue;
           const od = Math.hypot(other.x - target.x, other.y - target.y);
@@ -4280,23 +4746,31 @@
       if (!entity || !entity.alive) return false;
       const isGrain = entity.entityType === "resource" && entity.kind === "grain";
       const isSeaMeat = entity.entityType === "resource" && entity.kind === "sea_meat";
+      const isKrakenMeat = entity.entityType === "resource" && entity.kind === "kraken_meat";
       const isFeast = entity.entityType === "resource" && entity.kind === "feast";
       const isVillager = entity.entityType === "villager";
-      if (!isGrain && !isSeaMeat && !isFeast && !isVillager) return false;
+      if (!isGrain && !isSeaMeat && !isKrakenMeat && !isFeast && !isVillager) return false;
 
       if (this.aiState === "SLEEPING") {
         this.aiState = "IDLE";
       }
+      this.everydayState = null;
 
       entity.alive = false;
       this.playActionAnim("wolf_eat", 0.78);
-      const hungerDrop = isFeast ? 68 : isSeaMeat ? 58 : isVillager ? 58 : 48;
-      const growthGain = isFeast ? 4.2 : isSeaMeat ? 3.4 : isVillager ? 2.0 : 1.6;
+      const hungerDrop = isKrakenMeat ? 72 : isFeast ? 68 : isSeaMeat ? 58 : isVillager ? 58 : 48;
+      const growthGain = isKrakenMeat ? 5.5 : isFeast ? 4.2 : isSeaMeat ? 3.4 : isVillager ? 2.0 : 1.6;
       this.hunger = Math.max(0, this.hunger - hungerDrop);
-      this.mood = Math.min(100, this.mood + (isFeast ? 22 : 14));
-      this.bond = Math.min(100, this.bond + (isFeast ? 14 : 9));
-      this.happyTimer = 0.6;
-      this.addGrowth(growthGain, particles, sfx);
+      this.mood = Math.min(100, this.mood + (isKrakenMeat ? 24 : isFeast ? 22 : 14));
+      this.bond = Math.min(100, this.bond + (isKrakenMeat ? 16 : isFeast ? 14 : 9));
+      this.happyTimer = 0.7;
+      if (isKrakenMeat) {
+        this.addGrowth(growthGain, particles, sfx, { raw: true });
+        this.heal(Math.max(20, Math.round(this.maxHp * 0.4)), particles);
+        this.addUltCharge(45);
+      } else {
+        this.addGrowth(growthGain, particles, sfx);
+      }
 
       const action = isVillager ? "EAT_VILLAGER" : "EAT_GRAIN";
       this.weights[action] = Math.min(3.0, Number((this.weights[action] + 0.25).toFixed(2)));
@@ -4310,6 +4784,22 @@
         }
         this.pushLog("Được đút ăn Dân làng -> +Ác & +Thích ăn dân.");
         if (onVillagerEaten) onVillagerEaten(entity);
+      } else if (isKrakenMeat) {
+        this.shiftAlignment(+6, particles, sfx);
+        this.currentThought = "✨ Thịt Kraken Phát Sáng chứa linh khí đại dương! Sức mạnh bùng nổ!";
+        if (particles) {
+          this.spawnNoblePraiseVfx(particles);
+          particles.spawnRing(this.x, this.y - 12, 92, "#4ef5dc");
+          particles.spawnBurst(this.x, this.y - 18, 16, ["#4ef5dc", "#ffe57a", "#ffffff"], 82);
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 14,
+            "✨ THỊT KRAKEN! +5.5% Lớn · +40% HP · +45% Nộ!",
+            "#62ffe4",
+            25
+          );
+        }
+        this.pushLog("✨ Thưởng thức Thịt Kraken Phát Sáng (+5.5% Lớn, +40% HP, +45% Nộ)!");
       } else if (isFeast) {
         this.shiftAlignment(+8, particles, sfx);
         this.shiftPersonality({ kindness: +3 }, particles, null);
@@ -4338,6 +4828,30 @@
       }
 
       this.openLearningWindow(action);
+      return true;
+    }
+
+    /** Sói quan sát Thần giúp xây / thả gỗ đá cho công trình trong bán kính <= 320px -> học theo ngay! */
+    observeGodBuildHelp(building, particles, sfx) {
+      if (!building || !building.alive || building.built) return false;
+      if (this.isStunned() || this.waveCombatLock || this.aiState === "COMBAT") return false;
+      if ((this._observeBuildCd || 0) > 0) return false;
+      const dist = Math.hypot(building.x - this.x, building.y - this.y);
+      if (dist > 320) return false;
+
+      this._observeBuildCd = 4.0;
+      this.everydayState = null;
+      this.bond = Math.min(100, (this.bond || 0) + 4);
+      this.mood = Math.min(100, (this.mood || 0) + 5);
+      this.weights.HELP_VILLAGE = Math.min(3.0, Number(((this.weights.HELP_VILLAGE || 1.2) + 0.14).toFixed(2)));
+      this.startSupportJob("build", building);
+      this.currentThought = "💡 Học theo Thần! Chạy tới phụ xây công trình ngay!";
+      if (sfx) sfx.pet();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 10, 56, "#ffe880");
+        particles.spawnText(this.x, this.y - this.drawHeight - 16, "💡 Học theo Thần!", "#ffe880", 23);
+      }
+      this.pushLog("💡 Quan sát Thần giúp xây công trình -> +Thiện cảm & chạy tới phụ xây ngay!");
       return true;
     }
 
@@ -4711,6 +5225,41 @@
       }
     }
 
+    /** Lệnh ưu tiên tuyệt đối từ Thỉnh Cầu Dân Làng (bỏ qua từ chối ngẫu nhiên & dọn sạch trạng thái bận) */
+    commandPetitionPriority(mode, villager, particles = null, sfx = null) {
+      if (!villager || !villager.alive || this.isStunned()) return false;
+      this.thinking = null;
+      this.pendingQuestion = null;
+      this.everydayState = null;
+      this.activeIslandAction = null;
+      this.workAura = null;
+      this.workAuraTimer = 0;
+      this.carryingType = null;
+      this.learningWindow = null;
+      this.fetchBall = null;
+      this.decisionTimer = 4.5;
+
+      if (mode === "cheer") {
+        this.aiState = "ENTERTAIN_VILLAGERS";
+        this.targetEntity = villager;
+        this.targetPoint = null;
+        this.currentThought = `Nghe lệnh Thần! Tới cổ vũ ${villager.name} ngay!`;
+        if (particles) {
+          particles.spawnRing(villager.x, villager.y - 10, 52, "#ffe27a");
+        }
+      } else {
+        this.aiState = "COMMAND_MOVE";
+        this.targetEntity = null;
+        this.targetPoint = { x: villager.x, y: villager.y };
+        this.currentThought = `Nghe lệnh Thần! Lao ngay tới cứu ${villager.name}!`;
+        if (particles) {
+          particles.spawnRing(villager.x, villager.y - 10, 54, "#72e8f7");
+        }
+      }
+      if (sfx) sfx.fetch();
+      return true;
+    }
+
     setWorkAura(kind, duration = 6.0) {
       this.workAura = WORK_AURAS[kind] || null;
       this.workAuraTimer = this.workAura ? duration : 0;
@@ -5021,7 +5570,12 @@
     /** Bộ não AI sinh hoạt sống động (gồm cơ chế THINKING, Tự niệm phép & Thói quen Ngày/Đêm) */
     decideNextBehavior(resources, villagers, village, island, enemies = [], sunState = null, fishSchool = null) {
       const specialFoods = resources.filter(
-        (r) => r.alive && (r.kind === "feast" || r.kind === "sea_meat") && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+        (r) =>
+          r.alive &&
+          (r.kind === "kraken_meat" || r.kind === "feast" || r.kind === "sea_meat") &&
+          !r.isHeld &&
+          !r.isAirborne &&
+          island.isOnLand(r.x, r.y)
       );
       const grains =
         specialFoods.length > 0
@@ -5407,14 +5961,21 @@
       this.decisionCooldown = 7.5 + Math.random() * 3.5;
 
       const isVillager = action === "EAT_VILLAGER";
+      const isKrakenMeat = target && target.kind === "kraken_meat";
       const isFeast = target && target.kind === "feast";
       const isSeaMeat = target && target.kind === "sea_meat";
-      const hungerDrop = isFeast ? 68 : isSeaMeat ? 58 : 55;
-      const growthGain = isFeast ? 4.2 : isSeaMeat ? 3.5 : isVillager ? 1.5 : 1.2;
+      const hungerDrop = isKrakenMeat ? 72 : isFeast ? 68 : isSeaMeat ? 58 : 55;
+      const growthGain = isKrakenMeat ? 5.5 : isFeast ? 4.2 : isSeaMeat ? 3.5 : isVillager ? 1.5 : 1.2;
 
       this.hunger = Math.max(0, this.hunger - hungerDrop);
-      this.mood = Math.min(100, this.mood + (isFeast ? 20 : 10));
-      this.addGrowth(growthGain, particles, sfx);
+      this.mood = Math.min(100, this.mood + (isKrakenMeat ? 24 : isFeast ? 20 : 10));
+      if (isKrakenMeat) {
+        this.addGrowth(growthGain, particles, sfx, { raw: true });
+        this.heal(Math.max(20, Math.round(this.maxHp * 0.4)), particles);
+        this.addUltCharge(45);
+      } else {
+        this.addGrowth(growthGain, particles, sfx);
+      }
       if (sfx) sfx.eat(isVillager);
 
       if (isVillager) {
@@ -5434,6 +5995,21 @@
         }
         this.pushLog("Tự ý ăn Dân làng (-16 Thiện).");
         if (onVillagerEaten) onVillagerEaten(target);
+      } else if (isKrakenMeat) {
+        this.shiftAlignment(+6, particles, sfx);
+        this.currentThought = "✨ Thịt Kraken Phát Sáng bổ dưỡng kỳ diệu! (+5.5% Lớn, +40% HP, +45% Nộ)";
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 12, 92, "#4ef5dc");
+          particles.spawnBurst(target.x, target.y - 12, 16, ["#4ef5dc", "#ffe57a", "#ffffff"], 80);
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 12,
+            "✨ THỊT KRAKEN! +5.5% Lớn · +40% HP · +45% Nộ!",
+            "#62ffe4",
+            25
+          );
+        }
+        this.pushLog("✨ Tự ăn Thịt Kraken Phát Sáng (+5.5% Lớn, +40% HP, +45% Nộ)!");
       } else if (isFeast) {
         this.shiftAlignment(+8, particles, sfx);
         this.shiftPersonality({ kindness: +3 }, particles, null);
@@ -5490,6 +6066,7 @@
         handCue = null,
         handWorldX = null,
         handWorldY = null,
+        handEmpty = false,
         sunState = null,
         waveState = null,
         waveNumber = 0,
@@ -5501,6 +6078,7 @@
 
       if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
       if (this._dirLockTimer > 0) this._dirLockTimer = Math.max(0, this._dirLockTimer - dt);
+      if (this._observeBuildCd > 0) this._observeBuildCd = Math.max(0, this._observeBuildCd - dt);
 
       // Gầm cảnh báo dân làng khi phát hiện đợt quái biển sắp đổ bộ (WARNING)
       if (
@@ -5659,7 +6237,97 @@
       if (this.villagerCheerBuffTimer > 0) this.villagerCheerBuffTimer = Math.max(0, this.villagerCheerBuffTimer - dt);
       if (this._villagerSocialCd > 0) this._villagerSocialCd = Math.max(0, this._villagerSocialCd - dt);
       if (this.lv7SkillCooldown > 0) this.lv7SkillCooldown = Math.max(0, this.lv7SkillCooldown - dt);
+      if (this.quakeRoarCooldown > 0) this.quakeRoarCooldown = Math.max(0, this.quakeRoarCooldown - dt);
+      if (this.aegisCoatCooldown > 0) this.aegisCoatCooldown = Math.max(0, this.aegisCoatCooldown - dt);
+      if (this.aegisCoatTimer > 0) {
+        this.aegisCoatTimer = Math.max(0, this.aegisCoatTimer - dt);
+        if (this.aegisCoatTimer <= 0) {
+          this.aegisShieldHp = 0;
+          this.aegisShieldMaxHp = 0;
+        }
+      }
+      if (this.comboShieldTimer > 0) {
+        this.comboShieldTimer = Math.max(0, this.comboShieldTimer - dt);
+        if (this.comboShieldTimer <= 0) {
+          this.comboShieldHp = 0;
+          this.comboShieldMaxHp = 0;
+        }
+      }
+      if (this.undyingWillTimer > 0) this.undyingWillTimer = Math.max(0, this.undyingWillTimer - dt);
+      if (this._undyingWillCd > 0) this._undyingWillCd = Math.max(0, this._undyingWillCd - dt);
       if (this._undyingShieldCd > 0) this._undyingShieldCd = Math.max(0, this._undyingShieldCd - dt);
+      if (this._defensePulseCd > 0) this._defensePulseCd = Math.max(0, this._defensePulseCd - dt);
+      const ctxEnemies = ctxObj && Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
+      this._nearbyEnemyCount = ctxEnemies.reduce(
+        (acc, en) => acc + (en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= 145 ? 1 : 0),
+        0
+      );
+
+      // Vòng Bão Băng (frost_aura): mỗi 2.2s tỏa xung băng 145px làm chậm 20%/32% chạy & đánh + gây sát thương nhẹ theo ATK
+      const blTick = this.getBlessingBonuses();
+      if (!this.isStunned() && !this.isHeld && (blTick.frostAuraLevel || 0) > 0) {
+        this._frostAuraTimer = (this._frostAuraTimer || 0) - dt;
+        if (this._frostAuraTimer <= 0) {
+          const auraR = blTick.frostAuraRadius || 145;
+          const auraTargets = ctxEnemies.filter(
+            (en) => en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= auraR
+          );
+          if (auraTargets.length > 0) {
+            this._frostAuraTimer = blTick.frostAuraInterval || 2.2;
+            const frostDmg = Math.max(4, Math.round(this.atk * (blTick.frostAuraAtkMult || 0.24)));
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 10, auraR, "#8ee8ff");
+            }
+            for (const en of auraTargets) {
+              en.frostSlowTimer = Math.max(en.frostSlowTimer || 0, 2.4);
+              en.frostSlowPct = Math.max(en.frostSlowPct || 0, blTick.frostAuraSlowPct || 20);
+              const k = en.takeDamage(frostDmg, {
+                particles,
+                sfx: null,
+                source: "wolf",
+                village,
+                creature: this,
+                attacker: this,
+                onKilled: ctxObj.onEnemyKilled,
+              });
+              if (k) {
+                this.onWolfKillEnemy(en, {
+                  enemies: ctxEnemies,
+                  village,
+                  particles,
+                  sfx,
+                  onEnemyKilled: ctxObj.onEnemyKilled,
+                });
+              }
+            }
+          } else {
+            this._frostAuraTimer = 0.4;
+          }
+        }
+      }
+
+      // AI tự dùng kỹ năng khẩn cấp (Gầm Địa Chấn khi >=4 quái <=120px; Khiên Nguyên Tố khi HP < 55% trong giao tranh)
+      if (!this.isStunned() && !this.isHeld && ctxEnemies.length > 0) {
+        if (this.canCastQuakeRoar()) {
+          let crowd120 = 0;
+          for (const en of ctxEnemies) {
+            if (en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= 120) {
+              crowd120++;
+            }
+          }
+          if (crowd120 >= 4) {
+            this.castQuakeRoar(ctxObj);
+          }
+        }
+        if (this.canCastAegisCoat() && this.hp > 0 && this.hp < this.maxHp * 0.55) {
+          const threatNear = ctxEnemies.some(
+            (en) => en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= 220
+          );
+          if (threatNear || this.aiState === "COMBAT") {
+            this.castAegisCoat(ctxObj);
+          }
+        }
+      }
       if (this.showOffTimer > 0) this.showOffTimer = Math.max(0, this.showOffTimer - dt);
       if (this.equipVfxTimer > 0) this.equipVfxTimer = Math.max(0, this.equipVfxTimer - dt);
       if (this.slamJumpTimer > 0) this.slamJumpTimer = Math.max(0, this.slamJumpTimer - dt);
@@ -5667,6 +6335,9 @@
       if (!this.isStunned()) {
         if (eq.hpRegen > 0 && this.hp < this.maxHp) {
           this.hp = Math.min(this.maxHp, this.hp + eq.hpRegen * dt);
+        }
+        if ((eq.maxHpRegenPct || 0) > 0 && this.hp < this.maxHp) {
+          this.hp = Math.min(this.maxHp, this.hp + this.maxHp * (eq.maxHpRegenPct / 100) * dt);
         }
         if (eq.energyRegen > 0 && this.energy < 100) {
           this.energy = Math.min(100, this.energy + eq.energyRegen * dt);
@@ -5919,6 +6590,8 @@
         this.workAura = null;
         this.workAuraTimer = 0;
         this.carryingType = null;
+        this.everydayState = null;
+        this._handHoverTimer = 0;
 
         const allowTacticalRetreat = this.aiState === "RETREAT_SHAME" && this.tacticalRetreatTimer > 0 && this.retreatPoint;
         const duelBoss = activeEnemies.find((e) => e && e.isDuelBoss);
@@ -6050,8 +6723,170 @@
           }
         }
 
+        // Hành vi đời thường đáng yêu khi yên bình (Ngủ dưới tán cây, Đuổi bướm, Mừng Bàn Tay Thần lơ lửng)
+        if (!combatLocked && !this.isStunned() && (this.aiState === "IDLE" || this.aiState === "ROAM_ISLAND")) {
+          // 3) Khi Bàn Tay Thần để không lơ lửng gần Sói <= 140px quá 1.5s -> Sói vẫy đuôi chạy lại ngước nhìn!
+          if (handEmpty && handWorldX !== null && handWorldY !== null) {
+            const distHand = Math.hypot(handWorldX - this.x, handWorldY - this.y);
+            if (distHand <= 140) {
+              this._handHoverTimer = (this._handHoverTimer || 0) + dt;
+              if (
+                this._handHoverTimer >= 1.5 &&
+                (!this.everydayState || this.everydayState.kind !== "GREET_HAND") &&
+                (this.everydayCooldown || 0) <= 18
+              ) {
+                this.everydayState = {
+                  kind: "GREET_HAND",
+                  timer: 4.0,
+                  targetX: handWorldX,
+                  targetY: handWorldY,
+                  emoteCd: 0.9,
+                };
+                this.aiState = "IDLE";
+                this.decisionCooldown = Math.max(this.decisionCooldown, 4.5);
+                this._handHoverTimer = 0;
+                this.everydayCooldown = 22 + Math.random() * 13;
+                this.bond = Math.min(100, (this.bond || 0) + 2);
+                this.mood = Math.min(100, (this.mood || 0) + 4);
+                this.happyTimer = 0.8;
+                this.currentThought = "🐾 Thần đưa tay lại gần! Vẫy đuôi mừng rỡ ngước nhìn!";
+                if (particles) {
+                  particles.spawnText(this.x, this.y - this.drawHeight - 14, "🐾 ❤", "#ff9ec4", 22);
+                }
+              }
+            } else {
+              this._handHoverTimer = Math.max(0, (this._handHoverTimer || 0) - dt * 1.5);
+            }
+          } else {
+            this._handHoverTimer = Math.max(0, (this._handHoverTimer || 0) - dt * 2.0);
+          }
+
+          // 1 & 2) Cooldown 22–35s: cuộn tròn ngủ dưới bóng cây hoặc đuổi bướm cánh hoa
+          if (this.aiState === "IDLE" && !this.everydayState) {
+            this.everydayCooldown = Math.max(0, (this.everydayCooldown ?? 22) - dt);
+            if (this.everydayCooldown <= 0) {
+              this.everydayCooldown = 22 + Math.random() * 13;
+              const nearbyTrees = resources.filter(
+                (r) => r && r.alive && r.kind === "tree" && !r.isHeld && !r.isAirborne && island.isOnLand(r.x, r.y)
+              );
+              const pickNap = nearbyTrees.length > 0 && Math.random() < 0.52;
+              if (pickNap) {
+                const tree = this.findNearest(nearbyTrees);
+                const tx = island.isOnLand(tree.x + 26, tree.y + 12) ? tree.x + 26 : tree.x;
+                const ty = island.isOnLand(tree.x + 26, tree.y + 12) ? tree.y + 12 : tree.y;
+                this.everydayState = {
+                  kind: "NAP_TREE",
+                  timer: 7.5,
+                  targetX: tx,
+                  targetY: ty,
+                  arrived: false,
+                  zTimer: 0.4,
+                };
+                this.decisionCooldown = Math.max(this.decisionCooldown, 8.2);
+                this.currentThought = "🌳 Cuộn tròn ngủ trưa dưới bóng cây mát...";
+              } else {
+                const ang = Math.random() * Math.PI * 2;
+                let bx = this.x + Math.cos(ang) * 105;
+                let by = this.y + Math.sin(ang) * 68;
+                if (!island.isOnLand(bx, by)) {
+                  bx = island.centerX + (Math.random() - 0.5) * 180;
+                  by = island.centerY + (Math.random() - 0.5) * 120;
+                }
+                this.everydayState = {
+                  kind: "CHASE_BUTTERFLY",
+                  timer: 5.5,
+                  targetX: bx,
+                  targetY: by,
+                  hopTimer: 1.35,
+                };
+                this.decisionCooldown = Math.max(this.decisionCooldown, 6.2);
+                this.currentThought = "🦋 Đuổi bắt bướm & cánh hoa trên đồng cỏ!";
+                if (particles) {
+                  particles.spawnText(this.x, this.y - this.drawHeight - 14, "🦋 Đuổi bướm!", "#ffe28a", 20);
+                }
+              }
+            }
+          }
+
+          // Thực thi trạng thái đời thường đang chạy
+          if (this.aiState === "IDLE" && this.everydayState) {
+            const ev = this.everydayState;
+            ev.timer -= dt;
+            if (ev.kind === "NAP_TREE") {
+              const dist = Math.hypot(ev.targetX - this.x, ev.targetY - this.y);
+              if (!ev.arrived && dist > 26) {
+                this.moveToward(ev.targetX, ev.targetY, this.getRegalWalkSpeed(0.88), dt, island, particles);
+              } else {
+                ev.arrived = true;
+                this.isMoving = false;
+                this.energy = Math.min(100, this.energy + 14 * dt);
+                this.mood = Math.min(100, this.mood + 2.5 * dt);
+                ev.zTimer = (ev.zTimer || 0) - dt;
+                if (ev.zTimer <= 0 && particles) {
+                  ev.zTimer = 1.15;
+                  particles.spawnText(this.x + this.facing * 20, this.y - this.drawHeight * 0.72, "Zzz", "#a8d8ff", 20);
+                }
+              }
+            } else if (ev.kind === "CHASE_BUTTERFLY") {
+              ev.hopTimer = (ev.hopTimer || 0) - dt;
+              const dist = Math.hypot(ev.targetX - this.x, ev.targetY - this.y);
+              if (dist > 28) {
+                this.moveToward(ev.targetX, ev.targetY, this.getRegalWalkSpeed(1.02), dt, island, particles);
+              } else {
+                this.isMoving = false;
+                this.happyTimer = 0.25;
+              }
+              if (dist <= 34 || ev.hopTimer <= 0) {
+                ev.hopTimer = 1.35;
+                const a2 = Math.random() * Math.PI * 2;
+                const nx = this.x + Math.cos(a2) * 115;
+                const ny = this.y + Math.sin(a2) * 72;
+                if (island.isOnLand(nx, ny)) {
+                  ev.targetX = nx;
+                  ev.targetY = ny;
+                }
+                if (particles) {
+                  particles.spawn(ev.targetX, ev.targetY - 22, {
+                    vx: (Math.random() - 0.5) * 32,
+                    vy: -18 - Math.random() * 18,
+                    size: 3.5,
+                    color: Math.random() < 0.5 ? "#ffe57a" : "#ffa8d8",
+                    life: 0.75,
+                  });
+                }
+              }
+            } else if (ev.kind === "GREET_HAND") {
+              if (handEmpty && handWorldX !== null && handWorldY !== null) {
+                ev.targetX = handWorldX;
+                ev.targetY = handWorldY;
+              }
+              const dist = Math.hypot(ev.targetX - this.x, ev.targetY - this.y);
+              if (dist > 56 && island.isOnLand(ev.targetX, ev.targetY)) {
+                this.moveToward(ev.targetX, ev.targetY, this.getRegalWalkSpeed(0.95), dt, island, particles);
+              } else {
+                this.isMoving = false;
+                this.updateFacing(ev.targetX - this.x);
+                this.happyTimer = 0.3;
+              }
+              ev.emoteCd = (ev.emoteCd || 0) - dt;
+              if (ev.emoteCd <= 0 && particles) {
+                ev.emoteCd = 1.3;
+                particles.spawnText(this.x, this.y - this.drawHeight - 12, "❤", "#ff9ec4", 18);
+              }
+            }
+
+            if (ev.timer <= 0) {
+              this.everydayState = null;
+              this.isMoving = false;
+              this.decisionCooldown = 2.0;
+            }
+          }
+        } else if (this.everydayState && this.aiState !== "IDLE") {
+          this.everydayState = null;
+        }
+
         // AI sinh hoạt chỉ ra quyết định khi KHÔNG có đợt quái nào đang diễn ra
-        if (!combatLocked && this.aiState === "IDLE" && this.decisionCooldown <= 0) {
+        if (!combatLocked && this.aiState === "IDLE" && !this.everydayState && this.decisionCooldown <= 0) {
           this.decideNextBehavior(resources, villagers, village, island, activeEnemies, sunState, fishSchool);
         }
 
@@ -8179,7 +9014,59 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      // Vòng Khiên Nguyên Tố (ánh lam/vàng xoay quanh Sói) & Vòng Lửa Vàng Bất Tử Ý Chí
+      if ((this.aegisCoatTimer > 0 && this.aegisShieldHp > 0) || (this.comboShieldTimer > 0 && this.comboShieldHp > 0)) {
+        const shieldR = Math.round(baseR * 0.92);
+        const cx = Math.round(this.x);
+        const cy = Math.round(this.y - this.getVisualHeight() * 0.42);
+        ctx.strokeStyle = this.aegisCoatTimer > 0 ? "#5cf0ff" : "#66f2ff";
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([14, 7]);
+        ctx.lineDashOffset = -this.animTime * 48;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, shieldR, Math.round(shieldR * 0.72), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (this.aegisCoatTimer > 0) {
+          ctx.strokeStyle = "#ffe27a";
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([8, 12]);
+          ctx.lineDashOffset = this.animTime * 38;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.round(shieldR * 1.08), Math.round(shieldR * 0.78), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if ((this.undyingWillTimer || 0) > 0) {
+        const fireR = Math.round(baseR * 1.06);
+        const cx = Math.round(this.x);
+        const cy = Math.round(this.y - this.getVisualHeight() * 0.44);
+        ctx.strokeStyle = "#ffd452";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([12, 5]);
+        ctx.lineDashOffset = -this.animTime * 72;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, fireR, Math.round(fireR * 0.78), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
+
+      // Vẽ bướm & cánh hoa nhỏ khi Sói đang đuổi bắt bướm đời thường (nhẹ mượt 60 FPS)
+      if (this.everydayState && this.everydayState.kind === "CHASE_BUTTERFLY") {
+        const bx = Math.round(this.everydayState.targetX + Math.sin(this.animTime * 4.2) * 8);
+        const by = Math.round(this.everydayState.targetY - 22 + Math.sin(this.animTime * 9.5) * 6);
+        const wing = 3 + Math.abs(Math.sin(this.animTime * 16)) * 4;
+        ctx.save();
+        ctx.fillStyle = "#ffe57a";
+        ctx.beginPath();
+        ctx.ellipse(bx - wing * 0.7, by, wing, 3.2, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(bx + wing * 0.7, by, wing, 3.2, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ff9ec4";
+        ctx.fillRect(bx - 1, by - 2, 2, 5);
+        ctx.restore();
+      }
 
       // Ánh chớp biến hình / bị tát đã được vẽ trực tiếp bằng lớp Additive trên sprite trong renderAnimatedWolf (bỏ ctx.filter nặng!)
       this.renderAnimatedWolf(ctx, assets, showDebug);
@@ -8256,10 +9143,11 @@
         ctx.restore();
       }
 
-      // Thanh HP của Sói Thần (neo theo chiều cao hiển thị thực để không đè lên đầu Sói 2 chân)
+      // Thanh HP & Thanh Giáp Phụ (xanh ngọc) của Sói Thần (neo theo chiều cao hiển thị thực để không đè lên đầu Sói 2 chân)
       const headY = Math.round(this.y - this.getVisualHeight() - 18);
       let bannerY = headY;
-      if (this.hp < this.maxHp || this.aiState === "COMBAT" || this.isStunned()) {
+      const activeShieldHp = this.getTotalShieldHp();
+      if (this.hp < this.maxHp || activeShieldHp > 0 || this.aiState === "COMBAT" || this.isStunned()) {
         const hpW = 92;
         const hpX = Math.round(this.x - hpW / 2);
         const hpY = headY - 6;
@@ -8269,8 +9157,22 @@
         ctx.fillRect(hpX - 2, hpY - 2, hpW + 4, 10);
         ctx.fillStyle = hpRatio > 0.5 ? "#72f09c" : hpRatio > 0.25 ? "#ffd452" : "#ff5938";
         ctx.fillRect(hpX, hpY, Math.round(hpW * hpRatio), 6);
+        if (activeShieldHp > 0) {
+          const shieldMaxRef = Math.max(
+            activeShieldHp,
+            this.aegisShieldMaxHp || 0,
+            this.comboShieldMaxHp || 0,
+            Math.round(this.maxHp * 0.35)
+          );
+          const shieldRatio = Math.max(0.06, Math.min(1, activeShieldHp / Math.max(1, shieldMaxRef)));
+          const shY = hpY - 7;
+          ctx.fillStyle = "rgba(8, 20, 26, 0.9)";
+          ctx.fillRect(hpX - 2, shY - 1, hpW + 4, 6);
+          ctx.fillStyle = "#48f2e8";
+          ctx.fillRect(hpX, shY, Math.round(hpW * shieldRatio), 4);
+        }
         ctx.restore();
-        bannerY = headY - 16;
+        bannerY = activeShieldHp > 0 ? headY - 23 : headY - 16;
       }
 
       const showThoughtBubble = (this.aiState === "THINKING" && this.thinking) || this.thoughtFeedback;

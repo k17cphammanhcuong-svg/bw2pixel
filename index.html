@@ -26,7 +26,7 @@
   />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c2b3f'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%231b6b84'/%3E%3Cpath d='M9 19c1-5 5-8 7-11 2 3 6 6 7 11-3 3-11 3-14 0z' fill='%2378d97c'/%3E%3Cpath d='M13 13l3-4 3 4-1.5 2h-3z' fill='%23f5e6c4'/%3E%3Ccircle cx='14.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3Ccircle cx='17.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="style.css?v=20" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -627,7 +627,7 @@
 
         <section class="drawer-section" id="mindBlessingsSection" aria-label="Cổ Ngữ Chiến Đấu của Sói Thần">
           <div class="section-row-head blessing-sec-head">
-            <span class="section-kicker kicker-gold">Cổ Ngữ: <span id="mindBlessingCount">0</span>/12</span>
+            <span class="section-kicker kicker-gold">Cổ Ngữ: <span id="mindBlessingCount">0</span>/15</span>
             <div class="blessing-head-actions">
               <button id="btnResetBlessings" class="mythic-btn btn-sm blessing-reset-btn is-dim" type="button" title="Tẩy toàn bộ Cổ Ngữ thường để chọn lại hướng build mới (tốn 60💎, hoàn lại lượt rút miễn phí)">
                 ♻ Tẩy (60💎)
@@ -711,7 +711,11 @@
       <div id="mindTabEquip" class="drawer-body equip-tab-body hidden">
         <div class="equip-essence-bar">
           <span class="essence-label">💎 Kim Cương: <strong id="equipEssenceText">0</strong></span>
-          <button id="btnSalvageCommon" class="mythic-btn btn-sm" type="button" title="Phân giải nhanh toàn bộ đồ Thường trong kho thành Kim Cương">Rã đồ Thường</button>
+          <div class="equip-salvage-bar">
+            <button id="btnSalvageCommon" class="mythic-btn btn-sm" type="button" title="Phân giải nhanh toàn bộ đồ Thường chưa khóa trong kho">Rã Thường</button>
+            <button id="btnSalvageUpToRare" class="mythic-btn btn-sm" type="button" title="Phân giải nhanh toàn bộ đồ Thường & Hiếm chưa khóa trong kho">Rã ≤ Hiếm</button>
+            <button id="btnSalvageAll" class="mythic-btn btn-sm btn-danger-soft" type="button" title="Phân giải toàn bộ đồ chưa khóa trong kho (không đụng đồ đang mặc hoặc đã khóa 🔒)">Rã Hết</button>
+          </div>
         </div>
 
         <div class="equip-two-col">
@@ -765,6 +769,11 @@
                 <button id="btnEqEnchant" class="mythic-btn btn-cyan" type="button">Cường Hóa</button>
                 <button id="btnEqSalvage" class="mythic-btn btn-sm" type="button">Phân Giải</button>
               </div>
+              <div class="eq-insp-actions eq-insp-actions-secondary">
+                <button id="btnEqLock" class="mythic-btn btn-sm" type="button" title="Khóa trang bị để tránh rã nhầm">🔒 Khóa</button>
+                <button id="btnEqReroll" class="mythic-btn btn-sm" type="button" title="Roll lại dòng chỉ số ngẫu nhiên (giữ nguyên phẩm chất, bộ & cấp)">🎲 Tẩy (35💎)</button>
+                <button id="btnEqAscend" class="mythic-btn btn-sm btn-gold" type="button" title="Nâng phẩm chất trang bị bằng Kim Cương">⬆ Thăng Phẩm</button>
+              </div>
             </section>
           </div>
         </div>
@@ -776,7 +785,7 @@
           <div class="apex-lock-icon" aria-hidden="true">🔒</div>
           <h3 class="apex-lock-title">NÂNG CẤP THẦN LỰC CỰ THÚ</h3>
           <p class="apex-lock-desc">
-            Mở khóa khi Sói đạt <strong>Mức 10 (≥90%)</strong> để cường hóa vĩnh viễn 4 chỉ số bằng 💎 Kim Cương.
+            Mở khóa khi Sói đạt <strong>Mức 10 (≥90%)</strong> để cường hóa vĩnh viễn 5 nhánh đột phá bằng 💎 Kim Cương.
           </p>
           <div class="apex-lock-progress">
             <div class="section-row-head">
@@ -792,17 +801,30 @@
         <div id="apexUnlockedBox" class="apex-unlocked-wrap hidden">
           <div class="apex-currency-bar">
             <span class="apex-curr-item">💎 Kim Cương: <strong id="apexDiamondVal">0</strong></span>
-            <span class="apex-curr-item">✦ Điểm Đột Phá: <strong id="apexPointsVal">0/16</strong></span>
+            <span class="apex-curr-item">✦ Điểm Đột Phá: <strong id="apexPointsVal">0/20</strong></span>
           </div>
           <div class="apex-reset-row">
             <p class="apex-intro">
-              Chọn nhánh đột phá bằng 💎 (tối đa <strong>16 điểm</strong> · Lv.8 mở <strong>Thức Tỉnh</strong>).
+              Chọn 5 nhánh đột phá bằng 💎 (tối đa <strong>20 điểm</strong> · Lv.8 mở <strong>Thức Tỉnh</strong>).
             </p>
             <button id="btnResetApex" class="mythic-btn btn-sm apex-reset-btn is-dim" type="button" title="Tẩy điểm Apex (tốn 80💎, hoàn lại 70% tổng Kim Cương đã tiêu)">
               ♻ Tẩy Apex (80💎)
             </button>
           </div>
           <div id="apexUpgradeList" class="apex-upgrade-list"></div>
+          <section id="apexEndlessBox" class="apex-endless-box hidden">
+            <div class="apex-endless-head">
+              <span class="apex-endless-title">🔥 Lò Luyện Kim Cương Vô Hạn (Đợt 11+)</span>
+            </div>
+            <div class="apex-endless-grid">
+              <button id="btnEndlessArmor" class="mythic-btn btn-cyan apex-endless-btn" type="button" title="+4% MaxHP & +2% Giảm ST mỗi cấp (trần tổng DR 78%)">
+                🛡 Rèn Giáp Vô Hạn (Lv.0 · 55💎)
+              </button>
+              <button id="btnEndlessMight" class="mythic-btn btn-gold apex-endless-btn" type="button" title="+6% ATK & +3% ST phép của Sói mỗi cấp">
+                ⚔ Rèn Lực Vô Hạn (Lv.0 · 55💎)
+              </button>
+            </div>
+          </section>
         </div>
       </div>
     </aside>
@@ -913,9 +935,19 @@
       <!-- Luôn hiện: Chiến đấu (Tuyệt Kỹ & Gọi Đợt) + Zoom Camera -->
       <div class="dock-fixed-right">
         <div class="dock-combat-cluster">
-          <button id="btnWolfLv7Skill" class="mythic-btn btn-lv7-skill is-dim" type="button" data-hotkey="Q" title="Kỹ Năng Chủ Động Thức Tỉnh (Mở khóa ở Mức 7 — Dạng 2 Chân · Phím Q)">
-            <span class="lbl-full">🔒 Kỹ năng Lv7</span><span class="lbl-short">🔒 Lv7</span>
-          </button>
+          <div class="wolf-skill-stack">
+            <div class="wolf-mini-skills-row" role="group" aria-label="Kỹ năng chủ động của Sói Thần">
+              <button id="btnWolfSkillE" class="mythic-btn btn-wolf-mini btn-wolf-quake is-dim" type="button" data-hotkey="E" title="🌊 Gầm Địa Chấn (Mở khóa ở Mức 5 · Hồi 14s · Phím E)">
+                <span class="lbl-full">🔒 Lv5</span><span class="lbl-short">🔒5</span>
+              </button>
+              <button id="btnWolfSkillT" class="mythic-btn btn-wolf-mini btn-wolf-aegis is-dim" type="button" data-hotkey="T" title="🛡 Khiên Nguyên Tố (Mở khóa ở Mức 8 · Hồi 18s · Phím T)">
+                <span class="lbl-full">🔒 Lv8</span><span class="lbl-short">🔒8</span>
+              </button>
+            </div>
+            <button id="btnWolfLv7Skill" class="mythic-btn btn-lv7-skill is-dim" type="button" data-hotkey="Q" title="Kỹ Năng Chủ Động Thức Tỉnh (Mở khóa ở Mức 7 — Dạng 2 Chân · Phím Q)">
+              <span class="lbl-full">🔒 Kỹ năng Lv7</span><span class="lbl-short">🔒 Lv7</span>
+            </button>
+          </div>
           <button id="btnWolfUlt" class="mythic-btn btn-ult is-dim" type="button" data-hotkey="R" title="Tuyệt Kỹ Chủ Động của Sói Thần khi đạt 100% Nộ / Linh Khí (Phím R)">
             🌟 Tuyệt Kỹ <small>(35%)</small>
           </button>
@@ -1092,7 +1124,7 @@
   <script src="libs/pathfinding-browser.min.js"></script>
   <script src="js/proton_lightning.js?v=20261210d"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
-  <script src="js/blessings.js?v=20261214a"></script>
+  <script src="js/blessings.js?v=20261215b"></script>
   <script type="module">
     import { zzfx, ZZFX } from "./libs/ZzFX.js";
     ZZFX.volume = 0.28;
@@ -1102,12 +1134,12 @@
   <script src="js/assets.js?v=8"></script>
   <script src="js/village.js?v=15"></script>
   <script src="js/tools.js?v=20261210d"></script>
-  <script src="js/entities.js?v=12"></script>
-  <script src="js/equipment.js?v=20261212b"></script>
-  <script src="js/combat.js?v=15"></script>
+  <script src="js/entities.js?v=14"></script>
+  <script src="js/equipment.js?v=20261215a"></script>
+  <script src="js/combat.js?v=18"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=20"></script>
-  <script src="js/main.js?v=30"></script>
+  <script src="js/creature.js?v=23"></script>
+  <script src="js/main.js?v=33"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

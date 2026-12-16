@@ -156,6 +156,137 @@
         `Hồi +${(nextLv * 2.5).toFixed(1)} HP/giây khi giao tranh & +${nextLv * 8}% phản đòn`,
       describeCurrent: (lv) => `+${(lv * 2.5).toFixed(1)} HP/s giao tranh · +${lv * 8}% phản đòn`,
     },
+    thorns_armor: {
+      id: "thorns_armor",
+      name: "Giáp Gai Phản Đòn",
+      shortName: "Giáp Gai",
+      icon: "🌵",
+      accent: "#9cf26d",
+      category: "Phòng Thủ",
+      maxStack: 3,
+      describeNext: (nextLv) => {
+        const vals = [18, 32, 48];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, nextLv - 1))];
+        return `Phản ${pct}% sát thương cận chiến lên mọi quái đánh trúng Sói (cộng dồn với Khiên Nguyên Tố)`;
+      },
+      describeCurrent: (lv) => {
+        const vals = [18, 32, 48];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, lv - 1))];
+        return `Phản ${pct}% sát thương cận chiến`;
+      },
+    },
+    swarm_ward: {
+      id: "swarm_ward",
+      name: "Kháng Vây Đông",
+      shortName: "Kháng Vây",
+      icon: "🛡",
+      accent: "#7ad6ff",
+      category: "Phòng Thủ",
+      maxStack: 3,
+      describeNext: (nextLv) => {
+        const vals = [8, 15, 22];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, nextLv - 1))];
+        return `Giảm thêm ${pct}% sát thương nhận vào khi có ≥3 quái vây quanh Sói`;
+      },
+      describeCurrent: (lv) => {
+        const vals = [8, 15, 22];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, lv - 1))];
+        return `-${pct}% ST khi ≥3 quái vây`;
+      },
+    },
+    combo_barrier: {
+      id: "combo_barrier",
+      name: "Khiên Liên Kích",
+      shortName: "Khiên Kích",
+      icon: "💠",
+      accent: "#66f2ff",
+      category: "Sinh Tồn",
+      maxStack: 3,
+      describeNext: (nextLv) => {
+        const vals = [8, 13, 18];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, nextLv - 1))];
+        return `Mỗi đòn đánh thứ 5 tự tạo lớp khiên hấp thụ ${pct}% Max HP trong 4s`;
+      },
+      describeCurrent: (lv) => {
+        const vals = [8, 13, 18];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, lv - 1))];
+        return `Đòn thứ 5: Khiên ${pct}% MaxHP (4s)`;
+      },
+    },
+    corpse_blast: {
+      id: "corpse_blast",
+      name: "Hồn Bạo Diệt Quái",
+      shortName: "Hồn Bạo",
+      icon: "💥",
+      accent: "#ff8c42",
+      category: "Tấn Công",
+      maxStack: 3,
+      describeNext: (nextLv) => {
+        const vals = [14, 22, 30];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, nextLv - 1))];
+        return `Quái bị Sói hạ gục nổ tung 125px gây ${pct}% Max HP của quái vừa chết lên địch xung quanh`;
+      },
+      describeCurrent: (lv) => {
+        const vals = [14, 22, 30];
+        const pct = vals[Math.min(vals.length - 1, Math.max(0, lv - 1))];
+        return `Nổ lan 125px: ${pct}% MaxHP quái chết`;
+      },
+    },
+    undying_will: {
+      id: "undying_will",
+      name: "Bất Tử Ý Chí",
+      shortName: "Bất Tử",
+      icon: "🔥",
+      accent: "#ffd452",
+      category: "Sinh Tồn",
+      maxStack: 2,
+      describeNext: (nextLv) => {
+        const dur = nextLv >= 2 ? "3.0s" : "2.2s";
+        const cd = nextLv >= 2 ? "45s" : "60s";
+        return `Chống đòn chí mạng: giữ lại 15% Max HP & bất tử ${dur} (hồi ${cd})`;
+      },
+      describeCurrent: (lv) => {
+        const dur = lv >= 2 ? "3.0s" : "2.2s";
+        const cd = lv >= 2 ? "45s" : "60s";
+        return `Giữ 15% HP + Bất tử ${dur} (${cd})`;
+      },
+    },
+    frost_aura: {
+      id: "frost_aura",
+      name: "Vòng Bão Băng",
+      shortName: "Bão Băng",
+      icon: "❄️",
+      accent: "#8ee8ff",
+      category: "Khống Chế",
+      maxStack: 2,
+      describeNext: (nextLv) => {
+        const slow = nextLv >= 2 ? 32 : 20;
+        return `Mỗi 2.2s tỏa xung băng 145px làm chậm ${slow}% tốc chạy & tốc đánh quái quanh Sói + gây ST băng`;
+      },
+      describeCurrent: (lv) => {
+        const slow = lv >= 2 ? 32 : 20;
+        return `Xung băng 145px/2.2s: chậm ${slow}% chạy & đánh`;
+      },
+    },
+    soul_harvest: {
+      id: "soul_harvest",
+      name: "Hút Hồn Cổ Thần",
+      shortName: "Hút Hồn",
+      icon: "✨",
+      accent: "#d9a7ff",
+      category: "Sinh Lực",
+      maxStack: 3,
+      describeNext: (nextLv) => {
+        const vals = [3, 5, 7];
+        const perKill = vals[Math.min(vals.length - 1, Math.max(0, nextLv - 1))];
+        return `Mỗi quái Sói hạ gục tăng vĩnh viễn +${perKill} Max HP (tối đa +1200 Max HP mỗi ván)`;
+      },
+      describeCurrent: (lv) => {
+        const vals = [3, 5, 7];
+        const perKill = vals[Math.min(vals.length - 1, Math.max(0, lv - 1))];
+        return `+${perKill} MaxHP/quái hạ (tối đa +1200)`;
+      },
+    },
   };
 
   const BLESSING_ORDER = [
@@ -172,6 +303,13 @@
     "ult_haste",
     "loot_luck",
     "combat_regen",
+    "thorns_armor",
+    "swarm_ward",
+    "combo_barrier",
+    "corpse_blast",
+    "undying_will",
+    "frost_aura",
+    "soul_harvest",
   ];
 
   const TRANSCENDENT_DEFS = {
@@ -235,6 +373,24 @@
     const ultHasteLv = s.ult_haste || 0;
     const lootLuckLv = s.loot_luck || 0;
     const combatRegenLv = s.combat_regen || 0;
+    const thornsLv = s.thorns_armor || 0;
+    const swarmWardLv = s.swarm_ward || 0;
+    const comboBarrierLv = s.combo_barrier || 0;
+    const corpseBlastLv = s.corpse_blast || 0;
+    const undyingWillLv = s.undying_will || 0;
+    const frostAuraLv = s.frost_aura || 0;
+    const soulHarvestLv = s.soul_harvest || 0;
+
+    const pickTier = (lv, arr) => (lv > 0 ? arr[Math.min(arr.length - 1, lv - 1)] : 0);
+    const thornsReflectPct = pickTier(thornsLv, [18, 32, 48]);
+    const swarmWardPct = pickTier(swarmWardLv, [8, 15, 22]);
+    const comboBarrierPct = pickTier(comboBarrierLv, [8, 13, 18]);
+    const corpseBlastPct = pickTier(corpseBlastLv, [14, 22, 30]);
+    const undyingDuration = pickTier(undyingWillLv, [2.2, 3.0]);
+    const undyingCooldown = pickTier(undyingWillLv, [60, 45]);
+    const frostAuraSlowPct = pickTier(frostAuraLv, [20, 32]);
+    const frostAuraAtkMult = pickTier(frostAuraLv, [0.24, 0.38]);
+    const soulHarvestPerKill = pickTier(soulHarvestLv, [3, 5, 7]);
 
     return {
       stacks: s,
@@ -251,7 +407,14 @@
         burnLv +
         ultHasteLv +
         lootLuckLv +
-        combatRegenLv,
+        combatRegenLv +
+        thornsLv +
+        swarmWardLv +
+        comboBarrierLv +
+        corpseBlastLv +
+        undyingWillLv +
+        frostAuraLv +
+        soulHarvestLv,
       cleaveLevel: cleaveLv,
       cleaveRadius: cleaveLv > 0 ? 115 + (cleaveLv - 1) * 12 : 0,
       cleaveDmgMult: cleaveLv > 0 ? 0.45 + (cleaveLv - 1) * 0.14 : 0,
@@ -261,7 +424,28 @@
       chainDmgMult: chainLv > 0 ? 0.42 + (chainLv - 1) * 0.12 : 0,
       atkPctMult: 1 + atkLv * 0.18,
       damageReduceBonus: Math.min(45, defLv * 9),
-      reflectBonus: defLv * 6 + combatRegenLv * 8,
+      reflectBonus: defLv * 6 + combatRegenLv * 8 + thornsReflectPct,
+      thornsLevel: thornsLv,
+      thornsReflectPct,
+      swarmWardLevel: swarmWardLv,
+      swarmWardPct,
+      comboBarrierLevel: comboBarrierLv,
+      comboBarrierPct,
+      comboBarrierDuration: comboBarrierLv > 0 ? 4.0 : 0,
+      corpseBlastLevel: corpseBlastLv,
+      corpseBlastPct,
+      corpseBlastRadius: corpseBlastLv > 0 ? 125 : 0,
+      undyingWillLevel: undyingWillLv,
+      undyingDuration,
+      undyingCooldown,
+      frostAuraLevel: frostAuraLv,
+      frostAuraInterval: frostAuraLv > 0 ? 2.2 : 0,
+      frostAuraRadius: frostAuraLv > 0 ? 145 : 0,
+      frostAuraSlowPct,
+      frostAuraAtkMult,
+      soulHarvestLevel: soulHarvestLv,
+      soulHarvestPerKill,
+      soulHarvestCap: 1200,
       hpPctMult: 1 + hpLv * 0.2,
       atkSpeedMult: 1 + spdLv * 0.18,
       critChanceBonus: critLv * 12,
@@ -284,7 +468,7 @@
     };
   }
 
-  const MAX_BLESSING_SLOTS = 12;
+  const MAX_BLESSING_SLOTS = 15;
 
   function getTotalBlessingPoints(raw = {}) {
     const clean = sanitizeBlessings(raw);
@@ -301,8 +485,8 @@
 
   /**
    * Bốc ngẫu nhiên `count` (mặc định 3) hiệu ứng Cổ Ngữ không trùng lặp:
-   * - Tầng 1: CHỈ lấy từ các Cổ Ngữ chưa đạt maxStack khi tổng Cổ Ngữ thường < MAX_BLESSING_SLOTS (12).
-   * - Tầng 2: Nếu đã đạt trần 12/12 Cổ Ngữ thường hoặc số thẻ chưa max < count, điền các slot thiếu bằng 3 Thẻ Siêu Việt Vô Hạn.
+   * - Tầng 1: CHỈ lấy từ các Cổ Ngữ chưa đạt maxStack khi tổng Cổ Ngữ thường < MAX_BLESSING_SLOTS (15).
+   * - Tầng 2: Nếu đã đạt trần 15/15 Cổ Ngữ thường hoặc số thẻ chưa max < count, điền các slot thiếu bằng 3 Thẻ Siêu Việt Vô Hạn.
    */
   function rollBlessingChoices(currentStacks = {}, count = 3, rng = Math.random) {
     const clean = sanitizeBlessings(currentStacks);
