@@ -4380,18 +4380,54 @@ test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure 
     );
   }
   const saveIdx = htmlSrc.indexOf("js/save_system.js");
-  const uiIdx = htmlSrc.indexOf("js/ui_hud.js?v=1");
-  const mainIdx = htmlSrc.indexOf("js/main.js?v=38");
-  assert.ok(saveIdx > 0 && uiIdx > saveIdx && mainIdx > uiIdx, "index.html loads save_system.js -> ui_hud.js?v=1 -> main.js?v=38");
-  assert.ok(swSrc.includes("bw2pixel-cache-v31"), "sw.js cache bumped to v31");
+  const uiMatch = htmlSrc.match(/js\/ui_hud\.js\?v=\d+/);
+  const mainMatch = htmlSrc.match(/js\/main\.js\?v=\d+/);
+  const uiIdx = uiMatch ? uiMatch.index : -1;
+  const mainIdx = mainMatch ? mainMatch.index : -1;
+  assert.ok(saveIdx > 0 && uiIdx > saveIdx && mainIdx > uiIdx, "index.html loads save_system.js -> ui_hud.js -> main.js");
+  assert.match(swSrc, /bw2pixel-cache-v3[1-9]/, "sw.js cache bumped to v31+");
 });
 
+test("55) Altar economy popover groups 3 secondary buttons while preserving all IDs, has-ready sync, and v32 cache bump", () => {
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
 
+  // 1) HTML popover structure inside #dockPanelAltar preserves all 3 secondary IDs & 5 primary buttons
+  const altarStart = htmlSrc.indexOf('id="dockPanelAltar"');
+  const altarEnd = htmlSrc.indexOf("<!-- Luôn hiện: Chiến đấu", altarStart);
+  assert.ok(altarStart > 0 && altarEnd > altarStart, "dockPanelAltar section exists");
+  const altarHtml = htmlSrc.slice(altarStart, altarEnd);
 
+  const popStart = altarHtml.indexOf('id="altarEconomyPopover"');
+  const bloomIdx = altarHtml.indexOf('id="btnAltarBloom"');
+  const offerIdx = altarHtml.indexOf('id="btnOffering"');
+  const tradeIdx = altarHtml.indexOf('id="btnTradeSurplus"');
+  const festIdx = altarHtml.indexOf('id="btnFestival"');
+  assert.ok(altarHtml.includes('id="btnAltarEconomyMenu"'), "btnAltarEconomyMenu toggle button exists");
+  assert.ok(popStart > 0, "altarEconomyPopover container exists");
+  assert.ok(bloomIdx > popStart && offerIdx > bloomIdx && tradeIdx > offerIdx && festIdx > tradeIdx, "3 economy buttons live verbatim inside altarEconomyPopover before btnFestival");
+  for (const primaryId of ["btnFestival", "btnMilitaryTech", "btnMiracleStorm", "btnMiracleGoldRain", "btnMiracleTitan"]) {
+    assert.ok(altarHtml.includes(`id="${primaryId}"`), `Primary Altar button ${primaryId} remains directly visible`);
+  }
 
+  // 2) CSS rules & mobile landscape polish
+  assert.ok(cssSrc.includes(".altar-econ-wrap"), "style.css defines .altar-econ-wrap");
+  assert.ok(cssSrc.includes(".altar-econ-popover"), "style.css defines .altar-econ-popover");
+  assert.ok(cssSrc.includes("#btnAltarEconomyMenu.has-ready"), "style.css defines ready indicator for #btnAltarEconomyMenu");
+  assert.ok(cssSrc.includes("@media (pointer: coarse) and (max-height: 460px)"), "style.css includes iPhone 11 landscape polish media query");
 
+  // 3) JS wiring (main.js & ui_hud.js)
+  assert.ok(mainSrc.includes("closeAltarEconomyPopover()"), "main.js defines closeAltarEconomyPopover()");
+  assert.ok(mainSrc.includes('document.getElementById("btnAltarEconomyMenu")'), "main.js caches btnAltarEconomyMenu");
+  assert.ok(mainSrc.includes('document.getElementById("altarEconomyPopover")'), "main.js caches altarEconomyPopover");
+  assert.ok(uiHudSrc.includes('this.btnAltarEconomyMenu.classList.toggle("has-ready", econReady)'), "ui_hud.js syncs has-ready class on btnAltarEconomyMenu");
 
-
-
-
-
+  // 4) Cache version bumps
+  assert.ok(htmlSrc.includes("style.css?v=21"), "index.html bumps style.css to v=21");
+  assert.ok(htmlSrc.includes("js/ui_hud.js?v=2"), "index.html bumps js/ui_hud.js to v=2");
+  assert.ok(htmlSrc.includes("js/main.js?v=39"), "index.html bumps js/main.js to v=39");
+  assert.ok(swSrc.includes("bw2pixel-cache-v32"), "sw.js bumps CACHE_NAME to bw2pixel-cache-v32");
+});

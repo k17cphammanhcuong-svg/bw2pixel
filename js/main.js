@@ -3826,6 +3826,8 @@
       this.btnImportSave = document.getElementById("btnImportSave");
       this.saveTimeMeta = document.getElementById("saveTimeMeta");
       this.btnResetSave = document.getElementById("btnResetSave");
+      this.btnAltarEconomyMenu = document.getElementById("btnAltarEconomyMenu");
+      this.altarEconomyPopover = document.getElementById("altarEconomyPopover");
       this.btnAltarBloom = document.getElementById("btnAltarBloom");
       this.btnOffering = document.getElementById("btnOffering");
       this.btnTradeSurplus = document.getElementById("btnTradeSurplus");
@@ -4734,8 +4736,26 @@
       this.syncEquipmentUI();
     }
 
+    closeAltarEconomyPopover() {
+      if (this.altarEconomyPopover) {
+        this.altarEconomyPopover.classList.add("hidden");
+        this.altarEconomyPopover.classList.remove("is-fixed-pos");
+        this.altarEconomyPopover.style.left = "";
+        this.altarEconomyPopover.style.bottom = "";
+      }
+      if (this.commandDock) {
+        this.commandDock.classList.remove("has-altar-popover-open");
+      }
+      if (this.btnAltarEconomyMenu) {
+        this.btnAltarEconomyMenu.setAttribute("aria-expanded", "false");
+      }
+    }
+
     setDockTab(tabName) {
       const target = ["build", "spell", "altar"].includes(tabName) ? tabName : "build";
+      if (target !== "altar") {
+        this.closeAltarEconomyPopover();
+      }
       this.activeDockTab = target;
       if (this.dockTabButtons) {
         this.dockTabButtons.forEach((btn) => {
@@ -10112,6 +10132,7 @@
             const tab = btn.dataset.dockTab;
             if (this.isCompactMobileHud()) {
               if (this.dockTrayOpen && this.activeDockTab === tab) {
+                this.closeAltarEconomyPopover();
                 this.setDockTrayOpen(false);
                 return;
               }
@@ -10130,9 +10151,61 @@
           this.setResTagExpanded(false);
         }
         if (this.isCompactMobileHud() && this.dockTrayOpen && this.commandDock && !this.commandDock.contains(e.target)) {
+          this.closeAltarEconomyPopover();
           this.setDockTrayOpen(false);
         }
       });
+
+      if (this.btnAltarEconomyMenu && this.altarEconomyPopover) {
+        this.btnAltarEconomyMenu.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const willOpen = this.altarEconomyPopover.classList.contains("hidden");
+          if (!willOpen) {
+            this.closeAltarEconomyPopover();
+            return;
+          }
+          const btnRect = this.btnAltarEconomyMenu.getBoundingClientRect();
+          const isMobile = typeof this.isCompactMobileHud === "function" && this.isCompactMobileHud();
+          const dockAnchor =
+            (!isMobile && this.btnAltarEconomyMenu.closest(".dock-pc-main")) ||
+            this.btnAltarEconomyMenu.closest(".dock-tab-panels") ||
+            this.btnAltarEconomyMenu;
+          const anchorRect = dockAnchor.getBoundingClientRect();
+          const gap = isMobile ? 6 : 8;
+          const estW = isMobile ? 174 : 190;
+          const clampedLeft = Math.max(8, Math.min(Math.round(btnRect.left), window.innerWidth - estW - 8));
+          const bottomOffset = Math.max(8, Math.round(window.innerHeight - anchorRect.top + gap));
+
+          this.altarEconomyPopover.classList.add("is-fixed-pos");
+          this.altarEconomyPopover.style.left = `${clampedLeft}px`;
+          this.altarEconomyPopover.style.bottom = `${bottomOffset}px`;
+          this.altarEconomyPopover.classList.remove("hidden");
+          this.btnAltarEconomyMenu.setAttribute("aria-expanded", "true");
+          if (this.commandDock) {
+            this.commandDock.classList.add("has-altar-popover-open");
+          }
+          if (typeof this._hidePcTooltip === "function") {
+            this._hidePcTooltip();
+          }
+        });
+        const altarPanels = this.altarEconomyPopover.closest(".dock-tab-panels");
+        if (altarPanels) {
+          altarPanels.addEventListener("scroll", () => {
+            if (!this.altarEconomyPopover.classList.contains("hidden")) {
+              this.closeAltarEconomyPopover();
+            }
+          }, { passive: true });
+        }
+        document.addEventListener("pointerdown", (e) => {
+          if (
+            !this.altarEconomyPopover.classList.contains("hidden") &&
+            !this.altarEconomyPopover.contains(e.target) &&
+            !this.btnAltarEconomyMenu.contains(e.target)
+          ) {
+            this.closeAltarEconomyPopover();
+          }
+        });
+      }
 
       if (this.btnSettingsMenu && this.settingsPopover) {
         this.btnSettingsMenu.addEventListener("click", (e) => {
@@ -10937,6 +11010,8 @@
             this.setDirectingBeast(false);
           } else if (this.beastPopupOpen) {
             this.closeBeastCommandPopup();
+          } else if (this.altarEconomyPopover && !this.altarEconomyPopover.classList.contains("hidden")) {
+            this.closeAltarEconomyPopover();
           } else if (this.settingsPopover && !this.settingsPopover.classList.contains("hidden")) {
             this.setSettingsOpen(false);
           } else if (this.selectedBuilding) this.closeBuildingUpgradePopup();

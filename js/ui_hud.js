@@ -1334,6 +1334,12 @@
         const sm = this.btnTradeSurplus.querySelector("small");
         if (sm) sm.textContent = hasMarket ? `${wNeed}G·${gNeed}L` : "🔒 Cần Chợ";
       }
+      if (this.btnAltarEconomyMenu) {
+        const econReady = [this.btnAltarBloom, this.btnOffering, this.btnTradeSurplus].some(
+          (btn) => Boolean(btn && !btn.disabled && !btn.classList.contains("is-dim"))
+        );
+        this.btnAltarEconomyMenu.classList.toggle("has-ready", econReady);
+      }
       if (this.btnFestival) {
         const isFest = (this.village.festivalTimer || 0) > 0;
         const pct = Math.floor(this.village.festivalBlessing || 0);
