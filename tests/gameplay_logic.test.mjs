@@ -1038,24 +1038,32 @@ test("Đợt 2 balance: Miner +25% stone bonus, Dock+Market trade bonus, Early W
   dock.update(0.1, particles, { village, creature: wolf, sfx, weatherKind: "sunny", rng: () => seqDia[idxD++] ?? 0.9 });
   assert.equal(wolf.equipment.essence, 12, "Dock + Market trade roll grants +2 Diamonds");
 
-  // 3. Early wave call (> 15s remaining -> +15 Mana & +10 Diamonds)
+  // 3. Early wave call (> 15s remaining -> +12 Diamonds, -6s CD, +10 Wood/Stone/Grain, +12M when Mana < 85%)
   const wm = new WaveManager(island);
   wm.state = "COUNTDOWN";
   wm.countdown = 42;
   village.mana = 20;
+  village.wood = 0;
+  village.stone = 0;
+  village.grain = 0;
   wolf.equipment.essence = 5;
+  wolf.quakeRoarCooldown = 10;
   floatTexts.length = 0;
   wm.callWaveNow(village, particles, sfx, wolf);
-  assert.equal(village.mana, 35, "Early wave call awards +15 Mana");
-  assert.equal(wolf.equipment.essence, 15, "Early wave call (>15s) awards +10 Diamonds");
-  assert.ok(floatTexts.some((t) => t === "⚔ Gọi đợt sớm! +15 Niềm Tin · +10💎"));
+  assert.equal(village.mana, 32, "Early wave call awards +12 Mana when below 85% cap");
+  assert.equal(wolf.equipment.essence, 17, "Early wave call (>15s) awards +12 Diamonds");
+  assert.equal(wolf.quakeRoarCooldown, 4, "Early wave call reduces Wolf skill cooldowns by 6s");
+  assert.ok(village.wood >= 10 && village.stone >= 10 && village.grain >= 10, "Early wave call adds +10 Wood/Stone/Grain");
+  assert.ok(floatTexts.some((t) => t.includes("+12💎") && t.includes("-6s Hồi Chiêu")));
 
-  // Late call (<= 15s remaining -> +15 Mana, +0 Diamonds)
+  // Late call (<= 15s remaining -> still awards +6 Diamonds; no +12M if Mana >= 85%)
   wm.state = "COUNTDOWN";
   wm.countdown = 12;
+  village.mana = village.maxMana;
   wolf.equipment.essence = 5;
   wm.callWaveNow(village, particles, sfx, wolf);
-  assert.equal(wolf.equipment.essence, 5, "Wave call with <=15s remaining does not award +10 Diamonds");
+  assert.equal(wolf.equipment.essence, 11, "Wave call with <=15s remaining still awards +6 Diamonds");
+  assert.equal(village.mana, village.maxMana, "Wave call does not add Mana when >= 85% cap");
 
   // 4. Endless Grand Trial every 5 waves from wave 15
   assert.equal(wm.isGrandTrialWave(10), false);
@@ -1824,7 +1832,7 @@ test("Pincer 2-beach landings (even waves >= 6), Wave 5-10 steeper slope, tighte
   wmNight.state = "COUNTDOWN";
   wmNight.countdown = 40;
   wmNight.callWaveNow({ addMana() {} }, particles, sfx, fakeCreature);
-  assert.equal(fakeCreature.equipment.essence, 13, "Nightmare early wave call grants +13 Diamonds (+25%)");
+  assert.equal(fakeCreature.equipment.essence, 15, "Nightmare early wave call (>15s) grants +15 Diamonds (12 * 1.25)");
 
   const kNorm = new KrakenBoss({ waveNumber: 8, creatureAtk: 80, creatureMaxHp: 600, difficulty: "normal" });
   const kNight = new KrakenBoss({ waveNumber: 8, creatureAtk: 80, creatureMaxHp: 600, difficulty: "nightmare" });
@@ -2201,9 +2209,9 @@ test("4-Season Cycle modifiers: Summer Dock/Market +25%, Autumn Wood/Grain +30%,
   assert.ok(wolf.energy > 51.0, `Winter must regenerate Snow Wolf energy faster (got ${wolf.energy.toFixed(2)})`);
 });
 
-test("Rival Beast 1v1 Duel: wolf-only targeting, Militia/Tower exclusion, non-lethal 10% HP stop, and Villager arena cheering", () => {
+test("Rival Beast 1v1 Duel: wolf-only targeting, non-lethal 10% HP stop, and natural quarry AoE rules", () => {
   const sb = loadBrowserScripts(["js/entities.js", "js/blessings.js", "js/village.js", "js/combat.js", "js/creature.js"]);
-  const { Enemy, MilitiaUnit, Projectile, Creature, Villager, VillageManager, Building, createEnemySprites } = sb.BW2;
+  const { Enemy, Creature, Villager, VillageManager, Building, createEnemySprites } = sb.BW2;
   const island = {
     centerX: 1200,
     centerY: 900,
@@ -2244,26 +2252,13 @@ test("Rival Beast 1v1 Duel: wolf-only targeting, Militia/Tower exclusion, non-le
   assert.equal(rival.maxHp, 480);
   assert.equal(rival.atk, 29);
 
-  // Rival Duel Boss targets ONLY the Snow Wolf (never building, villager, or militia)
+  // Rival Duel Boss targets ONLY the Snow Wolf for primary 1v1 targeting
   const villager = new Villager({ x: 1250, y: 910 });
-  const militia = new MilitiaUnit({ x: 1255, y: 905, slotIndex: 0, sprites });
-  const chosen = rival.findTarget(wolf, [villager], village, [], [militia]);
+  const chosen = rival.findTarget(wolf, [villager], village, [], []);
   assert.equal(chosen.kind, "wolf");
   assert.equal(chosen.target, wolf);
 
-  // 2. Militia ignores isDuelBoss completely
-  const rivalHpBefore = rival.hp;
-  militia.attackCooldown = 0;
-  militia.update(0.2, { island, village, creature: wolf, enemies: [rival], particles: null, sfx: null });
-  assert.equal(rival.hp, rivalHpBefore, "Militia must NOT attack a 1v1 Duel Boss");
-
-  // 3. Projectile chainArc ignores isDuelBoss
-  const dummyRaider = new Enemy({ kind: "raider", x: 1220, y: 900, sprites, hasLanded: true });
-  const proj = new Projectile({ x: 1219, y: 900, target: dummyRaider, damage: 25, speed: 500, color: "#c49bff", chainArc: true });
-  proj.update(0.1, null, null, village, null, [dummyRaider, rival]);
-  assert.equal(rival.hp, rivalHpBefore, "Tower chain arc must NOT bounce onto 1v1 Duel Boss");
-
-  // 4. Wolf taking lethal-level hit from isDuelBoss auto-stops at 10% HP without stunning/killing Wolf
+  // 2. Wolf taking lethal-level hit from isDuelBoss auto-stops at 10% HP without stunning/killing Wolf
   let defeatTriggered = false;
   wolf.hp = 45;
   wolf.takeDamage(120, {
@@ -2277,21 +2272,25 @@ test("Rival Beast 1v1 Duel: wolf-only targeting, Militia/Tower exclusion, non-le
   assert.equal(wolf.isStunned(), false, "Wolf must NOT be stunned/killed in a 1v1 Duel");
   assert.ok(wolf.hp >= Math.ceil(wolf.maxHp * 0.1), "Wolf HP must stay at >= 10% floor");
 
-  // 5. Villager nearby does NOT panic-flee from isDuelBoss and moves toward outer arena rim to cheer
-  const vCheer = new Villager({ x: 1280, y: 900 }); // inside arena (dist 20 from 1260,900)
-  const duelRef = { elapsed: 10, lastCheerTextAt: -99 };
-  vCheer.update(0.5, {
+  // 3. Nearby villager caught inside boss 3rd-hit AoE takes natural collateral damage (no artificial duel shield)
+  const miner = new Villager({ x: 1290, y: 900 });
+  const minerHpBefore = miner.hp;
+  rival.hitCount = 2;
+  rival.attackCooldown = 0;
+  rival.x = wolf.x + 20;
+  rival.y = wolf.y;
+  wolf.hp = 300;
+  rival.update(0.1, {
     island,
     creature: wolf,
+    villagers: [miner],
     village,
     resources: [],
     enemies: [rival],
-    duelArena: { active: true, x: 1260, y: 900, radius: 210, stateRef: duelRef },
     particles: null,
     sfx: null,
   });
-  assert.ok(vCheer.x > 1280, "Villager inside duel arena must step outward toward the rim");
-  assert.notEqual(vCheer.emote && vCheer.emote.symbol, "!", "Villager must NOT panic-emote at a 1v1 Duel Boss");
+  assert.ok(miner.hp < minerHpBefore || !miner.alive, "Miner caught in rival beast AoE takes natural collateral damage");
 });
 
 test("Mid-to-Late-Game Rebalance: resource caps, 15s grain upkeep & starving, 600 Mana cap, 55% regen, Apex costs, Tower %HP+slow, Militia scaling/aura, and Military Tech", () => {
@@ -3738,7 +3737,117 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes("btnWolfSkillE") && htmlSrc.includes("btnWolfSkillT"), "index.html contains #btnWolfSkillE and #btnWolfSkillT");
   assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
-  assert.ok(swSrc.includes("bw2pixel-cache-v26"), "sw.js cache bumped to v26");
+  assert.ok(/bw2pixel-cache-v2[67]/.test(swSrc), "sw.js cache bumped to v26+");
+});
+
+test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { VillageManager, WaveManager, Creature } = sb.BW2;
+
+  const texts = [];
+  const particles = {
+    spawnRing() {},
+    spawnText(_x, _y, text) {
+      texts.push(text);
+    },
+  };
+  const sfx = { warHorn() {} };
+
+  const altar = { x: 1440, y: 864, hp: 600, maxHp: 600, syncMaxHp() {} };
+  const village = new VillageManager(altar, null);
+  const wolf = new Creature(1440, 900);
+
+  // 1. addMana with overflowToDiamond converts overflow >= 5 into Diamonds (floor(overflow / 5))
+  village.maxMana = 300;
+  village.mana = 290;
+  wolf.equipment.essence = 10;
+  texts.length = 0;
+  const res1 = village.addMana(35, { overflowToDiamond: true, creature: wolf, particles });
+  assert.equal(village.mana, 300, "Mana clamps to maxMana");
+  assert.equal(res1.overflow, 25, "Overflow is 25");
+  assert.equal(res1.convertedDiamonds, 5, "25 overflow Mana converts to 5 Diamonds");
+  assert.equal(wolf.equipment.essence, 15, "Wolf Diamonds increased by 5");
+  assert.ok(texts.some((t) => t.includes("+5💎") && t.includes("Quy đổi Mana tràn")), "Floating conversion text spawned");
+
+  // Passive addMana (without overflowToDiamond) must NOT convert overflow into Diamonds
+  village.mana = 300;
+  wolf.equipment.essence = 15;
+  village.addMana(50);
+  assert.equal(wolf.equipment.essence, 15, "Passive addMana does not convert overflow into Diamonds");
+
+  // 2. callWaveNow awards Diamonds even when countdown <= 15, reduces Wolf skill CDs by 6s, adds +10 G/Đ/L, conditional +12M
+  const island = {
+    centerX: 1440,
+    centerY: 864,
+    radiusX: 900,
+    radiusY: 540,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+    getZoneAt(x, y) {
+      const nx = (x - this.centerX) / this.radiusX;
+      const ny = (y - this.centerY) / this.radiusY;
+      const edgeWaveY = Math.sin(ny * 4.5 + 0.6) * 0.045 + Math.cos(ny * 8.2) * 0.018;
+      const edgeWaveX = Math.sin(nx * 5.0 - 0.5) * 0.038;
+      if (nx <= -0.45 + edgeWaveY && ny <= 0.44 + edgeWaveX) return "forest";
+      if (nx >= 0.45 + edgeWaveY && ny <= 0.44 - edgeWaveX) return "mine";
+      if (ny >= 0.44 + edgeWaveX && Math.abs(nx) <= 0.48 + Math.sin(ny * 6) * 0.04) return "farm";
+      return "town";
+    },
+  };
+  const wm = new WaveManager(island);
+  wm.state = "COUNTDOWN";
+  wm.countdown = 10; // <= 15s
+  village.mana = 280; // >= 85% of 300 (255), so no +12M
+  village.wood = 20;
+  village.stone = 20;
+  village.grain = 20;
+  wolf.equipment.essence = 0;
+  wolf.lv7SkillCooldown = 14;
+  wolf.quakeRoarCooldown = 8;
+  wolf.aegisCoatCooldown = 4;
+  wm.callWaveNow(village, particles, sfx, wolf);
+  assert.equal(wolf.equipment.essence, 6, "Normal countdown <= 15s still grants +6 Diamonds");
+  assert.equal(wolf.lv7SkillCooldown, 8, "lv7SkillCooldown reduced by 6s");
+  assert.equal(wolf.quakeRoarCooldown, 2, "quakeRoarCooldown reduced by 6s");
+  assert.equal(wolf.aegisCoatCooldown, 0, "aegisCoatCooldown clamped at 0");
+  assert.equal(village.mana, 280, "Does not add +12M when Mana >= 85% cap");
+  assert.ok(village.wood >= 30 && village.stone >= 30 && village.grain >= 30, "Adds +10 Wood/Stone/Grain");
+
+  // Nightmare countdown <= 15s -> round(6 * 1.25) = 8 Diamonds
+  wm.difficulty = "nightmare";
+  wm.state = "COUNTDOWN";
+  wm.countdown = 9;
+  wolf.equipment.essence = 0;
+  wm.callWaveNow(village, particles, sfx, wolf);
+  assert.equal(wolf.equipment.essence, 8, "Nightmare countdown <= 15s grants +8 Diamonds");
+
+  // 3. pickRivalDuelSpot() returns fixed East Quarry spot inside zone "mine"
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const pickMatch = mainSrc.match(/pickRivalDuelSpot\(\)\s*\{[\s\S]*?\n    \}/);
+  assert.ok(pickMatch, "pickRivalDuelSpot method exists in js/main.js");
+  const pickFn = new Function(`return function ${pickMatch[0]}`)();
+  const spot = pickFn.call({ island });
+  assert.equal(spot.x, Math.round(island.centerX + island.radiusX * 0.62), "arenaX matches centerX + radiusX * 0.62");
+  assert.equal(spot.y, Math.round(island.centerY - 24), "arenaY matches centerY - 24");
+  assert.equal(island.isOnLand(spot.x, spot.y), true, "Arena spot is on land");
+  assert.equal(island.getZoneAt(spot.x, spot.y), "mine", 'pickRivalDuelSpot() must be inside zone "mine"');
+
+  // Static cache & UI checks
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes("js/village.js?v=16"), "index.html bumped village.js to v16");
+  assert.ok(htmlSrc.includes("js/combat.js?v=19"), "index.html bumped combat.js to v19");
+  assert.ok(htmlSrc.includes("js/main.js?v=34"), "index.html bumped main.js to v34");
+  assert.ok(swSrc.includes("bw2pixel-cache-v27"), "sw.js cache bumped to v27");
+  assert.ok(!mainSrc.includes("<small>(+15M)</small>"), "btnCallWave no longer shows old +15M label");
 });
 
 

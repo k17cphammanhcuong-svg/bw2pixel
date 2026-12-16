@@ -2035,8 +2035,22 @@
       if (this.grain > 0 && this.starving) this.starving = false;
     }
 
-    addMana(amount) {
-      this.mana = Math.min(this.maxMana, this.mana + amount);
+    addMana(amount, opts = null) {
+      const gain = Number(amount) || 0;
+      let convertedDiamonds = 0;
+      const overflow = Math.max(0, this.mana + gain - this.maxMana);
+      if (opts && opts.overflowToDiamond && overflow >= 5 && opts.creature && opts.creature.equipment) {
+        convertedDiamonds = Math.max(1, Math.floor(overflow / 5));
+        opts.creature.equipment.essence = (opts.creature.equipment.essence || 0) + convertedDiamonds;
+        const particles = opts.particles || null;
+        if (particles && typeof particles.spawnText === "function") {
+          const tx = this.altar ? this.altar.x : opts.creature.x || 0;
+          const ty = this.altar ? this.altar.y - 116 : (opts.creature.y || 0) - 96;
+          particles.spawnText(tx, ty, `+${convertedDiamonds}💎 (Quy đổi Mana tràn)`, "#9be8ff", 21);
+        }
+      }
+      this.mana = Math.min(this.maxMana, Math.max(0, this.mana + gain));
+      return { overflow, convertedDiamonds };
     }
 
     update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny", seasonId = null) {

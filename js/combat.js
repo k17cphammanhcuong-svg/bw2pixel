@@ -1886,10 +1886,17 @@
               if (castKind === "glacial_slam") {
                 this.bossShieldTimer = Math.max(this.bossShieldTimer, 4.5);
               }
-              if (!this.isDuelBoss && village && village.buildings) {
+              if (village && village.buildings) {
                 for (const b of village.buildings) {
                   if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= slamRadius) {
                     b.takeDamage(Math.round(skillAtk * 0.85 * skillAuraMult), particles, null);
+                  }
+                }
+              }
+              if (Array.isArray(villagers)) {
+                for (const v of villagers) {
+                  if (v && v.alive && !v.isHeld && !v.isAirborne && !v.inHouse && Math.hypot(v.x - this.x, v.y - this.y) <= slamRadius) {
+                    v.takeDamage(Math.round(skillAtk * 0.75 * skillAuraMult), particles, null);
                   }
                 }
               }
@@ -2266,10 +2273,17 @@
             if (this.kind === "rival_bear") {
               this.bossShieldTimer = Math.max(this.bossShieldTimer, 3.5);
             }
-            if (!this.isDuelBoss && village && village.buildings) {
+            if (village && village.buildings) {
               for (const b of village.buildings) {
                 if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= 165) {
                   b.takeDamage(Math.round(effAtk * 0.55), particles, null);
+                }
+              }
+            }
+            if (Array.isArray(villagers)) {
+              for (const v of villagers) {
+                if (v && v.alive && !v.isHeld && !v.isAirborne && !v.inHouse && Math.hypot(v.x - this.x, v.y - this.y) <= 165) {
+                  v.takeDamage(Math.round(effAtk * 0.5), particles, null);
                 }
               }
             }
@@ -2792,7 +2806,7 @@
             let bestBounce = null;
             let bestD = 168;
             for (const other of aliveEnemies) {
-              if (!other || !other.alive || other === this.target || other.isHeld || other.isDuelBoss) continue;
+              if (!other || !other.alive || other === this.target || other.isHeld) continue;
               const d = Math.hypot(other.x - this.target.x, other.y - this.target.y);
               if (d < bestD) {
                 bestD = d;
@@ -3051,21 +3065,40 @@
       return w >= 15 && w % 5 === 0;
     }
 
-    /** Gọi đợt xâm lăng sớm để thử thách hoặc nhận thưởng +15 Mana (+10 Kim Cương nếu còn > 15s) */
+    /** Gọi đợt xâm lăng sớm: luôn thưởng Kim Cương (12/6💎 ×1.25 Ác Mộng), -6s hồi chiêu Sói, +10 G/Đ/L và +12M nếu Mana < 85% */
     callWaveNow(village, particles, sfx, creature = null) {
       if (this.state === "ACTIVE") return false;
       if (this.state === "COUNTDOWN") {
-        const earlyDiamondBonus = this.countdown > 15;
-        const earlyDiamonds = this.difficulty === "nightmare" ? Math.round(10 * 1.25) : 10;
+        const earlyBase = this.countdown > 15 ? 12 : 6;
+        const earlyDiamonds = this.difficulty === "nightmare" ? Math.round(earlyBase * 1.25) : earlyBase;
         this.waveNumber += 1;
         this.activeBeach = this.pickBeach();
         this.secondaryBeach = this.isPincerWave(this.waveNumber) ? this.pickSecondaryBeach(this.activeBeach) : null;
         this.state = "WARNING";
         this.warningTimer = 3.5; // Cảnh báo nhanh 3.5s khi chủ động gọi đợt!
-        if (village) village.addMana(15);
-        if (earlyDiamondBonus && creature && creature.equipment) {
+
+        if (creature && creature.equipment) {
           creature.equipment.essence = (creature.equipment.essence || 0) + earlyDiamonds;
         }
+        // Giảm 6s hồi chiêu các kỹ năng đang hồi của Sói
+        if (creature) {
+          if (creature.lv7SkillCooldown > 0) creature.lv7SkillCooldown = Math.max(0, creature.lv7SkillCooldown - 6);
+          if (creature.quakeRoarCooldown > 0) creature.quakeRoarCooldown = Math.max(0, creature.quakeRoarCooldown - 6);
+          if (creature.aegisCoatCooldown > 0) creature.aegisCoatCooldown = Math.max(0, creature.aegisCoatCooldown - 6);
+          if (creature.spellCooldown > 0) creature.spellCooldown = Math.max(0, creature.spellCooldown - 6);
+        }
+        let gainedMana = 0;
+        if (village) {
+          if (typeof village.addWood === "function") village.addWood(10);
+          if (typeof village.addStone === "function") village.addStone(10);
+          if (typeof village.addGrain === "function") village.addGrain(10);
+          const hasCap = Number.isFinite(village.mana) && Number.isFinite(village.maxMana) && village.maxMana > 0;
+          if (hasCap && village.mana < village.maxMana * 0.85) {
+            village.addMana(12);
+            gainedMana = 12;
+          }
+        }
+
         if (sfx) sfx.warHorn();
         if (particles && this.activeBeach) {
           particles.spawnRing(this.activeBeach.spawnX, this.activeBeach.spawnY, 130, "#ff5c47");
@@ -3074,14 +3107,13 @@
           }
           const tx = village && village.altar ? village.altar.x : this.activeBeach.inlandX;
           const ty = village && village.altar ? village.altar.y - 96 : this.activeBeach.inlandY - 40;
+          const manaSuffix = gainedMana > 0 ? " · +12M" : "";
           particles.spawnText(
             tx,
             ty,
-            earlyDiamondBonus
-              ? `⚔ Gọi đợt sớm! +15 Niềm Tin · +${earlyDiamonds}💎`
-              : `GỌI ĐỢT ${this.waveNumber} SỚM! (+15 MANA)`,
-            earlyDiamondBonus ? "#9be8ff" : "#ffe27a",
-            26
+            `⚔ Gọi đợt sớm! +${earlyDiamonds}💎 · -6s Hồi Chiêu · +10 G/Đ/L${manaSuffix}`,
+            "#9be8ff",
+            25
           );
         }
         return true;
@@ -3470,7 +3502,7 @@
           if (village) {
             village.addWood(bonusWood);
             village.addStone(bonusStone);
-            village.addMana(bonusMana);
+            village.addMana(bonusMana, { overflowToDiamond: true, creature, particles });
           }
           if (creature) {
             creature.addGrowth(bonusGrowth, particles, sfx);
@@ -3673,7 +3705,7 @@
       let target = null;
       let bestD = detectRange;
       for (const e of enemies) {
-        if (!e || !e.alive || e.isHeld || e.isAirborne || e.isDuelBoss) continue;
+        if (!e || !e.alive || e.isHeld || e.isAirborne) continue;
         const d = Math.hypot(e.x - this.x, e.y - this.y);
         if (d < bestD) {
           bestD = d;

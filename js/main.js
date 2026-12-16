@@ -5860,7 +5860,7 @@
       if (this.endlessBounty.progress >= this.endlessBounty.goal) {
         const b = this.endlessBounty;
         const rw = b.reward || {};
-        if (rw.mana) this.village.addMana(rw.mana);
+        if (rw.mana) this.village.addMana(rw.mana, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
         if (rw.growth) this.creature.addGrowth(rw.growth, this.particles, this.sfx, { raw: true });
         if (rw.essence && this.creature.equipment) this.creature.equipment.essence += rw.essence;
         if (rw.chest && this.creature.equipment) {
@@ -5899,7 +5899,7 @@
         const cur = this.trials[this.trialIndex];
         if (!cur || cur.progress < cur.goal) break;
         const rw = cur.reward || {};
-        if (rw.mana) this.village.addMana(rw.mana);
+        if (rw.mana) this.village.addMana(rw.mana, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
         if (rw.growth) this.creature.addGrowth(rw.growth, this.particles, this.sfx, { raw: true });
         if (rw.essence && this.creature.equipment) this.creature.equipment.essence += rw.essence;
         if (rw.epicDrop && this.creature.equipment) {
@@ -12120,15 +12120,14 @@
       }
       if (this.btnCallWave) {
         const isActive = this.waves.state === "ACTIVE";
-        const earlyDiamond = this.waves.state === "COUNTDOWN" && this.waves.countdown > 15;
+        const earlyBase = this.waves.state === "COUNTDOWN" && this.waves.countdown > 15 ? 12 : 6;
+        const earlyDia = this.waves.difficulty === "nightmare" ? Math.round(earlyBase * 1.25) : earlyBase;
         this.btnCallWave.classList.toggle("is-dim", isActive);
         const waveHtml = isActive
           ? `⚔ Đợt ${this.waves.waveNumber} <small>(${this.waves.enemies.length} quái)</small>`
           : this.waves.state === "WARNING"
           ? `⚠ Đổ bộ ngay!`
-          : earlyDiamond
-          ? `⚔ Gọi Đợt ${this.waves.waveNumber + 1} <small>(+15M·+10💎)</small>`
-          : `⚔ Gọi Đợt ${this.waves.waveNumber + 1} <small>(+15M)</small>`;
+          : `⚔ Gọi Đợt ${this.waves.waveNumber + 1} <small>(+${earlyDia}💎)</small>`;
         if (this._lastWaveBtnHtml !== waveHtml) {
           this._lastWaveBtnHtml = waveHtml;
           this.btnCallWave.innerHTML = waveHtml;
@@ -13512,7 +13511,7 @@
         }
       } else if (ev.id === "ancient_shrine") {
         if (branch === "good") {
-          this.village.addMana(55);
+          this.village.addMana(55, { overflowToDiamond: true, creature: c, particles: this.particles });
           c.hp = c.maxHp;
           this.village.buildings.forEach((b) => {
             if (b.alive && b.built) b.hp = b.maxHp;
@@ -13547,7 +13546,7 @@
         }
       } else {
         if (branch === "good") {
-          this.village.addMana(45);
+          this.village.addMana(45, { overflowToDiamond: true, creature: c, particles: this.particles });
           c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 14);
           c.shiftAlignment(+12, this.particles, this.sfx);
           summary = "✨ Hiến dâng Ngọc Hải Thần (+45 Niềm Tin · Giáp Khiên Sói)!";
@@ -13595,8 +13594,12 @@
         this.village.addStone(15);
         if (this.particles) this.particles.spawnText(fxX, fxY, "🎓 Xong Bước 2/4: +15 Đá!", "#bfefff", 23);
       } else if (expectedStep === 3) {
-        this.village.addMana(20);
-        if (this.particles) this.particles.spawnText(fxX, fxY, "🎓 Xong Bước 3/4: +20 Niềm Tin!", "#7cf5ff", 23);
+        if (this.creature && this.creature.equipment) {
+          this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 10;
+        }
+        this.village.addWood(15);
+        this.village.addStone(15);
+        if (this.particles) this.particles.spawnText(fxX, fxY, "🎓 Xong Bước 3/4: +10💎 · +15 Gỗ · +15 Đá!", "#7cf5ff", 23);
       } else if (expectedStep === 4) {
         if (this.creature && this.creature.equipment) {
           this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 15;
@@ -13752,35 +13755,18 @@
     pickRivalDuelSpot() {
       const cx = this.island ? this.island.centerX : 1440;
       const cy = this.island ? this.island.centerY : 864;
-      const blds = (this.village && this.village.buildings) || [];
-      let bestSpot = null;
-      let bestScore = -Infinity;
-      for (let i = 0; i < 28; i++) {
-        const ang = (i / 28) * Math.PI * 2 + Math.random() * 0.25;
-        const rad = 220 + Math.random() * 210;
-        const tx = cx + Math.cos(ang) * rad;
-        const ty = cy + Math.sin(ang) * rad * 0.68;
-        if (!this.island || !this.island.isOnLand(tx, ty)) continue;
-        if (this.island.getIslandField(tx, ty) > 0.72) continue;
-        const distAltar = this.altar ? Math.hypot(tx - this.altar.x, ty - this.altar.y) : 300;
-        if (distAltar < 175) continue;
-        let minBld = 400;
-        for (const b of blds) {
-          if (!b.alive) continue;
-          const d = Math.hypot(tx - b.x, ty - b.y);
-          if (d < minBld) minBld = d;
+      const rx = this.island ? this.island.radiusX : 900;
+      const arenaX = Math.round(cx + rx * 0.62);
+      const arenaY = Math.round(cy - 24);
+      if (this.island && typeof this.island.isOnLand === "function") {
+        if (this.island.isOnLand(arenaX, arenaY)) {
+          return { x: arenaX, y: arenaY };
         }
-        const distWolf = this.creature ? Math.hypot(tx - this.creature.x, ty - this.creature.y) : 250;
-        const score = Math.min(260, minBld) - Math.abs(distWolf - 240) * 0.35;
-        if (score > bestScore) {
-          bestScore = score;
-          bestSpot = { x: tx, y: ty };
+        if (typeof this.island.getSafeLandPoint === "function") {
+          return this.island.getSafeLandPoint(arenaX, arenaY);
         }
       }
-      if (bestSpot) return bestSpot;
-      return this.island
-        ? this.island.getSafeLandPoint(cx + 210, cy + 90)
-        : { x: cx + 210, y: cy + 90 };
+      return { x: arenaX, y: arenaY };
     }
 
     triggerRivalDuelChallenge(opts = {}) {
@@ -14016,7 +14002,7 @@
               : `🏆 Thắng Đấu Tay Đôi 1v1 trước ${d.rivalLabel}! (+4% Lớn · +30💎 · +40 Niềm Tin · Ấn Ký Hiếm/Sử Thi)`
           );
         }
-        if (this.village) this.village.addMana(40);
+        if (this.village) this.village.addMana(40, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
         this.recordDuelWon();
         if (this.particles && d.beast) {
           this.particles.spawnRuneCircle(d.beast.x, d.beast.y, {
@@ -15898,7 +15884,7 @@
             const arcane = Boolean(syn && syn.towerArcane);
             const range = (b.def.range || 275) + (lvl - 1) * 28;
             const inRange = aliveEnemies
-              .filter((e) => e.alive && !e.isHeld && !e.isDuelBoss)
+              .filter((e) => e.alive && !e.isHeld)
               .map((e) => ({ e, d: Math.hypot(e.x - b.x, e.y - b.y) }))
               .filter((o) => o.d <= range)
               .sort((a, z) => a.d - z.d);
@@ -16036,23 +16022,12 @@
           }
         }
 
-        const activeDuelArena =
-          this.rivalDuel && this.rivalDuel.state === "active"
-            ? {
-                active: true,
-                x: this.rivalDuel.arenaX,
-                y: this.rivalDuel.arenaY,
-                radius: this.rivalDuel.arenaRadius || 210,
-                stateRef: this.rivalDuel,
-              }
-            : null;
         const vCtx = {
           island: this.island,
           creature: this.creature,
           village: this.village,
           resources: this.resources,
           enemies: aliveEnemies,
-          duelArena: activeDuelArena,
           kraken: this.kraken,
           particles: this.particles,
           sfx: this.sfx,
