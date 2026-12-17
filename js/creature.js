@@ -425,6 +425,7 @@
       this.bloodlustStacks = 0;
       this.bloodlustTimer = 0;
       this.holyAuraHealCd = 0;
+      this.holyFervorTimer = 0;
       this.syncCombatStats(null);
 
       // Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — 0% đến 100%, bỏ mở khóa tự động!)
@@ -765,6 +766,7 @@
     }
 
     isStunned() {
+      if ((this.holyFervorTimer || 0) > 0) return false;
       return this.stunnedTimer > 0;
     }
 
@@ -6160,6 +6162,10 @@
 
       this._activeMilitia = Array.isArray(ctxObj.militia) ? ctxObj.militia : [];
       if (this.holyAuraHealCd > 0) this.holyAuraHealCd = Math.max(0, this.holyAuraHealCd - dt);
+      if (this.holyFervorTimer > 0) {
+        this.holyFervorTimer = Math.max(0, this.holyFervorTimer - dt);
+        if (this.combatStunTimer > 0) this.combatStunTimer = 0;
+      }
       if (this.bloodlustTimer > 0) {
         this.bloodlustTimer = Math.max(0, this.bloodlustTimer - dt);
         if (this.bloodlustTimer <= 0 && (this.bloodlustStacks || 0) > 0) {
@@ -6569,7 +6575,8 @@
             const blKr = this.getBlessingBonuses();
             const apexKr = this.getApexBonuses();
             const bossKrMult = 1 + (apexKr.bossDmgBonusPct || 0) / 100;
-            const spdMult = (1 + (eq.atkSpeed || 0) / 100) * (eq.atkSpeedMult || 1) * (this.titanTimer > 0 ? 1.5 : 1.0);
+            const fervorKrMult = (this.holyFervorTimer || 0) > 0 ? 1.2 : 1.0;
+            const spdMult = (1 + (eq.atkSpeed || 0) / 100) * (eq.atkSpeedMult || 1) * (this.titanTimer > 0 ? 1.5 : 1.0) * fervorKrMult;
             this.krakenAttackCooldown = Math.max(0.45, 0.95 / spdMult);
             this.playActionAnim("wolf_attack_bite", 0.45);
             const isCrit = Math.random() * 100 < (eq.critChance || 12);
@@ -7180,7 +7187,8 @@
                 const eq = this.equipStats || {};
                 const hasSwift = eq.affixes && eq.affixes.has("swift_hunt");
                 const cheerMult = (this.villagerCheerBuffTimer || 0) > 0 ? 1.1 : 1.0;
-                const spdMult = Math.max(1, eq.atkSpeedMult || 1) * cheerMult;
+                const fervorMult = (this.holyFervorTimer || 0) > 0 ? 1.2 : 1.0;
+                const spdMult = Math.max(1, eq.atkSpeedMult || 1) * cheerMult * fervorMult;
                 this.playActionAnim("wolf_attack_bite", Math.max(0.32, 0.52 / Math.sqrt(spdMult)));
                 const baseCd = ((hasSwift ? 0.72 : 0.82) * (this.titanTimer > 0 ? 0.67 : 1.0)) / spdMult;
                 this.attackCooldown = Math.max(0.28, baseCd);

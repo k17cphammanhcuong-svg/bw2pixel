@@ -44,9 +44,22 @@
       this.proton = null;
       this.emitters = {};
       this.arcs = []; // Tia sét ngắn (giật sét lan / sét tháp canh / vi tia)
-      this.maxParticles = opts.maxParticles || 340;
+      const isMobile =
+        typeof window !== "undefined" &&
+        Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+      this.isMobile = opts.isMobile !== undefined ? Boolean(opts.isMobile) : isMobile;
+      this.maxParticles = opts.maxParticles || (this.isMobile ? 160 : 320);
+      this.maxArcs = opts.maxArcs || (this.isMobile ? 16 : 28);
+      this.maxLinks = opts.maxLinks || (this.isMobile ? 6 : 14);
       this.enabled = false;
       this.init();
+    }
+
+    _pushArc(arc) {
+      if (this.arcs.length >= this.maxArcs) {
+        this.arcs.shift();
+      }
+      this.arcs.push(arc);
     }
 
     init() {
@@ -71,6 +84,7 @@
         sparkEm.addBehaviour(new P.Gravity(4.2));
         sparkEm.addBehaviour(new P.RandomDrift(28, 22, 0.05));
         sparkEm._fxKind = "spark";
+        sparkEm._outlineColor = "#1290e8";
         this.proton.addEmitter(sparkEm);
         this.emitters.strikeSparks = sparkEm;
 
@@ -103,6 +117,7 @@
         colEm.addBehaviour(new P.Color(["#d8fbff", "#7cf5ff", "#ffe880"]));
         colEm.addBehaviour(new P.RandomDrift(36, 36, 0.04));
         colEm._fxKind = "spark";
+        colEm._outlineColor = "#1290e8";
         this.proton.addEmitter(colEm);
         this.emitters.columnIon = colEm;
 
@@ -118,10 +133,11 @@
         chainEm.addBehaviour(new P.Color(["#7cf5ff", "#ffffff", "#c49bff"]));
         chainEm.addBehaviour(new P.RandomDrift(30, 30, 0.05));
         chainEm._fxKind = "spark";
+        chainEm._outlineColor = "#1290e8";
         this.proton.addEmitter(chainEm);
         this.emitters.chainShock = chainEm;
 
-        // 5. Nổ ánh sáng/sét 360° khi tiến hóa Lv 6 -> Lv 7 hoặc tung kỹ năng Thức Tỉnh
+        // 5. Nổ ánh sáng/sét 360° khi tiến hóa Lv 6 -> Lv 7 hoặc tung kỹ năng Thức Tỉnh (nhánh Thiện)
         const evoEm = new P.Emitter();
         evoEm.rate = new P.Rate(new P.Span(38, 50), 0.02);
         evoEm.addInitialize(new P.Mass(1));
@@ -134,8 +150,26 @@
         evoEm.addBehaviour(new P.Color(["#ffe880", "#7cf5ff", "#ffffff"]));
         evoEm.addBehaviour(new P.RandomDrift(26, 26, 0.06));
         evoEm._fxKind = "spark";
+        evoEm._outlineColor = "#1290e8";
         this.proton.addEmitter(evoEm);
         this.emitters.evolution = evoEm;
+
+        // 5b. Nổ lửa đỏ-cam 360° khi Hỏa Lang Hắc Ám tiến hóa / thức tỉnh (đồng bộ màu Ác)
+        const evoEvilEm = new P.Emitter();
+        evoEvilEm.rate = new P.Rate(new P.Span(38, 50), 0.02);
+        evoEvilEm.addInitialize(new P.Mass(1));
+        evoEvilEm.addInitialize(new P.Radius(3.2, 7.6));
+        evoEvilEm.addInitialize(new P.Life(0.45, 0.95));
+        evoEvilEm.addInitialize(new P.Position(new P.CircleZone(0, 0, 24)));
+        evoEvilEm.addInitialize(new P.Velocity(new P.Span(2.8, 8.6), new P.Span(0, 360), "polar"));
+        evoEvilEm.addBehaviour(new P.Alpha(1, 0));
+        evoEvilEm.addBehaviour(new P.Scale(1.35, 0.12));
+        evoEvilEm.addBehaviour(new P.Color(["#ff5c28", "#ff9b42", "#ffe27a"]));
+        evoEvilEm.addBehaviour(new P.RandomDrift(26, 26, 0.06));
+        evoEvilEm._fxKind = "spark";
+        evoEvilEm._outlineColor = "#b82810";
+        this.proton.addEmitter(evoEvilEm);
+        this.emitters.evolutionEvil = evoEvilEm;
 
         // 6. Hào quang tĩnh điện khi Sói Thần gầm / tụ phép Sét
         const auraEm = new P.Emitter();
@@ -216,7 +250,7 @@
       for (let i = 0; i < 2; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 42 + Math.random() * 44;
-        this.arcs.push({
+        this._pushArc({
           points: buildJaggedSegment(sx, sy - 6, sx + Math.cos(ang) * dist, sy + Math.sin(ang) * dist * 0.55, 5, 14),
           color,
           life: 0.24,
@@ -232,7 +266,7 @@
       const color = opts.color || "#7cf5ff";
       const dist = Math.hypot(x2 - x1, y2 - y1);
       const segs = Math.max(4, Math.min(9, Math.round(dist / 36)));
-      this.arcs.push({
+      this._pushArc({
         points: buildJaggedSegment(x1, y1, x2, y2, segs, 18),
         color,
         life: opts.duration || 0.28,
@@ -259,17 +293,19 @@
       if (!this._canEmit(60)) return false;
       const sx = Number(x) || 0;
       const sy = Number(y) || 0;
-      if (this.emitters.evolution) {
-        this.emitters.evolution.p.x = sx;
-        this.emitters.evolution.p.y = sy;
-        this.emitters.evolution.emit("once");
-      }
       const isEvil = Boolean(opts.isEvil);
+      const evoEmitter =
+        isEvil && this.emitters.evolutionEvil ? this.emitters.evolutionEvil : this.emitters.evolution;
+      if (evoEmitter) {
+        evoEmitter.p.x = sx;
+        evoEmitter.p.y = sy;
+        evoEmitter.emit("once");
+      }
       const arcCol = isEvil ? "#ff8552" : "#7cf5ff";
       for (let i = 0; i < 4; i++) {
         const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.5;
         const rad = 64 + Math.random() * 48;
-        this.arcs.push({
+        this._pushArc({
           points: buildJaggedSegment(sx, sy, sx + Math.cos(ang) * rad, sy + Math.sin(ang) * rad * 0.72, 5, 16),
           color: arcCol,
           life: 0.34,
@@ -319,55 +355,22 @@
       }
     }
 
-    /** Vẽ toàn bộ hạt điện Proton + tia sét cộng sáng trực tiếp trong không gian thế giới của Canvas */
+    /** Vẽ toàn bộ hạt điện Proton + tia sét cộng sáng trực tiếp trong không gian thế giới của Canvas (2-Pass Batching) */
     render(ctx) {
       if (!ctx) return;
       const hasProton = this.enabled && this.proton && Array.isArray(this.proton.emitters);
       const hasArcs = this.arcs.length > 0;
       if (!hasProton && !hasArcs) return;
 
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-
-      // 1. Vẽ các tia sét nhảy & vi tia phóng điện (viền xanh điện tương phản cao + lõi trắng sáng)
-      for (const arc of this.arcs) {
-        const a = Math.max(0, arc.life / arc.maxLife);
-        const pts = arc.points;
-        if (!pts || pts.length < 2) continue;
-
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        for (let i = 0; i < pts.length; i++) {
-          if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
-          else ctx.lineTo(pts[i].x, pts[i].y);
-        }
-
-        // Viền ngoài xanh điện đậm giúp tia sét nổi bật rõ trên nền cỏ/đá ban ngày
-        ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = arc.color === "#ff8552" ? "#d93b18" : "#1290e8";
-        ctx.globalAlpha = a * 0.72;
-        ctx.lineWidth = (arc.width || 4.5) * 2.1;
-        ctx.stroke();
-
-        ctx.globalCompositeOperation = "lighter";
-        ctx.strokeStyle = arc.color || "#7cf5ff";
-        ctx.globalAlpha = a * 0.78;
-        ctx.lineWidth = (arc.width || 4.5) * 1.15;
-        ctx.stroke();
-
-        ctx.strokeStyle = "#ffffff";
-        ctx.globalAlpha = Math.min(1, a * 1.1);
-        ctx.lineWidth = Math.max(1.5, (arc.width || 4.5) * 0.48);
-        ctx.stroke();
-      }
-
-      // 2. Vẽ toàn bộ hạt điện do Proton.js mô phỏng vật lý (dạng tia lửa kéo vệt + lõi plasma phát sáng)
+      // Chuẩn bị danh sách hạt còn sống trong frame (tính sẵn tọa độ, vector & màu viền)
+      const sparks = [];
+      const orbs = [];
+      const sparkPts = [];
       if (hasProton) {
-        const sparkPts = [];
         for (const em of this.proton.emitters) {
           if (!em || !Array.isArray(em.particles) || em.particles.length === 0) continue;
           const isSpark = em._fxKind === "spark";
+          const outlineCol = em._outlineColor || "#1290e8";
           for (const pt of em.particles) {
             if (!pt || pt.dead) continue;
             const alpha = Math.max(0, Math.min(1, pt.alpha));
@@ -381,75 +384,134 @@
               const vx = pt.v ? pt.v.x : 0;
               const vy = pt.v ? pt.v.y : 0;
               const speed = Math.hypot(vx, vy);
-              const streakLen = Math.min(28, Math.max(6, speed * 0.036));
-              const ux = speed > 1 ? vx / speed : 0;
-              const uy = speed > 1 ? vy / speed : -1;
-
-              // Viền xanh điện sắc nét dưới vệt tia lửa Proton
-              ctx.globalCompositeOperation = "source-over";
-              ctx.globalAlpha = alpha * 0.62;
-              ctx.strokeStyle = "#1290e8";
-              ctx.lineWidth = Math.max(2.6, r * 1.15);
-              ctx.lineCap = "round";
-              ctx.beginPath();
-              ctx.moveTo(px - ux * streakLen, py - uy * streakLen);
-              ctx.lineTo(px, py);
-              ctx.stroke();
-
-              // Vệt tia lửa điện kéo dài theo vector vận tốc Proton
-              ctx.globalCompositeOperation = "lighter";
-              ctx.globalAlpha = alpha * 0.82;
-              ctx.strokeStyle = col;
-              ctx.lineWidth = Math.max(1.6, r * 0.72);
-              ctx.stroke();
-
-              // Lõi trắng điện áp cao
-              ctx.globalAlpha = Math.min(1, alpha * 1.05);
-              ctx.fillStyle = "#ffffff";
-              ctx.beginPath();
-              ctx.arc(px, py, Math.max(1.1, r * 0.45), 0, Math.PI * 2);
-              ctx.fill();
-
+              const streakLen =
+                speed > 25
+                  ? Math.min(26, Math.max(6, speed * 0.04))
+                  : Math.min(22, Math.max(5, speed * 2.4));
+              const ux = speed > 0.1 ? vx / speed : 0;
+              const uy = speed > 0.1 ? vy / speed : -1;
+              sparks.push({ px, py, ux, uy, streakLen, r, col, outlineCol, alpha });
               if (sparkPts.length < 36) sparkPts.push({ x: px, y: py, a: alpha });
             } else {
-              // Hào quang plasma tròn phát sáng
-              ctx.globalCompositeOperation = "lighter";
-              ctx.globalAlpha = alpha * 0.42;
-              ctx.fillStyle = col;
-              ctx.beginPath();
-              ctx.arc(px, py, r * 2.1, 0, Math.PI * 2);
-              ctx.fill();
-
-              ctx.globalAlpha = alpha * 0.92;
-              ctx.fillStyle = "#ffffff";
-              ctx.beginPath();
-              ctx.arc(px, py, r * 0.72, 0, Math.PI * 2);
-              ctx.fill();
+              orbs.push({ px, py, r, col, alpha });
             }
           }
         }
+      }
 
-        // 3. Vi tia tĩnh điện nhảy giữa các hạt tia lửa Proton ở gần nhau (tạo cảm giác điện trường sống động)
-        if (sparkPts.length >= 2) {
-          ctx.lineWidth = 1.3;
-          ctx.strokeStyle = "#9ef7ff";
-          let linksDrawn = 0;
-          for (let i = 0; i < sparkPts.length && linksDrawn < 14; i++) {
-            const a = sparkPts[i];
-            for (let j = i + 1; j < sparkPts.length && linksDrawn < 14; j++) {
-              const b = sparkPts[j];
-              const d = Math.hypot(b.x - a.x, b.y - a.y);
-              if (d > 14 && d < 66) {
-                const mx = (a.x + b.x) * 0.5 + (Math.random() - 0.5) * 10;
-                const my = (a.y + b.y) * 0.5 + (Math.random() - 0.5) * 10;
-                ctx.globalAlpha = Math.min(a.a, b.a) * 0.55;
-                ctx.beginPath();
-                ctx.moveTo(a.x, a.y);
-                ctx.lineTo(mx, my);
-                ctx.lineTo(b.x, b.y);
-                ctx.stroke();
-                linksDrawn++;
-              }
+      if (!hasArcs && sparks.length === 0 && orbs.length === 0) return;
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // LƯỢT 1 (source-over — đặt 1 lần duy nhất): Vẽ toàn bộ viền ngoài tương phản của tia sét & hạt tia lửa
+      if (hasArcs || sparks.length > 0) {
+        ctx.globalCompositeOperation = "source-over";
+
+        for (const arc of this.arcs) {
+          const pts = arc.points;
+          if (!pts || pts.length < 2) continue;
+          const a = Math.max(0, arc.life / arc.maxLife);
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i++) {
+            if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+            else ctx.lineTo(pts[i].x, pts[i].y);
+          }
+          ctx.strokeStyle = arc.color === "#ff8552" ? "#d93b18" : "#1290e8";
+          ctx.globalAlpha = a * 0.72;
+          ctx.lineWidth = (arc.width || 4.5) * 2.1;
+          ctx.stroke();
+        }
+
+        for (const s of sparks) {
+          ctx.globalAlpha = s.alpha * 0.62;
+          ctx.strokeStyle = s.outlineCol;
+          ctx.lineWidth = Math.max(2.6, s.r * 1.15);
+          ctx.beginPath();
+          ctx.moveTo(s.px - s.ux * s.streakLen, s.py - s.uy * s.streakLen);
+          ctx.lineTo(s.px, s.py);
+          ctx.stroke();
+        }
+      }
+
+      // LƯỢT 2 (lighter — đặt 1 lần duy nhất): Vẽ toàn bộ lớp sáng màu, lõi trắng & vi tia tĩnh điện
+      ctx.globalCompositeOperation = "lighter";
+
+      for (const arc of this.arcs) {
+        const pts = arc.points;
+        if (!pts || pts.length < 2) continue;
+        const a = Math.max(0, arc.life / arc.maxLife);
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+          else ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.strokeStyle = arc.color || "#7cf5ff";
+        ctx.globalAlpha = a * 0.78;
+        ctx.lineWidth = (arc.width || 4.5) * 1.15;
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.globalAlpha = Math.min(1, a * 1.1);
+        ctx.lineWidth = Math.max(1.5, (arc.width || 4.5) * 0.48);
+        ctx.stroke();
+      }
+
+      for (const s of sparks) {
+        // Vệt tia lửa điện kéo dài theo vector vận tốc Proton
+        ctx.globalAlpha = s.alpha * 0.82;
+        ctx.strokeStyle = s.col;
+        ctx.lineWidth = Math.max(1.6, s.r * 0.72);
+        ctx.beginPath();
+        ctx.moveTo(s.px - s.ux * s.streakLen, s.py - s.uy * s.streakLen);
+        ctx.lineTo(s.px, s.py);
+        ctx.stroke();
+
+        // Lõi trắng điện áp cao
+        ctx.globalAlpha = Math.min(1, s.alpha * 1.05);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(s.px, s.py, Math.max(1.1, s.r * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const o of orbs) {
+        // Hào quang plasma tròn phát sáng
+        ctx.globalAlpha = o.alpha * 0.42;
+        ctx.fillStyle = o.col;
+        ctx.beginPath();
+        ctx.arc(o.px, o.py, o.r * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = o.alpha * 0.92;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(o.px, o.py, o.r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Vi tia tĩnh điện nhảy giữa các hạt tia lửa Proton ở gần nhau (giới hạn bởi this.maxLinks)
+      if (sparkPts.length >= 2) {
+        const maxLinks = this.maxLinks || 14;
+        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = "#9ef7ff";
+        let linksDrawn = 0;
+        for (let i = 0; i < sparkPts.length && linksDrawn < maxLinks; i++) {
+          const a = sparkPts[i];
+          for (let j = i + 1; j < sparkPts.length && linksDrawn < maxLinks; j++) {
+            const b = sparkPts[j];
+            const d = Math.hypot(b.x - a.x, b.y - a.y);
+            if (d > 14 && d < 66) {
+              const mx = (a.x + b.x) * 0.5 + (Math.random() - 0.5) * 10;
+              const my = (a.y + b.y) * 0.5 + (Math.random() - 0.5) * 10;
+              ctx.globalAlpha = Math.min(a.a, b.a) * 0.55;
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(mx, my);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+              linksDrawn++;
             }
           }
         }

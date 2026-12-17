@@ -926,6 +926,7 @@
       this.atkDebuffTimer = 0;
       this.atkDebuffPct = 0;
       this.wetTimer = 0;
+      this.waveModifierId = opts.waveModifierId || null;
       this.aggroWolfTimer = 0;
       this.knockVx = 0;
       this.knockVy = 0;
@@ -1036,6 +1037,7 @@
         slowDuration = 0,
         slowPct = 0,
         source = "wolf",
+        isLightning = false,
         village = null,
         creature = null,
         attacker = null,
@@ -1111,7 +1113,24 @@
           }
         }
       }
-      const effAmount = Math.max(1, Math.round(amount * shieldMult));
+      let modAmount = amount;
+      // Combo Mưa + Sét: kẻ địch đang Ướt nhận +30% sát thương từ Sét
+      const lightningHit = source === "lightning" || isLightning === true;
+      if ((this.wetTimer || 0) > 0 && lightningHit) {
+        modAmount *= 1.3;
+        if (particles) {
+          particles.spawnText(this.x, this.y - (this.drawHeight || 30) - 24, "⚡ DẪN ĐIỆN!", "#7cf5ff", 17);
+        }
+      }
+      // Đột biến Đợt Quái: Giáp Thép (-25% Vật lý · +25% Phép)
+      if (this.waveModifierId === "iron_carapace") {
+        if (source === "wolf" || source === "militia" || source === "tower") {
+          modAmount *= 0.75;
+        } else if (source === "lightning" || source === "meteor" || source === "spell" || isLightning === true) {
+          modAmount *= 1.25;
+        }
+      }
+      const effAmount = Math.max(1, Math.round(modAmount * shieldMult));
       this.hp = Math.max(0, this.hp - effAmount);
       this.hitFlash = 0.22;
       this.shakeTimer = 0.18;
@@ -1422,7 +1441,15 @@
           village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
         );
         const frostMultFly = this.frostSlowTimer > 0 ? Math.max(0.4, 1 - (this.frostSlowPct || 0) / 100) : 1;
-        const flySpeed = this.speed * (this.slowTimer > 0 ? 0.55 : 1) * frostMultFly * (hasWonderFrostFly ? 0.82 : 1.0);
+        const wetSlowFly = (this.wetTimer || 0) > 0 ? 0.85 : 1.0;
+        const modSpeedFly = this.waveModifierId === "swift_tide" ? 1.25 : 1.0;
+        const flySpeed =
+          this.speed *
+          (this.slowTimer > 0 ? 0.55 : 1) *
+          frostMultFly *
+          wetSlowFly *
+          (hasWonderFrostFly ? 0.82 : 1.0) *
+          modSpeedFly;
 
         if (this.carryingVillager) {
           const v = this.carryingVillager;
@@ -1521,10 +1548,11 @@
             this.updateFacing(dx);
           } else if (this.attackCooldown <= 0) {
             this.attackCooldown = this.attackCadence * (hasWonderFrostFly ? 1.12 : 1.0);
+            const harpyAtk = Math.max(1, Math.round(this.atk * (this.waveModifierId === "blood_frenzy" ? 1.18 : 1.0)));
             if (fallbackTarget === creature) {
-              creature.takeDamage(this.atk, { particles, sfx, attacker: this, village });
+              creature.takeDamage(harpyAtk, { particles, sfx, attacker: this, village });
             } else if (village && village.altar && typeof village.altar.takeDamage === "function") {
-              village.altar.takeDamage(this.atk, particles, null);
+              village.altar.takeDamage(harpyAtk, particles, null);
             }
           }
         }
@@ -1678,7 +1706,7 @@
       // Pha 2: Truy tìm mục tiêu & Tấn công (kèm kỹ năng cổ ngữ cho Boss & Thần Thú Địch + buff Đêm Huyết Nguyệt)
       const isBloodMoon = ctxObj.weatherKind === "bloodmoon";
       this._bloodMoonActive = isBloodMoon;
-      const bmAtkMult = isBloodMoon ? 1.35 : 1.0;
+      const bmAtkMult = (isBloodMoon ? 1.35 : 1.0) * (this.waveModifierId === "blood_frenzy" ? 1.18 : 1.0);
       const bmSpdMult = isBloodMoon ? 1.25 : 1.0;
       const chosen = this.findTarget(creature, villagers, village, resources, ctxObj.militia || []);
       if (!chosen || !chosen.target) {
@@ -2012,7 +2040,16 @@
       );
       const wonderFrostCdMult = hasWonderFrost ? 1.12 : 1.0;
       const frostMult = this.frostSlowTimer > 0 ? Math.max(0.35, 1 - (this.frostSlowPct || 0) / 100) : 1;
-      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * frostMult * bmSpdMult * (hasWonderFrost ? 0.82 : 1.0);
+      const wetSlowMult = (this.wetTimer || 0) > 0 ? 0.85 : 1.0;
+      const modSpeedMult = this.waveModifierId === "swift_tide" ? 1.25 : 1.0;
+      const effSpeed =
+        this.speed *
+        (this.slowTimer > 0 ? 0.52 : 1) *
+        frostMult *
+        wetSlowMult *
+        bmSpdMult *
+        (hasWonderFrost ? 0.82 : 1.0) *
+        modSpeedMult;
 
       // Hành vi hỗ trợ hậu phương của Pháp Sư Hải Tặc (pirate_shaman): giữ tầm 150–210px & hồi +14% HP + khiên -25% ST mỗi 5.5s
       if (this.isShaman && this.hasLanded) {
@@ -2881,6 +2918,34 @@
   /* ==========================================================================
    * 4. TRÌNH QUẢN LÝ ĐỢT XÂM LĂNG VEN BIỂN (WAVE MANAGER)
    * ========================================================================== */
+  const WAVE_MODIFIERS = {
+    swift_tide: {
+      id: "swift_tide",
+      name: "⚡ Bão Tốc",
+      short: "⚡ Bão Tốc (+25% tốc)",
+      speedMult: 1.25,
+    },
+    iron_carapace: {
+      id: "iron_carapace",
+      name: "🛡 Giáp Thép",
+      short: "🛡 Giáp Thép (-25% Vật lý · +25% Phép)",
+      physMult: 0.75,
+      spellMult: 1.25,
+    },
+    dark_skies: {
+      id: "dark_skies",
+      name: "🦅 Bầu Trời Đen",
+      short: "🦅 Bầu Trời Đen (Đông Harpy & Pháp Sư)",
+    },
+    blood_frenzy: {
+      id: "blood_frenzy",
+      name: "🩸 Huyết Cuồng",
+      short: "🩸 Huyết Cuồng (+18% ATK · +35% 💎)",
+      atkMult: 1.18,
+      diamondMult: 1.35,
+    },
+  };
+
   class WaveManager {
     constructor(island) {
       this.island = island;
@@ -2901,6 +2966,8 @@
       this.warningTimer = 0;
       this.activeBeach = null;
       this.secondaryBeach = null;
+      this.activeModifier = null;
+      this._lastModifierId = null;
 
       const cx = island.centerX;
       const cy = island.centerY;
@@ -3140,6 +3207,17 @@
       this.activeBeach = primaryBeach;
       this.secondaryBeach = secondaryBeach;
 
+      // Đột biến Đợt Quái Endless từ Wave 12+ (tránh trùng đợt ngay trước đó)
+      if (w >= 12) {
+        const allMods = Object.values(WAVE_MODIFIERS);
+        const pool = allMods.filter((m) => m.id !== this._lastModifierId);
+        const picked = pool[Math.floor(Math.random() * pool.length)] || allMods[0];
+        this.activeModifier = picked;
+        this._lastModifierId = picked ? picked.id : null;
+      } else {
+        this.activeModifier = null;
+      }
+
       const diffMult = this.getDifficultyMult();
       const wLin = Math.min(w, 10);
       const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
@@ -3206,6 +3284,12 @@
         hasShamanInWave = true;
       }
 
+      // Đột biến Bầu Trời Đen: thêm +2 Yêu Điểu & +1 Pháp Sư Hải Tặc
+      if (this.activeModifier && this.activeModifier.id === "dark_skies") {
+        roster.push("harpy_raider", "harpy_raider", "pirate_shaman");
+        hasShamanInWave = true;
+      }
+
       const isBossKind = (k) => k === "boss" || RIVAL_BEAST_KINDS.includes(k);
       const primaryRoster = [];
       const secondaryRoster = [];
@@ -3224,6 +3308,8 @@
         primaryRoster.push(...roster);
       }
 
+      const activeModId = this.activeModifier ? this.activeModifier.id : null;
+
       const spawnGroupAtBeach = (group, targetBeach) => {
         group.forEach((kind, idx) => {
           const spreadAngle = (idx - (group.length - 1) / 2) * 0.28;
@@ -3236,6 +3322,7 @@
             y: sy,
             hpScale,
             atkScale: enemyAtkScale,
+            waveModifierId: activeModId,
             sprites: this.sprites,
             landingTarget: {
               x: targetBeach.inlandX + (Math.random() - 0.5) * 90,
@@ -3309,7 +3396,15 @@
         }
       }
       if (typeof onWaveStarted === "function") {
-        onWaveStarted(w, { isGrandTrial, isBossWave, bossKind, isPincer, primaryBeach, secondaryBeach });
+        onWaveStarted(w, {
+          isGrandTrial,
+          isBossWave,
+          bossKind,
+          isPincer,
+          primaryBeach,
+          secondaryBeach,
+          modifier: this.activeModifier,
+        });
       }
     }
 
@@ -3532,11 +3627,13 @@
             );
           }
 
+          const clearedModifier = this.activeModifier;
           this.state = "COUNTDOWN";
           this.countdown = this.getNextWaveCountdown(this.waveNumber);
           this.activeBeach = null;
           this.secondaryBeach = null;
-          if (onWaveCleared) onWaveCleared(this.waveNumber);
+          this.activeModifier = null;
+          if (onWaveCleared) onWaveCleared(this.waveNumber, { modifier: clearedModifier });
         }
       }
     }
@@ -3624,6 +3721,7 @@
       this.baseAtk = 14;
       this.scaledAtk = 14;
       this.attackCooldown = 0;
+      this.holyFervorTimer = 0;
       this.hitFlash = 0;
       this.patrolAngle = slotIndex * ((Math.PI * 2) / 6);
       this.alignmentMode = "neutral"; // "good" | "neutral" | "evil"
@@ -3687,6 +3785,7 @@
       this.animTime += dt;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+      if (this.holyFervorTimer > 0) this.holyFervorTimer = Math.max(0, this.holyFervorTimer - dt);
 
       const alignment = creature ? creature.alignment : 0;
       const isGood = alignment >= 20;
@@ -3752,7 +3851,8 @@
           this.isMoving = false;
           this.updateFacing(target.x - this.x);
           if (this.attackCooldown <= 0) {
-            this.attackCooldown = isEvil ? 0.72 : 0.92;
+            const fervorDiv = (this.holyFervorTimer || 0) > 0 ? 1.2 : 1.0;
+            this.attackCooldown = (isEvil ? 0.72 : 0.92) / fervorDiv;
             const allyMult =
               creature && typeof creature.getApexBonuses === "function"
                 ? 1 + (creature.getApexBonuses().allyDmgBonusPct || 0) / 100
@@ -4767,6 +4867,7 @@
 
   global.BW2 = global.BW2 || {};
   global.BW2.ENEMY_DEFS = ENEMY_DEFS;
+  global.BW2.WAVE_MODIFIERS = WAVE_MODIFIERS;
   global.BW2.RIVAL_BEAST_KINDS = RIVAL_BEAST_KINDS;
   global.BW2.RIVAL_BEAST_META = RIVAL_BEAST_META;
   global.BW2.createEnemySprites = createEnemySprites;

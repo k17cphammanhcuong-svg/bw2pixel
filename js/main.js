@@ -3781,6 +3781,8 @@
       this.btnZoomReset = document.getElementById("btnZoomReset");
       this.btnMind = document.getElementById("btnMind");
       this.btnToggleHud = document.getElementById("btnToggleHud");
+      this.btnGameSpeed = document.getElementById("btnGameSpeed");
+      this.gameSpeed = 1;
       this.hudRestoreBar = document.getElementById("hudRestoreBar");
       this.btnRestoreHud = document.getElementById("btnRestoreHud");
       this.btnHudFitClean = document.getElementById("btnHudFitClean");
@@ -6138,7 +6140,8 @@
           knockVx: Math.cos(ang) * 190,
           knockVy: Math.sin(ang) * 190,
           stunDuration: 1.4,
-          source: "combo",
+          source: "lightning",
+          isLightning: true,
           village: this.village,
           onKilled: (killed, src) => this.handleEnemyKilled(killed, src),
         });
@@ -6999,6 +7002,7 @@
               knockVy: Math.sin(ang) * 170,
               stunDuration: 1.6,
               source: "lightning",
+              isLightning: true,
               village: this.village,
               onKilled: (en, src) => this.handleEnemyKilled(en, src),
             });
@@ -7771,9 +7775,9 @@
         }
       }
 
-      // Gắn trạng thái ƯỚT (8s) lên quái trong vùng Mưa để cộng hưởng Sét 1.5x & Sét Lan
+      // Gắn trạng thái ƯỚT (>= 6s) lên quái trong vùng Mưa để cộng hưởng Sét +30% Dẫn Điện & Sét Lan
       let soakedCount = 0;
-      for (const e of this.waves.getAliveEnemies()) {
+      for (const e of this.getAllCombatEnemies()) {
         if (e.alive && Math.hypot(e.x - x, e.y - y) <= 165) {
           e.wetTimer = Math.max(e.wetTimer || 0, 8.0);
           soakedCount += 1;
@@ -7781,7 +7785,7 @@
         }
       }
       if (soakedCount > 0) {
-        this.particles.spawnText(x, Math.max(76, y - 40), `💧 ƯỚT (${soakedCount} quái · Sét x1.5 & Lan!)`, "#7cf5ff", 19);
+        this.particles.spawnText(x, Math.max(76, y - 40), `💧 ƯỚT (${soakedCount} quái · Sét +30% Dẫn Điện & Lan!)`, "#7cf5ff", 19);
       }
 
       // Mục 3: Phép Mưa giải hạn trong Mùa Hạn (-12s thời gian hạn & +12 Mana + mọc thêm cây/lúa!)
@@ -7944,7 +7948,8 @@
             knockVx: Math.cos(ang) * 185,
             knockVy: Math.sin(ang) * 185,
             stunDuration: 1.0,
-            source: "wolf",
+            source: "lightning",
+            isLightning: true,
             village: this.village,
             onKilled: (en, src) => this.handleEnemyKilled(en, src),
           });
@@ -7963,7 +7968,8 @@
             particles: this.particles,
             sfx: null,
             stunDuration: 0.7,
-            source: "wolf",
+            source: "lightning",
+            isLightning: true,
             village: this.village,
             onKilled: (en, src) => this.handleEnemyKilled(en, src),
           });
@@ -8283,9 +8289,11 @@
           if (e.isDuelBoss) {
             this.markRivalDuelDishonorable("lightning");
           }
-          const isWetOrSea = (e.wetTimer || 0) > 0 || !this.island.isOnLand(e.x, e.y);
+          const isWet = (e.wetTimer || 0) > 0;
+          const isInSea = !this.island.isOnLand(e.x, e.y);
+          const isWetOrSea = isWet || isInSea;
           const scaledDmg = Math.round((95 * power + (e.maxHp || 0) * 0.08) * stormMult);
-          const dmg = isWetOrSea ? Math.round(scaledDmg * 1.5) : scaledDmg;
+          const dmg = !isWet && isInSea ? Math.round(scaledDmg * 1.5) : scaledDmg;
           const ang = Math.atan2(e.y - y, e.x - x);
           e.takeDamage(dmg, {
             particles: this.particles,
@@ -8294,6 +8302,7 @@
             knockVy: Math.sin(ang) * 200,
             stunDuration: 1.0,
             source: "lightning",
+            isLightning: true,
             village: this.village,
             creature: this.creature,
             island: this.island,
@@ -8330,6 +8339,7 @@
                 knockVy: Math.sin(cAng) * 140,
                 stunDuration: 0.7,
                 source: "lightning",
+                isLightning: true,
                 village: this.village,
                 creature: this.creature,
                 island: this.island,
@@ -8453,6 +8463,19 @@
       const healPct = Math.min(0.85, (nearWolf ? 0.35 : 0.2) * (1 + (power - 1) * 0.35));
       c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * healPct));
       c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 10);
+      if (nearWolf) {
+        c.holyFervorTimer = Math.max(c.holyFervorTimer || 0, 6.0);
+        if (this.particles) {
+          this.particles.spawnText(c.x, c.y - (c.drawHeight || 60) - 26, "🛡 HÀO QUANG +20% TỐC ĐÁNH!", "#ffe880", 20);
+        }
+      }
+      if (Array.isArray(this.militia)) {
+        for (const m of this.militia) {
+          if (m && m.alive && Math.hypot(m.x - x, m.y - y) <= 210) {
+            m.holyFervorTimer = Math.max(m.holyFervorTimer || 0, 6.0);
+          }
+        }
+      }
       if (nearWolf && c.krakenGrabbed && this.kraken && this.kraken.alive) {
         this.kraken.releaseWolf("shield", c, this.particles, this.sfx, this.island);
       }
@@ -10083,6 +10106,12 @@
           this.setHudHidden(!this.hudHidden);
         });
       }
+      if (this.btnGameSpeed) {
+        this.btnGameSpeed.addEventListener("click", () => {
+          this.sfx.ensureContext();
+          this.cycleGameSpeed();
+        });
+      }
       if (this.btnRestoreHud) {
         this.btnRestoreHud.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -11100,6 +11129,8 @@
           this.btnWolfUlt.click();
         } else if (e.code === "KeyH") {
           this.setHudHidden(!this.hudHidden);
+        } else if (e.code === "KeyX") {
+          this.cycleGameSpeed();
         } else if (e.code === "Digit0" || e.code === "Numpad0") {
           this.syncHudLayoutMetrics();
           this.camera.resetOverview();
@@ -13150,8 +13181,10 @@
                 this.grandTrialActive = false;
               }
             },
-            onWaveCleared: (clearedWaveNum) => {
+            onWaveCleared: (clearedWaveNum, waveInfo = null) => {
               const wasGrandTrial = Boolean(this.grandTrialActive) || (clearedWaveNum >= 15 && clearedWaveNum % 5 === 0);
+              const clearedMod = waveInfo && waveInfo.modifier ? waveInfo.modifier : null;
+              const modDiamondMult = clearedMod && Number.isFinite(clearedMod.diamondMult) ? clearedMod.diamondMult : 1.0;
               this.grandTrialActive = false;
               this.manualBlessingDrawsThisWave = 0;
               this._lastBlessingSig = "";
@@ -13172,7 +13205,7 @@
                 this.recordNightmareCleared();
               }
               if (wasGrandTrial && this.creature && this.creature.equipment) {
-                const trialDia = this.applyNightmareDiamondBonus(40);
+                const trialDia = Math.round(this.applyNightmareDiamondBonus(40) * modDiamondMult);
                 this.creature.equipment.essence = (this.creature.equipment.essence || 0) + trialDia;
                 const epicItem =
                   typeof this.creature.equipment.createItem === "function"
@@ -13196,7 +13229,7 @@
                 }
                 this.syncEquipmentUI();
               } else if (clearedNum > 10 && this.creature && this.creature.equipment) {
-                const endlessDia = this.applyNightmareDiamondBonus(15);
+                const endlessDia = Math.round(this.applyNightmareDiamondBonus(15) * modDiamondMult);
                 this.creature.equipment.essence += endlessDia;
                 this.particles.spawnText(
                   this.altar.x,
@@ -13211,8 +13244,8 @@
               if (clearedNum === 10 && !this.victoryShown) {
                 this._pendingPostVictoryDraft = true;
               } else {
-                const trialDiaLbl = this.applyNightmareDiamondBonus(40);
-                const endlessDiaLbl = this.applyNightmareDiamondBonus(15);
+                const trialDiaLbl = Math.round(this.applyNightmareDiamondBonus(40) * modDiamondMult);
+                const endlessDiaLbl = Math.round(this.applyNightmareDiamondBonus(15) * modDiamondMult);
                 this.openBlessingDraft({
                   reason: wasGrandTrial
                     ? `Vượt Đại Thử Thách Đợt ${clearedNum} (+${trialDiaLbl}💎 & Ấn Ký Sử Thi)! Chọn 1 trong 3 Cổ Ngữ:`
@@ -14473,6 +14506,17 @@
       ctx.restore();
     }
 
+    cycleGameSpeed() {
+      const order = [1, 1.5, 2];
+      const idx = order.indexOf(this.gameSpeed);
+      this.gameSpeed = order[(idx + 1) % order.length];
+      if (this.btnGameSpeed) {
+        this.btnGameSpeed.textContent = `⏩ ${this.gameSpeed}x`;
+        this.btnGameSpeed.classList.toggle("is-active", this.gameSpeed > 1);
+      }
+      return this.gameSpeed;
+    }
+
     loop(timestamp) {
       const rawDt = (timestamp - this.lastTime) / 1000;
       this.lastTime = timestamp;
@@ -14480,7 +14524,19 @@
       this.fps = this.fps * 0.9 + (1 / Math.max(0.001, dt)) * 0.1;
 
       try {
-        this.update(dt);
+        const boss = this.waves && typeof this.waves.getActiveBoss === "function" ? this.waves.getActiveBoss() : null;
+        const bossChanneling = Boolean(boss && boss.bossCastState);
+        const pausedModal = Boolean(
+          this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen || this.sessionState !== "PLAYING"
+        );
+        if (bossChanneling || pausedModal || (this.gameSpeed || 1) <= 1) {
+          this.update(dt);
+        } else {
+          const totalDt = dt * this.gameSpeed;
+          const steps = this.gameSpeed >= 2 ? 2 : 1;
+          const stepDt = Math.min(0.05, totalDt / steps);
+          for (let i = 0; i < steps; i++) this.update(stepDt);
+        }
         this.render();
       } catch (err) {
         console.error("Frame guard recovered:", err);

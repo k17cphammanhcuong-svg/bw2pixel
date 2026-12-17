@@ -4642,14 +4642,219 @@ test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder
   assert.ok(uiHudSrc.includes("buWonderRelics") && uiHudSrc.includes("mindDoctrineBadge"), "ui_hud.js renders Wonder Relics & Doctrine badge");
   assert.ok(saveSrc.includes("wonderRelics"), "save_system.js saves & restores wonderRelics");
   assert.ok(htmlSrc.includes('id="buWonderRelics"') && htmlSrc.includes('id="mindDoctrineBadge"'), "index.html contains #buWonderRelics & #mindDoctrineBadge");
-  assert.ok(htmlSrc.includes("js/creature.js?v=26"), "index.html bumped creature.js to v=26");
+  assert.ok(/js\/creature\.js\?v=(2[6-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=26+");
   assert.ok(htmlSrc.includes("js/village.js?v=18"), "index.html bumped village.js to v=18");
   assert.ok(htmlSrc.includes("js/equipment.js?v=20261216b"), "index.html bumped equipment.js to v=20261216b");
-  assert.ok(htmlSrc.includes("js/combat.js?v=22"), "index.html bumped combat.js to v=22");
+  assert.ok(/js\/combat\.js\?v=(2[2-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=22+");
   assert.ok(htmlSrc.includes("js/save_system.js?v=2"), "index.html bumped save_system.js to v=2");
-  assert.ok(htmlSrc.includes("js/ui_hud.js?v=3"), "index.html bumped ui_hud.js to v=3");
-  assert.ok(htmlSrc.includes("js/main.js?v=41"), "index.html bumped main.js to v=41");
-  assert.ok(swSrc.includes("bw2pixel-cache-v34"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v34");
+  assert.ok(/js\/ui_hud\.js\?v=([3-9]|\d{2,})/.test(htmlSrc), "index.html bumped ui_hud.js to v=3+");
+  assert.ok(/js\/main\.js\?v=(4[1-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=41+");
+  assert.ok(/bw2pixel-cache-v(3[4-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v34+");
 });
+
+test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifiers (Wave 12+), and Safe 1x/1.5x/2x Speed", () => {
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Enemy, WaveManager, Creature, MilitiaUnit, WAVE_MODIFIERS } = sb.BW2;
+
+  // 1) Wet + Lightning combo: +30% damage vs dry enemy
+  const dryEnemy = new Enemy({ kind: "brute", x: 500, y: 500, sprites: {}, hpScale: 4 });
+  const wetEnemy = new Enemy({ kind: "brute", x: 520, y: 500, sprites: {}, hpScale: 4 });
+  dryEnemy.maxHp = 1000;
+  dryEnemy.hp = 1000;
+  wetEnemy.maxHp = 1000;
+  wetEnemy.hp = 1000;
+  wetEnemy.wetTimer = 5.0;
+
+  dryEnemy.takeDamage(100, { source: "lightning", isLightning: true });
+  wetEnemy.takeDamage(100, { source: "lightning", isLightning: true });
+  const dryDmg = 1000 - dryEnemy.hp;
+  const wetDmg = 1000 - wetEnemy.hp;
+  assert.equal(dryDmg, 100, "Dry enemy takes baseline 100 Lightning damage");
+  assert.equal(wetDmg, 130, "Wet enemy takes +30% (130) Lightning damage");
+
+  // 2) Wave Modifier: iron_carapace (-25% physical / +25% spell & lightning)
+  const armored = new Enemy({
+    kind: "brute",
+    x: 540,
+    y: 500,
+    sprites: {},
+    waveModifierId: "iron_carapace",
+  });
+  armored.maxHp = 1000;
+  armored.hp = 1000;
+  armored.takeDamage(100, { source: "wolf" });
+  assert.equal(1000 - armored.hp, 75, "iron_carapace reduces Wolf physical damage by 25%");
+
+  const hpAfterPhys = armored.hp;
+  armored.takeDamage(100, { source: "lightning", isLightning: true });
+  assert.equal(hpAfterPhys - armored.hp, 125, "iron_carapace increases Lightning/spell damage by +25%");
+
+  // 3) WaveManager Wave Modifiers: null before Wave 12, non-null & non-repeating at Wave 12+
+  assert.ok(
+    WAVE_MODIFIERS &&
+      WAVE_MODIFIERS.swift_tide &&
+      WAVE_MODIFIERS.iron_carapace &&
+      WAVE_MODIFIERS.dark_skies &&
+      WAVE_MODIFIERS.blood_frenzy,
+    "BW2.WAVE_MODIFIERS exports all 4 Endless modifiers"
+  );
+  const island = {
+    centerX: 1440,
+    centerY: 864,
+    radiusX: 900,
+    radiusY: 540,
+    isOnLand: () => true,
+    getBeachSpots: () => [
+      { id: "south", name: "Bãi Nam", spawnX: 1440, spawnY: 1300, inlandX: 1440, inlandY: 1180 },
+      { id: "east", name: "Bãi Đông", spawnX: 2200, spawnY: 864, inlandX: 2050, inlandY: 864 },
+    ],
+  };
+  const wm = new WaveManager(island, {});
+  wm.waveNumber = 10;
+  wm.spawnWaveEnemies(null, null, null);
+  assert.equal(wm.activeModifier, null, "Wave 10 has no activeModifier (null)");
+
+  wm.waveNumber = 12;
+  wm.enemies = [];
+  wm.spawnWaveEnemies(null, null, null);
+  assert.ok(wm.activeModifier && WAVE_MODIFIERS[wm.activeModifier.id], "Wave 12 activates a valid Endless modifier");
+  const mod12Id = wm.activeModifier.id;
+  assert.ok(
+    wm.enemies.every((e) => e.waveModifierId === mod12Id),
+    "Wave 12 enemies inherit activeModifier id"
+  );
+
+  wm.waveNumber = 13;
+  wm.enemies = [];
+  wm.spawnWaveEnemies(null, null, null);
+  assert.ok(wm.activeModifier && WAVE_MODIFIERS[wm.activeModifier.id], "Wave 13 activates a valid Endless modifier");
+  assert.notEqual(wm.activeModifier.id, mod12Id, "Consecutive Endless waves do not repeat the same modifier");
+
+  // 4) Creature & MilitiaUnit Holy Fervor (stun immunity & timer decay)
+  const wolf = new Creature(500, 500);
+  wolf.stunnedTimer = 3.0;
+  assert.equal(wolf.isStunned(), true, "Wolf is stunned when stunnedTimer > 0 without Holy Fervor");
+  wolf.holyFervorTimer = 6.0;
+  assert.equal(wolf.isStunned(), false, "Wolf with holyFervorTimer > 0 is immune to stun (isStunned() === false)");
+
+  const mil = new MilitiaUnit({ x: 520, y: 500, sprites: {}, slotIndex: 0 });
+  mil.holyFervorTimer = 6.0;
+  assert.equal(mil.holyFervorTimer, 6.0, "MilitiaUnit tracks holyFervorTimer");
+
+  // 5) Static guardrails for Safe 1x/1.5x/2x Speed, HUD integration, and v35 cache bump
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  assert.ok(mainSrc.includes("cycleGameSpeed") && mainSrc.includes("this.gameSpeed"), "main.js implements cycleGameSpeed & gameSpeed");
+  assert.ok(mainSrc.includes("bossCastState") && mainSrc.includes("stepDt"), "main.js sub-steps physics and auto-slows to 1x on bossCastState");
+  assert.ok(mainSrc.includes("HÀO QUANG +20% TỐC ĐÁNH!"), "castShield grants Holy Fervor floating text");
+  assert.ok(uiHudSrc.includes("activeModifier") && uiHudSrc.includes("combatTacticsText"), "ui_hud.js displays activeModifier in combatTacticsText");
+  assert.ok(htmlSrc.includes('id="btnGameSpeed"'), "index.html includes #btnGameSpeed top bar toggle");
+  assert.ok(cssSrc.includes("#btnGameSpeed.is-active"), "style.css styles #btnGameSpeed.is-active");
+  assert.ok(htmlSrc.includes("style.css?v=23"), "index.html bumped style.css to v=23");
+  assert.ok(htmlSrc.includes("js/combat.js?v=23"), "index.html bumped combat.js to v=23");
+  assert.ok(htmlSrc.includes("js/creature.js?v=27"), "index.html bumped creature.js to v=27");
+  assert.ok(htmlSrc.includes("js/ui_hud.js?v=4"), "index.html bumped ui_hud.js to v=4");
+  assert.ok(htmlSrc.includes("js/main.js?v=42"), "index.html bumped main.js to v=42");
+  assert.ok(/bw2pixel-cache-v(3[5-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v35+");
+});
+
+test("ProtonLightningFX mobile caps, maxArcs ring cap, Good/Evil evolution colors, and 2-pass render batching", () => {
+  const sb = loadBrowserScripts(["libs/proton.min.js", "js/proton_lightning.js"]);
+  const { ProtonLightningFX } = sb.BW2ProtonLightning;
+
+  // 1) Mobile vs Desktop caps
+  const mobileFx = new ProtonLightningFX({ isMobile: true });
+  assert.equal(mobileFx.maxParticles, 160, "Mobile maxParticles === 160");
+  assert.equal(mobileFx.maxArcs, 16, "Mobile maxArcs === 16");
+  assert.equal(mobileFx.maxLinks, 6, "Mobile maxLinks === 6");
+
+  const desktopFx = new ProtonLightningFX({ isMobile: false });
+  assert.equal(desktopFx.maxParticles, 320, "Desktop maxParticles === 320");
+  assert.equal(desktopFx.maxArcs, 28, "Desktop maxArcs === 28");
+  assert.equal(desktopFx.maxLinks, 14, "Desktop maxLinks === 14");
+
+  // 2) Calling emitChainArc 30 times never exceeds fx.maxArcs
+  for (let i = 0; i < 30; i++) {
+    mobileFx.emitChainArc(100 + i, 100, 220 + i, 160);
+    assert.ok(mobileFx.arcs.length <= mobileFx.maxArcs, `Arc count ${mobileFx.arcs.length} <= maxArcs ${mobileFx.maxArcs}`);
+  }
+  assert.equal(mobileFx.arcs.length, 16, "Mobile arcs capped cleanly at 16 after 30 emitChainArc calls");
+
+  // 3) Good vs Evil evolution burst uses dedicated emitter & outline color
+  desktopFx.clear();
+  desktopFx.emitEvolutionBurst(400, 300, { isEvil: true });
+  desktopFx.update(0.016);
+  assert.ok(desktopFx.emitters.evolutionEvil, "evolutionEvil emitter exists");
+  assert.equal(desktopFx.emitters.evolutionEvil._outlineColor, "#b82810", "evolutionEvil uses red-orange outline");
+  assert.ok(
+    desktopFx.emitters.evolutionEvil.particles.length > 0,
+    "emitEvolutionBurst({ isEvil: true }) emits from evolutionEvil"
+  );
+  assert.equal(
+    desktopFx.emitters.evolution.particles.length,
+    0,
+    "emitEvolutionBurst({ isEvil: true }) does not mix blue evolution particles"
+  );
+
+  // 4) 2-Pass render switches globalCompositeOperation at most 2 times with both arcs and particles active
+  desktopFx.emitStrike(300, 260);
+  desktopFx.emitChainArc(200, 200, 360, 280);
+  desktopFx.update(0.016);
+  assert.ok(desktopFx.arcs.length > 0 && desktopFx.getActiveParticleCount() > 0, "Both arcs and particles are active");
+
+  const compOps = [];
+  let _compOp = "source-over";
+  const strokeStylesPass1 = [];
+  const mockCtx = {
+    get globalCompositeOperation() {
+      return _compOp;
+    },
+    set globalCompositeOperation(val) {
+      _compOp = val;
+      compOps.push(val);
+    },
+    globalAlpha: 1,
+    lineWidth: 1,
+    lineCap: "butt",
+    lineJoin: "miter",
+    strokeStyle: "",
+    fillStyle: "",
+    save() {},
+    restore() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    stroke() {
+      if (_compOp === "source-over") strokeStylesPass1.push(this.strokeStyle);
+    },
+    fill() {},
+  };
+
+  desktopFx.render(mockCtx);
+  assert.ok(compOps.length <= 2, `globalCompositeOperation switched ${compOps.length} times (expected <= 2)`);
+  assert.deepEqual(compOps, ["source-over", "lighter"], "2-pass render executes source-over once then lighter once");
+  assert.ok(strokeStylesPass1.includes("#b82810"), "Pass 1 uses evolutionEvil #b82810 outline color");
+  assert.ok(strokeStylesPass1.includes("#1290e8"), "Pass 1 uses lightning #1290e8 outline color");
+
+  // 5) Static cache bump verification
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes("js/proton_lightning.js?v=20261217a"), "index.html bumped proton_lightning.js to v=20261217a");
+  assert.ok(swSrc.includes("bw2pixel-cache-v36"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v36");
+});
+
+
 
 

@@ -764,9 +764,19 @@
               ? `⚡ BOSS TỤ LỰC (${boss.bossCastTimer.toFixed(1)}s) · CHẠM CHỌN SÉT NGẮT CHIÊU!`
               : `⚡ BOSS TỤ LỰC (${boss.bossCastTimer.toFixed(1)}s) — CHẠM ĐỂ CHỌN SÉT NGẮT CHIÊU (+18M)!`;
           } else if (inWave) {
-            this.combatTacticsText.textContent = compact
-              ? "☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh"
-              : "✦ Combo: ☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh Vệ · Ném Yêu Tinh xuống biển +12M";
+            const modShort =
+              this.waves && this.waves.activeModifier && this.waves.activeModifier.short
+                ? this.waves.activeModifier.short
+                : "";
+            if (modShort) {
+              this.combatTacticsText.textContent = compact
+                ? `${modShort} · ☁+⚡ +30% · 🛡 Hào Quang`
+                : `${modShort} · ✦ ☁+⚡ Bão Sét (+30%) · 🛡 Hào Quang (+20% tốc)`;
+            } else {
+              this.combatTacticsText.textContent = compact
+                ? "☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh"
+                : "✦ Combo: ☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh Vệ · Ném Yêu Tinh xuống biển +12M";
+            }
           } else {
             this.combatTacticsText.textContent = compact
               ? `🕊 Hồi phục an toàn (${Math.ceil(this.postWaveSafeTimer)}s)`

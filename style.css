@@ -6446,4 +6446,31 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   color: #ffc8c8;
 }
 
+/* Nút Tua Tốc Độ (1x / 1.5x / 2x) gọn trên thanh HUD trên cùng */
+.btn-top-icon {
+  min-width: 48px;
+  padding: 5px 8px;
+  font-size: 0.76rem;
+  font-family: var(--font-num);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#btnGameSpeed.is-active {
+  border-color: #ffe27a;
+  background: linear-gradient(180deg, rgba(112, 82, 24, 0.92), rgba(66, 46, 12, 0.96));
+  color: #fff2b3;
+  box-shadow: 0 0 10px rgba(255, 226, 122, 0.35);
+}
+
+@media (pointer: coarse) and (max-height: 460px), (max-width: 932px) and (max-height: 440px) {
+  .btn-top-icon {
+    min-width: 42px;
+    padding: 4px 6px;
+    font-size: 0.7rem;
+  }
+}
+
+
 
