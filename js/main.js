@@ -1084,26 +1084,58 @@
   }
 
   class LightningBolt {
-    constructor(x, y) {
+    constructor(x, y, opts = {}) {
       this.x = x;
       this.y = y;
-      this.life = 0.44;
-      this.maxLife = 0.44;
-      this.mainPoints = this.buildPath(x + (Math.random() - 0.5) * 60, Math.max(0, y - 520), x, y, 13);
-      this.branchPoints = this.buildPath(
-        this.mainPoints[6].x,
-        this.mainPoints[6].y,
-        x + (Math.random() > 0.5 ? 78 : -78),
-        y - 54,
-        5
-      );
+      this.isSuperconduct = Boolean(opts.isSuperconduct);
+      this.isEvil = Boolean(opts.isEvil);
+      this.maxLife = this.isSuperconduct ? 0.52 : 0.46;
+      this.life = this.maxLife;
+      this.elapsed = 0;
+      this._crackleTimer = 0;
+
+      const skyH = this.isSuperconduct ? 560 : 520;
+      const topX = x + (Math.random() - 0.5) * 72;
+      const topY = Math.max(0, y - skyH);
+      this.mainPoints = this.buildPath(topX, topY, x, y, 14, this.isSuperconduct ? 50 : 44);
+
+      // Sinh 2–3 nhánh chính (3–4 nếu Siêu Dẫn) + 1–2 nhánh phụ thon dần về ngọn
+      this.branches = [];
+      const branchCount = this.isSuperconduct ? 3 + (Math.random() > 0.45 ? 1 : 0) : 2 + (Math.random() > 0.5 ? 1 : 0);
+      for (let i = 0; i < branchCount; i++) {
+        const startIdx = Math.min(this.mainPoints.length - 3, 3 + i * 3 + Math.floor(Math.random() * 2));
+        const origin = this.mainPoints[startIdx];
+        const dir = i % 2 === 0 ? (Math.random() > 0.5 ? 1 : -1) : (this.branches[0] ? -this.branches[0].dir : 1);
+        const spanX = dir * (68 + Math.random() * 64) * (this.isSuperconduct ? 1.18 : 1);
+        const spanY = 58 + Math.random() * 82;
+        const pts = this.buildPath(origin.x, origin.y, origin.x + spanX, Math.min(y - 12, origin.y + spanY), 5, 24);
+        this.branches.push({ points: pts, dir, tier: 1 });
+
+        // Nhánh rẽ cấp 2 mảnh sắc nét tách từ nhánh chính đầu tiên/thứ hai
+        if (i < 2) {
+          const twigOrigin = pts[2];
+          const twigDir = Math.random() > 0.4 ? dir : -dir;
+          const twigPts = this.buildPath(
+            twigOrigin.x,
+            twigOrigin.y,
+            twigOrigin.x + twigDir * (34 + Math.random() * 34),
+            Math.min(y - 6, twigOrigin.y + 30 + Math.random() * 40),
+            3,
+            13
+          );
+          this.branches.push({ points: twigPts, dir: twigDir, tier: 2 });
+        }
+      }
+      // Giữ tương thích ngược thuộc tính branchPoints
+      this.branchPoints = this.branches[0] ? this.branches[0].points : [];
     }
 
-    buildPath(x0, y0, x1, y1, segments) {
+    buildPath(x0, y0, x1, y1, segments, jitterSpan = 44) {
       const pts = [];
       for (let i = 0; i <= segments; i++) {
         const t = i / segments;
-        const jitter = i === 0 || i === segments ? 0 : (Math.random() - 0.5) * 44;
+        const edgeFade = Math.sin(t * Math.PI);
+        const jitter = i === 0 || i === segments ? 0 : (Math.random() - 0.5) * jitterSpan * (0.45 + edgeFade * 0.55);
         pts.push({
           x: Math.round(x0 + (x1 - x0) * t + jitter),
           y: Math.round(y0 + (y1 - y0) * t),
@@ -1114,37 +1146,146 @@
 
     update(dt) {
       this.life -= dt;
+      this.elapsed += dt;
+      // Rung nhẹ đường tia sét trong 0.18s đầu để tạo cảm giác dòng điện phóng sống động
+      if (this.elapsed < 0.18) {
+        this._crackleTimer += dt;
+        if (this._crackleTimer >= 0.055) {
+          this._crackleTimer = 0;
+          for (let i = 1; i < this.mainPoints.length - 1; i++) {
+            this.mainPoints[i].x += Math.round((Math.random() - 0.5) * 14);
+          }
+          for (let b = 0; b < this.branches.length; b++) {
+            const bPts = this.branches[b].points;
+            for (let j = 1; j < bPts.length; j++) {
+              bPts[j].x += Math.round((Math.random() - 0.5) * 8);
+              bPts[j].y += Math.round((Math.random() - 0.5) * 5);
+            }
+          }
+        }
+      }
       return this.life > 0;
     }
 
     render(ctx) {
-      const alpha = Math.max(0, this.life / this.maxLife);
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
+      const t = this.elapsed;
+      // Chớp 2 nhịp (double-flash strobe): bùng sáng -> hạ nhẹ -> chớp bồi nhịp 2 -> tắt dần mượt
+      let flash;
+      if (t < 0.065) {
+        flash = 1.0;
+      } else if (t < 0.105) {
+        flash = 0.52;
+      } else if (t < 0.175) {
+        flash = 0.96;
+      } else {
+        const tail = Math.max(0, 1 - (t - 0.175) / Math.max(0.05, this.maxLife - 0.175));
+        flash = Math.pow(tail, 1.35);
+      }
+      if (flash <= 0.01) return;
 
-      const drawBolt = (pts, outerW, innerW) => {
-        ctx.strokeStyle = `rgba(120, 210, 255, ${(alpha * 0.65).toFixed(2)})`;
-        ctx.lineWidth = outerW;
+      const superBoost = this.isSuperconduct ? 1.24 : 1.0;
+      const outlineCol = this.isEvil ? "#b8243a" : this.isSuperconduct ? "#4f2be0" : "#1078dc";
+      const glowCol = this.isEvil
+        ? `rgba(255, 112, 138, ${(flash * 0.78).toFixed(3)})`
+        : this.isSuperconduct
+          ? `rgba(182, 136, 255, ${(flash * 0.85).toFixed(3)})`
+          : `rgba(118, 232, 255, ${(flash * 0.78).toFixed(3)})`;
+      const coreCol = `rgba(255, 255, 255, ${Math.min(1, flash * 1.08).toFixed(3)})`;
+
+      const tracePts = (pts) => {
         ctx.beginPath();
-        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+          else ctx.lineTo(pts[i].x, pts[i].y);
+        }
+      };
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // Lượt 1 (source-over): Viền tương phản xanh điện/chàm giúp tia sét sắc nét kể cả ban ngày nắng gắt
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = outlineCol;
+      ctx.globalAlpha = flash * 0.62;
+      tracePts(this.mainPoints);
+      ctx.lineWidth = 18 * superBoost;
+      ctx.stroke();
+
+      for (let b = 0; b < this.branches.length; b++) {
+        const br = this.branches[b];
+        if (!br.points || br.points.length < 2) continue;
+        tracePts(br.points);
+        ctx.lineWidth = (br.tier === 1 ? 9.5 : 5.2) * superBoost;
+        ctx.stroke();
+      }
+
+      // Lượt 2 (lighter): Quầng plasma điện + lõi trắng điện áp cao
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 1;
+
+      const drawLitBolt = (pts, outerW, innerW) => {
+        if (!pts || pts.length < 2) return;
+        tracePts(pts);
+        ctx.strokeStyle = glowCol;
+        ctx.lineWidth = outerW * superBoost;
         ctx.stroke();
 
-        ctx.strokeStyle = `rgba(255, 252, 230, ${alpha.toFixed(2)})`;
-        ctx.lineWidth = innerW;
+        ctx.strokeStyle = coreCol;
+        ctx.lineWidth = innerW * superBoost;
         ctx.stroke();
       };
 
-      drawBolt(this.mainPoints, 16, 5);
-      drawBolt(this.branchPoints, 8, 3);
+      drawLitBolt(this.mainPoints, 13, 4.4);
+      for (let b = 0; b < this.branches.length; b++) {
+        const br = this.branches[b];
+        if (br.tier === 1) drawLitBolt(br.points, 7.0, 2.4);
+        else drawLitBolt(br.points, 3.8, 1.35);
+      }
 
-      const grad = ctx.createRadialGradient(this.x, this.y, 6, this.x, this.y, 110);
-      grad.addColorStop(0, `rgba(255, 248, 210, ${(alpha * 0.85).toFixed(2)})`);
-      grad.addColorStop(0.5, `rgba(255, 118, 52, ${(alpha * 0.45).toFixed(2)})`);
+      // Quầng plasma điện trắng -> lam -> tím điện tại điểm chạm đất (thay màu cam lửa cũ)
+      const glowR = Math.round((this.isSuperconduct ? 132 : 108) * (0.85 + flash * 0.25));
+      const grad = ctx.createRadialGradient(this.x, this.y, 4, this.x, this.y, glowR);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${(flash * 0.92).toFixed(3)})`);
+      grad.addColorStop(
+        0.32,
+        this.isSuperconduct
+          ? `rgba(176, 138, 255, ${(flash * 0.68).toFixed(3)})`
+          : `rgba(124, 245, 255, ${(flash * 0.65).toFixed(3)})`
+      );
+      grad.addColorStop(
+        0.68,
+        this.isEvil
+          ? `rgba(214, 58, 108, ${(flash * 0.34).toFixed(3)})`
+          : `rgba(74, 128, 255, ${(flash * 0.32).toFixed(3)})`
+      );
       grad.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, 110, 0, Math.PI * 2);
+      ctx.arc(this.x, this.y, glowR, 0, Math.PI * 2);
       ctx.fill();
+
+      // Vòng sóng xung kích điện lan sát mặt đất (2 vòng đồng tâm khi nổ combo Siêu Dẫn)
+      const prog = Math.min(1, t / this.maxLife);
+      const ringRx = 24 + prog * (this.isSuperconduct ? 108 : 82);
+      const ringRy = ringRx * 0.46;
+      ctx.strokeStyle = this.isSuperconduct
+        ? `rgba(202, 166, 255, ${(flash * 0.82).toFixed(3)})`
+        : `rgba(148, 246, 255, ${(flash * 0.78).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.5, 4.2 * (1 - prog * 0.65));
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y, ringRx, ringRy, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (this.isSuperconduct) {
+        const innerRx = ringRx * 0.62;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(flash * 0.75).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.2, 2.8 * (1 - prog * 0.6));
+        ctx.beginPath();
+        ctx.ellipse(this.x, this.y, innerRx, innerRx * 0.46, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.restore();
     }
   }
@@ -8237,7 +8378,7 @@
     }
 
     spawnLightningBolt(x, y, opts = {}) {
-      const bolt = new LightningBolt(x, y);
+      const bolt = new LightningBolt(x, y, opts);
       this.lightningBolts.push(bolt);
       if (this.protonLightning) {
         this.protonLightning.emitStrike(x, y, Object.assign({ points: bolt.mainPoints }, opts));
@@ -8258,17 +8399,40 @@
         this.creature.onGodCastSpell(this.particles);
       }
 
+      const blastRadius = 92;
+      const isStorm = Boolean(this.weather && this.weather.kind === "storm");
+      const allAliveNow = this.getAllCombatEnemies();
+      const hasSuperconductTarget =
+        isStorm ||
+        !this.island.isOnLand(x, y) ||
+        allAliveNow.some(
+          (e) =>
+            e &&
+            e.alive &&
+            Math.hypot(e.x - x, e.y - y) <= blastRadius + 36 &&
+            ((e.wetTimer || 0) > 0 || !this.island.isOnLand(e.x, e.y))
+        );
+
       this.sfx.thunder();
-      this.skyFlash = 0.28;
-      this.triggerShake(14, 0.35);
-      this.spawnLightningBolt(x, y);
-      this.particles.spawnRuneCircle(x, y, { radius: 98, color: "#ffe27a", secondary: "#8cf4ff", duration: 1.9, glyphs: 10, starPoints: 8, speed: 1.4 });
+      this.skyFlash = hasSuperconductTarget ? 0.34 : 0.28;
+      this.triggerShake(hasSuperconductTarget ? 17 : 14, 0.35);
+      this.spawnLightningBolt(x, y, {
+        isSuperconduct: hasSuperconductTarget,
+        color: hasSuperconductTarget ? "#b894ff" : "#7cf5ff",
+      });
+      this.particles.spawnRuneCircle(x, y, {
+        radius: hasSuperconductTarget ? 114 : 98,
+        color: hasSuperconductTarget ? "#c49bff" : "#ffe27a",
+        secondary: "#8cf4ff",
+        duration: 1.9,
+        glyphs: 10,
+        starPoints: 8,
+        speed: 1.4,
+      });
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
       let extraEvil = 0;
       let hitEnemies = 0;
-      const blastRadius = 92;
-      const isStorm = Boolean(this.weather && this.weather.kind === "storm");
       const power = this.getDivineSpellPower();
       const stormMult = isStorm ? 1.5 : 1.0;
       const baseBoltDmg = Math.round(95 * power * stormMult);
@@ -8278,7 +8442,6 @@
       }
 
       // Sét giáng xuống quái vật xâm lăng & Hải Quái Ăn Thịt (95*power + 8% MaxHP; x1.5 khi Bão Biển / Ướt + Sét Lan!)
-      const allAliveNow = this.getAllCombatEnemies();
       const chainedTargets = new Set();
       let chainTriggered = 0;
       for (const e of allAliveNow) {

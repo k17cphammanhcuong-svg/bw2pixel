@@ -51,6 +51,10 @@
       this.maxParticles = opts.maxParticles || (this.isMobile ? 160 : 320);
       this.maxArcs = opts.maxArcs || (this.isMobile ? 16 : 28);
       this.maxLinks = opts.maxLinks || (this.isMobile ? 6 : 14);
+      // Bộ đệm tái sử dụng mỗi frame (zero-GC) cho 2-Pass Batching
+      this._sparks = [];
+      this._orbs = [];
+      this._sparkPts = [];
       this.enabled = false;
       this.init();
     }
@@ -245,17 +249,19 @@
         }
       }
 
-      // Thêm 2 vi tia phóng điện sát mặt đất
-      const color = opts.color || "#7cf5ff";
-      for (let i = 0; i < 2; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = 42 + Math.random() * 44;
+      // Thêm 2 vi tia phóng điện sát mặt đất (3 tia rộng hơn khi nổ combo Siêu Dẫn)
+      const isSuper = Boolean(opts.isSuperconduct);
+      const color = opts.color || (isSuper ? "#b894ff" : "#7cf5ff");
+      const arcCount = isSuper ? 3 : 2;
+      for (let i = 0; i < arcCount; i++) {
+        const ang = (i / arcCount) * Math.PI * 2 + Math.random() * 1.1;
+        const dist = (isSuper ? 54 : 42) + Math.random() * (isSuper ? 52 : 44);
         this._pushArc({
-          points: buildJaggedSegment(sx, sy - 6, sx + Math.cos(ang) * dist, sy + Math.sin(ang) * dist * 0.55, 5, 14),
+          points: buildJaggedSegment(sx, sy - 6, sx + Math.cos(ang) * dist, sy + Math.sin(ang) * dist * 0.55, 5, isSuper ? 18 : 14),
           color,
-          life: 0.24,
-          maxLife: 0.24,
-          width: 4,
+          life: isSuper ? 0.30 : 0.24,
+          maxLife: isSuper ? 0.30 : 0.24,
+          width: isSuper ? 4.8 : 4,
         });
       }
       return true;
@@ -355,23 +361,30 @@
       }
     }
 
-    /** Vẽ toàn bộ hạt điện Proton + tia sét cộng sáng trực tiếp trong không gian thế giới của Canvas (2-Pass Batching) */
+    /** Vẽ toàn bộ hạt điện Proton + tia sét cộng sáng trực tiếp trong không gian thế giới của Canvas (2-Pass Batching, Zero-GC) */
     render(ctx) {
       if (!ctx) return;
       const hasProton = this.enabled && this.proton && Array.isArray(this.proton.emitters);
       const hasArcs = this.arcs.length > 0;
       if (!hasProton && !hasArcs) return;
 
-      // Chuẩn bị danh sách hạt còn sống trong frame (tính sẵn tọa độ, vector & màu viền)
-      const sparks = [];
-      const orbs = [];
-      const sparkPts = [];
+      // Tái sử dụng bộ đệm có sẵn thay vì cấp phát mảng/object mới mỗi frame
+      const sparks = this._sparks;
+      const orbs = this._orbs;
+      const sparkPts = this._sparkPts;
+      let sparkCount = 0;
+      let orbCount = 0;
+      let ptCount = 0;
+
       if (hasProton) {
-        for (const em of this.proton.emitters) {
+        for (let ei = 0; ei < this.proton.emitters.length; ei++) {
+          const em = this.proton.emitters[ei];
           if (!em || !Array.isArray(em.particles) || em.particles.length === 0) continue;
           const isSpark = em._fxKind === "spark";
           const outlineCol = em._outlineColor || "#1290e8";
-          for (const pt of em.particles) {
+          const parts = em.particles;
+          for (let pi = 0; pi < parts.length; pi++) {
+            const pt = parts[pi];
             if (!pt || pt.dead) continue;
             const alpha = Math.max(0, Math.min(1, pt.alpha));
             if (alpha <= 0.02) continue;
@@ -390,26 +403,62 @@
                   : Math.min(22, Math.max(5, speed * 2.4));
               const ux = speed > 0.1 ? vx / speed : 0;
               const uy = speed > 0.1 ? vy / speed : -1;
-              sparks.push({ px, py, ux, uy, streakLen, r, col, outlineCol, alpha });
-              if (sparkPts.length < 36) sparkPts.push({ x: px, y: py, a: alpha });
+              let slot = sparks[sparkCount];
+              if (!slot) {
+                slot = { px: 0, py: 0, ux: 0, uy: -1, streakLen: 6, r: 2, col: "#7cf5ff", outlineCol: "#1290e8", alpha: 1 };
+                sparks[sparkCount] = slot;
+              }
+              slot.px = px;
+              slot.py = py;
+              slot.ux = ux;
+              slot.uy = uy;
+              slot.streakLen = streakLen;
+              slot.r = r;
+              slot.col = col;
+              slot.outlineCol = outlineCol;
+              slot.alpha = alpha;
+              sparkCount++;
+
+              if (ptCount < 36) {
+                let ptSlot = sparkPts[ptCount];
+                if (!ptSlot) {
+                  ptSlot = { x: 0, y: 0, a: 1 };
+                  sparkPts[ptCount] = ptSlot;
+                }
+                ptSlot.x = px;
+                ptSlot.y = py;
+                ptSlot.a = alpha;
+                ptCount++;
+              }
             } else {
-              orbs.push({ px, py, r, col, alpha });
+              let oSlot = orbs[orbCount];
+              if (!oSlot) {
+                oSlot = { px: 0, py: 0, r: 3, col: "#7cf5ff", alpha: 1 };
+                orbs[orbCount] = oSlot;
+              }
+              oSlot.px = px;
+              oSlot.py = py;
+              oSlot.r = r;
+              oSlot.col = col;
+              oSlot.alpha = alpha;
+              orbCount++;
             }
           }
         }
       }
 
-      if (!hasArcs && sparks.length === 0 && orbs.length === 0) return;
+      if (!hasArcs && sparkCount === 0 && orbCount === 0) return;
 
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
       // LƯỢT 1 (source-over — đặt 1 lần duy nhất): Vẽ toàn bộ viền ngoài tương phản của tia sét & hạt tia lửa
-      if (hasArcs || sparks.length > 0) {
+      if (hasArcs || sparkCount > 0) {
         ctx.globalCompositeOperation = "source-over";
 
-        for (const arc of this.arcs) {
+        for (let ai = 0; ai < this.arcs.length; ai++) {
+          const arc = this.arcs[ai];
           const pts = arc.points;
           if (!pts || pts.length < 2) continue;
           const a = Math.max(0, arc.life / arc.maxLife);
@@ -418,13 +467,19 @@
             if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
             else ctx.lineTo(pts[i].x, pts[i].y);
           }
-          ctx.strokeStyle = arc.color === "#ff8552" ? "#d93b18" : "#1290e8";
+          ctx.strokeStyle =
+            arc.color === "#ff8552"
+              ? "#d93b18"
+              : arc.color === "#b894ff" || arc.color === "#c49bff"
+                ? "#5b2ee8"
+                : "#1290e8";
           ctx.globalAlpha = a * 0.72;
           ctx.lineWidth = (arc.width || 4.5) * 2.1;
           ctx.stroke();
         }
 
-        for (const s of sparks) {
+        for (let i = 0; i < sparkCount; i++) {
+          const s = sparks[i];
           ctx.globalAlpha = s.alpha * 0.62;
           ctx.strokeStyle = s.outlineCol;
           ctx.lineWidth = Math.max(2.6, s.r * 1.15);
@@ -438,7 +493,8 @@
       // LƯỢT 2 (lighter — đặt 1 lần duy nhất): Vẽ toàn bộ lớp sáng màu, lõi trắng & vi tia tĩnh điện
       ctx.globalCompositeOperation = "lighter";
 
-      for (const arc of this.arcs) {
+      for (let ai = 0; ai < this.arcs.length; ai++) {
+        const arc = this.arcs[ai];
         const pts = arc.points;
         if (!pts || pts.length < 2) continue;
         const a = Math.max(0, arc.life / arc.maxLife);
@@ -458,7 +514,8 @@
         ctx.stroke();
       }
 
-      for (const s of sparks) {
+      for (let i = 0; i < sparkCount; i++) {
+        const s = sparks[i];
         // Vệt tia lửa điện kéo dài theo vector vận tốc Proton
         ctx.globalAlpha = s.alpha * 0.82;
         ctx.strokeStyle = s.col;
@@ -476,7 +533,8 @@
         ctx.fill();
       }
 
-      for (const o of orbs) {
+      for (let i = 0; i < orbCount; i++) {
+        const o = orbs[i];
         // Hào quang plasma tròn phát sáng
         ctx.globalAlpha = o.alpha * 0.42;
         ctx.fillStyle = o.col;
@@ -492,14 +550,14 @@
       }
 
       // Vi tia tĩnh điện nhảy giữa các hạt tia lửa Proton ở gần nhau (giới hạn bởi this.maxLinks)
-      if (sparkPts.length >= 2) {
+      if (ptCount >= 2) {
         const maxLinks = this.maxLinks || 14;
         ctx.lineWidth = 1.3;
         ctx.strokeStyle = "#9ef7ff";
         let linksDrawn = 0;
-        for (let i = 0; i < sparkPts.length && linksDrawn < maxLinks; i++) {
+        for (let i = 0; i < ptCount && linksDrawn < maxLinks; i++) {
           const a = sparkPts[i];
-          for (let j = i + 1; j < sparkPts.length && linksDrawn < maxLinks; j++) {
+          for (let j = i + 1; j < ptCount && linksDrawn < maxLinks; j++) {
             const b = sparkPts[j];
             const d = Math.hypot(b.x - a.x, b.y - a.y);
             if (d > 14 && d < 66) {

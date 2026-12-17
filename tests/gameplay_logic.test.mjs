@@ -4765,7 +4765,7 @@ test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifie
   assert.ok(htmlSrc.includes("js/combat.js?v=23"), "index.html bumped combat.js to v=23");
   assert.ok(htmlSrc.includes("js/creature.js?v=27"), "index.html bumped creature.js to v=27");
   assert.ok(htmlSrc.includes("js/ui_hud.js?v=4"), "index.html bumped ui_hud.js to v=4");
-  assert.ok(htmlSrc.includes("js/main.js?v=42"), "index.html bumped main.js to v=42");
+  assert.ok(/js\/main\.js\?v=(4[2-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=42+");
   assert.ok(/bw2pixel-cache-v(3[5-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v35+");
 });
 
@@ -4848,11 +4848,27 @@ test("ProtonLightningFX mobile caps, maxArcs ring cap, Good/Evil evolution color
   assert.ok(strokeStylesPass1.includes("#b82810"), "Pass 1 uses evolutionEvil #b82810 outline color");
   assert.ok(strokeStylesPass1.includes("#1290e8"), "Pass 1 uses lightning #1290e8 outline color");
 
-  // 5) Static cache bump verification
+  // 5) Zero-GC buffer pooling & Superconduct 3-arc violet outline verification
+  const sparksPoolRef = desktopFx._sparks;
+  const orbsPoolRef = desktopFx._orbs;
+  desktopFx.clear();
+  desktopFx.emitStrike(320, 260, { isSuperconduct: true });
+  desktopFx.update(0.016);
+  assert.equal(desktopFx.arcs.length, 3, "Superconduct emitStrike spawns 3 ground micro-arcs");
+  strokeStylesPass1.length = 0;
+  compOps.length = 0;
+  desktopFx.render(mockCtx);
+  assert.strictEqual(desktopFx._sparks, sparksPoolRef, "render() reuses _sparks pool array (zero-GC)");
+  assert.strictEqual(desktopFx._orbs, orbsPoolRef, "render() reuses _orbs pool array (zero-GC)");
+  assert.ok(strokeStylesPass1.includes("#5b2ee8"), "Superconduct arcs use indigo-violet #5b2ee8 contrast outline");
+  assert.deepEqual(compOps, ["source-over", "lighter"], "Superconduct render maintains 2-pass batching");
+
+  // 6) Static cache bump verification
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes("js/proton_lightning.js?v=20261217a"), "index.html bumped proton_lightning.js to v=20261217a");
-  assert.ok(swSrc.includes("bw2pixel-cache-v36"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v36");
+  assert.ok(htmlSrc.includes("js/proton_lightning.js?v=20261217b"), "index.html bumped proton_lightning.js to v=20261217b");
+  assert.ok(htmlSrc.includes("js/main.js?v=43"), "index.html bumped main.js to v=43");
+  assert.ok(swSrc.includes("bw2pixel-cache-v37"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v37");
 });
 
 
