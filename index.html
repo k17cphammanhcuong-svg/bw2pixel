@@ -123,6 +123,12 @@
           </div>
           <p id="bcMoodHint" class="bc-hint">Thần thú sẽ tự quyết định làm theo hay từ chối.</p>
           <div class="bc-actions">
+            <button id="btnBeastPet" class="mythic-btn bc-btn-sub" type="button" title="Vuốt ve Sói Thần (+Thiện · khen ngợi)">
+              ✨ Vuốt ve
+            </button>
+            <button id="btnBeastSlap" class="mythic-btn bc-btn-sub" type="button" title="Đánh răn đe Sói Thần (+Ác · phạt)">
+              ⚡ Đánh
+            </button>
             <button id="btnBeastDirect" class="mythic-btn btn-gold bc-btn-main" type="button" title="Chỉ định mục tiêu cho Sói Thần (Sói tự quyết có nghe theo không)">
               👆 Chỉ Định
             </button>
@@ -199,6 +205,74 @@
             <button id="btnCloseRecordsFoot" class="mythic-btn btn-gold records-close-btn" type="button">
               Đóng
             </button>
+          </div>
+        </div>
+
+        <!-- Tutorial tương tác 5 bước (pointer-events: none trên container, không chặn Canvas) -->
+        <div id="tutorialOverlay" class="tutorial-overlay pos-top hidden" role="region" aria-live="polite" aria-label="Hướng dẫn tương tác tân thủ">
+          <div id="tutorialCard" class="tutorial-card">
+            <div class="tutorial-body">
+              <span id="tutorialBadge" class="tutorial-badge">BƯỚC 1/5 · BÀN TAY THẦN</span>
+              <p id="tutorialText" class="tutorial-text"></p>
+            </div>
+            <div class="tutorial-actions">
+              <button id="btnTutorialNext" class="mythic-btn btn-gold tutorial-btn-next hidden" type="button">Bước tiếp →</button>
+              <button id="btnTutorialSkip" class="mythic-btn tutorial-btn-skip" type="button">Bỏ qua</button>
+              <button id="btnTutorialStart" class="mythic-btn btn-gold tutorial-btn-start hidden" type="button">Bắt đầu</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Popup Sổ Tay Thần Chủ (?) -->
+        <div id="handbookModal" class="handbook-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="handbookModalTitle">
+          <div id="handbookCard" class="handbook-card">
+            <div class="handbook-head">
+              <h2 id="handbookModalTitle" class="handbook-title">📖 Sổ Tay Thần Chủ</h2>
+              <button id="btnCloseHandbook" class="handbook-close-btn" type="button" title="Đóng Sổ Tay Thần Chủ" aria-label="Đóng Sổ Tay Thần Chủ">✕</button>
+            </div>
+            <div class="handbook-content">
+              <details class="handbook-section" open>
+                <summary class="handbook-summary">🌸 Chu kỳ 4 Mùa (Xuân – Hạ – Thu – Đông)</summary>
+                <div class="handbook-body">
+                  <p><strong>Xuân &amp; Hạ:</strong> Cây cối và ruộng lúa sinh trưởng nhanh nhất. Lý tưởng để mở rộng dân số và tích trữ gỗ, lương thực.</p>
+                  <p><strong>Thu:</strong> Mùa thu hoạch rộ trước khi băng giá ập đến. Hãy kiểm tra sức chứa Kho và nâng cấp nếu cần.</p>
+                  <p><strong>Đông:</strong> Tuyết rơi, sản lượng lương thực giảm mạnh và dân làng tiêu thụ nhiều hơn. Cạn kho sẽ khiến dân đói và giảm Đức Tin.</p>
+                  <p class="handbook-tip"><strong>Mẹo:</strong> Luôn giữ kho lương thực đầy ít nhất 60% trước khi sang Đông.</p>
+                </div>
+              </details>
+
+              <details class="handbook-section">
+                <summary class="handbook-summary">⛵ Đánh bắt biển &amp; Kraken</summary>
+                <div class="handbook-body">
+                  <p><strong>Thuyền đánh cá:</strong> Cho dân ra biển đánh bắt để kiếm nguồn thức ăn dồi dào, rất hữu ích khi đất đảo chật hoặc vào mùa Đông.</p>
+                  <p><strong>Kraken trỗi dậy:</strong> Quái vật biển có thể bất ngờ xuất hiện tấn công khu vực ven bờ và thuyền cá.</p>
+                  <p><strong>Cách đối phó:</strong> Dùng Bàn Tay Thần ném đá/vật nặng hoặc điều Sói Thần ra sát bờ để đẩy lùi nó trước khi thuyền bị đánh chìm.</p>
+                </div>
+              </details>
+
+              <details class="handbook-section">
+                <summary class="handbook-summary">🐺 Đấu Sói (Mỏ Đá)</summary>
+                <div class="handbook-body">
+                  <p><strong>Thách đấu:</strong> Các trận so tài giữa Sói của bạn và Thần Thú đối thủ diễn ra tại khu vực Mỏ Đá.</p>
+                  <p><strong>Cơ chế chiến đấu:</strong> Sức mạnh phụ thuộc vào chỉ số rèn luyện, cấp tiến hóa và thao tác chủ động của bạn (căn nhịp cắn chí mạng, gầm đẩy lùi, né đòn).</p>
+                  <p><strong>Phần thưởng:</strong> Chiến thắng mang về kinh nghiệm, Đức Tin lớn và chiến lợi phẩm nâng cấp.</p>
+                </div>
+              </details>
+
+              <details class="handbook-section">
+                <summary class="handbook-summary">♻ Auto-Salvage (Tự động rã đồ)</summary>
+                <div class="handbook-body">
+                  <p><strong>Công dụng:</strong> Tự động phân rã các trang bị/chiến lợi phẩm phẩm chất thấp hoặc trùng lặp ngay khi nhặt được, tránh đầy túi đồ.</p>
+                  <p><strong>Lợi ích:</strong> Chuyển hóa đồ thừa thành nguyên liệu nâng cấp mà không cần tự tay dọn từng món.</p>
+                  <p class="handbook-tip"><strong>Mẹo:</strong> Bật Auto-Salvage khi đã qua giai đoạn đầu game để tập trung quản lý đảo và đánh boss.</p>
+                </div>
+              </details>
+            </div>
+            <div class="handbook-footer">
+              <button id="btnRestartTutorial" class="mythic-btn btn-gold handbook-restart-btn" type="button">
+                🎓 Chạy lại Tutorial
+              </button>
+            </div>
           </div>
         </div>
 
@@ -352,6 +426,9 @@
             </button>
           </div>
           <button id="btnGameSpeed" class="mythic-btn btn-top-icon" type="button" data-hotkey="X" title="Chuyển tốc độ game: 1x / 1.5x / 2x (Phím X · tự trả 1x khi Boss niệm chiêu)">⏩ 1x</button>
+          <button id="btnHandbook" class="mythic-btn btn-settings-gear btn-handbook" type="button" title="Sổ Tay Thần Chủ (?)" aria-label="Sổ Tay Thần Chủ">
+            ?
+          </button>
           <button id="btnToggleHud" class="mythic-btn btn-settings-gear" type="button" title="Ẩn toàn bộ giao diện để nhìn trọn đảo (Phím H)" aria-label="Ẩn giao diện">
             👁
           </button>
@@ -1152,6 +1229,7 @@
   <script src="js/creature.js?v=27"></script>
   <script src="js/save_system.js?v=2"></script>
   <script src="js/ui_hud.js?v=4"></script>
+  <script src="js/tutorial.js?v=1"></script>
   <script src="js/main.js?v=43"></script>
   <script>
     if (

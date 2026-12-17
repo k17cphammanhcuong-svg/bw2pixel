@@ -4871,6 +4871,122 @@ test("ProtonLightningFX mobile caps, maxArcs ring cap, Good/Evil evolution color
   assert.ok(swSrc.includes("bw2pixel-cache-v37"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v37");
 });
 
+test("60) Sổ Tay Thần Chủ (?) modal pause/resume & 5-step TutorialManager state machine", () => {
+  const tutSrc = fs.readFileSync(path.resolve(process.cwd(), "js/tutorial.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+
+  // 1) Verify Handbook modal HTML & 4 <details> sections
+  assert.ok(htmlSrc.includes('id="btnHandbook"'), "index.html includes ? Handbook button");
+  assert.ok(htmlSrc.includes('id="handbookModal"'), "index.html includes #handbookModal");
+  assert.ok(htmlSrc.includes('id="btnRestartTutorial"'), "index.html includes #btnRestartTutorial");
+  assert.ok(htmlSrc.includes("Chu kỳ 4 Mùa (Xuân – Hạ – Thu – Đông)"), "Handbook contains Section 1");
+  assert.ok(htmlSrc.includes("Đánh bắt biển &amp; Kraken"), "Handbook contains Section 2");
+  assert.ok(htmlSrc.includes("Đấu Sói (Mỏ Đá)"), "Handbook contains Section 3");
+  assert.ok(htmlSrc.includes("Auto-Salvage (Tự động rã đồ)"), "Handbook contains Section 4");
+  assert.ok(mainSrc.includes("this.handbookOpen"), "main.js wires handbookOpen pause flag");
+  assert.ok(mainSrc.includes("openHandbookModal()"), "main.js defines openHandbookModal()");
+  assert.ok(mainSrc.includes("closeHandbookModal()"), "main.js defines closeHandbookModal()");
+
+  // 2) Execute TutorialManager in isolated VM sandbox
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  let pendingTimer = null;
+  let clearedCount = 0;
+  const sandbox = {
+    window: {},
+    setTimeout: (fn, ms) => {
+      pendingTimer = { fn, ms };
+      return pendingTimer;
+    },
+    clearTimeout: (id) => {
+      if (id && id === pendingTimer) {
+        pendingTimer = null;
+        clearedCount += 1;
+      }
+    },
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(tutSrc, sandbox);
+  const TutorialManager = sandbox.window.BW2.TutorialManager;
+  assert.equal(typeof TutorialManager, "function", "BW2.TutorialManager exported");
+
+  let petitionSpawned = 0;
+  const mockGame = {
+    sessionState: "PLAYING",
+    activePetition: null,
+    elapsed: 1.5,
+    creature: { x: 400, y: 300, drawWidth: 96, drawHeight: 96 },
+    spawnVillagerPetition: () => {
+      petitionSpawned += 1;
+      mockGame.activePetition = { kind: "cheer" };
+    },
+    syncHUD: () => {},
+    syncGuideUI: () => {},
+  };
+
+  const tm = new TutorialManager(mockGame, { storage: mockStorage, document: null });
+  assert.equal(tm.isDone(), false, "Fresh player has bw2_tutorial_done unset");
+  assert.equal(tm.startIfFirstTime(), true, "startIfFirstTime() starts at Step 0");
+  assert.equal(tm.getStep(), 0);
+  assert.ok(pendingTimer && pendingTimer.ms === 15000, "15s fail-safe timer scheduled on Step 1");
+
+  // Wrong event does not advance
+  assert.equal(tm.notify("building_placed"), false);
+  assert.equal(tm.getStep(), 0);
+
+  // Step 1 -> Step 2 -> Step 3 -> Step 4 -> Step 5 -> Complete
+  assert.equal(tm.notify("resource_deposited"), true);
+  assert.equal(tm.getStep(), 1);
+  assert.equal(tm.notify("building_placed"), true);
+  assert.equal(tm.getStep(), 2);
+
+  // Step 3 Canvas highlight draws rings around Wolf
+  let arcCalls = 0;
+  const mockCtx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    arc() {
+      arcCalls += 1;
+    },
+    setLineDash() {},
+    stroke() {},
+  };
+  tm.renderCanvasHighlight(mockCtx, mockGame);
+  assert.equal(arcCalls, 2, "Step 3 renders pulsing double ring around Wolf on Canvas");
+
+  assert.equal(tm.notify("wolf_interacted"), true);
+  assert.equal(tm.getStep(), 3);
+  assert.equal(petitionSpawned, 1, "Entering Step 4 spawns a villager petition when none active");
+
+  assert.equal(tm.notify("petition_opened"), true);
+  assert.equal(tm.getStep(), 4);
+  assert.equal(pendingTimer, null, "Step 5 clears fail-safe timer");
+
+  assert.equal(tm.notify("tutorial_finish"), true);
+  assert.equal(tm.isActive(), false);
+  assert.equal(store.get("bw2_tutorial_done"), "true", "Completing Step 5 persists bw2_tutorial_done='true'");
+
+  // Restart clears flag and starts back at Step 0
+  assert.equal(tm.restart(), true);
+  assert.equal(tm.getStep(), 0);
+  assert.equal(store.has("bw2_tutorial_done"), false, "restart() removes bw2_tutorial_done");
+
+  // Skip clears timer and marks done
+  tm.skip();
+  assert.equal(tm.isActive(), false);
+  assert.equal(pendingTimer, null, "skip() clears active fail-safe timer");
+  assert.ok(clearedCount >= 4, "clearTimeout called cleanly on step transitions & skip");
+  assert.equal(store.get("bw2_tutorial_done"), "true", "skip() persists bw2_tutorial_done='true'");
+});
+
+
 
 
 

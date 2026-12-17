@@ -6481,5 +6481,337 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   }
 }
 
+/* ==================== SỔ TAY THẦN CHỦ (?) & TUTORIAL TƯƠNG TÁC 5 BƯỚC ==================== */
+.btn-handbook {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #ffe899;
+  border-color: rgba(240, 200, 108, 0.72);
+}
+
+/* Mở rộng vùng chạm ẩn >=44x44px ngay cả trên thanh HUD ngang siêu gọn của iPhone 11 */
+@media (max-width: 932px) and (max-height: 440px) {
+  .hud-action-btns .btn-handbook {
+    min-width: 34px;
+    min-height: 30px;
+  }
+
+  .hud-action-btns .btn-handbook::after {
+    content: "";
+    position: absolute;
+    inset: -7px -5px;
+  }
+}
+
+.handbook-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
+    max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  background: rgba(5, 13, 22, 0.76);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.handbook-backdrop.hidden {
+  display: none;
+}
+
+.handbook-card {
+  width: min(520px, 92%);
+  max-width: 92%;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, rgba(16, 33, 49, 0.98), rgba(9, 20, 32, 0.99));
+  border: 1.5px solid rgba(235, 198, 114, 0.65);
+  border-radius: 14px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 236, 178, 0.2);
+  color: #eef5fc;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.handbook-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(8, 19, 30, 0.78);
+  border-bottom: 1px solid rgba(235, 198, 114, 0.28);
+  flex-shrink: 0;
+}
+
+.handbook-title {
+  margin: 0;
+  font-family: "Philosopher", "Playfair Display", serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #ffe28a;
+  letter-spacing: 0.02em;
+}
+
+.handbook-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid rgba(235, 198, 114, 0.45);
+  background: rgba(24, 46, 66, 0.85);
+  color: #f6efe0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.handbook-close-btn:active {
+  transform: scale(0.95);
+}
+
+.handbook-content {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.handbook-section {
+  border: 1px solid rgba(130, 196, 224, 0.28);
+  border-radius: 10px;
+  background: rgba(12, 27, 42, 0.76);
+  overflow: hidden;
+}
+
+.handbook-section[open] {
+  border-color: rgba(240, 200, 108, 0.52);
+  background: rgba(17, 36, 54, 0.86);
+}
+
+.handbook-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffe69a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.handbook-summary::-webkit-details-marker {
+  display: none;
+}
+
+.handbook-summary::after {
+  content: "▸";
+  font-size: 13px;
+  color: #9ed7f0;
+  transition: transform 0.16s ease;
+}
+
+.handbook-section[open] .handbook-summary::after {
+  transform: rotate(90deg);
+  color: #ffe28a;
+}
+
+.handbook-body {
+  padding: 0 12px 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #dce9f5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.handbook-body p {
+  margin: 0;
+}
+
+.handbook-body strong {
+  color: #fff2c6;
+}
+
+.handbook-tip {
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(242, 196, 92, 0.13);
+  border-left: 3px solid #f2c45c;
+  color: #fff0c2;
+}
+
+.handbook-footer {
+  padding: 10px 14px;
+  border-top: 1px solid rgba(235, 198, 114, 0.25);
+  background: rgba(8, 19, 30, 0.78);
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.handbook-restart-btn {
+  min-height: 44px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ==================== TUTORIAL OVERLAY (NON-BLOCKING) ==================== */
+.tutorial-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 82;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  padding: 0 10px;
+}
+
+.tutorial-overlay.hidden {
+  display: none;
+}
+
+.tutorial-overlay.pos-top {
+  align-items: flex-start;
+  padding-top: calc(var(--hud-top-safe, 54px) + 4px);
+}
+
+.tutorial-overlay.pos-top-center {
+  align-items: flex-start;
+  padding-top: calc(var(--hud-top-safe, 54px) + 6px);
+}
+
+.tutorial-overlay.pos-center {
+  align-items: center;
+  padding-top: 0;
+}
+
+.tutorial-card {
+  pointer-events: auto;
+  width: min(520px, 90%);
+  max-width: 90%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, rgba(14, 31, 47, 0.94), rgba(8, 20, 33, 0.96));
+  border: 1.5px solid rgba(245, 209, 118, 0.8);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 14px rgba(245, 209, 118, 0.24);
+  color: #eef6ff;
+}
+
+.tutorial-overlay.pos-top .tutorial-card,
+.tutorial-overlay.pos-top-center .tutorial-card {
+  max-height: 90px;
+}
+
+.tutorial-overlay.pos-center .tutorial-card {
+  width: min(440px, 90%);
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  padding: 14px 16px;
+  gap: 12px;
+}
+
+.tutorial-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tutorial-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffe28a;
+  text-transform: uppercase;
+}
+
+.tutorial-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: #eaf3fb;
+}
+
+.tutorial-text strong {
+  color: #ffe899;
+}
+
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tutorial-btn-skip,
+.tutorial-btn-next,
+.tutorial-btn-start {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tutorial-btn-skip {
+  background: rgba(24, 44, 62, 0.88);
+  border-color: rgba(154, 198, 224, 0.45);
+  color: #cde2f4;
+}
+
+.tutorial-overlay.pos-center .tutorial-btn-start {
+  width: 100%;
+  font-size: 14px;
+}
+
+.tutorial-btn-skip.hidden,
+.tutorial-btn-next.hidden,
+.tutorial-btn-start.hidden {
+  display: none;
+}
+
+@keyframes tutorialPulseRing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(255, 226, 122, 0.92), 0 0 14px rgba(255, 226, 122, 0.65);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(124, 245, 255, 0.92), 0 0 22px rgba(124, 245, 255, 0.8);
+  }
+}
+
+.tutorial-pulse {
+  animation: tutorialPulseRing 1.15s ease-in-out infinite !important;
+  border-color: #ffe27a !important;
+}
+
+
 
 

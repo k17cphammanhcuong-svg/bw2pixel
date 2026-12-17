@@ -1896,7 +1896,8 @@
       if (this.btnBuildTower) this.btnBuildTower.classList.toggle("guide-highlight", false);
       if (!this.guideBanner) return;
       const oracleOpen = Boolean(this.oracleModal && !this.oracleModal.classList.contains("hidden"));
-      if (step === 0 || oracleOpen) {
+      const tutActive = Boolean(this.tutorialManager && this.tutorialManager.isActive());
+      if (step === 0 || oracleOpen || tutActive) {
         this.guideBanner.classList.add("hidden");
         return;
       }

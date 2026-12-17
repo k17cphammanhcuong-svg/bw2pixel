@@ -3936,6 +3936,13 @@
       this.btnMind = document.getElementById("btnMind");
       this.btnToggleHud = document.getElementById("btnToggleHud");
       this.btnGameSpeed = document.getElementById("btnGameSpeed");
+      this.btnHandbook = document.getElementById("btnHandbook");
+      this.handbookModal = document.getElementById("handbookModal");
+      this.handbookCard = document.getElementById("handbookCard");
+      this.btnCloseHandbook = document.getElementById("btnCloseHandbook");
+      this.btnRestartTutorial = document.getElementById("btnRestartTutorial");
+      this.btnBeastPet = document.getElementById("btnBeastPet");
+      this.btnBeastSlap = document.getElementById("btnBeastSlap");
       this.gameSpeed = 1;
       this.hudRestoreBar = document.getElementById("hudRestoreBar");
       this.btnRestoreHud = document.getElementById("btnRestoreHud");
@@ -4320,6 +4327,11 @@
       this.manualBlessingDraws = 0;
       this.manualBlessingDrawsThisWave = 0;
       this.altarDefeatOpen = false;
+      this.handbookOpen = false;
+      this.tutorialManager =
+        global.BW2 && typeof global.BW2.TutorialManager === "function"
+          ? new global.BW2.TutorialManager(this)
+          : null;
       this._lastBlessingSig = "";
       this._lastLv7SkillHtml = "";
       this.portraitLockOverlay = document.getElementById("portraitLockOverlay");
@@ -4358,6 +4370,9 @@
       this.selectSpell("rain");
       this.setTouchMode("hand");
       this.selectTool("hand", true);
+      if (this.sessionState === "PLAYING" && this.tutorialManager) {
+        this.tutorialManager.startIfFirstTime();
+      }
       this.syncSaveTimeMeta();
       this.syncHUD();
       this.start();
@@ -5435,6 +5450,9 @@
         swipeVy,
       });
       this.tools.cooldown = applied ? Math.max(0.5, def.cooldown || 0.55) : 0.4;
+      if (applied && this.tutorialManager) {
+        this.tutorialManager.notify("wolf_interacted");
+      }
       this.syncHUD();
       return applied;
     }
@@ -9043,21 +9061,58 @@
           if (this.creature && typeof this.creature.observeGodBuildHelp === "function") {
             this.creature.observeGodBuildHelp(nearSite, this.particles, this.sfx);
           }
+          if (this.tutorialManager) this.tutorialManager.notify("resource_deposited");
           this.syncHUD();
           return;
         }
       }
 
-      // 3. Thả thức ăn / tài nguyên sát Đền Thờ -> quy đổi nhanh thành +10 Niềm Tin!
+      // 2C. Thả Gỗ / Lúa / Đá vào Kho Lúa (granary) đã xây -> tích trữ trực tiếp vào Kho
+      if (
+        item.entityType === "resource" &&
+        this.village &&
+        Array.isArray(this.village.buildings)
+      ) {
+        const nearGranary = this.village.buildings.find(
+          (b) => b && b.alive && b.built && b.type === "granary" && Math.hypot(b.x - wx, b.y - wy) <= 115
+        );
+        if (nearGranary) {
+          item.alive = false;
+          item.isHeld = false;
+          if (item.kind === "tree" || item.kind === "wood") {
+            this.village.addWood(12);
+          } else if (item.kind === "rock" || item.kind === "stone" || item.kind === "ore") {
+            this.village.addStone(10);
+          } else {
+            this.village.addGrain(14);
+          }
+          if (this.sfx) this.sfx.pickup();
+          if (this.particles) {
+            this.particles.spawnRing(nearGranary.x, nearGranary.y - 10, 66, "#ffe880");
+            this.particles.spawnText(nearGranary.x, nearGranary.y - 58, "📦 Đã cất vào Kho!", "#ffe880", 21);
+          }
+          if (this.tutorialManager) this.tutorialManager.notify("resource_deposited");
+          this.syncHUD();
+          return;
+        }
+      }
+
+      // 3. Thả thức ăn / tài nguyên sát Đền Thờ (Kho trung tâm) -> tích trữ + quy đổi +10 Niềm Tin!
       if (item.entityType === "resource" && nearAltar) {
         item.alive = false;
         item.isHeld = false;
+        if (item.kind === "tree" || item.kind === "wood") {
+          this.village.addWood(10);
+        } else if (item.kind === "grain") {
+          this.village.addGrain(10);
+        }
         this.village.addMana(10);
         if (this.sfx) this.sfx.pickup();
         if (this.particles) {
           this.particles.spawnRing(this.altar.x, this.altar.y - 10, 74, "#7cf5ff");
           this.particles.spawnText(this.altar.x, this.altar.y - 92, "⛩ Dâng Đền Thờ: +10 Niềm Tin!", "#7cf5ff", 21);
         }
+        if (this.tutorialManager) this.tutorialManager.notify("resource_deposited");
         this.syncHUD();
         return;
       }
@@ -9198,6 +9253,7 @@
             const bld = this.village.placeBlueprint(this.placingBlueprint, w.x, w.y, this.particles, this.sfx);
             if (bld) {
               if (bld.type === "house") this.advanceTutorialStep(2);
+              if (this.tutorialManager) this.tutorialManager.notify("building_placed");
               this.ensureBuilderForBlueprint();
               if (this.creature && typeof this.creature.observeGodBuildHelp === "function") {
                 this.creature.observeGodBuildHelp(bld, this.particles, this.sfx);
@@ -9883,6 +9939,38 @@
           this.closeBeastCommandPopup();
         });
       }
+      const runQuickBeastTrain = (toolId) => {
+        if (!this.creature || typeof this.creature.applyTrainingTool !== "function") return;
+        this.sfx.ensureContext();
+        const applied = this.creature.applyTrainingTool(toolId, {
+          island: this.island,
+          particles: this.particles,
+          sfx: this.sfx,
+          triggerShake: (m, d) => this.triggerShake(m, d),
+          village: this.village,
+          onWolfCastRain: (x, y) => this.executeWolfRain(x, y),
+          onWolfCastLightning: (x, y) => this.executeWolfLightning(x, y),
+          swipeVx: toolId === "punish" ? 420 : 0,
+          swipeVy: toolId === "punish" ? -70 : 0,
+        });
+        if (applied && this.tutorialManager) {
+          this.tutorialManager.notify("wolf_interacted");
+        }
+        this.closeBeastCommandPopup();
+        this.syncHUD();
+      };
+      if (this.btnBeastPet) {
+        this.btnBeastPet.addEventListener("click", (e) => {
+          e.stopPropagation();
+          runQuickBeastTrain("reward");
+        });
+      }
+      if (this.btnBeastSlap) {
+        this.btnBeastSlap.addEventListener("click", (e) => {
+          e.stopPropagation();
+          runQuickBeastTrain("punish");
+        });
+      }
       if (this.btnBeastDirect) {
         this.btnBeastDirect.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -10184,6 +10272,7 @@
             const bld = this.village.placeBlueprint(this.placingBlueprint, bx, by, this.particles, this.sfx);
             if (bld) {
               if (bld.type === "house") this.advanceTutorialStep(2);
+              if (this.tutorialManager) this.tutorialManager.notify("building_placed");
               this.ensureBuilderForBlueprint();
               if (this.creature && typeof this.creature.observeGodBuildHelp === "function") {
                 this.creature.observeGodBuildHelp(bld, this.particles, this.sfx);
@@ -10291,6 +10380,44 @@
         this.btnGameSpeed.addEventListener("click", () => {
           this.sfx.ensureContext();
           this.cycleGameSpeed();
+        });
+      }
+      if (this.btnHandbook) {
+        this.btnHandbook.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.openHandbookModal();
+        });
+      }
+      if (this.btnCloseHandbook) {
+        this.btnCloseHandbook.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.closeHandbookModal();
+        });
+      }
+      if (this.handbookModal) {
+        const stopLeak = (e) => e.stopPropagation();
+        for (const ev of ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "touchend", "mousedown", "mousemove", "mouseup", "wheel"]) {
+          this.handbookModal.addEventListener(ev, stopLeak, { passive: true });
+        }
+        this.handbookModal.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (e.target === this.handbookModal) {
+            this.closeHandbookModal();
+          }
+        });
+      }
+      if (this.btnRestartTutorial) {
+        this.btnRestartTutorial.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          this.closeHandbookModal();
+          try {
+            window.localStorage.removeItem("bw2_tutorial_done");
+          } catch {}
+          if (this.tutorialManager) {
+            this.tutorialManager.restart();
+          }
         });
       }
       if (this.btnRestoreHud) {
@@ -11061,6 +11188,7 @@
       if (this.btnPetitionFocus) {
         this.btnPetitionFocus.addEventListener("click", () => {
           this.sfx.ensureContext();
+          if (this.tutorialManager) this.tutorialManager.notify("petition_opened");
           const v = this.getPetitionVillager();
           if (v) {
             this.camera.focusOn(v.x, v.y, Math.max(this.camera.fitZoom * 1.5, 0.78));
@@ -11072,12 +11200,14 @@
       if (this.btnPetitionAction) {
         this.btnPetitionAction.addEventListener("click", () => {
           this.sfx.ensureContext();
+          if (this.tutorialManager) this.tutorialManager.notify("petition_opened");
           this.handlePetitionQuickAction();
         });
       }
       if (this.btnPetitionEvil) {
         this.btnPetitionEvil.addEventListener("click", () => {
           this.sfx.ensureContext();
+          if (this.tutorialManager) this.tutorialManager.notify("petition_opened");
           this.resolveActivePetition("evil");
         });
       }
@@ -11168,6 +11298,7 @@
           }
           this.closeSaveChoiceModal();
           this.sessionState = "PLAYING";
+          if (this.tutorialManager) this.tutorialManager.startIfFirstTime();
           this.autoSaveTimer = 0;
           this.sfx.growUp();
           this.syncHUD();
@@ -13220,8 +13351,28 @@
       requestAnimationFrame((ts) => this.loop(ts));
     }
 
+    openHandbookModal() {
+      if (!this.handbookModal) return;
+      if (typeof this.setSettingsMenuOpen === "function") {
+        this.setSettingsMenuOpen(false);
+      }
+      this.handbookOpen = true;
+      this.handbookModal.classList.remove("hidden");
+    }
+
+    closeHandbookModal() {
+      const wasOpen = Boolean(this.handbookOpen);
+      this.handbookOpen = false;
+      if (this.handbookModal) {
+        this.handbookModal.classList.add("hidden");
+      }
+      if (wasOpen && !this.orientationPaused && !this.blessingDraftOpen && !this.altarDefeatOpen) {
+        this.lastTime = performance.now();
+      }
+    }
+
     update(dt, opts = null) {
-      if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen) {
+      if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen || this.handbookOpen) {
         return;
       }
       const isSubstep = Boolean(opts && opts.substep);
@@ -14493,6 +14644,7 @@
       if (this.ready) {
         this.creature.renderOverheadBubbles(ctx);
         this.renderPetitionBubblesWorld(ctx);
+        if (this.tutorialManager) this.tutorialManager.renderCanvasHighlight(ctx, this);
       }
       this.island.renderCloudShadows(ctx, this.elapsed, evilRatio, sunState);
 
@@ -14744,7 +14896,11 @@
           this.rivalDuel && this.rivalDuel.beast && this.rivalDuel.beast.alive ? this.rivalDuel.beast : null;
         const bossChanneling = Boolean((boss && boss.bossCastState) || (rivalBoss && rivalBoss.bossCastState));
         const pausedModal = Boolean(
-          this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen || this.sessionState !== "PLAYING"
+          this.orientationPaused ||
+            this.blessingDraftOpen ||
+            this.altarDefeatOpen ||
+            this.handbookOpen ||
+            this.sessionState !== "PLAYING"
         );
         const speedThrottled = Boolean(bossChanneling && (this.gameSpeed || 1) > 1);
         if (this.btnGameSpeed && this._lastSpeedThrottled !== speedThrottled) {

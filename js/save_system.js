@@ -969,6 +969,7 @@
       this.selectTool("hand", true);
 
       this.sessionState = "PLAYING";
+      if (this.tutorialManager) this.tutorialManager.startIfFirstTime();
       this.syncDrawerButtons();
       this.syncSaveTimeMeta();
       this.syncHUD();
