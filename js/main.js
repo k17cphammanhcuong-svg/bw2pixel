@@ -1243,27 +1243,15 @@
         else drawLitBolt(br.points, 3.8, 1.35);
       }
 
-      // Quầng plasma điện trắng -> lam -> tím điện tại điểm chạm đất (thay màu cam lửa cũ)
+      // Quầng plasma điện cache sẵn (không gọi createRadialGradient mỗi frame)
+      const glowVariant = this.isEvil ? "evil" : this.isSuperconduct ? "super" : "normal";
+      const glowSprite = LightningBolt.getGlowSprite(glowVariant);
       const glowR = Math.round((this.isSuperconduct ? 132 : 108) * (0.85 + flash * 0.25));
-      const grad = ctx.createRadialGradient(this.x, this.y, 4, this.x, this.y, glowR);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${(flash * 0.92).toFixed(3)})`);
-      grad.addColorStop(
-        0.32,
-        this.isSuperconduct
-          ? `rgba(176, 138, 255, ${(flash * 0.68).toFixed(3)})`
-          : `rgba(124, 245, 255, ${(flash * 0.65).toFixed(3)})`
-      );
-      grad.addColorStop(
-        0.68,
-        this.isEvil
-          ? `rgba(214, 58, 108, ${(flash * 0.34).toFixed(3)})`
-          : `rgba(74, 128, 255, ${(flash * 0.32).toFixed(3)})`
-      );
-      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, glowR, 0, Math.PI * 2);
-      ctx.fill();
+      if (glowSprite) {
+        ctx.globalAlpha = flash;
+        ctx.drawImage(glowSprite, Math.round(this.x - glowR), Math.round(this.y - glowR), glowR * 2, glowR * 2);
+        ctx.globalAlpha = 1;
+      }
 
       // Vòng sóng xung kích điện lan sát mặt đất (2 vòng đồng tâm khi nổ combo Siêu Dẫn)
       const prog = Math.min(1, t / this.maxLife);
@@ -1287,6 +1275,31 @@
       }
 
       ctx.restore();
+    }
+
+    static getGlowSprite(variant = "normal") {
+      if (!LightningBolt._glowCache) LightningBolt._glowCache = Object.create(null);
+      if (LightningBolt._glowCache[variant]) return LightningBolt._glowCache[variant];
+      const size = 128;
+      const half = size * 0.5;
+      const off = createOffscreen(size, size);
+      const gctx = off.getContext("2d");
+      if (!gctx) return null;
+      const grad = gctx.createRadialGradient(half, half, 3, half, half, half);
+      grad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+      grad.addColorStop(
+        0.32,
+        variant === "super" ? "rgba(176, 138, 255, 0.68)" : "rgba(124, 245, 255, 0.65)"
+      );
+      grad.addColorStop(
+        0.68,
+        variant === "evil" ? "rgba(214, 58, 108, 0.34)" : "rgba(74, 128, 255, 0.32)"
+      );
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, size, size);
+      LightningBolt._glowCache[variant] = off;
+      return off;
     }
   }
 
@@ -8379,6 +8392,10 @@
 
     spawnLightningBolt(x, y, opts = {}) {
       const bolt = new LightningBolt(x, y, opts);
+      const maxBolts = typeof this.isCompactMobileHud === "function" && this.isCompactMobileHud() ? 6 : 10;
+      while (this.lightningBolts.length >= maxBolts) {
+        this.lightningBolts.shift();
+      }
       this.lightningBolts.push(bolt);
       if (this.protonLightning) {
         this.protonLightning.emitStrike(x, y, Object.assign({ points: bolt.mainPoints }, opts));
@@ -8456,7 +8473,8 @@
           const isInSea = !this.island.isOnLand(e.x, e.y);
           const isWetOrSea = isWet || isInSea;
           const scaledDmg = Math.round((95 * power + (e.maxHp || 0) * 0.08) * stormMult);
-          const dmg = !isWet && isInSea ? Math.round(scaledDmg * 1.5) : scaledDmg;
+          // Nếu quái đang ở biển: giữ đủ 1.5x kể cả khi đang Ướt (vì takeDamage nhân thêm 1.3x cho Ướt)
+          const dmg = isInSea ? Math.round(scaledDmg * (isWet ? 1.5 / 1.3 : 1.5)) : scaledDmg;
           const ang = Math.atan2(e.y - y, e.x - x);
           e.takeDamage(dmg, {
             particles: this.particles,
@@ -8514,7 +8532,7 @@
         }
       }
       if (chainTriggered > 0) {
-        this.particles.spawnText(x, Math.max(76, y - 92), `⚡ SÉT LAN (${chainTriggered} mục tiêu · x1.5 Ướt)!`, "#7cf5ff", 22);
+        this.particles.spawnText(x, Math.max(76, y - 92), `⚡ SÉT LAN (${chainTriggered} mục tiêu · +30% Ướt)!`, "#7cf5ff", 22);
       }
       if (chainTriggered > 0 || (this._tutorialRainRecentTimer || 0) > 0 || (this.rainMiracles && this.rainMiracles.length > 0)) {
         this.advanceTutorialStep(3);
@@ -13202,24 +13220,27 @@
       requestAnimationFrame((ts) => this.loop(ts));
     }
 
-    update(dt) {
+    update(dt, opts = null) {
       if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen) {
         return;
       }
+      const isSubstep = Boolean(opts && opts.substep);
       this.elapsed += dt;
       if (this.sessionState !== "PLAYING") {
         // Khi đang hiện bảng chọn Tiếp tục / Chơi mới: chỉ chạy nền biển & mây êm dịu, khóa mô phỏng và khóa tự lưu
-        this.camera.update(dt);
+        if (!isSubstep) this.camera.update(dt);
         const sunState = this.island.computeSunState(this.dayClock, this.timeMode);
         this.island.update(dt, this.creature.alignment, this.particles, sunState);
         return;
       }
 
       this.dayClock += dt;
-      this.autoSaveTimer += dt;
-      if (this.ready && this.autoSaveTimer >= 12.0) {
-        this.autoSaveTimer = 0;
-        this.saveProgress();
+      if (!isSubstep) {
+        this.autoSaveTimer += dt;
+        if (this.ready && this.autoSaveTimer >= 12.0) {
+          this.autoSaveTimer = 0;
+          this.saveProgress();
+        }
       }
       if (this.skyFlash > 0) this.skyFlash = Math.max(0, this.skyFlash - dt);
       if (this.spellCooldowns) {
@@ -13234,7 +13255,7 @@
         if (this.shakeTimer === 0) this.shakeMag = 0;
       }
 
-      this.camera.update(dt);
+      if (!isSubstep) this.camera.update(dt);
       const evilRatio = this.creature.getEvilTerrainRatio();
       const sunState = this.island.computeSunState(this.dayClock, this.grandTrialActive ? "night" : this.timeMode);
       this.island.update(dt, this.creature.alignment, this.particles, sunState);
@@ -13919,10 +13940,12 @@
         this.updateBeastCommandPopupPosition();
       }
 
-      this._edgeAlertSyncTimer += dt;
-      if (this._edgeAlertSyncTimer >= 0.1) {
-        this._edgeAlertSyncTimer = 0;
-        this.updateEdgeAlerts();
+      if (!isSubstep) {
+        this._edgeAlertSyncTimer += dt;
+        if (this._edgeAlertSyncTimer >= 0.1) {
+          this._edgeAlertSyncTimer = 0;
+          this.updateEdgeAlerts();
+        }
       }
 
       if (this._tutorialRainRecentTimer > 0) {
@@ -13942,6 +13965,33 @@
       }
 
       this.particles.update(dt, sunState.nightFactor);
+      if (!isSubstep) {
+        const waitingDecreeNow = Boolean(this.creature.aiState === "WAITING_DECREE" && this.creature.pendingQuestion);
+        this.hudSyncTimer += dt;
+        if (this.hudSyncTimer >= 0.12 || waitingDecreeNow !== this._lastWaitingDecree) {
+          this.hudSyncTimer = 0;
+          this._lastWaitingDecree = waitingDecreeNow;
+          this.syncHUD();
+        }
+      }
+    }
+
+    /** Tác vụ theo thời gian thực chạy đúng 1 lần/frame khi vòng lặp sub-step 1.5x/2x đang bật */
+    updateRealTimeFrame(dt) {
+      if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen) return;
+      this.camera.update(dt);
+      if (this.sessionState !== "PLAYING") return;
+
+      this.autoSaveTimer += dt;
+      if (this.ready && this.autoSaveTimer >= 12.0) {
+        this.autoSaveTimer = 0;
+        this.saveProgress();
+      }
+      this._edgeAlertSyncTimer += dt;
+      if (this._edgeAlertSyncTimer >= 0.1) {
+        this._edgeAlertSyncTimer = 0;
+        this.updateEdgeAlerts();
+      }
       const waitingDecreeNow = Boolean(this.creature.aiState === "WAITING_DECREE" && this.creature.pendingQuestion);
       this.hudSyncTimer += dt;
       if (this.hudSyncTimer >= 0.12 || waitingDecreeNow !== this._lastWaitingDecree) {
@@ -14673,9 +14723,11 @@
       const order = [1, 1.5, 2];
       const idx = order.indexOf(this.gameSpeed);
       this.gameSpeed = order[(idx + 1) % order.length];
+      this._lastSpeedThrottled = null;
       if (this.btnGameSpeed) {
         this.btnGameSpeed.textContent = `⏩ ${this.gameSpeed}x`;
         this.btnGameSpeed.classList.toggle("is-active", this.gameSpeed > 1);
+        this.btnGameSpeed.classList.remove("is-boss-throttled");
       }
       return this.gameSpeed;
     }
@@ -14688,17 +14740,27 @@
 
       try {
         const boss = this.waves && typeof this.waves.getActiveBoss === "function" ? this.waves.getActiveBoss() : null;
-        const bossChanneling = Boolean(boss && boss.bossCastState);
+        const rivalBoss =
+          this.rivalDuel && this.rivalDuel.beast && this.rivalDuel.beast.alive ? this.rivalDuel.beast : null;
+        const bossChanneling = Boolean((boss && boss.bossCastState) || (rivalBoss && rivalBoss.bossCastState));
         const pausedModal = Boolean(
           this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen || this.sessionState !== "PLAYING"
         );
+        const speedThrottled = Boolean(bossChanneling && (this.gameSpeed || 1) > 1);
+        if (this.btnGameSpeed && this._lastSpeedThrottled !== speedThrottled) {
+          this._lastSpeedThrottled = speedThrottled;
+          this.btnGameSpeed.classList.toggle("is-boss-throttled", speedThrottled);
+          this.btnGameSpeed.textContent = speedThrottled ? "⚠ 1x" : `⏩ ${this.gameSpeed || 1}x`;
+        }
+
         if (bossChanneling || pausedModal || (this.gameSpeed || 1) <= 1) {
           this.update(dt);
         } else {
           const totalDt = dt * this.gameSpeed;
-          const steps = this.gameSpeed >= 2 ? 2 : 1;
+          const steps = 2;
           const stepDt = Math.min(0.05, totalDt / steps);
-          for (let i = 0; i < steps; i++) this.update(stepDt);
+          for (let i = 0; i < steps; i++) this.update(stepDt, { substep: true });
+          this.updateRealTimeFrame(dt);
         }
         this.render();
       } catch (err) {

@@ -217,9 +217,26 @@
 
     /** Kích hoạt bộ hạt sét Proton tại vị trí sét đánh (kèm dọc theo các điểm đường tia sét nếu có) */
     emitStrike(x, y, opts = {}) {
-      if (!this._canEmit(40)) return false;
       const sx = Number(x) || 0;
       const sy = Number(y) || 0;
+
+      // Luôn đẩy vi tia phóng điện sát mặt đất trước (đã có trần _pushArc) để không bị mất tia khi đầy hạt
+      const isSuper = Boolean(opts.isSuperconduct);
+      const color = opts.color || (isSuper ? "#b894ff" : "#7cf5ff");
+      const arcCount = isSuper ? 3 : 2;
+      for (let i = 0; i < arcCount; i++) {
+        const ang = (i / arcCount) * Math.PI * 2 + Math.random() * 1.1;
+        const dist = (isSuper ? 54 : 42) + Math.random() * (isSuper ? 52 : 44);
+        this._pushArc({
+          points: buildJaggedSegment(sx, sy - 6, sx + Math.cos(ang) * dist, sy + Math.sin(ang) * dist * 0.55, 5, isSuper ? 18 : 14),
+          color,
+          life: isSuper ? 0.30 : 0.24,
+          maxLife: isSuper ? 0.30 : 0.24,
+          width: isSuper ? 4.8 : 4,
+        });
+      }
+
+      if (!this._canEmit(0)) return false;
 
       if (this.emitters.strikeSparks) {
         this.emitters.strikeSparks.p.x = sx;
@@ -248,27 +265,14 @@
           }
         }
       }
-
-      // Thêm 2 vi tia phóng điện sát mặt đất (3 tia rộng hơn khi nổ combo Siêu Dẫn)
-      const isSuper = Boolean(opts.isSuperconduct);
-      const color = opts.color || (isSuper ? "#b894ff" : "#7cf5ff");
-      const arcCount = isSuper ? 3 : 2;
-      for (let i = 0; i < arcCount; i++) {
-        const ang = (i / arcCount) * Math.PI * 2 + Math.random() * 1.1;
-        const dist = (isSuper ? 54 : 42) + Math.random() * (isSuper ? 52 : 44);
-        this._pushArc({
-          points: buildJaggedSegment(sx, sy - 6, sx + Math.cos(ang) * dist, sy + Math.sin(ang) * dist * 0.55, 5, isSuper ? 18 : 14),
-          color,
-          life: isSuper ? 0.30 : 0.24,
-          maxLife: isSuper ? 0.30 : 0.24,
-          width: isSuper ? 4.8 : 4,
-        });
-      }
       return true;
     }
 
     /** Kích hoạt tia sét nhảy + hạt Proton tại điểm nguồn & mục tiêu (Lôi Trảo / Tháp Thần Lực) */
     emitChainArc(x1, y1, x2, y2, opts = {}) {
+      if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) {
+        return false;
+      }
       const color = opts.color || "#7cf5ff";
       const dist = Math.hypot(x2 - x1, y2 - y1);
       const segs = Math.max(4, Math.min(9, Math.round(dist / 36)));
@@ -280,7 +284,7 @@
         width: opts.width || 5,
       });
 
-      if (!this._canEmit(24)) return false;
+      if (!this._canEmit(0)) return false;
       if (this.emitters.chainShock) {
         this.emitters.chainShock.p.x = x2;
         this.emitters.chainShock.p.y = y2;
@@ -296,17 +300,9 @@
 
     /** Nổ hạt ánh sáng/sét 360° bằng Proton khi Sói tiến hóa Lv 6 -> Lv 7 hoặc tung chiêu Thức Tỉnh */
     emitEvolutionBurst(x, y, opts = {}) {
-      if (!this._canEmit(60)) return false;
       const sx = Number(x) || 0;
       const sy = Number(y) || 0;
       const isEvil = Boolean(opts.isEvil);
-      const evoEmitter =
-        isEvil && this.emitters.evolutionEvil ? this.emitters.evolutionEvil : this.emitters.evolution;
-      if (evoEmitter) {
-        evoEmitter.p.x = sx;
-        evoEmitter.p.y = sy;
-        evoEmitter.emit("once");
-      }
       const arcCol = isEvil ? "#ff8552" : "#7cf5ff";
       for (let i = 0; i < 4; i++) {
         const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.5;
@@ -318,6 +314,15 @@
           maxLife: 0.34,
           width: 4.5,
         });
+      }
+
+      if (!this._canEmit(0)) return false;
+      const evoEmitter =
+        isEvil && this.emitters.evolutionEvil ? this.emitters.evolutionEvil : this.emitters.evolution;
+      if (evoEmitter) {
+        evoEmitter.p.x = sx;
+        evoEmitter.p.y = sy;
+        evoEmitter.emit("once");
       }
       return true;
     }
@@ -419,7 +424,7 @@
               slot.alpha = alpha;
               sparkCount++;
 
-              if (ptCount < 36) {
+              if (ptCount < 36 && outlineCol !== "#b82810") {
                 let ptSlot = sparkPts[ptCount];
                 if (!ptSlot) {
                   ptSlot = { x: 0, y: 0, a: 1 };

@@ -6450,6 +6450,7 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
 .btn-top-icon {
   min-width: 48px;
   padding: 5px 8px;
+  margin-right: 4px;
   font-size: 0.76rem;
   font-family: var(--font-num);
   font-weight: 700;
@@ -6464,10 +6465,18 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   box-shadow: 0 0 10px rgba(255, 226, 122, 0.35);
 }
 
+#btnGameSpeed.is-boss-throttled {
+  border-color: #ff9c54;
+  background: linear-gradient(180deg, rgba(118, 42, 20, 0.94), rgba(68, 22, 12, 0.96));
+  color: #ffe2c4;
+  box-shadow: 0 0 10px rgba(255, 132, 68, 0.45);
+}
+
 @media (pointer: coarse) and (max-height: 460px), (max-width: 932px) and (max-height: 440px) {
   .btn-top-icon {
-    min-width: 42px;
-    padding: 4px 6px;
+    min-width: 44px;
+    margin-right: 5px;
+    padding: 4px 7px;
     font-size: 0.7rem;
   }
 }

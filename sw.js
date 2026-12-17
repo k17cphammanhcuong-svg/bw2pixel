@@ -41,13 +41,19 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
-        return fetch(req).then((networkRes) => {
-          if (networkRes && networkRes.ok) {
-            const copy = networkRes.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return networkRes;
-        });
+        return fetch(req)
+          .then((networkRes) => {
+            if (networkRes && networkRes.ok) {
+              const copy = networkRes.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            }
+            return networkRes;
+          })
+          .catch(() =>
+            caches
+              .match(req, { ignoreSearch: true })
+              .then((fallback) => fallback || new Response("", { status: 503, statusText: "Offline" }))
+          );
       })
     );
     return;
@@ -76,10 +82,16 @@ self.addEventListener("fetch", (event) => {
         .catch(() =>
           caches.match(req).then((cached) => {
             if (cached) return cached;
-            if (req.mode === "navigate") {
-              return caches.match("./index.html").then((fallback) => fallback || caches.match("/"));
-            }
-            return undefined;
+            return caches.match(req, { ignoreSearch: true }).then((looseCached) => {
+              if (looseCached) return looseCached;
+              if (req.mode === "navigate") {
+                return caches
+                  .match("./index.html")
+                  .then((fallback) => fallback || caches.match("/"))
+                  .then((doc) => doc || new Response("Offline", { status: 503, statusText: "Offline" }));
+              }
+              return new Response("", { status: 503, statusText: "Offline" });
+            });
           })
         )
     );
