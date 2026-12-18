@@ -1501,6 +1501,57 @@
           }
         }
 
+        // Hiệu ứng thị giác đỉnh Kỳ Quan cho Thánh Tích Endless (🔥 Lò Đúc Cổ Thần & 🗼 Hải Đăng Thiên Nhãn)
+        if (this.type === "wonder" && village && typeof village.hasWonderRelic === "function") {
+          const peakX = Math.round(this.x + shakeX);
+          const peakY = Math.round(this.y - 116);
+          const t = time || 0;
+          if (village.hasWonderRelic("ancient_forge")) {
+            ctx.save();
+            const flick = Math.sin(t * 11 + this.x) * 2.2;
+            const flameH = 14 + flick;
+            ctx.fillStyle = "#ff9c3b";
+            ctx.beginPath();
+            ctx.moveTo(peakX - 7, peakY + 2);
+            ctx.quadraticCurveTo(peakX - 5, peakY - flameH * 0.7, peakX + Math.sin(t * 8) * 1.5, peakY - flameH);
+            ctx.quadraticCurveTo(peakX + 5, peakY - flameH * 0.7, peakX + 7, peakY + 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffe880";
+            ctx.beginPath();
+            ctx.moveTo(peakX - 3.5, peakY + 1);
+            ctx.quadraticCurveTo(peakX - 2, peakY - flameH * 0.48, peakX, peakY - flameH * 0.68);
+            ctx.quadraticCurveTo(peakX + 2, peakY - flameH * 0.48, peakX + 3.5, peakY + 1);
+            ctx.closePath();
+            ctx.fill();
+            for (let k = 0; k < 2; k++) {
+              const ph = (t * 1.15 + k * 0.5) % 1;
+              ctx.globalAlpha = 1 - ph;
+              ctx.fillStyle = k === 0 ? "#ffe880" : "#ff9c3b";
+              ctx.fillRect(Math.round(peakX + Math.sin(t * 5 + k * 3) * 6), Math.round(peakY - 8 - ph * 18), 2, 2);
+            }
+            ctx.restore();
+          }
+          if (village.hasWonderRelic("celestial_beacon")) {
+            ctx.save();
+            ctx.translate(peakX, peakY - 4);
+            ctx.rotate(t * 1.4);
+            ctx.strokeStyle = "#7cf5ff";
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([7, 5]);
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = "#ffe880";
+            ctx.globalAlpha = 0.75 + Math.sin(t * 4.5) * 0.25;
+            ctx.beginPath();
+            ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
         // Huy hiệu sao vàng cho công trình đã nâng cấp (Cấp 2 -> ★★, Cấp 3 -> ★★★)
         if (this.level > 1) {
           ctx.save();

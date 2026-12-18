@@ -77,6 +77,38 @@
     GLOW_SPRITE_CACHE[colorKey] = canvas;
     return canvas;
   }
+
+  // Cache sprite radial-gradient 64x64 1 lần duy nhất (không tạo createRadialGradient trong vòng lặp frame)
+  const GLOW_SPRITE_CACHE = Object.create(null);
+  function getGlowSprite(colorKey) {
+    if (GLOW_SPRITE_CACHE[colorKey]) return GLOW_SPRITE_CACHE[colorKey];
+    let canvas = null;
+    try {
+      if (typeof OffscreenCanvas !== "undefined") {
+        canvas = new OffscreenCanvas(64, 64);
+      }
+    } catch (_) {
+      canvas = null;
+    }
+    if (!canvas) canvas = createOffscreen(64, 64);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      if (colorKey === "cyan") {
+        g.addColorStop(0, "rgba(170, 248, 255, 0.85)");
+        g.addColorStop(0.45, "rgba(82, 200, 255, 0.32)");
+        g.addColorStop(1, "rgba(60, 160, 255, 0)");
+      } else {
+        g.addColorStop(0, "rgba(255, 224, 130, 0.85)");
+        g.addColorStop(0.45, "rgba(255, 168, 66, 0.35)");
+        g.addColorStop(1, "rgba(255, 140, 40, 0)");
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+    }
+    GLOW_SPRITE_CACHE[colorKey] = canvas;
+    return canvas;
+  }
   const PIXEL_SCALE = 2; // 1440x864 địa hình chi tiết cao phóng 2x -> 2880x1728 mịn nét khi zoom gần
   const ART_W = WORLD_W / PIXEL_SCALE;
   const MAX_VISIBLE_VILLAGERS = 20; // Số dân hiển thị & mô phỏng trực tiếp tối đa trên bản đồ
