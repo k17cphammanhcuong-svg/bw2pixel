@@ -4179,6 +4179,7 @@
       this.slamCooldown = 7.5;
       this.slamWindupTimer = 0;
       this.slamWindupDuration = 1.4;
+      this.slamImpactTimer = 0;
       this.animTime = 0;
       this.drawHeight = Math.round(148 * this.sizeScale);
       this._metHandled = false;
@@ -4357,6 +4358,7 @@
       this.animTime += dt;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
+      if (this.slamImpactTimer > 0) this.slamImpactTimer = Math.max(0, this.slamImpactTimer - dt);
 
       if (this.phase === "telegraph") {
         this.telegraphTimer -= dt;
@@ -4506,6 +4508,7 @@
             }
             if (this.slamWindupTimer <= 0) {
               this.slamWindupTimer = 0;
+              this.slamImpactTimer = 0.38;
               this.slamCooldown = 7.5;
               const slamDmg = Math.round(Math.max(48, (creature.maxHp || 200) * 0.22) * (this.difficultyMult || 1));
               const reachMult = this.getReachMult();
@@ -4602,6 +4605,87 @@
         return false;
       }
       return true;
+    }
+
+    /** Vẽ xúc tu phân đốt động học (10-12 đốt) có viền tối, sống lưng sáng và giác hút đồng bộ bảng màu kraken.webp */
+    drawKinematicTentacle(ctx, pts, baseR, opts = {}) {
+      if (!Array.isArray(pts) || pts.length < 2) return;
+      const n = pts.length;
+      const enraged = Boolean(opts.enraged);
+      const outlineCol = enraged ? "#1a0818" : "#091826";
+      const bodyCol = enraged ? "#5c1f48" : "#175066";
+      const ridgeCol = enraged ? "#a8386b" : "#2e8fa3";
+      const suckerCol = enraged ? "#f2c2d4" : "#bcdad2";
+      const suckerSide = opts.suckerSide || 0;
+
+      const radii = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        radii[i] = Math.max(2.2, baseR * Math.pow(1 - t, 1.15));
+      }
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // Lớp 1: Viền tối nối liền & từng đốt (r + 2.2)
+      ctx.strokeStyle = outlineCol;
+      ctx.fillStyle = outlineCol;
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        const rOut = radii[i] + 2.2;
+        if (i < n - 1) {
+          const pNext = pts[i + 1];
+          ctx.lineWidth = rOut * 2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(pNext.x, pNext.y);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rOut, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Lớp 2: Thân màu chính (r) + sống lưng sáng lệch nhẹ lên trên (r * 0.45)
+      ctx.strokeStyle = bodyCol;
+      ctx.fillStyle = bodyCol;
+      for (let i = 0; i < n; i++) {
+        const p = pts[i];
+        const r = radii[i];
+        if (i < n - 1) {
+          const pNext = pts[i + 1];
+          ctx.lineWidth = r * 2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(pNext.x, pNext.y);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = ridgeCol;
+      for (let i = 0; i < n - 1; i++) {
+        const p = pts[i];
+        const r = radii[i];
+        ctx.beginPath();
+        ctx.arc(p.x - suckerSide * r * 0.14, p.y - r * 0.34, Math.max(1.2, r * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Lớp 3: Giác hút kem nhạt ở các đốt lẻ lệch về phía dưới/trong đốt (r * 0.36)
+      ctx.fillStyle = suckerCol;
+      for (let i = 1; i < n - 1; i += 2) {
+        const p = pts[i];
+        const r = radii[i];
+        ctx.beginPath();
+        ctx.arc(p.x + suckerSide * r * 0.28, p.y + r * 0.42, Math.max(1.2, r * 0.36), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
     }
 
     render(ctx, creature = null, assets = null) {
@@ -4735,70 +4819,29 @@
         ctx.restore();
       }
 
-      // 2. Thân / Đầu Kraken khổng lồ (ưu tiên sprite pixel-art RGBA mới, fallback procedural nếu chưa tải)
+      // 2. Thân / Đầu Kraken Hybrid (sprite pixel-art RGBA + không dùng ctx.filter nặng máy trên iOS)
       const riseOffset = (1 - sinkRatio) * 58 * sc;
       const bob = Math.sin(this.animTime * 2.8) * 4;
       const bodyX = cx;
       const bodyY = cy - Math.round(26 * sc) + bob + riseOffset;
+      const isSlamming = (this.slamWindupTimer || 0) > 0;
+      const isImpact = (this.slamImpactTimer || 0) > 0;
+      const isStunned = (this.stunTimer || 0) > 0;
 
       const krakenSprite = assets && typeof assets.get === "function" ? assets.get("kraken") : null;
       if (krakenSprite && krakenSprite.canvas) {
-        const isSlamming = (this.slamWindupTimer || 0) > 0;
-        const isStunned = (this.stunTimer || 0) > 0;
-        const bobY = Math.sin(this.animTime * 2.8) * 5.5 * sc;
-        const breath = Math.sin(this.animTime * 3.4) * 0.035;
-        const scaleX = (isSlamming ? 0.92 : 1 + breath) * (this.enraged ? 1.05 : 1);
-        const scaleY = (isSlamming ? 1.13 : 1 - breath) * (this.enraged ? 1.05 : 1);
-        const liftY = isSlamming ? -14 * sc : 0;
+        const bobY = Math.sin(this.animTime * 2.8) * 5 * sc;
+        const breath = Math.sin(this.animTime * 3.4) * 0.032;
+        const scaleX = (isImpact ? 1.12 : isSlamming ? 0.93 : 1 + breath) * (this.enraged ? 1.05 : 1);
+        const scaleY = (isImpact ? 0.88 : isSlamming ? 1.12 : 1 - breath) * (this.enraged ? 1.05 : 1);
+        const liftY = isSlamming ? -12 * sc : isImpact ? 5 * sc : 0;
         const shakeX = isSlamming
-          ? Math.sin(this.animTime * 38) * 3.5
+          ? Math.sin(this.animTime * 38) * 3.2
           : isStunned
             ? Math.sin(this.animTime * 18) * 2.2
             : 0;
-        const tilt = Math.sin(this.animTime * 1.9) * 0.045 + (isStunned ? 0.08 : 0);
-        const drawSize = Math.round(215 * visualScale);
-
-        // Xúc tu vươn nối tới Sói khi đang quấn (grabActive)
-        if (this.grabActive && creature) {
-          ctx.save();
-          ctx.lineCap = "round";
-          for (let gIdx = 0; gIdx < 2; gIdx++) {
-            const side = gIdx === 0 ? -1 : 1;
-            const p0x = cx + side * 34 * visualScale;
-            const p0y = cy + 6 * visualScale + bobY * 0.5 + riseOffset;
-            const p2x = creature.x + side * 14;
-            const p2y = creature.y - 16 + Math.sin(this.animTime * 9 + gIdx) * 5;
-            const sway = Math.sin(this.animTime * 6.5 + gIdx * 1.8) * 16 * sc;
-            const p1x = (p0x + p2x) * 0.5 + sway;
-            const p1y = (p0y + p2y) * 0.5 - 24 * sc;
-
-            ctx.strokeStyle = "#102838";
-            ctx.lineWidth = 18 * visualScale;
-            ctx.beginPath();
-            ctx.moveTo(p0x, p0y);
-            ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-            ctx.stroke();
-
-            ctx.strokeStyle = "#26687e";
-            ctx.lineWidth = 12 * visualScale;
-            ctx.beginPath();
-            ctx.moveTo(p0x, p0y);
-            ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-            ctx.stroke();
-
-            ctx.fillStyle = "#b8ebe0";
-            for (let k = 1; k <= 4; k++) {
-              const t = k / 5;
-              const omt = 1 - t;
-              const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
-              const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
-              ctx.beginPath();
-              ctx.arc(qx, qy + 3, 2.8 * visualScale, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          ctx.restore();
-        }
+        const tilt = Math.sin(this.animTime * 1.9) * 0.042 + (isStunned ? 0.08 : 0);
+        const drawSize = Math.round(208 * visualScale);
 
         ctx.save();
         ctx.imageSmoothingEnabled = false;
@@ -4817,73 +4860,16 @@
 
         if ((this.hitFlash || 0) > 0) {
           ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = Math.min(0.6, this.hitFlash * 2.8);
+          ctx.globalAlpha = Math.min(0.58, this.hitFlash * 2.6);
           ctx.drawImage(krakenSprite.canvas, -drawSize * 0.5, -drawSize * 0.82, drawSize, drawSize);
         }
         ctx.restore();
       } else {
-        if (this.hitFlash > 0) {
-          ctx.filter = "brightness(2.1) saturate(1.4)";
-        } else if (this.stunTimer > 0) {
-          ctx.filter = "hue-rotate(150deg) brightness(1.3)";
-        }
+        // Fallback đầu procedural cũ khi ảnh chưa tải (đã loại bỏ hoàn toàn ctx.filter)
+        const headCol = this.hitFlash > 0 ? "#7c4aa8" : isStunned ? "#295878" : this.enraged ? "#4c1738" : "#2b104d";
+        const hiCol = this.hitFlash > 0 ? "#c084fc" : isStunned ? "#5aa8c8" : this.enraged ? "#80285c" : "#5b2491";
 
-        // 4 xúc tu lớn uốn lượn vươn vào mép bờ theo Math.sin
-        const dxShore = sx - bodyX;
-        const dyShore = sy - bodyY;
-        const baseAng = Math.atan2(dyShore, dxShore);
-        const tentacleCount = 4;
-        for (let i = 0; i < tentacleCount; i++) {
-          const spread = (i - (tentacleCount - 1) / 2) * 0.42;
-          const tAng = baseAng + spread;
-          const len = (118 + (i % 2) * 28) * visualScale;
-          const sway = Math.sin(this.animTime * (this.stunTimer > 0 ? 18 : 4.6) + i * 1.45) * 22 * sc;
-          const perpX = -Math.sin(tAng);
-          const perpY = Math.cos(tAng);
-
-          const p0x = bodyX + Math.cos(tAng) * 34 * sc;
-          const p0y = bodyY + 18 * sc + Math.sin(tAng) * 16 * sc;
-          let p2x = bodyX + Math.cos(tAng) * len + perpX * sway;
-          let p2y = bodyY + 14 * sc + Math.sin(tAng) * len * 0.72 + perpY * sway * 0.6;
-          if (this.grabActive && creature && (i === 1 || i === 2)) {
-            p2x = creature.x + (i === 1 ? -14 : 14);
-            p2y = creature.y - 16 + Math.sin(this.animTime * 9 + i) * 5;
-          }
-          const p1x = (p0x + p2x) * 0.5 + perpX * sway * 0.9;
-          const p1y = (p0y + p2y) * 0.5 - 24 * sc + perpY * sway * 0.45;
-
-          // Viền tối xúc tu
-          ctx.lineCap = "round";
-          ctx.strokeStyle = "#1d0c36";
-          ctx.lineWidth = 22 * visualScale;
-          ctx.beginPath();
-          ctx.moveTo(p0x, p0y);
-          ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-          ctx.stroke();
-
-          // Thân xúc tu tím mực đậm
-          ctx.strokeStyle = "#4c1d7a";
-          ctx.lineWidth = 15 * visualScale;
-          ctx.beginPath();
-          ctx.moveTo(p0x, p0y);
-          ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-          ctx.stroke();
-
-          // Giác hút tím sáng dọc theo xúc tu
-          ctx.fillStyle = "#c084fc";
-          for (let k = 1; k <= 4; k++) {
-            const t = k / 5;
-            const omt = 1 - t;
-            const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
-            const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
-            ctx.beginPath();
-            ctx.arc(qx, qy + 3, 3.2 * visualScale, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        // Đầu / thân tròn khổng lồ nửa chìm nửa nổi
-        ctx.fillStyle = "#2b104d";
+        ctx.fillStyle = headCol;
         ctx.strokeStyle = "#16072b";
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -4894,8 +4880,7 @@
         ctx.fill();
         ctx.stroke();
 
-        // Mảng khối ánh sáng pixel trên chỏm đầu
-        ctx.fillStyle = "#5b2491";
+        ctx.fillStyle = hiCol;
         ctx.beginPath();
         ctx.ellipse(bodyX - 14 * visualScale, bodyY - 32 * visualScale, 26 * visualScale, 16 * visualScale, -0.22, 0, Math.PI * 2);
         ctx.fill();
@@ -4903,7 +4888,6 @@
         ctx.fillRect(Math.round(bodyX - 24 * visualScale), Math.round(bodyY - 40 * visualScale), Math.round(10 * sc), Math.round(6 * sc));
         ctx.fillRect(Math.round(bodyX + 18 * visualScale), Math.round(bodyY - 28 * visualScale), Math.round(8 * sc), Math.round(6 * sc));
 
-        // 2 mắt vàng phát sáng dữ tợn
         const eyeLookX = creature ? Math.max(-4, Math.min(4, (creature.x - bodyX) * 0.025)) : 0;
         const eyeLookY = creature ? Math.max(-2, Math.min(3, (creature.y - bodyY) * 0.02)) : 0;
         const eyeY = bodyY - 6 * visualScale;
@@ -4919,13 +4903,10 @@
           ctx.ellipse(ex, eyeY, 9.5 * visualScale, 7.5 * visualScale, side * 0.18, 0, Math.PI * 2);
           ctx.fill();
 
-          // Con ngươi dọc màu đen
           ctx.fillStyle = "#140621";
           ctx.fillRect(Math.round(ex + eyeLookX - 2 * sc), Math.round(eyeY + eyeLookY - 5 * sc), Math.round(4 * sc), Math.round(10 * sc));
         }
 
-        // Vòng bọt nước trắng ôm quanh chân đầu Kraken (hiệu ứng nửa chìm nửa nổi)
-        ctx.filter = "none";
         ctx.strokeStyle = "rgba(196, 245, 255, 0.78)";
         ctx.lineWidth = 3.5;
         ctx.beginPath();
@@ -4933,8 +4914,217 @@
         ctx.stroke();
       }
 
+      // 3. Lớp Xúc Tu Chiến Đấu Động Học phía trước (phân đốt + giác hút đồng bộ màu)
+      const tentBaseY = cy + 10 * visualScale + riseOffset;
+      const tentOpts = { enraged: this.enraged };
+
+      // 3a) 2 xúc tu sườn (trái/phải): 10 đốt uốn chữ S bằng sóng sin trễ pha + vòng bọt trắng ở gốc chạm mặt biển
+      for (const side of [-1, 1]) {
+        const rootX = cx + side * 72 * visualScale;
+        const rootY = tentBaseY + 2 * visualScale;
+
+        const sidePts = [];
+        const segs = 10;
+        for (let i = 0; i < segs; i++) {
+          const u = i / (segs - 1);
+          const wave = Math.sin(this.animTime * 3.8 - i * 0.48 + side * 1.4);
+          const curl = u > 0.65 ? (u - 0.65) * 32 * visualScale : 0;
+          const px = rootX + side * (u * 58 * visualScale - curl * 0.45) + wave * (5 + u * 16) * visualScale;
+          const py = rootY - u * 74 * visualScale + Math.cos(this.animTime * 3.1 - i * 0.42 + side) * (3 + u * 8) * visualScale + curl * 0.45;
+          sidePts.push({ x: px, y: py });
+        }
+        this.drawKinematicTentacle(ctx, sidePts, 9.5 * visualScale, { enraged: this.enraged, suckerSide: -side });
+
+        // Vòng bọt biển trắng ôm gốc xúc tu chạm mặt nước
+        ctx.save();
+        ctx.strokeStyle = "rgba(220, 250, 255, 0.85)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(rootX), Math.round(rootY + 4), 14 * visualScale, 5.5 * visualScale, 0, 0.05, Math.PI - 0.05);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3b) 2 xúc tu chiến đấu phía trước hướng về (sx, sy) theo 3 pha: Idle / Tụ lực Đập Sóng / Vừa Đập Sóng
+      const dxShore = sx - cx;
+      const dyShore = sy - tentBaseY;
+      const shoreLen = Math.hypot(dxShore, dyShore) || 1;
+      const dirX = dxShore / shoreLen;
+      const dirY = dyShore / shoreLen;
+      const perpX = -dirY;
+      const perpY = dirX;
+
+      if (isSlamming) {
+        const sProg = Math.max(0, Math.min(1, 1 - this.slamWindupTimer / Math.max(0.1, this.slamWindupDuration || 1.4)));
+        for (const side of [-1, 1]) {
+          const rootX = cx + side * 40 * visualScale;
+          const rootY = tentBaseY - 1 * visualScale;
+          const fPts = [];
+          const segs = 11;
+          const vib = Math.sin(this.animTime * 34 + side * 1.3) * 4 * sc;
+          const peakX = cx + side * (50 + sProg * 14) * visualScale + vib;
+          const peakY = cy - (95 + sProg * 22) * sc + riseOffset;
+          for (let i = 0; i < segs; i++) {
+            const u = i / (segs - 1);
+            const archX = side * Math.sin(u * Math.PI) * 26 * visualScale;
+            const tipCurlX = u > 0.72 ? -side * Math.pow((u - 0.72) / 0.28, 2) * 20 * visualScale : 0;
+            const tipCurlY = u > 0.72 ? Math.pow((u - 0.72) / 0.28, 2) * 14 * visualScale : 0;
+            const sway = Math.sin(this.animTime * 14 - i * 0.55 + side) * (2.5 + u * 5) * sc;
+            fPts.push({
+              x: rootX + (peakX - rootX) * u + archX + tipCurlX + sway,
+              y: rootY + (peakY - rootY) * u + tipCurlY,
+            });
+          }
+          this.drawKinematicTentacle(ctx, fPts, 10.5 * visualScale, { enraged: this.enraged, suckerSide: -side });
+
+          // Chấm sáng cảnh báo ở đầu xúc tu đang tụ lực Đập Sóng
+          const tip = fPts[fPts.length - 1];
+          const glowCol = this.enraged ? "#ff5c7a" : "#7cf5ff";
+          const orbR = (5.5 + Math.sin(this.animTime * 24 + side) * 2.0) * sc;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = this.enraged ? "rgba(255, 92, 122, 0.42)" : "rgba(124, 245, 255, 0.42)";
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, orbR * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = glowCol;
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, orbR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, orbR * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (isImpact) {
+        const impFrac = Math.max(0, Math.min(1, this.slamImpactTimer / 0.38));
+        const whipProg = 1 - impFrac;
+        for (const side of [-1, 1]) {
+          const rootX = cx + side * 38 * visualScale;
+          const rootY = tentBaseY - 1 * visualScale;
+          const targetX = sx + side * 24 * sc;
+          const targetY = sy + 4;
+          const fPts = [];
+          const segs = 11;
+          for (let i = 0; i < segs; i++) {
+            const u = i / (segs - 1);
+            const bow = Math.sin(u * Math.PI) * (18 * impFrac) * sc;
+            const bendSide = side * Math.sin(u * Math.PI) * 18 * visualScale;
+            fPts.push({
+              x: rootX + (targetX - rootX) * u + bendSide,
+              y: rootY + (targetY - rootY) * u - bow,
+            });
+          }
+          this.drawKinematicTentacle(ctx, fPts, 11 * visualScale, { enraged: this.enraged, suckerSide: -side });
+
+          // Vệt chém cong mờ theo đường vụt xuống bờ
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.strokeStyle = this.enraged
+            ? `rgba(255, 132, 168, ${(0.62 * impFrac).toFixed(2)})`
+            : `rgba(160, 245, 255, ${(0.65 * impFrac).toFixed(2)})`;
+          ctx.lineWidth = (10 + 8 * impFrac) * sc;
+          ctx.beginPath();
+          ctx.moveTo(cx + side * 42 * visualScale, cy - 68 * sc + riseOffset);
+          ctx.quadraticCurveTo(
+            (cx + targetX) * 0.5 + side * 38 * sc,
+            (cy + targetY) * 0.5 - 46 * sc,
+            targetX,
+            targetY
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Vòng sóng nước vỡ tung tại (sx, sy)
+        ctx.save();
+        const splashR = (38 + whipProg * 88) * sc;
+        ctx.strokeStyle = `rgba(176, 248, 255, ${(0.85 * impFrac).toFixed(2)})`;
+        ctx.lineWidth = (3.5 + 2.5 * impFrac);
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, splashR, splashR * 0.52, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.65 * impFrac).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, splashR * 0.65, splashR * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Pha thường (idle): 2 xúc tu trước uốn lượn mềm hướng vào bờ, chóp cuộn nhẹ
+        const reach = Math.min(shoreLen * 0.62, 108 * visualScale);
+        for (const side of [-1, 1]) {
+          const rootX = cx + side * 38 * visualScale;
+          const rootY = tentBaseY + 2 * visualScale;
+          const fPts = [];
+          const segs = 10;
+          for (let i = 0; i < segs; i++) {
+            const u = i / (segs - 1);
+            const sway = Math.sin(this.animTime * (isStunned ? 15 : 4.2) - i * 0.52 + side * 1.1) * (4 + u * 14) * visualScale;
+            const spread = side * (12 + u * 26) * visualScale;
+            const lift = -Math.sin(u * Math.PI) * 18 * visualScale;
+            const curlX = u > 0.72 ? -side * Math.pow((u - 0.72) / 0.28, 2) * 14 * visualScale : 0;
+            const curlY = u > 0.72 ? -Math.pow((u - 0.72) / 0.28, 2) * 10 * visualScale : 0;
+            fPts.push({
+              x: rootX + dirX * reach * u + perpX * (spread + sway) + curlX,
+              y: rootY + dirY * reach * u + perpY * (spread * 0.55 + sway * 0.6) + lift + curlY,
+            });
+          }
+          this.drawKinematicTentacle(ctx, fPts, 9.8 * visualScale, { enraged: this.enraged, suckerSide: -side });
+        }
+      }
+
+      // 3c) Xúc tu Quấn Sói (11 đốt từ (cx, cy + 6) tới thân Sói + 2 vòng xoắn ốc siết ngang co bóp)
+      if (this.grabActive && creature && creature.alive) {
+        const startX = cx;
+        const startY = cy + 6 + riseOffset;
+        const endX = creature.x;
+        const endY = creature.y - 26;
+        const gPts = [];
+        const segs = 11;
+        for (let i = 0; i < segs; i++) {
+          const u = i / (segs - 1);
+          const wave = Math.sin(this.animTime * 6.5 - i * 0.55) * Math.sin(u * Math.PI) * 16 * sc;
+          const archY = -Math.sin(u * Math.PI) * 24 * sc;
+          gPts.push({
+            x: startX + (endX - startX) * u + wave,
+            y: startY + (endY - startY) * u + archY,
+          });
+        }
+        this.drawKinematicTentacle(ctx, gPts, 10.5 * visualScale, tentOpts);
+
+        // 2 vòng xoắn ốc siết ngang thân Sói co bóp theo Math.sin(animTime * 8)
+        const squeeze = 1 + Math.sin(this.animTime * 8) * 0.09;
+        const coilRx = 26 * squeeze;
+        const coilRy = 9 * squeeze;
+        ctx.save();
+        ctx.lineCap = "round";
+        for (let band = 0; band < 2; band++) {
+          const byCoil = endY + (band === 0 ? -7 : 7);
+          const tiltCoil = band === 0 ? 0.16 : -0.14;
+          ctx.strokeStyle = this.enraged ? "#1a0818" : "#091826";
+          ctx.lineWidth = 11;
+          ctx.beginPath();
+          ctx.ellipse(endX, byCoil, coilRx, coilRy, tiltCoil, Math.PI, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = this.enraged ? "#5c1f48" : "#175066";
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.ellipse(endX, byCoil, coilRx, coilRy, tiltCoil, Math.PI, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // Thanh HP Kraken, vòng cảnh báo Đập Sóng & nhãn cứu Sói khi đang quấn
       if (this.phase === "active") {
+        const bw = 152;
+        const bh = 9;
+        const bx = bodyX - bw / 2;
+        const by = bodyY - Math.round((krakenSprite && krakenSprite.canvas ? 116 : 76) * sc);
+
         if (this.slamWindupTimer > 0) {
           const prog = Math.max(0, Math.min(1, 1 - this.slamWindupTimer / Math.max(0.1, this.slamWindupDuration)));
           const pulseR = (115 + prog * 45 + Math.sin(this.animTime * 20) * 6) * this.getReachMult();
@@ -4953,15 +5143,12 @@
           ctx.strokeStyle = "rgba(8, 6, 18, 0.95)";
           ctx.lineWidth = 3.5;
           const slamHint = `⚠ KRAKEN GỒNG ĐẬP SÓNG (${this.slamWindupTimer.toFixed(1)}s) · ⚡ Sét để ngắt!`;
-          ctx.strokeText(slamHint, sx, sy - 58);
+          const slamHintY = Math.min(sy - 58, by - 26);
+          ctx.strokeText(slamHint, sx, slamHintY);
           ctx.fillStyle = "#ffe066";
-          ctx.fillText(slamHint, sx, sy - 58);
+          ctx.fillText(slamHint, sx, slamHintY);
         }
 
-        const bw = 152;
-        const bh = 9;
-        const bx = bodyX - bw / 2;
-        const by = bodyY - Math.round(76 * sc);
         ctx.fillStyle = "rgba(10, 8, 22, 0.92)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
         ctx.fillStyle = this.stunTimer > 0 ? "#7cf5ff" : this.enraged ? "#ff476e" : "#c084fc";
@@ -4993,29 +5180,42 @@
       ctx.restore();
     }
 
-    /** Vẽ lớp xúc tu siết đè lên thân Sói sau drawList để tạo cảm giác quấn chặt thực sự */
+    /** Vẽ lớp xúc tu siết đè lên thân Sói sau drawList để tạo cảm giác quấn chặt thực sự (đồng bộ màu Hybrid) */
     renderGrabOverlay(ctx, creature) {
       if (!this.alive || !this.grabActive || !creature) return;
       const wx = Math.round(creature.x);
-      const wy = Math.round(creature.y - (creature.drawHeight || 56) * 0.35);
-      const pulse = Math.sin(this.animTime * 11) * 3;
+      const wy = Math.round(creature.y - 26);
+      const squeeze = 1 + Math.sin(this.animTime * 8) * 0.09;
+      const coilRx = 26 * squeeze;
+      const coilRy = 9 * squeeze;
+      const outlineCol = this.enraged ? "#1a0818" : "#091826";
+      const bodyCol = this.enraged ? "#5c1f48" : "#175066";
+      const ridgeCol = this.enraged ? "#a8386b" : "#2e8fa3";
+      const suckerCol = this.enraged ? "#f2c2d4" : "#bcdad2";
       ctx.save();
+      ctx.lineCap = "round";
       for (let band = 0; band < 2; band++) {
-        const yOff = wy + (band === 0 ? -8 : 8) + pulse * (band === 0 ? 1 : -1);
-        ctx.strokeStyle = "#1c0a34";
+        const yOff = wy + (band === 0 ? -7 : 7);
+        const tilt = band === 0 ? 0.16 : -0.14;
+        ctx.strokeStyle = outlineCol;
         ctx.lineWidth = 11;
-        ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.ellipse(wx, yOff, 26, 9, band === 0 ? 0.16 : -0.14, 0.15, Math.PI - 0.15);
+        ctx.ellipse(wx, yOff, coilRx, coilRy, tilt, 0.12, Math.PI - 0.12);
         ctx.stroke();
 
-        ctx.strokeStyle = "#5b218e";
+        ctx.strokeStyle = bodyCol;
         ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.ellipse(wx, yOff, 26, 9, band === 0 ? 0.16 : -0.14, 0.15, Math.PI - 0.15);
+        ctx.ellipse(wx, yOff, coilRx, coilRy, tilt, 0.12, Math.PI - 0.12);
         ctx.stroke();
 
-        ctx.fillStyle = "#d8b4fe";
+        ctx.strokeStyle = ridgeCol;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(wx, yOff - 1.5, coilRx * 0.92, coilRy * 0.85, tilt, 0.25, Math.PI - 0.25);
+        ctx.stroke();
+
+        ctx.fillStyle = suckerCol;
         ctx.beginPath();
         ctx.arc(wx - 10, yOff + 6, 2.5, 0, Math.PI * 2);
         ctx.arc(wx + 8, yOff + 7, 2.5, 0, Math.PI * 2);

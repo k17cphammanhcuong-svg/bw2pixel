@@ -3970,7 +3970,7 @@ test("Endless Balance Patch: Wave 40 linear cap (~71x), Overflow DR -> MaxHP/Reg
   assert.match(htmlSrc, /js\/combat\.js\?v=(2\d|[3-9]\d)/, "index.html bumped combat.js");
   assert.match(htmlSrc, /js\/creature\.js\?v=(2[4-9]|[3-9]\d)/, "index.html bumped creature.js");
   assert.match(htmlSrc, /js\/main\.js\?v=(3[5-9]|[4-9]\d)/, "index.html bumped main.js");
-  assert.match(swSrc, /bw2pixel-cache-v(2[89]|3\d)/, "sw.js cache bumped");
+  assert.match(swSrc, /bw2pixel-cache-v(2[89]|[3-9]\d)/, "sw.js cache bumped");
 });
 
 test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
@@ -4031,7 +4031,7 @@ test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
   assert.ok(htmlSrc.includes('id="btnAutoSalvage"'), "index.html contains btnAutoSalvage button");
   assert.match(htmlSrc, /js\/equipment\.js\?v=20261216[a-z]/, "index.html bumped equipment.js");
   assert.match(htmlSrc, /js\/main\.js\?v=(3[6-9]|[4-9]\d)/, "index.html bumped main.js to v36+");
-  assert.match(swSrc, /bw2pixel-cache-v(29|3\d)/, "sw.js cache bumped to v29+");
+  assert.match(swSrc, /bw2pixel-cache-v(29|[3-9]\d)/, "sw.js cache bumped to v29+");
   const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
   const saveSysSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
   assert.ok(mainSrc.includes("isCombatPopupBlocked()"), "js/main.js defines isCombatPopupBlocked()");
@@ -4255,7 +4255,7 @@ test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 metho
   const mainTagMatch = htmlSrc.match(/js\/main\.js\?v=(3[7-9]|[4-9]\d)/);
   const mainTagIdx = mainTagMatch ? htmlSrc.indexOf(mainTagMatch[0]) : -1;
   assert.ok(saveTagIdx > 0 && mainTagIdx > saveTagIdx, "index.html loads js/save_system.js before js/main.js?v=37+");
-  assert.match(swSrc, /bw2pixel-cache-v3\d/, "sw.js cache bumped to v30+");
+  assert.match(swSrc, /bw2pixel-cache-v[3-9]\d/, "sw.js cache bumped to v30+");
 });
 
 test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure method execution", () => {
@@ -4385,7 +4385,7 @@ test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure 
   const uiIdx = uiMatch ? uiMatch.index : -1;
   const mainIdx = mainMatch ? mainMatch.index : -1;
   assert.ok(saveIdx > 0 && uiIdx > saveIdx && mainIdx > uiIdx, "index.html loads save_system.js -> ui_hud.js -> main.js");
-  assert.match(swSrc, /bw2pixel-cache-v3[1-9]/, "sw.js cache bumped to v31+");
+  assert.match(swSrc, /bw2pixel-cache-v(3[1-9]|[4-9]\d)/, "sw.js cache bumped to v31+");
 });
 
 test("55) Altar economy popover groups 3 secondary buttons while preserving all IDs, has-ready sync, and v32 cache bump", () => {
@@ -4429,7 +4429,7 @@ test("55) Altar economy popover groups 3 secondary buttons while preserving all 
   assert.match(htmlSrc, /style\.css\?v=(2[1-9]|[3-9]\d)/, "index.html bumps style.css to v=21+");
   assert.match(htmlSrc, /js\/ui_hud\.js\?v=([2-9]|\d{2,})/, "index.html bumps js/ui_hud.js to v=2+");
   assert.match(htmlSrc, /js\/main\.js\?v=(39|[4-9]\d)/, "index.html bumps js/main.js to v=39+");
-  assert.match(swSrc, /bw2pixel-cache-v3[2-9]/, "sw.js bumps CACHE_NAME to v32+");
+  assert.match(swSrc, /bw2pixel-cache-v(3[2-9]|[4-9]\d)/, "sw.js bumps CACHE_NAME to v32+");
 });
 
 test("56) Final Endless Balance: polynomial Forge cost & exponential bonus, Kraken Endless HP floor/diamonds, and 35% Militia & Tower resonance", () => {
@@ -4500,7 +4500,7 @@ test("56) Final Endless Balance: polynomial Forge cost & exponential bonus, Krak
   assert.match(htmlSrc, /js\/combat\.js\?v=(2[1-9]|[3-9]\d)/, "index.html bumps js/combat.js to v=21+");
   assert.match(htmlSrc, /js\/creature\.js\?v=(2[5-9]|[3-9]\d)/, "index.html bumps js/creature.js to v=25+");
   assert.match(htmlSrc, /js\/main\.js\?v=(4\d|[5-9]\d)/, "index.html bumps js/main.js to v=40+");
-  assert.match(swSrc, /bw2pixel-cache-v3[3-9]/, "sw.js bumps CACHE_NAME to v33+");
+  assert.match(swSrc, /bw2pixel-cache-v(3[3-9]|[4-9]\d)/, "sw.js bumps CACHE_NAME to v33+");
 });
 
 test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder Relics", () => {
@@ -4763,7 +4763,7 @@ test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifie
   assert.ok(cssSrc.includes("#btnGameSpeed.is-active"), "style.css styles #btnGameSpeed.is-active");
   assert.ok(htmlSrc.includes("style.css?v=23"), "index.html bumped style.css to v=23");
   assert.ok(/js\/combat\.js\?v=(2[3-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=23+");
-  assert.ok(htmlSrc.includes("js/creature.js?v=27"), "index.html bumped creature.js to v=27");
+  assert.ok(/js\/creature\.js\?v=(2[7-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=27+");
   assert.ok(htmlSrc.includes("js/ui_hud.js?v=4"), "index.html bumped ui_hud.js to v=4");
   assert.ok(/js\/main\.js\?v=(4[2-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=42+");
   assert.ok(/bw2pixel-cache-v(3[5-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v35+");

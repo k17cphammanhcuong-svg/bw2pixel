@@ -555,6 +555,8 @@
       this.prevMoveAngle = null;
       this.sprintDustTimer = 0;
       this._dirLockTimer = 0;
+      this.afterimages = [];
+      this._afterimageCd = 0;
 
       // Hào quang màu công việc (Vàng/Xanh/Xám/Nâu/Đỏ), Quan sát học hỏi (💡), Khoe công (★)
       this.workAura = null;
@@ -6133,6 +6135,8 @@
     }
 
     update(dt, ctxObj) {
+      const _aiStartX = this.x;
+      const _aiStartY = this.y;
       const {
         island,
         resources,
@@ -6314,6 +6318,14 @@
       for (let i = this.footprints.length - 1; i >= 0; i--) {
         this.footprints[i].life -= dt;
         if (this.footprints[i].life <= 0) this.footprints.splice(i, 1);
+      }
+      if (this._afterimageCd > 0) this._afterimageCd = Math.max(0, this._afterimageCd - dt);
+      if (Array.isArray(this.afterimages) && this.afterimages.length > 0) {
+        for (let i = this.afterimages.length - 1; i >= 0; i--) {
+          this.afterimages[i].life -= dt;
+          if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+        }
+        while (this.afterimages.length > 3) this.afterimages.shift();
       }
 
       this._seasonId = (ctxObj && ctxObj.seasonId) || (village && village.seasonId) || this._seasonId || "spring";
@@ -7762,6 +7774,37 @@
           }
         );
       }
+
+      // Tàn ảnh tốc độ (Afterimage) khi tung chiêu hoặc đạt ngưỡng tốc độ / Khát Máu / Hào Quang / Titan
+      if (this._afterimageCd <= 0 && !this.isHeld && !this.isStunned()) {
+        const frameSpd = dt > 0.0001 ? Math.hypot(this.x - _aiStartX, this.y - _aiStartY) / dt : 0;
+        const speed = Math.max(frameSpd, this.isMoving ? this._lastEffSpd || 0 : 0);
+        const actKeyNow = this.actionAnim && this.actionAnim.key ? this.actionAnim.key : "";
+        const isActionSkill = Boolean(
+          actKeyNow && /attack|bite|claw|slam|roar|cast|howl|lunge|strike|dash/i.test(actKeyNow)
+        );
+        const isFastOrSkill = speed > 105 || isActionSkill;
+        const hasSpeedTrigger =
+          (this.bloodlustStacks || 0) >= 3 ||
+          (this.holyFervorTimer || 0) > 0 ||
+          (this.titanTimer || 0) > 0 ||
+          (this.aiState === "COMBAT" && speed > 120);
+        if (isFastOrSkill && hasSpeedTrigger) {
+          if (!Array.isArray(this.afterimages)) this.afterimages = [];
+          this.afterimages.push({
+            x: this.x,
+            y: this.y,
+            facing: this.facing,
+            drawHeight: this.drawHeight,
+            biped: this.isBiped(),
+            isEvil: this.isEvil(),
+            life: 0.22,
+            maxLife: 0.22,
+          });
+          while (this.afterimages.length > 3) this.afterimages.shift();
+          this._afterimageCd = 0.09;
+        }
+      }
     }
 
     moveToward(tx, ty, spd, dt, island, particles) {
@@ -7808,6 +7851,7 @@
         this.x = stepX;
         this.y = stepY;
         this.isMoving = true;
+        this._lastEffSpd = effSpd;
         this._moveSpeedRatio = Math.max(0.6, Math.min(1.4, effSpd / Math.max(60, this.getRegalWalkSpeed(1.0))));
         this.updateDirection(effVx, effVy);
 
@@ -7879,6 +7923,27 @@
             }
           } else if (lv >= 6 && nextHalf !== prevHalf && particles) {
             particles.spawnRing(this.x, this.y + 2, 30, this.isEvil() ? "#ff773d" : "#b8e9ef");
+          }
+
+          // Bụi chân pixel khi chạy nhanh / xung phong chiến đấu (2 hạt nhỏ ngay gót chân ngược hướng chạy)
+          if ((isSprinting || this.aiState === "COMBAT") && particles && typeof particles.spawn === "function") {
+            const dustColor =
+              this._seasonId === "winter"
+                ? "#e4f8ff"
+                : this.isEvil() && this.alignment <= -30
+                  ? "#ff9652"
+                  : "#d4be96";
+            const heelX = this.x - this.facing * 10;
+            const heelY = this.y + 2;
+            for (let di = 0; di < 2; di++) {
+              particles.spawn(heelX + (Math.random() - 0.5) * 6, heelY + (Math.random() - 0.5) * 3, {
+                vx: -this.facing * (18 + Math.random() * 24),
+                vy: -12 - Math.random() * 14,
+                size: 3,
+                color: dustColor,
+                life: 0.28 + Math.random() * 0.14,
+              });
+            }
           }
         }
 
@@ -8294,13 +8359,33 @@
         ctx.restore();
       }
 
-      // 1. Bóng đổ mặt đất cố định dưới chân Sói
+      // 1. Bóng đổ mặt đất 2 lớp sắc nét dưới chân Sói (tách khối lông trắng khỏi cỏ/cát ban ngày)
       const shadowRx = Math.max(20, Math.round(visW * 0.42));
       const shadowRy = Math.max(7, Math.round(shadowRx * 0.32));
       ctx.save();
-      ctx.fillStyle = "rgba(8, 16, 18, 0.36)";
+      ctx.fillStyle = "rgba(8, 16, 22, 0.24)";
       ctx.beginPath();
-      ctx.ellipse(Math.round(this.x), Math.round(this.y), shadowRx, shadowRy, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        Math.round(this.x),
+        Math.round(this.y),
+        Math.round(shadowRx * 1.08),
+        Math.round(shadowRy * 1.08),
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.fillStyle = "rgba(6, 14, 20, 0.48)";
+      ctx.beginPath();
+      ctx.ellipse(
+        Math.round(this.x),
+        Math.round(this.y),
+        Math.round(shadowRx * 0.86),
+        Math.round(shadowRy * 0.82),
+        0,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
       ctx.restore();
 
@@ -8341,6 +8426,52 @@
 
       // 2b. Quỹ đạo 3D phía SAU Sói Thần (Ấn Ký Trang Bị)
       this.renderOrbitingSigils(ctx, "back", drawX, pivotY, visW, visH, biped, baseKey);
+
+      // 2c. Tàn ảnh tốc độ (Afterimage) dùng source-over sắc nét ngay TRƯỚC sprite Sói chính (KHÔNG dùng lighter)
+      if (Array.isArray(this.afterimages) && this.afterimages.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "source-over";
+        for (const a of this.afterimages) {
+          const frac = Math.max(0, Math.min(1, a.life / (a.maxLife || 0.22)));
+          if (frac <= 0.02) continue;
+          const hA = Math.max(48, a.drawHeight || this.drawHeight || 112);
+          const dirA = a.facing >= 0 ? 1 : -1;
+          ctx.save();
+          ctx.translate(Math.round(a.x), Math.round(a.y));
+          ctx.scale(dirA, 1);
+          ctx.globalAlpha = frac * 0.26;
+          ctx.fillStyle = a.isEvil ? "#a82424" : "#1b7ea8";
+          if (a.biped) {
+            // Dáng chiến binh 2 chân mảnh gọn
+            ctx.beginPath();
+            ctx.ellipse(0, -hA * 0.46, hA * 0.21, hA * 0.34, 0.14, 0, Math.PI * 2);
+            ctx.ellipse(hA * 0.08, -hA * 0.78, hA * 0.14, hA * 0.13, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Đuôi & mũi lao tốc độ
+            ctx.beginPath();
+            ctx.moveTo(-hA * 0.14, -hA * 0.34);
+            ctx.quadraticCurveTo(-hA * 0.42, -hA * 0.28, -hA * 0.36, -hA * 0.14);
+            ctx.quadraticCurveTo(-hA * 0.2, -hA * 0.18, -hA * 0.08, -hA * 0.24);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            // Dáng Sói 4 chân lao tới sắc gọn
+            ctx.beginPath();
+            ctx.ellipse(0, -hA * 0.36, hA * 0.34, hA * 0.18, -0.06, 0, Math.PI * 2);
+            ctx.ellipse(hA * 0.26, -hA * 0.52, hA * 0.15, hA * 0.13, 0.1, 0, Math.PI * 2);
+            ctx.fill();
+            // Tai & đuôi vút gió
+            ctx.beginPath();
+            ctx.moveTo(-hA * 0.26, -hA * 0.38);
+            ctx.quadraticCurveTo(-hA * 0.56, -hA * 0.46, -hA * 0.52, -hA * 0.28);
+            ctx.quadraticCurveTo(-hA * 0.34, -hA * 0.24, -hA * 0.2, -hA * 0.3);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.imageSmoothingEnabled = true;
@@ -8885,12 +9016,21 @@
           const comboAngle = cv.comboParity === 1 ? 0.34 : -0.24;
           ctx.rotate(dir >= 0 ? comboAngle : Math.PI - comboAngle);
 
-          // Viền bóng tối Hỏa Lang giúp vết cào lửa nổi bật cực nét trên cỏ sáng
+          // Viền tương phản source-over dưới vệt trảo giúp đòn đánh nổi sắc lẹm trên cỏ sáng ban ngày
           if (cv.isEvil) {
             ctx.globalCompositeOperation = "source-over";
             ctx.strokeStyle = `rgba(24, 10, 14, ${(p * 0.85).toFixed(2)})`;
             for (let k = -1; k <= 1; k++) {
               ctx.lineWidth = Math.max(3, (cv.isCrit ? 10 : 7) * p);
+              ctx.beginPath();
+              ctx.arc(-10, k * 11, rBase + k * 5, -0.78, 0.78);
+              ctx.stroke();
+            }
+          } else {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.strokeStyle = `rgba(11, 56, 98, ${(p * 0.78).toFixed(2)})`;
+            for (let k = -1; k <= 1; k++) {
+              ctx.lineWidth = Math.max(2.6, (cv.isCrit ? 9 : 6.5) * p);
               ctx.beginPath();
               ctx.arc(-10, k * 11, rBase + k * 5, -0.78, 0.78);
               ctx.stroke();
@@ -9018,30 +9158,21 @@
     }
 
     renderAdditiveGlow(ctx) {
+      if (!this.workAura) return;
       const pulse = 1 + Math.sin(this.animTime * 3.0) * 0.1;
-      const evil = this.isEvil();
       const wa = this.workAura;
       const cx = Math.round(this.x);
       const cy = Math.round(this.y - this.drawHeight * 0.46);
-      const radius = Math.round(this.drawHeight * (wa ? 0.92 : 0.76) * pulse);
+      const radius = Math.round(this.drawHeight * 0.88 * pulse);
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.52;
 
       const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, radius);
-      if (wa) {
-        grad.addColorStop(0, wa.rgba0);
-        grad.addColorStop(0.55, wa.rgba1);
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      } else if (evil) {
-        grad.addColorStop(0, "rgba(255, 92, 38, 0.24)");
-        grad.addColorStop(0.55, "rgba(220, 48, 22, 0.11)");
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      } else {
-        grad.addColorStop(0, "rgba(114, 236, 250, 0.24)");
-        grad.addColorStop(0.55, "rgba(242, 212, 120, 0.10)");
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      }
+      grad.addColorStop(0, wa.rgba0);
+      grad.addColorStop(0.55, wa.rgba1);
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
 
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -9056,43 +9187,64 @@
       const wa = this.workAura;
 
       ctx.save();
-      ctx.globalCompositeOperation = "lighter";
       const baseR = Math.max(16, Math.min(220, Math.round((this.drawHeight || 118) * (wa ? 0.62 : 0.5) * pulse)));
-      const grad = ctx.createRadialGradient(
-        Math.round(this.x),
-        Math.round(this.y - 10),
-        8,
-        Math.round(this.x),
-        Math.round(this.y - 10),
-        baseR
-      );
-      if (this.titanTimer > 0) {
-        grad.addColorStop(0, "rgba(255, 224, 102, 0.52)");
-        grad.addColorStop(0.55, evil ? "rgba(255, 92, 42, 0.28)" : "rgba(114, 240, 255, 0.28)");
-        grad.addColorStop(1, "rgba(255, 224, 102, 0)");
-      } else if (wa) {
-        grad.addColorStop(0, wa.rgba0);
-        grad.addColorStop(0.65, wa.rgba1);
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      } else if (evil) {
-        grad.addColorStop(0, "rgba(255, 86, 36, 0.34)");
-        grad.addColorStop(1, "rgba(255, 86, 36, 0)");
+      if (this.titanTimer > 0 || wa) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const grad = ctx.createRadialGradient(
+          Math.round(this.x),
+          Math.round(this.y - 10),
+          8,
+          Math.round(this.x),
+          Math.round(this.y - 10),
+          baseR
+        );
+        if (this.titanTimer > 0) {
+          grad.addColorStop(0, "rgba(255, 224, 102, 0.26)");
+          grad.addColorStop(0.55, evil ? "rgba(255, 92, 42, 0.16)" : "rgba(114, 240, 255, 0.16)");
+          grad.addColorStop(1, "rgba(255, 224, 102, 0)");
+        } else {
+          ctx.globalAlpha = 0.52;
+          grad.addColorStop(0, wa.rgba0);
+          grad.addColorStop(0.65, wa.rgba1);
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.round(this.x),
+          Math.round(this.y - 6),
+          baseR,
+          Math.round(baseR * 0.44),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
       } else {
-        grad.addColorStop(0, "rgba(114, 232, 247, 0.30)");
-        grad.addColorStop(1, "rgba(114, 232, 247, 0)");
+        // Vòng ấn ký mảnh sát mặt đất dùng source-over (tránh lóa trắng lông Sói giữa ban ngày)
+        const sigilRx = Math.round(baseR * 0.84);
+        const sigilRy = Math.round(baseR * 0.34);
+        const sx0 = Math.round(this.x);
+        const sy0 = Math.round(this.y - 2);
+        ctx.save();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.strokeStyle = "rgba(10, 22, 34, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(sx0, sy0, sigilRx, sigilRy, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = evil ? "#e8532a" : "#4cc9e6";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(sx0, sy0, sigilRx, sigilRy, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.ellipse(
-        Math.round(this.x),
-        Math.round(this.y - 6),
-        baseR,
-        Math.round(baseR * 0.44),
-        0,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
 
       // Vòng sáng nét mảnh màu công việc xoay quanh chân Sói khi hỗ trợ nghề (Vàng / Xanh / Xám / Nâu)
       if (wa) {
@@ -9688,34 +9840,27 @@
         ctx.restore();
       }
 
-      // 2. Khí Chất Hóa Thiện (Thánh Lang): Vầng sáng lam-vàng + hạt quang năng bay lên (KHÔNG VẼ CÁNH)
+      // 2. Khí Chất Hóa Thiện (Thánh Lang): Hạt quang năng pixel viền tối nhẹ (bỏ radial lighter sau vai chống lóa trắng)
       if (goodIntensity > 0.12) {
         const gPow = Math.min(1, goodIntensity + stance * 0.25);
-        const shoulderY = Math.round(cy - visH * (biped ? 0.66 : 0.56));
-        const auraR = Math.round(visW * (biped ? 0.48 : 0.40) * (0.75 + gPow * 0.28));
 
         ctx.save();
-        ctx.globalCompositeOperation = "lighter";
+        ctx.globalCompositeOperation = "source-over";
 
-        // Vầng sáng lam-vàng dịu sau vai
-        const grad = ctx.createRadialGradient(cx, shoulderY, 4, cx, shoulderY, auraR);
-        grad.addColorStop(0, `rgba(255, 240, 178, ${(0.22 * gPow).toFixed(2)})`);
-        grad.addColorStop(0.55, `rgba(116, 242, 255, ${(0.16 * gPow).toFixed(2)})`);
-        grad.addColorStop(1, "rgba(116, 242, 255, 0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, shoulderY, auraR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Hạt quang năng bay nhẹ lên
+        // Hạt quang năng bay nhẹ lên rõ nét trên nền cỏ ban ngày
         const moteCount = stance > 0.3 ? 5 : 3;
         for (let i = 0; i < moteCount; i++) {
           const cycle = (t * 0.65 + i * 0.23) % 1;
-          const mx = cx + Math.sin(t * 2.1 + i * 1.9) * visW * 0.36;
-          const my = cy - visH * 0.16 - cycle * visH * 0.86;
-          ctx.fillStyle = i % 2 === 0 ? "#ffe896" : "#9ef7ff";
-          ctx.globalAlpha = (1 - cycle) * 0.58 * gPow;
-          ctx.fillRect(Math.round(mx - 1.5), Math.round(my - 1.5), 3, 3);
+          const mx = Math.round(cx + Math.sin(t * 2.1 + i * 1.9) * visW * 0.36);
+          const my = Math.round(cy - visH * 0.16 - cycle * visH * 0.86);
+          const alpha = Math.min(0.65, (1 - cycle) * 0.65 * gPow);
+          if (alpha <= 0.03) continue;
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.fillStyle = "rgba(10, 22, 34, 0.9)";
+          ctx.fillRect(mx - 2, my - 2, 5, 5);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = i % 2 === 0 ? "#ffe896" : "#6ce6ff";
+          ctx.fillRect(mx - 1, my - 1, 3, 3);
         }
         ctx.restore();
       }
