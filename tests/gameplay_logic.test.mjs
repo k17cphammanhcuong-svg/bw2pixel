@@ -4643,7 +4643,7 @@ test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder
   assert.ok(saveSrc.includes("wonderRelics"), "save_system.js saves & restores wonderRelics");
   assert.ok(htmlSrc.includes('id="buWonderRelics"') && htmlSrc.includes('id="mindDoctrineBadge"'), "index.html contains #buWonderRelics & #mindDoctrineBadge");
   assert.ok(/js\/creature\.js\?v=(2[6-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=26+");
-  assert.ok(htmlSrc.includes("js/village.js?v=18"), "index.html bumped village.js to v=18");
+  assert.ok(/js\/village\.js\?v=(1[89]|[2-9]\d)/.test(htmlSrc), "index.html bumped village.js to v=18+");
   assert.ok(htmlSrc.includes("js/equipment.js?v=20261216b"), "index.html bumped equipment.js to v=20261216b");
   assert.ok(/js\/combat\.js\?v=(2[2-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=22+");
   assert.ok(htmlSrc.includes("js/save_system.js?v=2"), "index.html bumped save_system.js to v=2");
@@ -4762,7 +4762,7 @@ test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifie
   assert.ok(htmlSrc.includes('id="btnGameSpeed"'), "index.html includes #btnGameSpeed top bar toggle");
   assert.ok(cssSrc.includes("#btnGameSpeed.is-active"), "style.css styles #btnGameSpeed.is-active");
   assert.ok(htmlSrc.includes("style.css?v=23"), "index.html bumped style.css to v=23");
-  assert.ok(htmlSrc.includes("js/combat.js?v=23"), "index.html bumped combat.js to v=23");
+  assert.ok(/js\/combat\.js\?v=(2[3-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=23+");
   assert.ok(htmlSrc.includes("js/creature.js?v=27"), "index.html bumped creature.js to v=27");
   assert.ok(htmlSrc.includes("js/ui_hud.js?v=4"), "index.html bumped ui_hud.js to v=4");
   assert.ok(/js\/main\.js\?v=(4[2-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=42+");
@@ -4867,8 +4867,8 @@ test("ProtonLightningFX mobile caps, maxArcs ring cap, Good/Evil evolution color
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(htmlSrc.includes("js/proton_lightning.js?v=20261217b"), "index.html bumped proton_lightning.js to v=20261217b");
-  assert.ok(htmlSrc.includes("js/main.js?v=43"), "index.html bumped main.js to v=43");
-  assert.ok(swSrc.includes("bw2pixel-cache-v37"), "sw.js bumped CACHE_NAME to bw2pixel-cache-v37");
+  assert.ok(/js\/main\.js\?v=(4[3-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=43+");
+  assert.ok(/bw2pixel-cache-v(3[7-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v37+");
 });
 
 test("60) Sổ Tay Thần Chủ (?) modal pause/resume & 5-step TutorialManager state machine", () => {

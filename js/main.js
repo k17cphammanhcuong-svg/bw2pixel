@@ -45,6 +45,38 @@
   let CANVAS_H = 540;
   const WORLD_W = 2880;
   const WORLD_H = 1728;
+
+  // Cache sprite radial-gradient 64x64 1 lần duy nhất (không tạo createRadialGradient trong vòng lặp frame)
+  const GLOW_SPRITE_CACHE = Object.create(null);
+  function getGlowSprite(colorKey) {
+    if (GLOW_SPRITE_CACHE[colorKey]) return GLOW_SPRITE_CACHE[colorKey];
+    let canvas = null;
+    try {
+      if (typeof OffscreenCanvas !== "undefined") {
+        canvas = new OffscreenCanvas(64, 64);
+      }
+    } catch (_) {
+      canvas = null;
+    }
+    if (!canvas) canvas = createOffscreen(64, 64);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      if (colorKey === "cyan") {
+        g.addColorStop(0, "rgba(170, 248, 255, 0.85)");
+        g.addColorStop(0.45, "rgba(82, 200, 255, 0.32)");
+        g.addColorStop(1, "rgba(60, 160, 255, 0)");
+      } else {
+        g.addColorStop(0, "rgba(255, 224, 130, 0.85)");
+        g.addColorStop(0.45, "rgba(255, 168, 66, 0.35)");
+        g.addColorStop(1, "rgba(255, 140, 40, 0)");
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+    }
+    GLOW_SPRITE_CACHE[colorKey] = canvas;
+    return canvas;
+  }
   const PIXEL_SCALE = 2; // 1440x864 địa hình chi tiết cao phóng 2x -> 2880x1728 mịn nét khi zoom gần
   const ART_W = WORLD_W / PIXEL_SCALE;
   const MAX_VISIBLE_VILLAGERS = 20; // Số dân hiển thị & mô phỏng trực tiếp tối đa trên bản đồ
@@ -486,6 +518,19 @@
           life: 2.8 + Math.random() * 2.2,
           maxLife: 5.0,
         });
+      } else if (kind === "snow") {
+        this.ambient.push({
+          kind: "snow",
+          x,
+          y,
+          vx: 10 + Math.random() * 14,
+          vy: 20 + Math.random() * 16,
+          phase: Math.random() * Math.PI * 2,
+          color: "#dff9ff",
+          size: 2.5,
+          life: 3.0 + Math.random() * 2.2,
+          maxLife: 5.2,
+        });
       } else {
         this.ambient.push({
           kind: "ember",
@@ -717,36 +762,38 @@
       if (this.ambient.length === 0) return;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
+      const cyanGlow = getGlowSprite("cyan");
+      const warmGlow = getGlowSprite("warm");
 
       for (const a of this.ambient) {
         if (a.kind === "firefly" && nightFactor < 0.22) continue;
         const lifeFade = Math.min(1, a.life * 1.2) * Math.min(1, (a.maxLife - a.life) * 2 + 0.3);
+        const ax = Math.round(a.x);
+        const ay = Math.round(a.y);
+
+        if (a.kind === "snow") {
+          const snowAlpha = Math.max(0, Math.min(0.82, lifeFade * 0.78));
+          if (snowAlpha <= 0.02) continue;
+          ctx.globalAlpha = snowAlpha;
+          ctx.fillStyle = a.color || "#dff9ff";
+          ctx.fillRect(ax - 1, ay - 1, 2.5, 2.5);
+          continue;
+        }
+
         const pulse = a.kind === "firefly" ? 0.55 + Math.sin(a.phase * 2) * 0.45 : 0.65 + Math.sin(a.phase * 3) * 0.35;
         const nightScale = a.kind === "firefly" ? Math.min(1, (nightFactor - 0.2) * 1.5) : 1;
         const alpha = Math.max(0, lifeFade * pulse * nightScale);
         if (alpha <= 0.02) continue;
-        const ax = Math.round(a.x);
-        const ay = Math.round(a.y);
 
         const glowR = 9;
-        const grad = ctx.createRadialGradient(ax, ay, 1, ax, ay, glowR);
-        if (a.kind === "firefly") {
-          grad.addColorStop(0, `rgba(170, 252, 255, ${(alpha * 0.38).toFixed(2)})`);
-          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        } else {
-          grad.addColorStop(0, `rgba(255, 96, 36, ${(alpha * 0.36).toFixed(2)})`);
-          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        }
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(ax, ay, glowR, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.drawImage(a.kind === "firefly" ? cyanGlow : warmGlow, ax - glowR, ay - glowR, glowR * 2, glowR * 2);
 
         ctx.globalAlpha = Math.min(0.75, alpha * 0.78);
         ctx.fillStyle = a.color;
         ctx.fillRect(ax - 1, ay - 1, Math.min(2, a.size), Math.min(2, a.size));
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
   }
@@ -1356,16 +1403,28 @@
         { x: 610, y: 142, rx: 40, ry: 19, hasTree: false },
         { x: 2270, y: 155, rx: 42, ry: 20, hasTree: false },
       ];
+      this._isMobile =
+        typeof window !== "undefined" &&
+        Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
       this.clouds = [
         { x: 340, y: 290, rx: 210, ry: 64, speed: 12, lobes: [[-95, 10, 110, 42], [85, 8, 104, 40], [10, -24, 126, 44]] },
         { x: 1460, y: 980, rx: 245, ry: 74, speed: 9.5, lobes: [[-110, 14, 120, 46], [98, 12, 116, 44], [-8, -28, 140, 48]] },
         { x: 2340, y: 520, rx: 195, ry: 58, speed: 14, lobes: [[-82, 10, 96, 38], [86, 6, 92, 36], [6, -22, 114, 40]] },
       ];
-      // 3 chú chim hải âu pixel trắng bay lượn chậm rãi trên mặt biển quanh đảo
+      // 3 cụm bóng mây mềm trôi chậm ngay trên nền đất đảo (trước công trình & nhân vật)
+      this.cloudShadows = [
+        { x: 420, y: 520, rx: 165, ry: 68, vx: 16, vy: 4.8, alpha: 0.065 },
+        { x: 1480, y: 940, rx: 205, ry: 82, vx: 14.5, vy: 5.8, alpha: 0.065 },
+        { x: 2280, y: 660, rx: 142, ry: 58, vx: 20.5, vy: 6.4, alpha: 0.065 },
+      ];
+      // 4 chú hải âu ven biển (tự mở rộng lên 6 con khi xây Bến Thuyền)
       this.seagulls = [
-        { angle: 0.45, rx: 1280, ry: 760, speed: 0.055, flapPhase: 0.2 },
-        { angle: 2.55, rx: 1345, ry: 805, speed: 0.048, flapPhase: 2.3 },
-        { angle: 4.65, rx: 1255, ry: 745, speed: 0.062, flapPhase: 4.1 },
+        { angle: 0.45, angularSpeed: 0.095, orbitScale: 1.04, flapPhase: 0.2, alt: 66 },
+        { angle: 2.05, angularSpeed: 0.085, orbitScale: 1.12, flapPhase: 1.9, alt: 82 },
+        { angle: 3.65, angularSpeed: 0.115, orbitScale: 1.06, flapPhase: 3.4, alt: 72 },
+        { angle: 5.15, angularSpeed: 0.105, orbitScale: 1.15, flapPhase: 4.8, alt: 88 },
+        { angle: 1.25, angularSpeed: 0.132, orbitScale: 1.03, flapPhase: 1.1, alt: 60 },
+        { angle: 4.35, angularSpeed: 0.122, orbitScale: 1.09, flapPhase: 2.7, alt: 78 },
       ];
       // Chi tiết vi mô mặt đảo & bờ biển (khởi tạo 1 lần trong populateMicroDetails)
       this.grassTufts = [];
@@ -2610,13 +2669,21 @@
       return this.seasonOverlayCanvas;
     }
 
-    update(dt, alignment, particles, sunState = null) {
+    update(dt, alignment, particles, sunState = null, village = null) {
       for (const c of this.clouds) {
         c.x += c.speed * dt;
         if (c.x - c.rx > WORLD_W + 60) c.x = -c.rx - 60;
       }
+      if (Array.isArray(this.cloudShadows)) {
+        for (const cs of this.cloudShadows) {
+          cs.x += cs.vx * dt;
+          cs.y += cs.vy * dt;
+          if (cs.x > WORLD_W + 260) cs.x = -260;
+          if (cs.y > WORLD_H + 260) cs.y = -260;
+        }
+      }
       for (const g of this.seagulls) {
-        g.angle += g.speed * dt;
+        g.angle += (g.angularSpeed || g.speed || 0.1) * dt;
       }
       for (const p of this.petals) {
         p.x += p.vx * dt;
@@ -2647,6 +2714,16 @@
       }
 
       const nightF = sunState ? sunState.nightFactor : 0;
+      // Thánh Tích Kỳ Quan: ❄️ Sương Giá Vĩnh Cửu thả tuyết trắng-lam nhẹ bay chéo trên đảo
+      const hasEternalFrost = Boolean(
+        village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
+      );
+      const snowCap = this._isMobile ? 16 : 26;
+      if (hasEternalFrost && particles.ambient.length < snowCap && Math.random() < dt * 3.2) {
+        const pt = this.getRandomWalkablePoint();
+        particles.spawnAmbient("snow", pt.x - 30, pt.y - 60 - Math.random() * 90);
+      }
+
       // Ban ngày tắt hoàn toàn đom đóm; ban đêm chỉ giữ tối đa 14 đốm dịu gần rừng & suối
       if (nightF >= 0.25 && alignment >= -10 && particles.ambient.length < 14) {
         const rate = 0.8 + nightF * 1.8;
@@ -3599,8 +3676,9 @@
         ctx.restore();
       }
 
-      // 3. Ánh đèn đuốc & đèn hầm mỏ CHỈ bật vào ban đêm (đã xóa vòng nét đứt kiểu radar quanh đảo)
+      // 3. Ánh đèn đuốc & đèn hầm mỏ CHỈ bật vào ban đêm (dùng sprite glow cache 64x64)
       if (nightF > 0.22) {
+        const warmSpr = getGlowSprite("warm");
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         for (const lm of this.landmarks) {
@@ -3609,24 +3687,14 @@
             const gx = Math.round(lm.x);
             const gy = Math.round(lm.y - 30);
             const r = Math.round((24 + nightF * 18) * tp);
-            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
-            g.addColorStop(0, `rgba(255, 178, 82, ${(nightF * 0.34).toFixed(2)})`);
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(gx, gy, r, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.globalAlpha = Math.min(1, nightF * 0.42);
+            ctx.drawImage(warmSpr, gx - r, gy - r, r * 2, r * 2);
           } else if (lm.type === "mine_tunnel") {
             const gx = Math.round(lm.x + 16);
             const gy = Math.round(lm.y - 34);
             const r = Math.round(18 + nightF * 12);
-            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
-            g.addColorStop(0, `rgba(255, 206, 98, ${(nightF * 0.30).toFixed(2)})`);
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(gx, gy, r, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.globalAlpha = Math.min(1, nightF * 0.36);
+            ctx.drawImage(warmSpr, gx - r, gy - r, r * 2, r * 2);
           }
         }
         ctx.restore();
@@ -3720,48 +3788,76 @@
       ctx.restore();
     }
 
-    renderCloudShadows(ctx, time = 0, evilRatio = 0, sunState = null) {
+    /** Vẽ 3 cụm bóng mây mềm trôi chậm ngay trên nền đất đảo (trước công trình & nhân vật) */
+    renderGroundCloudShadows(ctx, sunState = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
+      if (nightF >= 0.75 || !Array.isArray(this.cloudShadows) || this.cloudShadows.length === 0) return;
       ctx.save();
-      // 1. 3 bóng mây lớn mờ (rgba(10, 28, 44, 0.14)) trôi chầm chậm ngang qua toàn bộ mặt đảo & mặt biển
-      const cloudAlpha = Math.max(0.03, 0.14 * (1 - nightF * 0.65));
-      ctx.fillStyle = `rgba(10, 28, 44, ${cloudAlpha.toFixed(3)})`;
-      for (const c of this.clouds) {
-        const cx = Math.round(c.x);
-        const cy = Math.round(c.y);
+      for (const cs of this.cloudShadows) {
+        const a = Math.max(0, cs.alpha * (1 - nightF));
+        if (a <= 0.004) continue;
+        const cx = Math.round(cs.x);
+        const cy = Math.round(cs.y);
+        // 2 elip lồng mềm tạo bóng mây dịu mắt trên mặt đất đảo
+        ctx.fillStyle = `rgba(12, 26, 40, ${a.toFixed(4)})`;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, c.rx, c.ry, 0, 0, Math.PI * 2);
-        if (c.lobes) {
-          for (const [ox, oy, rx, ry] of c.lobes) {
-            ctx.moveTo(cx + ox + rx, cy + oy);
-            ctx.ellipse(cx + ox, cy + oy, rx, ry, 0, 0, Math.PI * 2);
-          }
-        }
+        ctx.ellipse(cx, cy, cs.rx, cs.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(12, 26, 40, ${(a * 0.72).toFixed(4)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.round(cs.rx * 0.24), cy - Math.round(cs.ry * 0.14), Math.round(cs.rx * 0.68), Math.round(cs.ry * 0.68), 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    }
 
-      // 2. Cánh hoa rừng / lá bay (Thiện) hoặc Tro tàn bay lơ lửng (Ác)
+    renderCloudShadows(ctx, time = 0, evilRatio = 0, sunState = null, hasDock = false) {
+      const nightF = sunState ? sunState.nightFactor : 0;
+      ctx.save();
+      // 1. Cánh hoa rừng / lá bay (Thiện) hoặc Tro tàn bay lơ lửng (Ác)
       for (const p of this.petals) {
         ctx.fillStyle = evilRatio > 0.5 ? "rgba(195, 165, 152, 0.65)" : p.color;
         ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
       }
 
-      // 3. 3 chú chim hải âu pixel trắng bay lượn chậm trên mặt biển (kèm bóng mờ trên nước)
-      if (nightF < 0.65 && evilRatio < 0.65) {
-        for (const g of this.seagulls) {
-          const gx = Math.round(this.centerX + Math.cos(g.angle) * g.rx);
-          const gy = Math.round(this.centerY + Math.sin(g.angle) * g.ry);
-          const wing = Math.round(Math.sin(time * 5.6 + g.flapPhase) * 2.6);
-          // Bóng mờ nhỏ trên mặt biển phía dưới chim
-          ctx.fillStyle = "rgba(8, 28, 44, 0.22)";
-          ctx.fillRect(gx - 3, gy + 18, 7, 2);
-          // Thân & sải cánh chim hải âu pixel trắng
-          ctx.fillStyle = "rgba(248, 253, 255, 0.92)";
-          ctx.fillRect(gx - 6, gy + wing, 4, 2);
-          ctx.fillRect(gx - 2, gy + Math.round(wing * 0.4), 2, 2);
-          ctx.fillRect(gx, gy, 3, 2);
-          ctx.fillRect(gx + 3, gy + Math.round(wing * 0.4), 2, 2);
-          ctx.fillRect(gx + 5, gy + wing, 4, 2);
+      // 2. Hải âu ven biển (4 con mặc định, tăng lên 6 con khi đã xây Bến Thuyền; ẩn dịu khi trời tối)
+      if (evilRatio < 0.7 && Array.isArray(this.seagulls)) {
+        const gullAlpha = nightF > 0.65 ? Math.max(0, 1 - (nightF - 0.65) * 3.0) : 1;
+        if (gullAlpha > 0.04) {
+          const activeCount = Math.min(this.seagulls.length, hasDock ? 6 : 4);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (let i = 0; i < activeCount; i++) {
+            const g = this.seagulls[i];
+            const scale = g.orbitScale || 1.08;
+            const alt = g.alt || 72;
+            const gx = Math.round(this.centerX + Math.cos(g.angle) * this.radiusX * scale);
+            const gyWater = Math.round(this.centerY + Math.sin(g.angle) * this.radiusY * scale);
+            const gy = gyWater - alt;
+            const wingY = Math.sin(time * 7.5 + g.flapPhase) * 4.5;
+
+            // Bóng mờ rất nhỏ trên mặt biển phía dưới
+            ctx.globalAlpha = gullAlpha;
+            ctx.fillStyle = "rgba(8, 22, 36, 0.18)";
+            ctx.beginPath();
+            ctx.ellipse(gx, gyWater, 5.5, 2.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Thân chim pixel gọn 2 cánh chữ V vỗ nhịp (viền xám nhẹ #7c93a8 + nét trắng ngà #f4f9ff)
+            ctx.beginPath();
+            ctx.moveTo(gx - 7, gy - wingY);
+            ctx.lineTo(gx - 2, gy + 1.5);
+            ctx.lineTo(gx, gy + 0.5);
+            ctx.lineTo(gx + 2, gy + 1.5);
+            ctx.lineTo(gx + 7, gy - wingY);
+            ctx.strokeStyle = "#7c93a8";
+            ctx.lineWidth = 3.2;
+            ctx.stroke();
+            ctx.strokeStyle = "#f4f9ff";
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
         }
       }
       ctx.restore();
@@ -13381,7 +13477,7 @@
         // Khi đang hiện bảng chọn Tiếp tục / Chơi mới: chỉ chạy nền biển & mây êm dịu, khóa mô phỏng và khóa tự lưu
         if (!isSubstep) this.camera.update(dt);
         const sunState = this.island.computeSunState(this.dayClock, this.timeMode);
-        this.island.update(dt, this.creature.alignment, this.particles, sunState);
+        this.island.update(dt, this.creature.alignment, this.particles, sunState, this.village);
         return;
       }
 
@@ -13409,7 +13505,7 @@
       if (!isSubstep) this.camera.update(dt);
       const evilRatio = this.creature.getEvilTerrainRatio();
       const sunState = this.island.computeSunState(this.dayClock, this.grandTrialActive ? "night" : this.timeMode);
-      this.island.update(dt, this.creature.alignment, this.particles, sunState);
+      this.island.update(dt, this.creature.alignment, this.particles, sunState, this.village);
       this.village.update(
         dt,
         this.particles,
@@ -14463,6 +14559,7 @@
       const readyAssets = this.ready ? this.assets : null;
       this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState, readyAssets);
       this.island.renderIslandGround(ctx, this.elapsed, evilRatio, readyAssets, sunState, curSeasonId);
+      this.island.renderGroundCloudShadows(ctx, sunState);
       if (this.fishSchool && this.fishSchool.alive) this.fishSchool.render(ctx);
       if (this.ready) this.creature.renderFootprints(ctx);
       this.renderBeachEcosystem(ctx);
@@ -14558,7 +14655,7 @@
       for (const b of this.village.buildings) {
         drawList.push({
           y: b.getSortY(),
-          draw: () => b.render(ctx, this.elapsed, this.ready ? this.assets : null, sunState, evilRatio),
+          draw: () => b.render(ctx, this.elapsed, this.ready ? this.assets : null, sunState, evilRatio, this.village),
         });
       }
 
@@ -14646,7 +14743,12 @@
         this.renderPetitionBubblesWorld(ctx);
         if (this.tutorialManager) this.tutorialManager.renderCanvasHighlight(ctx, this);
       }
-      this.island.renderCloudShadows(ctx, this.elapsed, evilRatio, sunState);
+      const hasBuiltDock = Boolean(
+        this.village &&
+          Array.isArray(this.village.buildings) &&
+          this.village.buildings.some((b) => b && b.alive && b.built && b.type === "dock")
+      );
+      this.island.renderCloudShadows(ctx, this.elapsed, evilRatio, sunState, hasBuiltDock);
 
       // Hậu kỳ ánh sáng cộng + Bầu không khí Ngày / Hoàng hôn / Đêm (Nhóm 3)
       this.island.renderPostLighting(
@@ -14658,6 +14760,46 @@
         this.village.buildings,
         sunState
       );
+
+      // Ánh sáng ấm ban đêm (Warm Night Glow — 1 pass lighter duy nhất dùng sprite cache 64x64)
+      const nightFNow = sunState ? sunState.nightFactor : 0;
+      if (nightFNow > 0.2 && this.village) {
+        const glowAlpha = Math.min(1, (nightFNow - 0.2) * 1.35);
+        const warmSpr = getGlowSprite("warm");
+        const cyanSpr = getGlowSprite("cyan");
+        const tNow = this.elapsed || 0;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        const drawCachedGlow = (spr, gx, gy, rad, pulseFactor) => {
+          const r = Math.round(rad);
+          ctx.globalAlpha = Math.min(1, glowAlpha * pulseFactor);
+          ctx.drawImage(spr, Math.round(gx - r), Math.round(gy - r), r * 2, r * 2);
+        };
+
+        if (this.village.altar && this.village.altar.alive !== false) {
+          const a = this.village.altar;
+          const pA = 0.92 + 0.08 * Math.sin(tNow * 2.6 + a.x);
+          drawCachedGlow(warmSpr, a.x, a.y - 44, 120, pA * 0.78);
+        }
+
+        const nightGlowSpecs = {
+          house: { key: "warm", r: 64, dy: -32, a: 0.62 },
+          market: { key: "warm", r: 82, dy: -36, a: 0.68 },
+          school: { key: "warm", r: 74, dy: -38, a: 0.64 },
+          wonder: { key: "warm", r: 128, dy: -66, a: 0.82 },
+          shrine: { key: "warm", r: 90, dy: -40, a: 0.72 },
+          tower: { key: "cyan", r: 58, dy: -102, a: 0.76 },
+        };
+        for (const b of this.village.buildings) {
+          if (!b || !b.alive || !b.built) continue;
+          const sp = nightGlowSpecs[b.type];
+          if (!sp) continue;
+          const pulse = 0.92 + 0.08 * Math.sin(tNow * 2.6 + b.x);
+          drawCachedGlow(sp.key === "cyan" ? cyanSpr : warmSpr, b.x, b.y + sp.dy, sp.r, pulse * sp.a);
+        }
+        ctx.restore();
+      }
 
       // Tia năng lượng hồi máu từ Đài Chiến Thần nối sang Sói Thần
       if (this.shrineHealBeams.length > 0) {

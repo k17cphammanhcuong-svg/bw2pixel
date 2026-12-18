@@ -2702,9 +2702,39 @@
         ctx.restore();
       }
 
-      // Biểu tượng giọt nước khi quái bị ƯỚT (dẫn Sét 1.5x & Sét Lan)
-      if (this.wetTimer > 0) {
+      // Hiệu ứng trực quan Quái đang bị ƯỚT (Dẫn Điện +30% ST Sét): vòng gợn nước chân + 3 giọt nước rơi quanh thân
+      if ((this.wetTimer || 0) > 0) {
         ctx.save();
+        const rFoot = Math.max(14, (this.drawWidth || 32) * 0.48);
+        const ripplePulse = 0.92 + Math.sin((this.animTime || 0) * 6.5) * 0.08;
+        ctx.strokeStyle = "rgba(104, 224, 255, 0.45)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.round(this.x),
+          Math.round(this.y + 2),
+          Math.round(rFoot * 0.9 * ripplePulse),
+          Math.round(rFoot * 0.36 * ripplePulse),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.stroke();
+
+        const hBody = Math.max(26, this.drawHeight || 36);
+        const dropSpanX = Math.max(10, rFoot * 0.65);
+        for (let k = 0; k < 3; k++) {
+          const cyc = ((this.animTime || 0) * 2.8 + k * 0.33) % 1;
+          const dx = Math.round(this.x + (k - 1) * dropSpanX + Math.sin((this.animTime || 0) * 4 + k * 2.1) * 2);
+          const dy = Math.round(this.y - this.z - hBody * 0.92 + cyc * hBody * 0.88);
+          ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.92;
+          ctx.fillStyle = "#7cf5ff";
+          ctx.fillRect(dx - 1.5, dy - 2, 3, 5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(dx - 0.5, dy - 1, 1.5, 1.5);
+        }
+        ctx.globalAlpha = 1;
+
         const bob = Math.sin(this.animTime * 8) * 2;
         const wy = Math.round(this.y - this.z - this.drawHeight - (this.isBossLike() ? 30 : 18) + bob);
         ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
