@@ -30,6 +30,7 @@
     island_windmill: "assets/island/windmill.png",
     island_market: "assets/island/market.png",
     island_school: "assets/island/school.png",
+    kraken: "assets/kraken.webp?v=1",
   };
 
   const ISLAND_EVIL_KEYS = [
@@ -276,6 +277,7 @@
       if (!img) return null;
       const isRawImage =
         key === "island_map" ||
+        key === "kraken" ||
         key.includes("snow_wolf") ||
         key.includes("wolf_good_master") ||
         key.includes("master") ||

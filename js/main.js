@@ -14611,7 +14611,7 @@
       if (this.fishSchool && this.fishSchool.alive) this.fishSchool.render(ctx);
       if (this.ready) this.creature.renderFootprints(ctx);
       this.renderBeachEcosystem(ctx);
-      if (this.kraken && this.kraken.alive) this.kraken.render(ctx, this.creature);
+      if (this.kraken && this.kraken.alive) this.kraken.render(ctx, this.creature, this.assets);
       this.particles.renderRuneCircles(ctx, this.elapsed);
       this.waves.renderWarningBeacon(ctx, this.elapsed);
       this.renderRivalDuelArena(ctx);

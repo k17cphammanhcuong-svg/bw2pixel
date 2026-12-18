@@ -4604,7 +4604,7 @@
       return true;
     }
 
-    render(ctx, creature = null) {
+    render(ctx, creature = null, assets = null) {
       if (!this.alive) return;
       const cx = Math.round(this.waterX);
       const cy = Math.round(this.waterY);
@@ -4735,121 +4735,203 @@
         ctx.restore();
       }
 
-      // 2. Thân / Đầu Kraken khổng lồ màu tím mực đậm nửa chìm nửa nổi (phóng to theo sizeScale)
+      // 2. Thân / Đầu Kraken khổng lồ (ưu tiên sprite pixel-art RGBA mới, fallback procedural nếu chưa tải)
       const riseOffset = (1 - sinkRatio) * 58 * sc;
       const bob = Math.sin(this.animTime * 2.8) * 4;
       const bodyX = cx;
       const bodyY = cy - Math.round(26 * sc) + bob + riseOffset;
 
-      if (this.hitFlash > 0) {
-        ctx.filter = "brightness(2.1) saturate(1.4)";
-      } else if (this.stunTimer > 0) {
-        ctx.filter = "hue-rotate(150deg) brightness(1.3)";
-      }
+      const krakenSprite = assets && typeof assets.get === "function" ? assets.get("kraken") : null;
+      if (krakenSprite && krakenSprite.canvas) {
+        const isSlamming = (this.slamWindupTimer || 0) > 0;
+        const isStunned = (this.stunTimer || 0) > 0;
+        const bobY = Math.sin(this.animTime * 2.8) * 5.5 * sc;
+        const breath = Math.sin(this.animTime * 3.4) * 0.035;
+        const scaleX = (isSlamming ? 0.92 : 1 + breath) * (this.enraged ? 1.05 : 1);
+        const scaleY = (isSlamming ? 1.13 : 1 - breath) * (this.enraged ? 1.05 : 1);
+        const liftY = isSlamming ? -14 * sc : 0;
+        const shakeX = isSlamming
+          ? Math.sin(this.animTime * 38) * 3.5
+          : isStunned
+            ? Math.sin(this.animTime * 18) * 2.2
+            : 0;
+        const tilt = Math.sin(this.animTime * 1.9) * 0.045 + (isStunned ? 0.08 : 0);
+        const drawSize = Math.round(215 * visualScale);
 
-      // 4 xúc tu lớn uốn lượn vươn vào mép bờ theo Math.sin
-      const dxShore = sx - bodyX;
-      const dyShore = sy - bodyY;
-      const baseAng = Math.atan2(dyShore, dxShore);
-      const tentacleCount = 4;
-      for (let i = 0; i < tentacleCount; i++) {
-        const spread = (i - (tentacleCount - 1) / 2) * 0.42;
-        const tAng = baseAng + spread;
-        const len = (118 + (i % 2) * 28) * visualScale;
-        const sway = Math.sin(this.animTime * (this.stunTimer > 0 ? 18 : 4.6) + i * 1.45) * 22 * sc;
-        const perpX = -Math.sin(tAng);
-        const perpY = Math.cos(tAng);
+        // Xúc tu vươn nối tới Sói khi đang quấn (grabActive)
+        if (this.grabActive && creature) {
+          ctx.save();
+          ctx.lineCap = "round";
+          for (let gIdx = 0; gIdx < 2; gIdx++) {
+            const side = gIdx === 0 ? -1 : 1;
+            const p0x = cx + side * 34 * visualScale;
+            const p0y = cy + 6 * visualScale + bobY * 0.5 + riseOffset;
+            const p2x = creature.x + side * 14;
+            const p2y = creature.y - 16 + Math.sin(this.animTime * 9 + gIdx) * 5;
+            const sway = Math.sin(this.animTime * 6.5 + gIdx * 1.8) * 16 * sc;
+            const p1x = (p0x + p2x) * 0.5 + sway;
+            const p1y = (p0y + p2y) * 0.5 - 24 * sc;
 
-        const p0x = bodyX + Math.cos(tAng) * 34 * sc;
-        const p0y = bodyY + 18 * sc + Math.sin(tAng) * 16 * sc;
-        let p2x = bodyX + Math.cos(tAng) * len + perpX * sway;
-        let p2y = bodyY + 14 * sc + Math.sin(tAng) * len * 0.72 + perpY * sway * 0.6;
-        if (this.grabActive && creature && (i === 1 || i === 2)) {
-          p2x = creature.x + (i === 1 ? -14 : 14);
-          p2y = creature.y - 16 + Math.sin(this.animTime * 9 + i) * 5;
+            ctx.strokeStyle = "#102838";
+            ctx.lineWidth = 18 * visualScale;
+            ctx.beginPath();
+            ctx.moveTo(p0x, p0y);
+            ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+            ctx.stroke();
+
+            ctx.strokeStyle = "#26687e";
+            ctx.lineWidth = 12 * visualScale;
+            ctx.beginPath();
+            ctx.moveTo(p0x, p0y);
+            ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+            ctx.stroke();
+
+            ctx.fillStyle = "#b8ebe0";
+            for (let k = 1; k <= 4; k++) {
+              const t = k / 5;
+              const omt = 1 - t;
+              const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
+              const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
+              ctx.beginPath();
+              ctx.arc(qx, qy + 3, 2.8 * visualScale, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
         }
-        const p1x = (p0x + p2x) * 0.5 + perpX * sway * 0.9;
-        const p1y = (p0y + p2y) * 0.5 - 24 * sc + perpY * sway * 0.45;
 
-        // Viền tối xúc tu
-        ctx.lineCap = "round";
-        ctx.strokeStyle = "#1d0c36";
-        ctx.lineWidth = 22 * visualScale;
-        ctx.beginPath();
-        ctx.moveTo(p0x, p0y);
-        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-        ctx.stroke();
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(cx + shakeX, cy + 12 * visualScale + bobY + liftY + riseOffset);
+        ctx.rotate(tilt);
+        ctx.scale(scaleX, scaleY);
 
-        // Thân xúc tu tím mực đậm
-        ctx.strokeStyle = "#4c1d7a";
-        ctx.lineWidth = 15 * visualScale;
-        ctx.beginPath();
-        ctx.moveTo(p0x, p0y);
-        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
-        ctx.stroke();
-
-        // Giác hút tím sáng dọc theo xúc tu
-        ctx.fillStyle = "#c084fc";
-        for (let k = 1; k <= 4; k++) {
-          const t = k / 5;
-          const omt = 1 - t;
-          const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
-          const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
+        if (this.enraged) {
+          ctx.fillStyle = "rgba(220, 48, 92, 0.28)";
           ctx.beginPath();
-          ctx.arc(qx, qy + 3, 3.2 * visualScale, 0, Math.PI * 2);
+          ctx.ellipse(0, -drawSize * 0.34, drawSize * 0.44, drawSize * 0.36, 0, 0, Math.PI * 2);
           ctx.fill();
         }
-      }
 
-      // Đầu / thân tròn khổng lồ nửa chìm nửa nổi
-      ctx.fillStyle = "#2b104d";
-      ctx.strokeStyle = "#16072b";
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.ellipse(bodyX, bodyY - 12 * sc, 62 * visualScale, 54 * visualScale, 0, Math.PI, Math.PI * 2);
-      ctx.lineTo(bodyX + 66 * visualScale, bodyY + 18 * visualScale);
-      ctx.ellipse(bodyX, bodyY + 18 * visualScale, 66 * visualScale, 24 * visualScale, 0, 0, Math.PI);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+        ctx.drawImage(krakenSprite.canvas, -drawSize * 0.5, -drawSize * 0.82, drawSize, drawSize);
 
-      // Mảng khối ánh sáng pixel trên chỏm đầu
-      ctx.fillStyle = "#5b2491";
-      ctx.beginPath();
-      ctx.ellipse(bodyX - 14 * visualScale, bodyY - 32 * visualScale, 26 * visualScale, 16 * visualScale, -0.22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#7e3bc4";
-      ctx.fillRect(Math.round(bodyX - 24 * visualScale), Math.round(bodyY - 40 * visualScale), Math.round(10 * sc), Math.round(6 * sc));
-      ctx.fillRect(Math.round(bodyX + 18 * visualScale), Math.round(bodyY - 28 * visualScale), Math.round(8 * sc), Math.round(6 * sc));
+        if ((this.hitFlash || 0) > 0) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.min(0.6, this.hitFlash * 2.8);
+          ctx.drawImage(krakenSprite.canvas, -drawSize * 0.5, -drawSize * 0.82, drawSize, drawSize);
+        }
+        ctx.restore();
+      } else {
+        if (this.hitFlash > 0) {
+          ctx.filter = "brightness(2.1) saturate(1.4)";
+        } else if (this.stunTimer > 0) {
+          ctx.filter = "hue-rotate(150deg) brightness(1.3)";
+        }
 
-      // 2 mắt vàng phát sáng dữ tợn
-      const eyeLookX = creature ? Math.max(-4, Math.min(4, (creature.x - bodyX) * 0.025)) : 0;
-      const eyeLookY = creature ? Math.max(-2, Math.min(3, (creature.y - bodyY) * 0.02)) : 0;
-      const eyeY = bodyY - 6 * visualScale;
-      for (const side of [-1, 1]) {
-        const ex = bodyX + side * 24 * visualScale;
-        ctx.fillStyle = "rgba(255, 214, 68, 0.35)";
+        // 4 xúc tu lớn uốn lượn vươn vào mép bờ theo Math.sin
+        const dxShore = sx - bodyX;
+        const dyShore = sy - bodyY;
+        const baseAng = Math.atan2(dyShore, dxShore);
+        const tentacleCount = 4;
+        for (let i = 0; i < tentacleCount; i++) {
+          const spread = (i - (tentacleCount - 1) / 2) * 0.42;
+          const tAng = baseAng + spread;
+          const len = (118 + (i % 2) * 28) * visualScale;
+          const sway = Math.sin(this.animTime * (this.stunTimer > 0 ? 18 : 4.6) + i * 1.45) * 22 * sc;
+          const perpX = -Math.sin(tAng);
+          const perpY = Math.cos(tAng);
+
+          const p0x = bodyX + Math.cos(tAng) * 34 * sc;
+          const p0y = bodyY + 18 * sc + Math.sin(tAng) * 16 * sc;
+          let p2x = bodyX + Math.cos(tAng) * len + perpX * sway;
+          let p2y = bodyY + 14 * sc + Math.sin(tAng) * len * 0.72 + perpY * sway * 0.6;
+          if (this.grabActive && creature && (i === 1 || i === 2)) {
+            p2x = creature.x + (i === 1 ? -14 : 14);
+            p2y = creature.y - 16 + Math.sin(this.animTime * 9 + i) * 5;
+          }
+          const p1x = (p0x + p2x) * 0.5 + perpX * sway * 0.9;
+          const p1y = (p0y + p2y) * 0.5 - 24 * sc + perpY * sway * 0.45;
+
+          // Viền tối xúc tu
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#1d0c36";
+          ctx.lineWidth = 22 * visualScale;
+          ctx.beginPath();
+          ctx.moveTo(p0x, p0y);
+          ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+          ctx.stroke();
+
+          // Thân xúc tu tím mực đậm
+          ctx.strokeStyle = "#4c1d7a";
+          ctx.lineWidth = 15 * visualScale;
+          ctx.beginPath();
+          ctx.moveTo(p0x, p0y);
+          ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+          ctx.stroke();
+
+          // Giác hút tím sáng dọc theo xúc tu
+          ctx.fillStyle = "#c084fc";
+          for (let k = 1; k <= 4; k++) {
+            const t = k / 5;
+            const omt = 1 - t;
+            const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
+            const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
+            ctx.beginPath();
+            ctx.arc(qx, qy + 3, 3.2 * visualScale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Đầu / thân tròn khổng lồ nửa chìm nửa nổi
+        ctx.fillStyle = "#2b104d";
+        ctx.strokeStyle = "#16072b";
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(ex, eyeY, 14 * visualScale, 0, Math.PI * 2);
+        ctx.ellipse(bodyX, bodyY - 12 * sc, 62 * visualScale, 54 * visualScale, 0, Math.PI, Math.PI * 2);
+        ctx.lineTo(bodyX + 66 * visualScale, bodyY + 18 * visualScale);
+        ctx.ellipse(bodyX, bodyY + 18 * visualScale, 66 * visualScale, 24 * visualScale, 0, 0, Math.PI);
+        ctx.closePath();
         ctx.fill();
+        ctx.stroke();
 
-        ctx.fillStyle = "#ffe047";
+        // Mảng khối ánh sáng pixel trên chỏm đầu
+        ctx.fillStyle = "#5b2491";
         ctx.beginPath();
-        ctx.ellipse(ex, eyeY, 9.5 * visualScale, 7.5 * visualScale, side * 0.18, 0, Math.PI * 2);
+        ctx.ellipse(bodyX - 14 * visualScale, bodyY - 32 * visualScale, 26 * visualScale, 16 * visualScale, -0.22, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = "#7e3bc4";
+        ctx.fillRect(Math.round(bodyX - 24 * visualScale), Math.round(bodyY - 40 * visualScale), Math.round(10 * sc), Math.round(6 * sc));
+        ctx.fillRect(Math.round(bodyX + 18 * visualScale), Math.round(bodyY - 28 * visualScale), Math.round(8 * sc), Math.round(6 * sc));
 
-        // Con ngươi dọc màu đen
-        ctx.fillStyle = "#140621";
-        ctx.fillRect(Math.round(ex + eyeLookX - 2 * sc), Math.round(eyeY + eyeLookY - 5 * sc), Math.round(4 * sc), Math.round(10 * sc));
+        // 2 mắt vàng phát sáng dữ tợn
+        const eyeLookX = creature ? Math.max(-4, Math.min(4, (creature.x - bodyX) * 0.025)) : 0;
+        const eyeLookY = creature ? Math.max(-2, Math.min(3, (creature.y - bodyY) * 0.02)) : 0;
+        const eyeY = bodyY - 6 * visualScale;
+        for (const side of [-1, 1]) {
+          const ex = bodyX + side * 24 * visualScale;
+          ctx.fillStyle = "rgba(255, 214, 68, 0.35)";
+          ctx.beginPath();
+          ctx.arc(ex, eyeY, 14 * visualScale, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#ffe047";
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY, 9.5 * visualScale, 7.5 * visualScale, side * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Con ngươi dọc màu đen
+          ctx.fillStyle = "#140621";
+          ctx.fillRect(Math.round(ex + eyeLookX - 2 * sc), Math.round(eyeY + eyeLookY - 5 * sc), Math.round(4 * sc), Math.round(10 * sc));
+        }
+
+        // Vòng bọt nước trắng ôm quanh chân đầu Kraken (hiệu ứng nửa chìm nửa nổi)
+        ctx.filter = "none";
+        ctx.strokeStyle = "rgba(196, 245, 255, 0.78)";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(bodyX, bodyY + 22 * visualScale, 72 * visualScale, 23 * visualScale, 0, 0.08, Math.PI - 0.08);
+        ctx.stroke();
       }
-
-      // Vòng bọt nước trắng ôm quanh chân đầu Kraken (hiệu ứng nửa chìm nửa nổi)
-      ctx.filter = "none";
-      ctx.strokeStyle = "rgba(196, 245, 255, 0.78)";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.ellipse(bodyX, bodyY + 22 * visualScale, 72 * visualScale, 23 * visualScale, 0, 0.08, Math.PI - 0.08);
-      ctx.stroke();
 
       // Thanh HP Kraken, vòng cảnh báo Đập Sóng & nhãn cứu Sói khi đang quấn
       if (this.phase === "active") {
