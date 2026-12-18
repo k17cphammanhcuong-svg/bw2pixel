@@ -1210,7 +1210,6 @@
       const shDx = sunState ? sunState.shadowDx : 12;
       const shDy = sunState ? sunState.shadowDy : 4;
       const shAlpha = sunState ? sunState.shadowAlpha : 0.32;
-      const nightF = sunState ? sunState.nightFactor : 0;
 
       ctx.save();
       // Bóng đổ nghiêng đồng bộ theo hướng nắng (kéo dài vào Hoàng hôn)
@@ -1351,46 +1350,6 @@
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(gx, gy, 34, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // Ánh đèn cửa sổ ấm áp & tinh thể công trình chỉ bật dịu vào Ban đêm (tắt hoàn toàn ban ngày)
-          if ((this.type === "house" || this.type === "market" || this.type === "school") && nightF > 0.22) {
-            ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            const flicker = 0.88 + Math.sin(time * 6 + this.x) * 0.12;
-            const gx = Math.round(this.x + (this.type === "house" ? 12 : 0));
-            const gy = Math.round(this.y - 26);
-            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 26);
-            const warmCol =
-              this.type === "school"
-                ? `rgba(136, 232, 255, ${(nightF * 0.32 * flicker).toFixed(2)})`
-                : `rgba(255, 206, 98, ${(nightF * 0.34 * flicker).toFixed(2)})`;
-            g.addColorStop(0, warmCol);
-            g.addColorStop(1, "rgba(255, 160, 48, 0)");
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(gx, gy, 26, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          } else if (nightF > 0.22 && (this.type === "tower" || this.type === "shrine" || this.type === "wonder")) {
-            ctx.save();
-            ctx.globalCompositeOperation = "lighter";
-            const cy = this.type === "tower" ? this.y - drawH + 14 : this.type === "wonder" ? this.y - drawH + 38 : this.y - drawH + 28;
-            const pulse = (0.26 + Math.sin(time * 3.8 + this.x) * 0.06) * nightF;
-            const r = this.type === "wonder" ? 28 : 18;
-            const g = ctx.createRadialGradient(Math.round(this.x), Math.round(cy), 2, Math.round(this.x), Math.round(cy), r);
-            if (evilRatio > 0.5) {
-              g.addColorStop(0, `rgba(255, 120, 48, ${Math.min(0.4, pulse).toFixed(2)})`);
-              g.addColorStop(1, "rgba(255, 64, 24, 0)");
-            } else {
-              g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.4, pulse).toFixed(2)})`);
-              g.addColorStop(1, "rgba(124, 245, 255, 0)");
-            }
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(Math.round(this.x), Math.round(cy), r, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }

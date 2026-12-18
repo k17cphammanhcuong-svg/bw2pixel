@@ -51,64 +51,46 @@
   function getGlowSprite(colorKey) {
     if (GLOW_SPRITE_CACHE[colorKey]) return GLOW_SPRITE_CACHE[colorKey];
     let canvas = null;
+    let ctx = null;
     try {
-      if (typeof OffscreenCanvas !== "undefined") {
-        canvas = new OffscreenCanvas(64, 64);
-      }
+      canvas = createOffscreen(64, 64);
+      ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
     } catch (_) {
       canvas = null;
+      ctx = null;
     }
-    if (!canvas) canvas = createOffscreen(64, 64);
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      if (colorKey === "cyan") {
-        g.addColorStop(0, "rgba(170, 248, 255, 0.85)");
-        g.addColorStop(0.45, "rgba(82, 200, 255, 0.32)");
-        g.addColorStop(1, "rgba(60, 160, 255, 0)");
-      } else {
-        g.addColorStop(0, "rgba(255, 224, 130, 0.85)");
-        g.addColorStop(0.45, "rgba(255, 168, 66, 0.35)");
-        g.addColorStop(1, "rgba(255, 140, 40, 0)");
-      }
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 64, 64);
+    // Fallback tường minh sang HTMLCanvasElement nếu OffscreenCanvas.getContext("2d") trả null (iOS Safari/WebKit cũ)
+    if (!ctx && typeof document !== "undefined" && typeof document.createElement === "function") {
+      canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 64;
+      ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
     }
+    if (!ctx) return canvas;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (colorKey === "cyan") {
+      g.addColorStop(0, "rgba(170, 248, 255, 0.85)");
+      g.addColorStop(0.45, "rgba(82, 200, 255, 0.32)");
+      g.addColorStop(1, "rgba(60, 160, 255, 0)");
+    } else {
+      g.addColorStop(0, "rgba(255, 224, 130, 0.85)");
+      g.addColorStop(0.45, "rgba(255, 168, 66, 0.35)");
+      g.addColorStop(1, "rgba(255, 140, 40, 0)");
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
     GLOW_SPRITE_CACHE[colorKey] = canvas;
     return canvas;
   }
 
-  // Cache sprite radial-gradient 64x64 1 lần duy nhất (không tạo createRadialGradient trong vòng lặp frame)
-  const GLOW_SPRITE_CACHE = Object.create(null);
-  function getGlowSprite(colorKey) {
-    if (GLOW_SPRITE_CACHE[colorKey]) return GLOW_SPRITE_CACHE[colorKey];
-    let canvas = null;
-    try {
-      if (typeof OffscreenCanvas !== "undefined") {
-        canvas = new OffscreenCanvas(64, 64);
-      }
-    } catch (_) {
-      canvas = null;
-    }
-    if (!canvas) canvas = createOffscreen(64, 64);
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-      if (colorKey === "cyan") {
-        g.addColorStop(0, "rgba(170, 248, 255, 0.85)");
-        g.addColorStop(0.45, "rgba(82, 200, 255, 0.32)");
-        g.addColorStop(1, "rgba(60, 160, 255, 0)");
-      } else {
-        g.addColorStop(0, "rgba(255, 224, 130, 0.85)");
-        g.addColorStop(0.45, "rgba(255, 168, 66, 0.35)");
-        g.addColorStop(1, "rgba(255, 140, 40, 0)");
-      }
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 64, 64);
-    }
-    GLOW_SPRITE_CACHE[colorKey] = canvas;
-    return canvas;
-  }
+  const NIGHT_GLOW_SPECS = Object.freeze({
+    house: Object.freeze({ key: "warm", r: 64, dy: -32, a: 0.62 }),
+    market: Object.freeze({ key: "warm", r: 82, dy: -36, a: 0.68 }),
+    school: Object.freeze({ key: "warm", r: 74, dy: -38, a: 0.64 }),
+    wonder: Object.freeze({ key: "warm", r: 128, dy: -66, a: 0.82 }),
+    shrine: Object.freeze({ key: "warm", r: 90, dy: -40, a: 0.72 }),
+    tower: Object.freeze({ key: "cyan", r: 58, dy: -102, a: 0.76 }),
+  });
   const PIXEL_SCALE = 2; // 1440x864 địa hình chi tiết cao phóng 2x -> 2880x1728 mịn nét khi zoom gần
   const ART_W = WORLD_W / PIXEL_SCALE;
   const MAX_VISIBLE_VILLAGERS = 20; // Số dân hiển thị & mô phỏng trực tiếp tối đa trên bản đồ
@@ -2746,18 +2728,25 @@
       }
 
       const nightF = sunState ? sunState.nightFactor : 0;
+      let snowCount = 0;
+      let otherAmbientCount = 0;
+      for (let i = 0; i < particles.ambient.length; i++) {
+        if (particles.ambient[i].kind === "snow") snowCount++;
+        else otherAmbientCount++;
+      }
+
       // Thánh Tích Kỳ Quan: ❄️ Sương Giá Vĩnh Cửu thả tuyết trắng-lam nhẹ bay chéo trên đảo
       const hasEternalFrost = Boolean(
         village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
       );
       const snowCap = this._isMobile ? 16 : 26;
-      if (hasEternalFrost && particles.ambient.length < snowCap && Math.random() < dt * 3.2) {
+      if (hasEternalFrost && snowCount < snowCap && Math.random() < dt * 3.2) {
         const pt = this.getRandomWalkablePoint();
         particles.spawnAmbient("snow", pt.x - 30, pt.y - 60 - Math.random() * 90);
       }
 
       // Ban ngày tắt hoàn toàn đom đóm; ban đêm chỉ giữ tối đa 14 đốm dịu gần rừng & suối
-      if (nightF >= 0.25 && alignment >= -10 && particles.ambient.length < 14) {
+      if (nightF >= 0.25 && alignment >= -10 && otherAmbientCount < 14) {
         const rate = 0.8 + nightF * 1.8;
         if (Math.random() < dt * rate) {
           const preferForest = Math.random() < 0.7;
@@ -2771,7 +2760,7 @@
             particles.spawnAmbient("firefly", pt.x, pt.y - 12 - Math.random() * 44);
           }
         }
-      } else if (alignment <= -40 && particles.ambient.length < 14) {
+      } else if (alignment <= -40 && otherAmbientCount < 14) {
         const rate = 1.2 + (Math.abs(alignment) / 100) * 2.2;
         if (Math.random() < dt * rate) {
           const pt = this.getRandomWalkablePoint();
@@ -3821,7 +3810,7 @@
     }
 
     /** Vẽ 3 cụm bóng mây mềm trôi chậm ngay trên nền đất đảo (trước công trình & nhân vật) */
-    renderGroundCloudShadows(ctx, sunState = null) {
+    renderGroundCloudShadows(ctx, sunState = null, viewBounds = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
       if (nightF >= 0.75 || !Array.isArray(this.cloudShadows) || this.cloudShadows.length === 0) return;
       ctx.save();
@@ -3830,6 +3819,15 @@
         if (a <= 0.004) continue;
         const cx = Math.round(cs.x);
         const cy = Math.round(cs.y);
+        if (
+          viewBounds &&
+          (cx + cs.rx < viewBounds.minX ||
+            cx - cs.rx > viewBounds.maxX ||
+            cy + cs.ry < viewBounds.minY ||
+            cy - cs.ry > viewBounds.maxY)
+        ) {
+          continue;
+        }
         // 2 elip lồng mềm tạo bóng mây dịu mắt trên mặt đất đảo
         ctx.fillStyle = `rgba(12, 26, 40, ${a.toFixed(4)})`;
         ctx.beginPath();
@@ -3843,7 +3841,7 @@
       ctx.restore();
     }
 
-    renderCloudShadows(ctx, time = 0, evilRatio = 0, sunState = null, hasDock = false) {
+    renderCloudShadows(ctx, time = 0, evilRatio = 0, sunState = null, hasDock = false, viewBounds = null) {
       const nightF = sunState ? sunState.nightFactor : 0;
       ctx.save();
       // 1. Cánh hoa rừng / lá bay (Thiện) hoặc Tro tàn bay lơ lửng (Ác)
@@ -3866,6 +3864,15 @@
             const gx = Math.round(this.centerX + Math.cos(g.angle) * this.radiusX * scale);
             const gyWater = Math.round(this.centerY + Math.sin(g.angle) * this.radiusY * scale);
             const gy = gyWater - alt;
+            if (
+              viewBounds &&
+              (gx + 16 < viewBounds.minX ||
+                gx - 16 > viewBounds.maxX ||
+                gyWater + 12 < viewBounds.minY ||
+                gy - 12 > viewBounds.maxY)
+            ) {
+              continue;
+            }
             const wingY = Math.sin(time * 7.5 + g.flapPhase) * 4.5;
 
             // Bóng mờ rất nhỏ trên mặt biển phía dưới
@@ -14587,11 +14594,20 @@
       ctx.save();
       this.camera.applyTransform(ctx, sx, sy);
 
+      const halfVisW = this.camera.viewW / (2 * Math.max(0.1, this.camera.zoom));
+      const halfVisH = this.camera.viewH / (2 * Math.max(0.1, this.camera.zoom));
+      const cullMargin = 24;
+      const viewBounds = this._viewBounds || (this._viewBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 });
+      viewBounds.minX = this.camera.cx - halfVisW - cullMargin;
+      viewBounds.maxX = this.camera.cx + halfVisW + cullMargin;
+      viewBounds.minY = this.camera.cy - halfVisH - cullMargin;
+      viewBounds.maxY = this.camera.cy + halfVisH + cullMargin;
+
       const curSeasonId = typeof this.getCurrentSeason === "function" ? this.getCurrentSeason().id : "spring";
       const readyAssets = this.ready ? this.assets : null;
       this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState, readyAssets);
       this.island.renderIslandGround(ctx, this.elapsed, evilRatio, readyAssets, sunState, curSeasonId);
-      this.island.renderGroundCloudShadows(ctx, sunState);
+      this.island.renderGroundCloudShadows(ctx, sunState, viewBounds);
       if (this.fishSchool && this.fishSchool.alive) this.fishSchool.render(ctx);
       if (this.ready) this.creature.renderFootprints(ctx);
       this.renderBeachEcosystem(ctx);
@@ -14621,18 +14637,16 @@
             const t = this.elapsed;
             const flick = Math.sin(t * 14) * 2 + Math.cos(t * 21) * 1.2;
             ctx.save();
-            ctx.globalAlpha = fireAlpha;
-            // Ánh sáng ấm lan tỏa quanh lửa trại
+            // Ánh sáng ấm lan tỏa quanh lửa trại (dùng sprite glow cache 64x64)
             ctx.globalCompositeOperation = "lighter";
-            const glowR = 54 + flick * 2.5;
-            const glow = ctx.createRadialGradient(fireX, fireY - 8, 4, fireX, fireY - 8, glowR);
-            glow.addColorStop(0, "rgba(255, 206, 108, 0.52)");
-            glow.addColorStop(0.5, "rgba(255, 132, 48, 0.24)");
-            glow.addColorStop(1, "rgba(255, 92, 24, 0)");
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.ellipse(fireX, fireY - 4, glowR, Math.round(glowR * 0.62), 0, 0, Math.PI * 2);
-            ctx.fill();
+            const glowR = Math.round(54 + flick * 2.5);
+            const glowRy = Math.round(glowR * 0.62);
+            const warmSpr = getGlowSprite("warm");
+            if (warmSpr) {
+              ctx.globalAlpha = fireAlpha * 0.62;
+              ctx.drawImage(warmSpr, fireX - glowR, fireY - 4 - glowRy, glowR * 2, glowRy * 2);
+            }
+            ctx.globalAlpha = fireAlpha;
             ctx.globalCompositeOperation = "source-over";
 
             // Vòng đá & củi xếp chéo
@@ -14780,7 +14794,7 @@
           Array.isArray(this.village.buildings) &&
           this.village.buildings.some((b) => b && b.alive && b.built && b.type === "dock")
       );
-      this.island.renderCloudShadows(ctx, this.elapsed, evilRatio, sunState, hasBuiltDock);
+      this.island.renderCloudShadows(ctx, this.elapsed, evilRatio, sunState, hasBuiltDock, viewBounds);
 
       // Hậu kỳ ánh sáng cộng + Bầu không khí Ngày / Hoàng hôn / Đêm (Nhóm 3)
       this.island.renderPostLighting(
@@ -14804,7 +14818,16 @@
         ctx.globalCompositeOperation = "lighter";
 
         const drawCachedGlow = (spr, gx, gy, rad, pulseFactor) => {
+          if (!spr) return;
           const r = Math.round(rad);
+          if (
+            gx + r < viewBounds.minX ||
+            gx - r > viewBounds.maxX ||
+            gy + r < viewBounds.minY ||
+            gy - r > viewBounds.maxY
+          ) {
+            return;
+          }
           ctx.globalAlpha = Math.min(1, glowAlpha * pulseFactor);
           ctx.drawImage(spr, Math.round(gx - r), Math.round(gy - r), r * 2, r * 2);
         };
@@ -14815,17 +14838,9 @@
           drawCachedGlow(warmSpr, a.x, a.y - 44, 120, pA * 0.78);
         }
 
-        const nightGlowSpecs = {
-          house: { key: "warm", r: 64, dy: -32, a: 0.62 },
-          market: { key: "warm", r: 82, dy: -36, a: 0.68 },
-          school: { key: "warm", r: 74, dy: -38, a: 0.64 },
-          wonder: { key: "warm", r: 128, dy: -66, a: 0.82 },
-          shrine: { key: "warm", r: 90, dy: -40, a: 0.72 },
-          tower: { key: "cyan", r: 58, dy: -102, a: 0.76 },
-        };
         for (const b of this.village.buildings) {
           if (!b || !b.alive || !b.built) continue;
-          const sp = nightGlowSpecs[b.type];
+          const sp = NIGHT_GLOW_SPECS[b.type];
           if (!sp) continue;
           const pulse = 0.92 + 0.08 * Math.sin(tNow * 2.6 + b.x);
           drawCachedGlow(sp.key === "cyan" ? cyanSpr : warmSpr, b.x, b.y + sp.dy, sp.r, pulse * sp.a);

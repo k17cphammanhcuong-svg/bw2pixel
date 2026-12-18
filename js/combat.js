@@ -21,6 +21,47 @@
     return { canvas: c, width: w, height: h, bbox: { x: 0, y: 0, w, h } };
   }
 
+  let WET_DROPLET_SPRITE = null;
+  function getWetDropletSprite() {
+    if (WET_DROPLET_SPRITE) return WET_DROPLET_SPRITE;
+    let c = null;
+    let ctx = null;
+    try {
+      c = createOffscreen(10, 12);
+      ctx = c && typeof c.getContext === "function" ? c.getContext("2d") : null;
+    } catch (_) {
+      c = null;
+      ctx = null;
+    }
+    if (!ctx && typeof document !== "undefined" && typeof document.createElement === "function") {
+      c = document.createElement("canvas");
+      c.width = 10;
+      c.height = 12;
+      ctx = typeof c.getContext === "function" ? c.getContext("2d") : null;
+    }
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = false;
+    // Viền xanh đậm tạo độ tương phản rõ trên mọi nền
+    ctx.fillStyle = "#0e5a7a";
+    ctx.fillRect(4, 0, 2, 2);
+    ctx.fillRect(3, 2, 4, 2);
+    ctx.fillRect(2, 4, 6, 2);
+    ctx.fillRect(1, 6, 8, 4);
+    ctx.fillRect(2, 10, 6, 2);
+    // Thân giọt nước xanh lam sáng
+    ctx.fillStyle = "#5be4ff";
+    ctx.fillRect(4, 2, 2, 2);
+    ctx.fillRect(3, 4, 4, 2);
+    ctx.fillRect(2, 6, 6, 4);
+    ctx.fillRect(3, 10, 4, 1);
+    // Phản chiếu sáng
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(3, 6, 1, 2);
+    ctx.fillRect(4, 5, 1, 1);
+    WET_DROPLET_SPRITE = c;
+    return c;
+  }
+
   /* ==========================================================================
    * 1. BỘ SPRITE PIXEL ART 3 LOẠI QUÁI XÂM LĂNG
    * ========================================================================== */
@@ -2729,18 +2770,25 @@
           const dy = Math.round(this.y - this.z - hBody * 0.92 + cyc * hBody * 0.88);
           ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.92;
           ctx.fillStyle = "#7cf5ff";
-          ctx.fillRect(dx - 1.5, dy - 2, 3, 5);
+          ctx.fillRect(dx - 1, dy - 2, 3, 5);
           ctx.fillStyle = "#ffffff";
-          ctx.fillRect(dx - 0.5, dy - 1, 1.5, 1.5);
+          ctx.fillRect(dx - 1, dy - 1, 1, 2);
         }
         ctx.globalAlpha = 1;
 
         const bob = Math.sin(this.animTime * 8) * 2;
+        const wx = Math.round(this.x + (this.isBossLike() ? 66 : 18));
         const wy = Math.round(this.y - this.z - this.drawHeight - (this.isBossLike() ? 30 : 18) + bob);
-        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#7cf5ff";
-        ctx.fillText("💧", Math.round(this.x + (this.isBossLike() ? 66 : 18)), wy);
+        const dropSpr = getWetDropletSprite();
+        if (dropSpr) {
+          ctx.drawImage(dropSpr, wx - 5, wy - 10, 10, 12);
+        } else {
+          ctx.fillStyle = "#7cf5ff";
+          ctx.fillRect(wx - 2, wy - 7, 4, 6);
+          ctx.fillRect(wx - 1, wy - 9, 2, 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(wx - 1, wy - 5, 1, 2);
+        }
         ctx.restore();
       }
 
