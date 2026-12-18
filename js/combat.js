@@ -4381,6 +4381,9 @@
           if (particles) {
             particles.spawnRing(this.waterX, this.waterY, 165, "#8b5cf6");
             particles.spawnText(this.waterX, this.waterY - 96, "🐙 KRAKEN ĐẠI DƯƠNG TRỒI LÊN!", "#d8b4fe", 26);
+            if (particles.protonLightning && typeof particles.protonLightning.emitKrakenSplash === "function") {
+              particles.protonLightning.emitKrakenSplash(this.waterX, this.waterY);
+            }
           }
 
           if (creature && !this._metHandled) {
@@ -4510,6 +4513,9 @@
               this.slamWindupTimer = 0;
               this.slamImpactTimer = 0.38;
               this.slamCooldown = 7.5;
+              if (particles && particles.protonLightning && typeof particles.protonLightning.emitKrakenSplash === "function") {
+                particles.protonLightning.emitKrakenSplash(this.shoreX, this.shoreY);
+              }
               const slamDmg = Math.round(Math.max(48, (creature.maxHp || 200) * 0.22) * (this.difficultyMult || 1));
               const reachMult = this.getReachMult();
               if (distWolf <= Math.round(240 * reachMult)) {

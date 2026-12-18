@@ -191,6 +191,56 @@
         this.proton.addEmitter(auraEm);
         this.emitters.aura = auraEm;
 
+        // 7. Vụ nổ tàn lửa Thiên Thạch văng parabol có trọng lực
+        const meteorEm = new P.Emitter();
+        meteorEm.rate = new P.Rate(this.isMobile ? new P.Span(12, 18) : new P.Span(18, 26), 0.02);
+        meteorEm.addInitialize(new P.Mass(1));
+        meteorEm.addInitialize(new P.Radius(2.4, 5.4));
+        meteorEm.addInitialize(new P.Life(0.35, 0.78));
+        meteorEm.addInitialize(new P.Velocity(new P.Span(3.0, 8.2), new P.Span(-75, 75), "polar"));
+        meteorEm.addBehaviour(new P.Alpha(1, 0));
+        meteorEm.addBehaviour(new P.Scale(1.25, 0.12));
+        meteorEm.addBehaviour(new P.Color(["#fff2a6", "#ff8428", "#d92b14"]));
+        meteorEm.addBehaviour(new P.Gravity(5.2));
+        meteorEm.addBehaviour(new P.RandomDrift(22, 18, 0.05));
+        meteorEm._fxKind = "spark";
+        meteorEm._outlineColor = "#7a1608";
+        this.proton.addEmitter(meteorEm);
+        this.emitters.meteorBurst = meteorEm;
+
+        // 8. Cột bọt sóng biển văng parabol khi Kraken trồi lên / Đập Sóng
+        const splashEm = new P.Emitter();
+        splashEm.rate = new P.Rate(this.isMobile ? new P.Span(10, 16) : new P.Span(16, 24), 0.02);
+        splashEm.addInitialize(new P.Mass(1));
+        splashEm.addInitialize(new P.Radius(2.2, 5.0));
+        splashEm.addInitialize(new P.Life(0.32, 0.68));
+        splashEm.addInitialize(new P.Velocity(new P.Span(2.8, 7.4), new P.Span(-58, 58), "polar"));
+        splashEm.addBehaviour(new P.Alpha(0.95, 0));
+        splashEm.addBehaviour(new P.Scale(1.15, 0.2));
+        splashEm.addBehaviour(new P.Color(["#ffffff", "#aef7ff", "#38b6d9"]));
+        splashEm.addBehaviour(new P.Gravity(6.2));
+        splashEm.addBehaviour(new P.RandomDrift(14, 10, 0.06));
+        splashEm._fxKind = "spark";
+        splashEm._outlineColor = "#0f5c78";
+        this.proton.addEmitter(splashEm);
+        this.emitters.krakenSplash = splashEm;
+
+        // 9. Pháo hoa 360° rơi rũ khi mở Lễ Hội Làng hoặc rớt trang bị Thần Thoại
+        const fireworkEm = new P.Emitter();
+        fireworkEm.rate = new P.Rate(this.isMobile ? new P.Span(12, 18) : new P.Span(20, 28), 0.02);
+        fireworkEm.addInitialize(new P.Mass(1));
+        fireworkEm.addInitialize(new P.Radius(2.4, 5.2));
+        fireworkEm.addInitialize(new P.Life(0.45, 0.92));
+        fireworkEm.addInitialize(new P.Velocity(new P.Span(2.4, 6.4), new P.Span(0, 360), "polar"));
+        fireworkEm.addBehaviour(new P.Alpha(1, 0));
+        fireworkEm.addBehaviour(new P.Scale(1.2, 0.15));
+        fireworkEm.addBehaviour(new P.Color(["#ffe880", "#7cf5ff", "#ff82c4", "#a8ff7a"]));
+        fireworkEm.addBehaviour(new P.Gravity(2.4));
+        fireworkEm.addBehaviour(new P.RandomDrift(16, 16, 0.06));
+        fireworkEm._fxKind = "orb";
+        this.proton.addEmitter(fireworkEm);
+        this.emitters.festivalFirework = fireworkEm;
+
         this.enabled = true;
         return true;
       } catch (err) {
@@ -336,6 +386,33 @@
       return true;
     }
 
+    /** Vụ nổ tàn lửa Thiên Thạch có trọng lực parabol */
+    emitMeteorBurst(x, y) {
+      if (!this._canEmit(30) || !this.emitters.meteorBurst) return false;
+      this.emitters.meteorBurst.p.x = Number(x) || 0;
+      this.emitters.meteorBurst.p.y = (Number(y) || 0) - 8;
+      this.emitters.meteorBurst.emit("once");
+      return true;
+    }
+
+    /** Cột bọt sóng bắn parabol khi Kraken trồi lên hoặc Đập Sóng */
+    emitKrakenSplash(x, y) {
+      if (!this._canEmit(26) || !this.emitters.krakenSplash) return false;
+      this.emitters.krakenSplash.p.x = Number(x) || 0;
+      this.emitters.krakenSplash.p.y = Number(y) || 0;
+      this.emitters.krakenSplash.emit("once");
+      return true;
+    }
+
+    /** Pháo hoa 360° rơi rũ khi mở Lễ Hội Làng hoặc rớt đồ Thần Thoại */
+    emitFestivalFirework(x, y) {
+      if (!this._canEmit(32) || !this.emitters.festivalFirework) return false;
+      this.emitters.festivalFirework.p.x = Number(x) || 0;
+      this.emitters.festivalFirework.p.y = Number(y) || 0;
+      this.emitters.festivalFirework.emit("once");
+      return true;
+    }
+
     clear() {
       this.arcs = [];
       if (this.proton && Array.isArray(this.proton.emitters)) {
@@ -424,7 +501,7 @@
               slot.alpha = alpha;
               sparkCount++;
 
-              if (ptCount < 36 && outlineCol !== "#b82810") {
+              if (ptCount < 36 && outlineCol === "#1290e8") {
                 let ptSlot = sparkPts[ptCount];
                 if (!ptSlot) {
                   ptSlot = { x: 0, y: 0, a: 1 };

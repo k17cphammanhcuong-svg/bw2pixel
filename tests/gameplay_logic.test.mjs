@@ -4866,7 +4866,7 @@ test("ProtonLightningFX mobile caps, maxArcs ring cap, Good/Evil evolution color
   // 6) Static cache bump verification
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes("js/proton_lightning.js?v=20261217b"), "index.html bumped proton_lightning.js to v=20261217b");
+  assert.ok(/js\/proton_lightning\.js\?v=20261217[b-z]/.test(htmlSrc), "index.html bumped proton_lightning.js to v=20261217b+");
   assert.ok(/js\/main\.js\?v=(4[3-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=43+");
   assert.ok(/bw2pixel-cache-v(3[7-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v37+");
 });
@@ -4986,7 +4986,87 @@ test("60) Sổ Tay Thần Chủ (?) modal pause/resume & 5-step TutorialManager 
   assert.equal(store.get("bw2_tutorial_done"), "true", "skip() persists bw2_tutorial_done='true'");
 });
 
+test("61) ProtonLightningFX 3 physics bursts (meteorBurst, krakenSplash, festivalFirework), mobile cap, and 2-pass render", () => {
+  const sb = loadBrowserScripts(["libs/proton.min.js", "js/proton_lightning.js"]);
+  const { ProtonLightningFX } = sb.BW2ProtonLightning;
 
+  // 1. Desktop instance has all 3 new emitters & metadata feeding existing 2-pass render
+  const fx = new ProtonLightningFX({ isMobile: false });
+  assert.equal(fx.enabled, true, "ProtonLightningFX enabled");
+  assert.ok(fx.emitters.meteorBurst, "meteorBurst emitter registered");
+  assert.ok(fx.emitters.krakenSplash, "krakenSplash emitter registered");
+  assert.ok(fx.emitters.festivalFirework, "festivalFirework emitter registered");
+  assert.equal(fx.emitters.meteorBurst._fxKind, "spark");
+  assert.equal(fx.emitters.meteorBurst._outlineColor, "#7a1608");
+  assert.equal(fx.emitters.krakenSplash._fxKind, "spark");
+  assert.equal(fx.emitters.krakenSplash._outlineColor, "#0f5c78");
+  assert.equal(fx.emitters.festivalFirework._fxKind, "orb");
 
+  assert.equal(fx.emitMeteorBurst(400, 320), true, "emitMeteorBurst emits cleanly");
+  assert.equal(fx.emitKrakenSplash(640, 580), true, "emitKrakenSplash emits cleanly");
+  assert.equal(fx.emitFestivalFirework(720, 360), true, "emitFestivalFirework emits cleanly");
+  fx.update(0.016);
+  assert.ok(fx.getActiveParticleCount() > 0, "3 bursts spawned active Proton particles");
 
+  // 2. Verify 2-pass render batches with at most 2 globalCompositeOperation switches and zero errors
+  const ops = [];
+  let strokeCalls = 0;
+  let fillCalls = 0;
+  let currentOp = "source-over";
+  const mockCtx = {
+    get globalCompositeOperation() {
+      return currentOp;
+    },
+    set globalCompositeOperation(v) {
+      currentOp = v;
+      ops.push(v);
+    },
+    globalAlpha: 1,
+    strokeStyle: "#fff",
+    fillStyle: "#fff",
+    lineWidth: 1,
+    lineCap: "round",
+    lineJoin: "round",
+    save() {},
+    restore() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    stroke() {
+      strokeCalls += 1;
+    },
+    fill() {
+      fillCalls += 1;
+    },
+  };
+  assert.doesNotThrow(() => fx.render(mockCtx), "2-pass render handles all 3 new bursts cleanly");
+  assert.ok(ops.length <= 2, `2-pass render switches composite op at most twice (got ${ops.length})`);
+  assert.ok(strokeCalls > 0 && fillCalls > 0, "renders both spark streaks and orb fireworks");
 
+  // 3. Mobile cap respected: spamming bursts stops emitting once maxParticles + allowance reached
+  const mobileFx = new ProtonLightningFX({ isMobile: true, maxParticles: 24 });
+  for (let i = 0; i < 6; i++) {
+    mobileFx.emitMeteorBurst(100 + i * 5, 100);
+    mobileFx.emitKrakenSplash(200 + i * 5, 200);
+    mobileFx.emitFestivalFirework(300 + i * 5, 300);
+    mobileFx.update(0.016);
+  }
+  const blocked =
+    !mobileFx.emitMeteorBurst(100, 100) &&
+    !mobileFx.emitKrakenSplash(200, 200) &&
+    !mobileFx.emitFestivalFirework(300, 300);
+  assert.equal(blocked, true, "All 3 burst methods respect mobile maxParticles cap");
+
+  // 4. Static wiring & cache bump checks
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const combatSrc = fs.readFileSync(path.resolve(process.cwd(), "js/combat.js"), "utf8");
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(mainSrc.includes("emitMeteorBurst(x, y)"), "castMeteor triggers emitMeteorBurst");
+  assert.ok(mainSrc.includes("emitFestivalFirework(this.altar.x, this.altar.y - 68)"), "Festival triggers emitFestivalFirework");
+  assert.ok(combatSrc.includes("emitKrakenSplash(this.shoreX, this.shoreY)"), "Kraken slam triggers emitKrakenSplash");
+  assert.ok(combatSrc.includes("emitKrakenSplash(this.waterX, this.waterY)"), "Kraken rise triggers emitKrakenSplash");
+  assert.ok(/js\/proton_lightning\.js\?v=20261217[c-z]/.test(htmlSrc), "index.html bumped proton_lightning.js");
+  assert.ok(/bw2pixel-cache-v(4[3-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v43+");
+});

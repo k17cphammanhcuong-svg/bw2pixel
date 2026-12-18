@@ -8430,6 +8430,9 @@
         if (item.rarity === "mythic" || item.rarity === "epic") {
           this.sfx.growUp();
           this.particles.spawnRing(enemy.x, enemy.y - 10, 125, rar.color);
+          if (item.rarity === "mythic" && this.protonLightning && typeof this.protonLightning.emitFestivalFirework === "function") {
+            this.protonLightning.emitFestivalFirework(drop.x, drop.y - 24);
+          }
         } else {
           this.sfx.pickup();
         }
@@ -8920,6 +8923,9 @@
       this.particles.spawnRuneCircle(x, y, { radius: 162, color: "#ff6b38", secondary: "#ffe27a", duration: 2.3, glyphs: 12, starPoints: 8, speed: 1.3 });
       this.particles.spawnRing(x, y, 180, "#ff7838");
       this.particles.spawnRing(x, y, 105, "#ffe27a");
+      if (this.protonLightning && typeof this.protonLightning.emitMeteorBurst === "function") {
+        this.protonLightning.emitMeteorBurst(x, y);
+      }
       for (let i = 0; i < 18; i++) {
         const ang = (i / 18) * Math.PI * 2;
         this.particles.spawn(x, y - 10, {
@@ -11229,6 +11235,10 @@
               sfx: this.sfx,
               onSpawnFeast: (fx, fy) => this.spawnResource("feast", fx, fy, true),
             });
+            this._prevFestivalTimer = this.village.festivalTimer || 0;
+            if (this.altar && this.protonLightning && typeof this.protonLightning.emitFestivalFirework === "function") {
+              this.protonLightning.emitFestivalFirework(this.altar.x, this.altar.y - 68);
+            }
             this.recordEndlessBounty("festival", 1);
             this.saveProgress();
             this.camera.focusOn(this.altar.x, this.altar.y - 12, Math.max(this.camera.fitZoom * 1.45, 0.72));
@@ -11241,6 +11251,10 @@
               sfx: this.sfx,
               onSpawnFeast: (fx, fy) => this.spawnResource("feast", fx, fy, true),
             });
+            this._prevFestivalTimer = this.village.festivalTimer || 0;
+            if (this.altar && this.protonLightning && typeof this.protonLightning.emitFestivalFirework === "function") {
+              this.protonLightning.emitFestivalFirework(this.altar.x, this.altar.y - 68);
+            }
             this.recordEndlessBounty("festival", 1);
             this.saveProgress();
             this.camera.focusOn(this.altar.x, this.altar.y - 12, Math.max(this.camera.fitZoom * 1.45, 0.72));
@@ -12141,6 +12155,9 @@
         const item = this.creature.equipment.createItem({ rarity: droppedRarity });
         if (item && LootDrop) {
           this.lootDrops.push(new LootDrop({ item, x: kraken.shoreX, y: kraken.shoreY }));
+          if (item.rarity === "mythic" && this.protonLightning && typeof this.protonLightning.emitFestivalFirework === "function") {
+            this.protonLightning.emitFestivalFirework(kraken.shoreX, kraken.shoreY - 24);
+          }
         }
       }
       // Kraken lớn (sizeScale >= 1.35) rớt 1–2 miếng "Thịt Kraken Phát Sáng" trên bãi cát!
@@ -13580,6 +13597,11 @@
         if (!this.lightningBolts[i].update(dt)) this.lightningBolts.splice(i, 1);
       }
       if (this.protonLightning) {
+        const curFestTimer = this.village ? this.village.festivalTimer || 0 : 0;
+        if (curFestTimer > 0 && !(this._prevFestivalTimer > 0) && this.altar && typeof this.protonLightning.emitFestivalFirework === "function") {
+          this.protonLightning.emitFestivalFirework(this.altar.x, this.altar.y - 68);
+        }
+        this._prevFestivalTimer = curFestTimer;
         this.protonLightning.update(dt);
         if (this.creature && this.creature.actionAnim) {
           const ak = this.creature.actionAnim.key;
