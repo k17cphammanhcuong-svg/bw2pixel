@@ -68,10 +68,18 @@
     }
     if (!ctx) return canvas;
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    if (colorKey === "cyan") {
-      g.addColorStop(0, "rgba(170, 248, 255, 0.85)");
-      g.addColorStop(0.45, "rgba(82, 200, 255, 0.32)");
+    if (colorKey === "cyan" || colorKey === "frost") {
+      g.addColorStop(0, "rgba(170, 248, 255, 0.88)");
+      g.addColorStop(0.45, "rgba(82, 200, 255, 0.34)");
       g.addColorStop(1, "rgba(60, 160, 255, 0)");
+    } else if (colorKey === "crimson") {
+      g.addColorStop(0, "rgba(255, 112, 138, 0.86)");
+      g.addColorStop(0.45, "rgba(232, 56, 94, 0.34)");
+      g.addColorStop(1, "rgba(180, 24, 58, 0)");
+    } else if (colorKey === "void") {
+      g.addColorStop(0, "rgba(216, 164, 255, 0.88)");
+      g.addColorStop(0.45, "rgba(148, 76, 236, 0.36)");
+      g.addColorStop(1, "rgba(96, 36, 178, 0)");
     } else {
       g.addColorStop(0, "rgba(255, 224, 130, 0.85)");
       g.addColorStop(0.45, "rgba(255, 168, 66, 0.35)");
@@ -482,6 +490,8 @@
       this.runeCircles = [];
       this.floaters = [];
       this.ambient = [];
+      this.iceShards = []; // Pool mảnh băng vỡ (tối đa 40)
+      this.groundDecals = []; // Pool vệt cháy / sương giá / lôi điện mặt đất (tối đa 24)
     }
 
     spawn(x, y, opts = {}) {
@@ -605,6 +615,40 @@
       });
     }
 
+    spawnIceShatter(x, y, count = 16) {
+      const n = Math.max(4, Math.min(24, Math.round(count || 16)));
+      for (let i = 0; i < n; i++) {
+        if (this.iceShards.length >= 40) this.iceShards.shift();
+        const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.4;
+        const spd = 95 + Math.random() * 145;
+        this.iceShards.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd * 0.65 - 75 - Math.random() * 55,
+          size: 4 + Math.random() * 5,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 14,
+          color: i % 3 === 0 ? "#ffffff" : i % 3 === 1 ? "#8cf4ff" : "#38bdf8",
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.8,
+        });
+      }
+    }
+
+    spawnGroundDecal(x, y, opts = {}) {
+      if (this.groundDecals.length >= 24) this.groundDecals.shift();
+      const duration = Math.max(0.5, Math.min(3.0, Number(opts.duration) || 1.35));
+      this.groundDecals.push({
+        x,
+        y,
+        kind: opts.kind || "scorch", // "scorch" | "frost" | "lightning"
+        radius: Math.max(24, Math.min(180, Number(opts.radius) || 72)),
+        life: duration,
+        maxLife: duration,
+      });
+    }
+
     spawnText(x, y, text, color = "#ffe27a", size = 26) {
       if (this.floaters.length >= 18) this.floaters.shift();
       let adjustedY = y;
@@ -685,6 +729,55 @@
         f.y -= 32 * dt;
         if (f.life <= 0) this.floaters.splice(i, 1);
       }
+
+      for (let i = this.iceShards.length - 1; i >= 0; i--) {
+        const sh = this.iceShards[i];
+        sh.life -= dt;
+        if (sh.life <= 0) {
+          this.iceShards.splice(i, 1);
+          continue;
+        }
+        sh.vy += 290 * dt;
+        sh.x += sh.vx * dt;
+        sh.y += sh.vy * dt;
+        sh.rot += sh.vrot * dt;
+      }
+
+      for (let i = this.groundDecals.length - 1; i >= 0; i--) {
+        const gd = this.groundDecals[i];
+        gd.life -= dt;
+        if (gd.life <= 0) this.groundDecals.splice(i, 1);
+      }
+    }
+
+    renderGroundDecals(ctx) {
+      if (!this.groundDecals || this.groundDecals.length === 0) return;
+      for (const gd of this.groundDecals) {
+        const ratio = Math.max(0, Math.min(1, gd.life / Math.max(0.05, gd.maxLife)));
+        const cx = Math.round(gd.x);
+        const cy = Math.round(gd.y);
+        const rx = Math.round(gd.radius);
+        const ry = Math.round(gd.radius * 0.52);
+        ctx.save();
+        if (gd.kind === "frost") {
+          ctx.fillStyle = `rgba(140, 240, 255, ${(ratio * 0.24).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(216, 252, 255, ${(ratio * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 2;
+        } else if (gd.kind === "lightning") {
+          ctx.fillStyle = `rgba(30, 56, 86, ${(ratio * 0.34).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(136, 232, 255, ${(ratio * 0.52).toFixed(3)})`;
+          ctx.lineWidth = 2;
+        } else {
+          ctx.fillStyle = `rgba(28, 16, 14, ${(ratio * 0.42).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(255, 134, 62, ${(ratio * 0.48).toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+        }
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     renderRuneCircles(ctx, elapsedTime = 0) {
@@ -748,6 +841,23 @@
         ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color;
         ctx.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+        ctx.restore();
+      }
+
+      for (const sh of this.iceShards) {
+        const alpha = Math.max(0, Math.min(1, sh.life / Math.max(0.05, sh.maxLife)));
+        ctx.save();
+        ctx.translate(Math.round(sh.x), Math.round(sh.y));
+        ctx.rotate(sh.rot);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = sh.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -sh.size);
+        ctx.lineTo(sh.size * 0.55, 0);
+        ctx.lineTo(0, sh.size);
+        ctx.lineTo(-sh.size * 0.55, 0);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
 
@@ -2904,6 +3014,42 @@
             ctx.fillRect(driftX + Math.floor(w * 0.35), bobY - 2, 4, 2);
           }
         }
+        // 4. 2 dải bọt sóng HD-2D vỗ nhẹ dọc bờ cát ngay trên bản đồ đảo chính (zero-alloc, 60 FPS mobile)
+        const coastRing = this._coastRing;
+        if (coastRing && coastRing.length > 0) {
+          const foamRGB =
+            evilRatio > 0.6
+              ? "186, 174, 184"
+              : sunsetF > 0.35
+                ? "255, 236, 206"
+                : nightF > 0.45
+                  ? "188, 226, 255"
+                  : "238, 253, 255";
+          const drawMapSurf = (phaseOffset, scale, ampPx, baseAlpha, lineW) => {
+            const wSin = Math.sin(time * 1.75 + phaseOffset);
+            const adv = (wSin + 1) * 0.5;
+            const alpha = baseAlpha * (0.24 + adv * 0.76) * (1 - nightF * 0.22);
+            const shift = wSin * ampPx;
+            ctx.save();
+            ctx.strokeStyle = `rgba(${foamRGB}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = lineW;
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            for (let i = 0; i <= coastRing.length; i++) {
+              const pt = coastRing[i % coastRing.length];
+              const wob = Math.sin(time * 2.1 + i * 0.45 + phaseOffset) * 2.2;
+              const px = Math.round((this.centerX + pt.cos * (this.radiusX * pt.wave * scale + shift + wob)) / 2) * 2;
+              const py = Math.round((this.centerY + pt.sin * (this.radiusY * pt.wave * scale + (shift + wob) * 0.62) + pt.southOff) / 2) * 2;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+          };
+          drawMapSurf(-1.45, 1.018, 6.2, 0.36, 2.4);
+          drawMapSurf(0, 0.996, 4.8, 0.62, 3.2);
+        }
         return;
       }
 
@@ -3661,22 +3807,26 @@
       const nightF = sunState ? sunState.nightFactor : 0;
       const sunsetF = sunState ? sunState.sunsetFactor : 0;
 
-      // 1. Tia nắng xuyên tán lá (Forest Sunbeams) trong Khu Rừng Tây vào Ban ngày / Hoàng hôn!
-      if (nightF < 0.45 && alignmentZone !== "evil") {
+      // 1. Tia nắng chéo HD-2D (Golden-Hour & Daylight Sunbeams) xuyên qua hòn đảo
+      if (nightF < 0.48 && alignmentZone !== "evil") {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const beamAlpha = (0.075 + sunsetF * 0.05) * (1 - nightF * 2);
-        const beamCol = sunsetF > 0.3 ? `rgba(255, 206, 118, ${beamAlpha.toFixed(3)})` : `rgba(255, 246, 190, ${beamAlpha.toFixed(3)})`;
-        for (let i = 0; i < 3; i++) {
-          const sway = Math.sin(time * 0.7 + i * 2.1) * 14;
-          const bx = this.centerX - 560 + i * 115 + sway;
-          const by = this.centerY - 220 + i * 65;
+        const beamAlpha = (0.07 + sunsetF * 0.075) * (1 - nightF * 1.9);
+        const beamCol =
+          sunsetF > 0.25
+            ? `rgba(255, 198, 108, ${beamAlpha.toFixed(3)})`
+            : `rgba(255, 246, 194, ${beamAlpha.toFixed(3)})`;
+        const rayCount = this._isMobile ? 3 : 4;
+        for (let i = 0; i < rayCount; i++) {
+          const sway = Math.sin(time * 0.65 + i * 1.9) * 16;
+          const bx = this.centerX - 580 + i * 240 + sway;
+          const by = this.centerY - 240 + (i % 2) * 75;
           ctx.fillStyle = beamCol;
           ctx.beginPath();
-          ctx.moveTo(bx, by - 90);
-          ctx.lineTo(bx + 42, by - 90);
-          ctx.lineTo(bx + 128, by + 135);
-          ctx.lineTo(bx + 76, by + 135);
+          ctx.moveTo(bx, by - 110);
+          ctx.lineTo(bx + 48, by - 110);
+          ctx.lineTo(bx + 156, by + 165);
+          ctx.lineTo(bx + 92, by + 165);
           ctx.closePath();
           ctx.fill();
         }
@@ -4114,6 +4264,7 @@
       this._saveFlashTimer = null;
       this._hasUsedTouch = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
       this.btnTimeCycle = document.getElementById("btnTimeCycle");
+      this.btnVisualQuality = document.getElementById("btnVisualQuality");
       this.btnMute = document.getElementById("btnMute");
       this.btnDebug = document.getElementById("btnDebug");
       this.btnRecords = document.getElementById("btnRecords");
@@ -4439,14 +4590,19 @@
 
       this.shakeTimer = 0;
       this.shakeMag = 0;
+      this.hitStopTimer = 0; // Nhịp dừng khung siêu ngắn (≤55ms) cho đòn phá giáp / hạ Đại Boss
       this.elapsed = 0;
       this.timeMode = "auto"; // "auto" | "day" | "sunset" | "night"
+      this.visualQuality = this._loadVisualQuality(); // "balanced" (60 FPS mobile) | "high" (HD-2D tối đa)
       this.dayClock = 24;
       this.fps = 60;
       this.lastTime = 0;
       this.showDebug = false;
       this.debugMode = false;
       this.ready = false;
+      if (global.BW2) {
+        global.BW2.triggerHitStop = (sec) => this.triggerHitStop(sec);
+      }
       this.touchMode = "hand"; // "hand" | "rain" | "lightning" | "shield" | "meteor"
       this.spellLockContinuous = false; // Mặc định niệm 1 lần tự trả về Bàn Tay (nháy đúp hoặc giữ Shift để khóa niệm liên tục)
       this._touchState = {
@@ -7221,10 +7377,11 @@
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
       }
 
-      for (let i = 0; i < list.length; i++) {
+      const stride = this.visualQuality === "balanced" && this.island && this.island._isMobile ? 2 : 1;
+      for (let i = 0; i < list.length; i += stride) {
         const p = list[i];
         if (season.id === "spring") {
-          ctx.fillStyle = p.tone === 0 ? "rgba(255, 209, 230, 0.78)" : "rgba(255, 255, 255, 0.72)";
+          ctx.fillStyle = p.tone === 0 ? "rgba(255, 209, 230, 0.82)" : "rgba(255, 255, 255, 0.74)";
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(Math.sin(p.phase) * 0.65 + 0.35);
@@ -7232,24 +7389,97 @@
           ctx.restore();
         } else if (season.id === "summer") {
           if (i % 2 === 1) continue; // Đốm nắng ấm thưa và dịu mắt
-          const alpha = 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(p.phase * 1.3));
+          const alpha = 0.22 + 0.26 * (0.5 + 0.5 * Math.sin(p.phase * 1.3));
           ctx.fillStyle = `rgba(255, 233, 168, ${alpha.toFixed(2)})`;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size * 0.75, 0, Math.PI * 2);
           ctx.fill();
         } else if (season.id === "autumn") {
-          ctx.fillStyle = p.tone === 0 ? "rgba(245, 158, 11, 0.8)" : "rgba(234, 88, 12, 0.76)";
+          ctx.fillStyle = p.tone === 0 ? "rgba(245, 158, 11, 0.84)" : "rgba(234, 88, 12, 0.8)";
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(Math.sin(p.phase * 1.2) * 0.9);
           ctx.fillRect(-p.size * 0.8, -p.size * 0.45, p.size * 1.6, p.size * 0.9);
           ctx.restore();
         } else {
-          ctx.fillStyle = p.tone === 0 ? "rgba(224, 242, 254, 0.82)" : "rgba(255, 255, 255, 0.74)";
+          ctx.fillStyle = p.tone === 0 ? "rgba(224, 242, 254, 0.84)" : "rgba(255, 255, 255, 0.76)";
           ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.size), Math.round(p.size));
         }
       }
+
+      // Khung viền khí quyển HD-2D dịu mắt theo mùa & độ sâu thị giác
+      if (this.visualQuality === "high" || season.id === "winter") {
+        const vig = ctx.createRadialGradient(
+          CANVAS_W * 0.5,
+          CANVAS_H * 0.5,
+          Math.min(CANVAS_W, CANVAS_H) * 0.38,
+          CANVAS_W * 0.5,
+          CANVAS_H * 0.5,
+          Math.max(CANVAS_W, CANVAS_H) * 0.74
+        );
+        vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vig.addColorStop(
+          1,
+          season.id === "winter"
+            ? "rgba(110, 188, 240, 0.16)"
+            : season.id === "autumn"
+              ? "rgba(44, 22, 10, 0.2)"
+              : "rgba(6, 14, 24, 0.22)"
+        );
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      }
       ctx.restore();
+    }
+
+    _loadVisualQuality() {
+      try {
+        const saved = typeof localStorage !== "undefined" ? localStorage.getItem("bw2_visual_quality_v1") : null;
+        if (saved === "balanced" || saved === "high") return saved;
+      } catch (_) {}
+      const isTouchLike =
+        typeof window !== "undefined" &&
+        ((typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
+          (window.innerWidth > 0 && window.innerWidth <= 820));
+      return isTouchLike ? "balanced" : "high";
+    }
+
+    setVisualQuality(mode) {
+      const next = mode === "high" ? "high" : "balanced";
+      this.visualQuality = next;
+      try {
+        if (typeof localStorage !== "undefined") localStorage.setItem("bw2_visual_quality_v1", next);
+      } catch (_) {}
+      if (this.island) {
+        this.island._isMobile = next === "balanced";
+      }
+      if (this.btnVisualQuality) {
+        this.btnVisualQuality.textContent = next === "high" ? "✨ Đồ họa: HD-2D Tối Đa" : "✨ Đồ họa: Cân Bằng 60 FPS";
+      }
+      return next;
+    }
+
+    toggleVisualQuality() {
+      const next = this.setVisualQuality(this.visualQuality === "high" ? "balanced" : "high");
+      if (this.sfx && typeof this.sfx.blueprint === "function") this.sfx.blueprint();
+      if (this.particles && typeof this.particles.spawnText === "function") {
+        const cx = this.camera ? this.camera.cx : WORLD_W * 0.5;
+        const cy = this.camera ? this.camera.cy - 36 : WORLD_H * 0.5;
+        this.particles.spawnText(
+          cx,
+          cy,
+          next === "high" ? "✨ ĐỒ HỌA: HD-2D TỐI ĐA" : "⚡ ĐỒ HỌA: CÂN BẰNG 60 FPS",
+          next === "high" ? "#ffe27a" : "#7cf5ff",
+          24
+        );
+      }
+      return next;
+    }
+
+    triggerHitStop(durationSec = 0.045) {
+      const clamped = Math.max(0, Math.min(0.055, Number(durationSec) || 0));
+      if (clamped > this.hitStopTimer) this.hitStopTimer = clamped;
+      return this.hitStopTimer;
     }
 
     /* ========================================================================
@@ -8391,8 +8621,13 @@
           }
         }
         if (this.sfx) this.sfx.growUp();
+        this.triggerHitStop(0.052);
+        this.skyFlash = Math.max(this.skyFlash || 0, 0.28);
         if (this.particles) {
           this.particles.spawnRing(enemy.x, enemy.y - 12, 200, mBoss ? mBoss.tint : "#ffe27a");
+          if (enemy.milestoneBossId === "abyssal_leviathan" && typeof this.particles.spawnIceShatter === "function") {
+            this.particles.spawnIceShatter(enemy.x, enemy.y - 48, 20);
+          }
           this.particles.spawnText(
             enemy.x,
             enemy.y - 84,
@@ -8668,6 +8903,9 @@
         starPoints: 8,
         speed: 1.4,
       });
+      if (typeof this.particles.spawnGroundDecal === "function") {
+        this.particles.spawnGroundDecal(x, y, { kind: "lightning", radius: hasSuperconductTarget ? 92 : 74, duration: 1.25 });
+      }
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
 
       let extraEvil = 0;
@@ -8944,6 +9182,9 @@
       this.triggerShake(13, 0.42);
       this.sfx.thunder();
       if (this.island.isOnLand(x, y)) this.island.addScorch(x, y);
+      if (this.particles && typeof this.particles.spawnGroundDecal === "function") {
+        this.particles.spawnGroundDecal(x, y, { kind: "scorch", radius: 132, duration: 1.65 });
+      }
 
       const power = this.getDivineSpellPower();
       const baseMeteorDmg = Math.round(180 * power);
@@ -11224,6 +11465,22 @@
       };
       if (this.btnTimeCycle) {
         this.btnTimeCycle.addEventListener("click", cycleTimeMode);
+      }
+
+      if (this.btnVisualQuality) {
+        const syncQualityBtn = () => {
+          const isHigh = this.visualQuality === "high";
+          setSettingsBtnLabel(
+            this.btnVisualQuality,
+            isHigh ? "✨ Đồ họa: HD-2D Tối Đa" : "✨ Đồ họa: Cân Bằng 60 FPS"
+          );
+          this.btnVisualQuality.classList.toggle("is-active", isHigh);
+        };
+        syncQualityBtn();
+        this.btnVisualQuality.addEventListener("click", () => {
+          this.toggleVisualQuality();
+          syncQualityBtn();
+        });
       }
 
       const toggleMuteSound = () => {
@@ -13634,6 +13891,11 @@
         this.shakeTimer = Math.max(0, this.shakeTimer - dt);
         if (this.shakeTimer === 0) this.shakeMag = 0;
       }
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        if (!isSubstep) this.camera.update(dt);
+        return;
+      }
 
       if (!isSubstep) this.camera.update(dt);
       const evilRatio = this.creature.getEvilTerrainRatio();
@@ -14748,6 +15010,9 @@
       if (this.ready) this.creature.renderFootprints(ctx);
       this.renderBeachEcosystem(ctx);
       if (this.kraken && this.kraken.alive) this.kraken.render(ctx, this.creature, this.assets);
+      if (this.particles && typeof this.particles.renderGroundDecals === "function") {
+        this.particles.renderGroundDecals(ctx);
+      }
       this.particles.renderRuneCircles(ctx, this.elapsed);
       this.waves.renderWarningBeacon(ctx, this.elapsed);
       this.renderRivalDuelArena(ctx);
@@ -14984,6 +15249,52 @@
         ctx.restore();
       }
 
+      // Hào quang phát sáng HD-2D cho 3 Đại Boss Mốc 10 & Trang bị Thần Thoại rơi trên đất (1 pass cached glow)
+      const activeEnemiesForGlow = this.waves ? this.waves.getAliveEnemies() : [];
+      if (activeEnemiesForGlow.length > 0 || (this.lootDrops && this.lootDrops.length > 0)) {
+        const tNowG = this.elapsed || 0;
+        let hasGlowDraw = false;
+        for (const e of activeEnemiesForGlow) {
+          if (!e || !e.alive || !e.milestoneBossId) continue;
+          if (!hasGlowDraw) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            hasGlowDraw = true;
+          }
+          const gKey =
+            e.milestoneBossId === "abyssal_leviathan"
+              ? "frost"
+              : e.milestoneBossId === "void_archmage"
+                ? "void"
+                : "crimson";
+          const spr = getGlowSprite(gKey);
+          if (spr) {
+            const rad = Math.round((e.drawHeight || 180) * (0.68 + 0.06 * Math.sin(tNowG * 3.8)));
+            ctx.globalAlpha = 0.34 + nightFNow * 0.28;
+            ctx.drawImage(spr, Math.round(e.x - rad), Math.round(e.y - e.z - (e.drawHeight || 180) * 0.48 - rad), rad * 2, rad * 2);
+          }
+        }
+        if (this.lootDrops) {
+          const warmSprLoot = getGlowSprite("warm");
+          const voidSprLoot = getGlowSprite("void");
+          for (const drop of this.lootDrops) {
+            if (!drop || !drop.alive || !drop.item || (drop.item.rarity !== "mythic" && drop.item.rarity !== "legendary")) continue;
+            if (!hasGlowDraw) {
+              ctx.save();
+              ctx.globalCompositeOperation = "lighter";
+              hasGlowDraw = true;
+            }
+            const sprL = drop.item.rarity === "mythic" ? voidSprLoot : warmSprLoot;
+            if (sprL) {
+              const radL = 42 + Math.round(Math.sin(tNowG * 5 + drop.x) * 5);
+              ctx.globalAlpha = 0.42 + nightFNow * 0.24;
+              ctx.drawImage(sprL, Math.round(drop.x - radL), Math.round(drop.y - 16 - radL), radL * 2, radL * 2);
+            }
+          }
+        }
+        if (hasGlowDraw) ctx.restore();
+      }
+
       // Tia năng lượng hồi máu từ Đài Chiến Thần nối sang Sói Thần
       if (this.shrineHealBeams.length > 0) {
         ctx.save();
@@ -15103,25 +15414,39 @@
       ctx.fillStyle = waveColor;
       ctx.fillText(waveLabel, wx + 9, waveY + 17);
 
-      // Thanh HP Boss Hải Quái Cự Thú khi Boss đang trên đảo
+      // Thanh HP Boss Hải Quái / Đại Boss Mốc 10 khi Boss đang trên đảo (hiện tên, màu riêng & thanh Giáp Băng)
       const boss = this.waves.getActiveBoss();
       if (boss) {
-        const bw = Math.min(320, Math.max(210, maxRight - 28));
+        const mBossMap = (global.BW2 && global.BW2.MILESTONE_BOSSES) || {};
+        const mBoss = boss.milestoneBossId ? mBossMap[boss.milestoneBossId] : null;
+        const accentCol = mBoss ? mBoss.tint : "#ff4275";
+        const hasIce = (boss.iceShieldHp || 0) > 0 && (boss.iceShieldTimer || 0) > 0;
+        const bw = Math.min(350, Math.max(220, maxRight - 28));
+        const bh = hasIce ? 46 : 36;
         const bx = Math.round(Math.min(maxRight - bw, Math.max(14, (maxRight - bw) / 2)));
         const by = waveY + 32;
         const ratio = Math.max(0, boss.hp / Math.max(1, boss.maxHp));
-        ctx.fillStyle = "rgba(20, 10, 18, 0.92)";
-        ctx.fillRect(bx, by, bw, 34);
-        ctx.strokeStyle = "#ff4275";
+        ctx.fillStyle = "rgba(14, 18, 26, 0.93)";
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = accentCol;
         ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, bw, 34);
+        ctx.strokeRect(bx, by, bw, bh);
         ctx.font = '700 12.5px "Be Vietnam Pro", sans-serif';
-        ctx.fillStyle = "#ff94b2";
-        ctx.fillText(`👹 BOSS: HẢI QUÁI CỰ THÚ (${boss.hp}/${boss.maxHp})`, bx + 10, by + 16);
+        ctx.fillStyle = mBoss ? accentCol : "#ff94b2";
+        const bossTitle = mBoss ? `👑 ${mBoss.name}` : "👹 BOSS: HẢI QUÁI CỰ THÚ";
+        ctx.fillText(`${bossTitle} (${boss.hp}/${boss.maxHp})`, bx + 10, by + 16);
         ctx.fillStyle = "#120810";
         ctx.fillRect(bx + 8, by + 22, bw - 16, 8);
-        ctx.fillStyle = "#ff3b6b";
+        ctx.fillStyle = accentCol;
         ctx.fillRect(bx + 8, by + 22, Math.round((bw - 16) * ratio), 8);
+        if (hasIce) {
+          const iceMax = Math.max(1, Math.round(boss.maxHp * 0.18));
+          const iceRatio = Math.max(0, Math.min(1, boss.iceShieldHp / iceMax));
+          ctx.fillStyle = "#0a1c2a";
+          ctx.fillRect(bx + 8, by + 33, bw - 16, 6);
+          ctx.fillStyle = "#7cf5ff";
+          ctx.fillRect(bx + 8, by + 33, Math.round((bw - 16) * iceRatio), 6);
+        }
       }
 
       // Dải thông tin gọn 1 dòng (Zoom + Phép Sói) góc trên trái, không che bản đồ đảo

@@ -6812,6 +6812,112 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   border-color: #ffe27a !important;
 }
 
+/* ==================== HD-2D HUD & MODAL CARD POLISH ==================== */
+.hud-top-bar {
+  background-color: rgba(16, 25, 32, 0.92);
+  border-color: rgba(196, 159, 98, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 198, 0.26),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 6px 20px rgba(0, 0, 0, 0.48);
+}
+
+.empire-strip {
+  background: rgba(11, 18, 24, 0.88);
+  border-color: rgba(227, 193, 122, 0.28);
+}
+
+.res-val,
+.record-stat-val,
+.wave-badge,
+.hud-num,
+.mini-meter-val {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes hd2dModalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.overlay-panel:not(.hidden) > .records-card,
+.overlay-panel:not(.hidden) > .victory-card,
+.overlay-panel:not(.hidden) > .oracle-modal,
+.overlay-panel:not(.hidden) > .blessing-draft-card,
+.overlay-panel:not(.hidden) > .save-choice-card {
+  animation: hd2dModalEnter 175ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.blessing-card,
+.endless-challenge-card,
+.record-stat-box,
+.records-arch-item,
+.eq-item-card {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, border-color 160ms ease;
+}
+
+.blessing-card:hover,
+.endless-challenge-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--bronze-bright);
+}
+
+.blessing-card:active,
+.endless-challenge-card:active,
+.mythic-btn:active {
+  transform: scale(0.98);
+}
+
+.records-card {
+  border-color: rgba(227, 193, 122, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 212, 0.24),
+    0 18px 44px rgba(0, 0, 0, 0.72);
+}
+
+.record-stat-box {
+  background: linear-gradient(180deg, rgba(24, 37, 47, 0.92), rgba(14, 23, 30, 0.96));
+  border: 1px solid rgba(227, 193, 122, 0.24);
+}
+
+.settings-item {
+  min-height: 40px;
+  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+@media (pointer: coarse) {
+  .settings-item,
+  .records-close-btn,
+  .victory-btn {
+    min-height: 44px;
+  }
+  .hud-top-bar {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-panel:not(.hidden) > .records-card,
+  .overlay-panel:not(.hidden) > .victory-card,
+  .overlay-panel:not(.hidden) > .oracle-modal,
+  .overlay-panel:not(.hidden) > .blessing-draft-card,
+  .overlay-panel:not(.hidden) > .save-choice-card {
+    animation: none;
+  }
+  .blessing-card,
+  .endless-challenge-card,
+  .mythic-btn {
+    transition: none;
+  }
+}
+
 
 
 

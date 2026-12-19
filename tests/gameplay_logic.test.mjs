@@ -4763,7 +4763,7 @@ test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifie
   assert.ok(uiHudSrc.includes("activeModifier") && uiHudSrc.includes("combatTacticsText"), "ui_hud.js displays activeModifier in combatTacticsText");
   assert.ok(htmlSrc.includes('id="btnGameSpeed"'), "index.html includes #btnGameSpeed top bar toggle");
   assert.ok(cssSrc.includes("#btnGameSpeed.is-active"), "style.css styles #btnGameSpeed.is-active");
-  assert.ok(htmlSrc.includes("style.css?v=23"), "index.html bumped style.css to v=23");
+  assert.ok(/style\.css\?v=(2[3-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped style.css to v=23+");
   assert.ok(/js\/combat\.js\?v=(2[3-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=23+");
   assert.ok(/js\/creature\.js\?v=(2[7-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=27+");
   assert.ok(/js\/ui_hud\.js\?v=([4-9]|\d{2,})/.test(htmlSrc), "index.html bumped ui_hud.js to v=4+");
@@ -5341,6 +5341,96 @@ test("64) 10-Wave Milestone Bosses: wave mapping, Abyssal Leviathan ice shield 4
   assert.deepEqual(loaded.milestoneWaves, [], "Legacy records default milestoneWaves to []");
   assert.deepEqual(loaded.milestoneBadges, [], "Legacy records default milestoneBadges to []");
 });
+
+test("HD-2D Visual Upgrade: 6 Hi-Bit enemy/boss sprites + procedural fallback + Ice Shield shatter VFX/hit-stop + quality toggle", () => {
+  const sb = loadBrowserScripts(["js/assets.js", "js/entities.js", "js/combat.js"]);
+  const { Enemy, ENEMY_ASSET_KEYS, ASSET_MANIFEST } = sb.BW2;
+
+  // 1. All 6 Hi-Bit transparent enemy/boss PNGs exist on disk & are registered in ASSET_MANIFEST
+  const expectedFiles = [
+    ["enemy_raider", "assets/enemies/enemy_raider.png"],
+    ["enemy_brute", "assets/enemies/enemy_brute.png"],
+    ["enemy_boss", "assets/enemies/enemy_boss.png"],
+    ["boss_dread_admiral", "assets/enemies/boss_dread_admiral.png"],
+    ["boss_abyssal_leviathan", "assets/enemies/boss_abyssal_leviathan.png"],
+    ["boss_void_archmage", "assets/enemies/boss_void_archmage.png"],
+  ];
+  for (const [key, relPath] of expectedFiles) {
+    assert.ok(ASSET_MANIFEST && typeof ASSET_MANIFEST[key] === "string", `ASSET_MANIFEST includes ${key}`);
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), relPath)), `Sprite file exists on disk: ${relPath}`);
+  }
+  assert.equal(ENEMY_ASSET_KEYS.dread_admiral, "boss_dread_admiral");
+  assert.equal(ENEMY_ASSET_KEYS.abyssal_leviathan, "boss_abyssal_leviathan");
+  assert.equal(ENEMY_ASSET_KEYS.void_archmage, "boss_void_archmage");
+
+  // 2. Enemy.getEnemyAssetKey & getRenderSprite use Hi-Bit sprite when loaded, fallback cleanly when missing
+  const fallbackSprite = { canvas: { width: 32, height: 32 }, bbox: { x: 0, y: 0, w: 32, h: 32 } };
+  const hiSprite = { canvas: { width: 256, height: 256 }, bbox: { x: 0, y: 0, w: 256, h: 256 } };
+  const admiral = new Enemy({
+    kind: "boss",
+    milestoneBossId: "dread_admiral",
+    x: 400,
+    y: 400,
+    sprites: { boss: fallbackSprite },
+  });
+  assert.equal(admiral.getEnemyAssetKey(), "boss_dread_admiral");
+  assert.equal(
+    admiral.getRenderSprite({ get: (k) => (k === "boss_dread_admiral" ? hiSprite : null) }),
+    hiSprite,
+    "Milestone Boss resolves bespoke Hi-Bit sprite when loaded"
+  );
+  assert.equal(
+    admiral.getRenderSprite({ get: () => null }),
+    fallbackSprite,
+    "Milestone Boss gracefully falls back to procedural sprite when offline"
+  );
+
+  // 3. Ice Shield shatter invokes spawnIceShatter, frost ground decal, and micro hit-stop (<= 55ms)
+  const levi = new Enemy({
+    kind: "boss",
+    milestoneBossId: "abyssal_leviathan",
+    x: 500,
+    y: 500,
+    maxHp: 2000,
+    sprites: { boss: fallbackSprite },
+    hasLanded: true,
+  });
+  levi.iceShieldHp = 120;
+  levi.iceShieldTimer = 6.0;
+  let shatterCalls = 0;
+  let frostDecalCalls = 0;
+  let hitStopSec = 0;
+  const mockParticles = {
+    spawn() {},
+    spawnBurst() {},
+    spawnRing() {},
+    spawnText() {},
+    spawnIceShatter() {
+      shatterCalls++;
+    },
+    spawnGroundDecal(_x, _y, opts) {
+      if (opts && opts.kind === "frost") frostDecalCalls++;
+    },
+  };
+  levi.takeDamage(100, {
+    source: "lightning",
+    particles: mockParticles,
+    onHitStop: (sec) => {
+      hitStopSec = sec;
+    },
+  });
+  assert.equal(levi.iceShieldHp, 0, "Lightning breaks remaining 120 Ice Shield");
+  assert.equal(shatterCalls, 1, "Ice Shield break triggers spawnIceShatter VFX");
+  assert.equal(frostDecalCalls, 1, "Ice Shield break leaves frost ground decal");
+  assert.ok(hitStopSec > 0 && hitStopSec <= 0.055, `Micro hit-stop clamped <= 55ms (got ${hitStopSec})`);
+
+  // 4. Settings UI toggle & SW cache version updated
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(html.includes('id="btnVisualQuality"'), "index.html exposes HD-2D visual quality toggle");
+  assert.ok(/bw2pixel-cache-v(4[7-9]|[5-9]\d)/.test(sw), "sw.js cache version bumped to v47+");
+});
+
 
 
 

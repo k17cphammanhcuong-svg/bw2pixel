@@ -935,6 +935,15 @@
 
   const MILESTONE_BOSS_ORDER = ["dread_admiral", "abyssal_leviathan", "void_archmage"];
 
+  const ENEMY_ASSET_KEYS = Object.freeze({
+    dread_admiral: "boss_dread_admiral",
+    abyssal_leviathan: "boss_abyssal_leviathan",
+    void_archmage: "boss_void_archmage",
+    raider: "enemy_raider",
+    brute: "enemy_brute",
+    boss: "enemy_boss",
+  });
+
   function getMilestoneBossForWave(w) {
     const waveNum = Math.floor(Number(w) || 0);
     if (waveNum < 20 || waveNum % 10 !== 0) return null;
@@ -1047,6 +1056,22 @@
 
     isBossLike() {
       return this.kind === "boss" || this.isRivalBeast || Boolean(this.milestoneBossId);
+    }
+
+    getEnemyAssetKey() {
+      if (this.milestoneBossId && ENEMY_ASSET_KEYS[this.milestoneBossId]) {
+        return ENEMY_ASSET_KEYS[this.milestoneBossId];
+      }
+      return ENEMY_ASSET_KEYS[this.kind] || null;
+    }
+
+    getRenderSprite(assets) {
+      const key = this.getEnemyAssetKey();
+      if (key && assets && typeof assets.get === "function") {
+        const hi = assets.get(key);
+        if (hi && hi.canvas) return hi;
+      }
+      return super.getRenderSprite(assets);
     }
 
     releaseKidnappedVillager(opts = {}) {
@@ -1266,8 +1291,21 @@
           this.iceShieldHp = 0;
           this.iceShieldTimer = 0;
           if (particles) {
-            particles.spawnRing(this.x, this.y - 16, 135, "#7cf5ff");
+            particles.spawnRing(this.x, this.y - 16, 145, "#7cf5ff");
+            if (typeof particles.spawnIceShatter === "function") {
+              particles.spawnIceShatter(this.x, this.y - this.z - this.drawHeight * 0.45, 18);
+            } else if (typeof particles.spawnBurst === "function") {
+              particles.spawnBurst(this.x, this.y - this.z - this.drawHeight * 0.45, 16, ["#dffcff", "#7cf5ff", "#38b6ff"], 135);
+            }
+            if (typeof particles.spawnGroundDecal === "function") {
+              particles.spawnGroundDecal(this.x, this.y, { kind: "frost", radius: 96, duration: 1.5 });
+            }
             particles.spawnText(this.x, this.y - this.drawHeight - 28, "💥 VỠ GIÁP BĂNG!", "#7cf5ff", 24);
+          }
+          if (typeof opts.onHitStop === "function") {
+            opts.onHitStop(0.048);
+          } else if (global.BW2 && typeof global.BW2.triggerHitStop === "function") {
+            global.BW2.triggerHitStop(0.048);
           }
           effAmount = overflow;
         } else {
@@ -2726,23 +2764,31 @@
         ctx.fill();
         ctx.restore();
 
-        // Hào quang viền màu Đại Boss Mốc 10 Đợt quanh thân
+        // Hào quang nền & ấn ký HD-2D đặc trưng của 3 Đại Boss Mốc 10 Đợt
         if (mBossMeta) {
           ctx.save();
+          const cxB = Math.round(this.x);
+          const cyB = Math.round(this.y - 3);
+          const rxB = Math.round(this.drawHeight * 0.56);
+          const ryB = Math.round(rxB * 0.44);
+          const rotPulse = this.animTime * 1.4;
           ctx.strokeStyle = mBossMeta.tint;
-          ctx.globalAlpha = 0.78 + Math.sin(this.animTime * 5) * 0.16;
-          ctx.lineWidth = 3.2;
+          ctx.globalAlpha = 0.62 + Math.sin(this.animTime * 4.5) * 0.16;
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([10, 6]);
+          ctx.lineDashOffset = -this.animTime * 28;
           ctx.beginPath();
-          ctx.ellipse(
-            Math.round(this.x),
-            Math.round(this.y - this.z - this.drawHeight * 0.48),
-            Math.round(this.drawHeight * 0.44),
-            Math.round(this.drawHeight * 0.52),
-            0,
-            0,
-            Math.PI * 2
-          );
+          ctx.ellipse(cxB, cyB, rxB, ryB, 0, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.setLineDash([]);
+          // 4 điểm sáng xoay quanh ấn ký chân Đại Boss
+          ctx.fillStyle = "#ffffff";
+          for (let k = 0; k < 4; k++) {
+            const a = rotPulse + (Math.PI * 0.5) * k;
+            const gx = Math.round(cxB + Math.cos(a) * rxB);
+            const gy = Math.round(cyB + Math.sin(a) * ryB);
+            ctx.fillRect(gx - 2, gy - 2, 4, 4);
+          }
           ctx.restore();
         }
       }
@@ -2849,11 +2895,17 @@
         ctx.quadraticCurveTo(px + 22, wingY - 8, px + 30, wingY + flap * 5);
         ctx.stroke();
 
-        if (this.hitFlash > 0) {
-          ctx.filter = "brightness(2.3) saturate(1.5)";
-        }
         super.render(ctx, assets, showDebug);
-        ctx.filter = "none";
+        if (this.hitFlash > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.min(0.62, (this.hitFlash / 0.22) * 0.62);
+          ctx.fillStyle = "#fff4d6";
+          ctx.beginPath();
+          ctx.ellipse(px, flyY - Math.round(this.drawHeight * 0.48), Math.round(this.drawHeight * 0.34), Math.round(this.drawHeight * 0.34), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         // Vẽ nhãn cảnh báo khi đang quắp dân
         if (this.carryingVillager && this.carryingVillager.alive) {
@@ -2869,10 +2921,18 @@
         ctx.restore();
       } else {
         ctx.save();
-        if (this.hitFlash > 0) {
-          ctx.filter = "brightness(2.3) saturate(1.5)";
-        }
         super.render(ctx, assets, showDebug);
+        if (this.hitFlash > 0) {
+          const flashRatio = Math.min(1, this.hitFlash / 0.22);
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = flashRatio * 0.52;
+          ctx.fillStyle = "#fff5dc";
+          const rxF = Math.max(12, Math.round(this.drawHeight * 0.36));
+          const ryF = Math.max(14, Math.round(this.drawHeight * 0.42));
+          ctx.beginPath();
+          ctx.ellipse(Math.round(this.x), Math.round(this.y - this.z - this.drawHeight * 0.48), rxF, ryF, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -3069,13 +3129,17 @@
         ctx.restore();
       }
 
-      // Vòng khiên lục giác băng xanh sáng (#7cf5ff) của Cự Thú Băng Hải khi có Giáp Băng
+      // Khiên lăng kính tinh thể băng 2 tầng HD-2D (#7cf5ff) của Cự Thú Băng Hải khi có Giáp Băng
       if (this.iceShieldHp > 0 && this.iceShieldTimer > 0) {
         ctx.save();
         const cxI = Math.round(this.x);
         const cyI = Math.round(this.y - this.z - this.drawHeight * 0.48);
-        const rxI = Math.max(62, Math.round(this.drawHeight * 0.46));
-        const ryI = Math.max(54, Math.round(this.drawHeight * 0.42));
+        const pulseI = 1 + Math.sin(this.animTime * 6.2) * 0.035;
+        const rxI = Math.round(Math.max(66, this.drawHeight * 0.48) * pulseI);
+        const ryI = Math.round(Math.max(58, this.drawHeight * 0.44) * pulseI);
+        const rotInner = this.animTime * 0.55;
+
+        // Lớp nền lục giác băng trong suốt + viền sáng tinh thể
         ctx.beginPath();
         for (let i = 0; i < 6; i++) {
           const ang = (Math.PI / 3) * i - Math.PI / 6;
@@ -3085,11 +3149,43 @@
           else ctx.lineTo(vx, vy);
         }
         ctx.closePath();
-        ctx.fillStyle = "rgba(124, 245, 255, 0.16)";
+        ctx.fillStyle = "rgba(108, 230, 255, 0.16)";
         ctx.fill();
         ctx.strokeStyle = "#7cf5ff";
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = 3.2;
         ctx.stroke();
+
+        // Lớp lăng kính xoay bên trong + ánh tinh thể 6 đỉnh
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i + rotInner;
+          const vx = cxI + Math.cos(ang) * (rxI * 0.82);
+          const vy = cyI + Math.sin(ang) * (ryI * 0.82);
+          if (i === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = "rgba(220, 252, 255, 0.58)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = "#e6fcff";
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i - Math.PI / 6;
+          const vx = Math.round(cxI + Math.cos(ang) * rxI);
+          const vy = Math.round(cyI + Math.sin(ang) * ryI);
+          ctx.fillRect(vx - 3, vy - 3, 6, 6);
+        }
+
+        // Nhãn số giáp băng rõ ràng (non-hue-only affordance)
+        ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "rgba(6, 20, 34, 0.94)";
+        ctx.lineWidth = 3.2;
+        const shLbl = `❄ GIÁP BĂNG ${Math.round(this.iceShieldHp)} · DÙNG SÉT ×2`;
+        ctx.strokeText(shLbl, cxI, cyI - ryI - 8);
+        ctx.fillStyle = "#b8f7ff";
+        ctx.fillText(shLbl, cxI, cyI - ryI - 8);
         ctx.restore();
       }
 
@@ -5697,6 +5793,7 @@
   global.BW2.WAVE_MODIFIERS = WAVE_MODIFIERS;
   global.BW2.ENDLESS_CHALLENGES = ENDLESS_CHALLENGES;
   global.BW2.MILESTONE_BOSSES = MILESTONE_BOSSES;
+  global.BW2.ENEMY_ASSET_KEYS = ENEMY_ASSET_KEYS;
   global.BW2.getMilestoneBossForWave = getMilestoneBossForWave;
   global.BW2.RIVAL_BEAST_KINDS = RIVAL_BEAST_KINDS;
   global.BW2.RIVAL_BEAST_META = RIVAL_BEAST_META;

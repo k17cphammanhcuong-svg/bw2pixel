@@ -26,7 +26,7 @@
   />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c2b3f'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%231b6b84'/%3E%3Cpath d='M9 19c1-5 5-8 7-11 2 3 6 6 7 11-3 3-11 3-14 0z' fill='%2378d97c'/%3E%3Cpath d='M13 13l3-4 3 4-1.5 2h-3z' fill='%23f5e6c4'/%3E%3Ccircle cx='14.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3Ccircle cx='17.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=23" />
+  <link rel="stylesheet" href="style.css?v=24" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -462,6 +462,10 @@
               <button id="btnTimeCycle" class="settings-item" type="button" role="menuitem" title="Đổi thời gian: Tự động / Ngày / Hoàng hôn / Đêm (T)">
                 <span class="settings-item-label">☀ Tự động</span>
                 <kbd class="keycap">T</kbd>
+              </button>
+              <button id="btnVisualQuality" class="settings-item" type="button" role="menuitem" title="Đổi chế độ đồ họa HD-2D: Cân Bằng (60 FPS Mobile) hoặc Tối Đa">
+                <span class="settings-item-label">✨ Đồ họa: HD-2D</span>
+                <span class="settings-item-meta">60 FPS</span>
               </button>
               <button id="btnMute" class="settings-item" type="button" role="menuitem" title="Bật / Tắt âm thanh 8-bit (M)">
                 <span class="settings-item-label">Âm: Bật</span>
@@ -1240,18 +1244,18 @@
     window.zzfx = zzfx;
     window.ZZFX = ZZFX;
   </script>
-  <script src="js/assets.js?v=10"></script>
+  <script src="js/assets.js?v=11"></script>
   <script src="js/village.js?v=20"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=16"></script>
   <script src="js/equipment.js?v=20261216c"></script>
-  <script src="js/combat.js?v=29"></script>
+  <script src="js/combat.js?v=30"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
   <script src="js/creature.js?v=30"></script>
   <script src="js/save_system.js?v=4"></script>
   <script src="js/ui_hud.js?v=7"></script>
   <script src="js/tutorial.js?v=1"></script>
-  <script src="js/main.js?v=49"></script>
+  <script src="js/main.js?v=50"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

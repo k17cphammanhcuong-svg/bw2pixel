@@ -31,6 +31,12 @@
     island_market: "assets/island/market.png",
     island_school: "assets/island/school.png",
     kraken: "assets/kraken.webp?v=1",
+    enemy_raider: "assets/enemies/enemy_raider.png?v=1",
+    enemy_brute: "assets/enemies/enemy_brute.png?v=1",
+    enemy_boss: "assets/enemies/enemy_boss.png?v=1",
+    boss_dread_admiral: "assets/enemies/boss_dread_admiral.png?v=1",
+    boss_abyssal_leviathan: "assets/enemies/boss_abyssal_leviathan.png?v=1",
+    boss_void_archmage: "assets/enemies/boss_void_archmage.png?v=1",
   };
 
   const ISLAND_EVIL_KEYS = [
@@ -275,6 +281,7 @@
 
     _processLoadedSprite(key, img, tolerance = 30) {
       if (!img) return null;
+      const isPreTrimmedRgba = key.startsWith("enemy_") || key.startsWith("boss_");
       const isRawImage =
         key === "island_map" ||
         key === "kraken" ||
@@ -282,12 +289,22 @@
         key.includes("wolf_good_master") ||
         key.includes("master") ||
         key.includes("spritesheet");
-      const processed = isRawImage
+      const rawW = img.naturalWidth || img.width;
+      const rawH = img.naturalHeight || img.height;
+      const processed = isPreTrimmedRgba
         ? {
             canvas: img,
             image: img,
-            width: img.naturalWidth || img.width,
-            height: img.naturalHeight || img.height,
+            width: rawW,
+            height: rawH,
+            bbox: { x: 0, y: 0, w: rawW, h: rawH },
+          }
+        : isRawImage
+        ? {
+            canvas: img,
+            image: img,
+            width: rawW,
+            height: rawH,
           }
         : removeBackground(img, tolerance, false);
       if (!processed || !isDrawableReady(processed.canvas)) return null;
