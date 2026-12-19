@@ -289,30 +289,25 @@
 
     _processLoadedSprite(key, img, tolerance = 30) {
       if (!img) return null;
-      const isPreTrimmedRgba = key.startsWith("enemy_") || key.startsWith("boss_") || key.startsWith("rival_");
       const isRawImage =
         key === "island_map" ||
         key === "kraken" ||
+        key.startsWith("enemy_") ||
+        key.startsWith("boss_") ||
+        key.startsWith("rival_") ||
         key.includes("snow_wolf") ||
         key.includes("wolf_good_master") ||
         key.includes("master") ||
         key.includes("spritesheet");
       const rawW = img.naturalWidth || img.width;
       const rawH = img.naturalHeight || img.height;
-      const processed = isPreTrimmedRgba
+      const processed = isRawImage
         ? {
             canvas: img,
             image: img,
             width: rawW,
             height: rawH,
             bbox: { x: 0, y: 0, w: rawW, h: rawH },
-          }
-        : isRawImage
-        ? {
-            canvas: img,
-            image: img,
-            width: rawW,
-            height: rawH,
           }
         : removeBackground(img, tolerance, false);
       if (!processed || !isDrawableReady(processed.canvas)) return null;
