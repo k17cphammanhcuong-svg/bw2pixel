@@ -212,6 +212,8 @@
             weights: c.weights,
             habitDecrees: c.habitDecrees || {},
             personality: c.personality || null,
+            wolfMemories: Array.isArray(c.wolfMemories) ? c.wolfMemories.slice(0, 5) : [],
+            observedActs: c.observedActs || { nurture: 0, wrath: 0, pet: 0, slap: 0 },
             activeArchetypeId: c.activeArchetypeId || "origin",
             spellKnowledge: c.spellKnowledge,
             apexUpgrades: c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 },
@@ -246,6 +248,12 @@
             petitionImpressivenessBonus: Math.max(0, Math.floor(this.village.petitionImpressivenessBonus || 0)),
             militaryTechLv: Math.max(0, Math.floor(this.village.militaryTechLv || 0)),
             wonderRelics: Array.isArray(this.village.wonderRelics) ? [...this.village.wonderRelics] : [],
+            villagePulse: this.village.villagePulse
+              ? {
+                  devotion: Math.max(0, Math.min(100, Math.round(this.village.villagePulse.devotion || 55))),
+                  dread: Math.max(0, Math.min(100, Math.round(this.village.villagePulse.dread || 15))),
+                }
+              : { devotion: 55, dread: 15 },
             buildings: savedBuildings,
           },
           villagers: savedVillagers,
@@ -292,6 +300,8 @@
                   titan: Number((this.miracleCooldowns.titan || 0).toFixed(1)),
                 }
               : null,
+            pendingConsequences: Array.isArray(this.pendingConsequences) ? this.pendingConsequences.slice(0, 12) : [],
+            lastMoralEventId: this.lastMoralEventId || null,
           },
           difficulty: this.difficulty || "normal",
           peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare"),
@@ -453,6 +463,11 @@
                 )
               )
             : [];
+          const ssLoad = global.BW2 && global.BW2.SoulSystem;
+          this.village.villagePulse =
+            ssLoad && typeof ssLoad.normalizeVillagePulse === "function"
+              ? ssLoad.normalizeVillagePulse(data.village.villagePulse)
+              : { devotion: 55, dread: 15 };
           // Khôi phục toàn bộ công trình đã xây & cấp nâng cấp (hỗ trợ cả khi 0 công trình)
           if (Array.isArray(data.village.buildings)) {
             const restored = [];
@@ -542,6 +557,20 @@
           if (data.creature.personality && typeof data.creature.personality === "object") {
             Object.assign(c.personality, data.creature.personality);
           }
+          c.wolfMemories = Array.isArray(data.creature.wolfMemories)
+            ? data.creature.wolfMemories
+                .filter((m) => m && typeof m.text === "string" && m.text.trim())
+                .slice(0, 5)
+            : [];
+          c.observedActs =
+            data.creature.observedActs && typeof data.creature.observedActs === "object"
+              ? {
+                  nurture: Math.max(0, Math.floor(Number(data.creature.observedActs.nurture) || 0)),
+                  wrath: Math.max(0, Math.floor(Number(data.creature.observedActs.wrath) || 0)),
+                  pet: Math.max(0, Math.floor(Number(data.creature.observedActs.pet) || 0)),
+                  slap: Math.max(0, Math.floor(Number(data.creature.observedActs.slap) || 0)),
+                }
+              : { nurture: 0, wrath: 0, pet: 0, slap: 0 };
           if (typeof data.creature.activeArchetypeId === "string") {
             c.activeArchetypeId = data.creature.activeArchetypeId;
           }
@@ -633,6 +662,12 @@
             this.village.clampResources();
           }
         }
+        this.pendingConsequences =
+          data.meta && Array.isArray(data.meta.pendingConsequences)
+            ? data.meta.pendingConsequences.filter((e) => e && !e.resolved && typeof e.sourceDilemmaId === "string")
+            : [];
+        this.lastMoralEventId = data.meta && typeof data.meta.lastMoralEventId === "string" ? data.meta.lastMoralEventId : null;
+        this.ambientChatter = [];
         if (data.waves) {
           if (Number.isFinite(data.waves.waveNumber)) this.waves.waveNumber = data.waves.waveNumber;
           if (Number.isFinite(data.waves.wavesCleared)) this.waves.wavesCleared = data.waves.wavesCleared;
@@ -923,8 +958,14 @@
       this.rivalDuelCooldown = 220 + Math.random() * 60;
       this.setWorkforceAuto(false, true);
       this.activeMoralEvent = null;
+      this.pendingConsequences = [];
+      this.lastMoralEventId = null;
+      this.ambientChatter = [];
+      this._chatterCooldown = 7.0;
+      this._wolfSoulMomentCd = 18.0;
+      this._tensionWarnedWave = 0;
       this.selectedBuilding = null;
-      this.islandEventTimer = 65;
+      this.islandEventTimer = 42;
       this.islandEventBannerTimer = 0;
       this.guideDismissed = false;
       this.tutorialDone = this._readTutorialDone();

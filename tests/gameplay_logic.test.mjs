@@ -5431,6 +5431,102 @@ test("HD-2D Visual Upgrade: 6 Hi-Bit enemy/boss sprites + procedural fallback + 
   assert.ok(/bw2pixel-cache-v(4[7-9]|[5-9]\d)/.test(sw), "sw.js cache version bumped to v47+");
 });
 
+test("66) Living Soul & Grey Dilemmas: hidden alignment, delayed echoes, Village Pulse, Wolf memories/quirks, 3-path doctrine balance, and 4-beat pacing", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/entities.js",
+    "js/equipment.js",
+    "js/blessings.js",
+    "js/village.js",
+    "js/creature.js",
+  ]);
+  const { GREY_DILEMMAS, SoulSystem, Creature, TownAltar, VillageManager } = sb.BW2;
+
+  // 1. 8 Grey Dilemmas with 3 neutral choices and ZERO alignment spoiler labels
+  assert.equal(GREY_DILEMMAS.length, 8, "Exactly 8 grey-zone mythic dilemmas defined");
+  for (const d of GREY_DILEMMAS) {
+    for (const key of ["compassionate", "pragmatic", "ruthless"]) {
+      const ch = d.choices[key];
+      assert.ok(ch && ch.title && ch.tradeoff && ch.echo, `${d.id}.${key} defines title, tradeoff, and delayed echo`);
+      assert.ok(
+        !/\+\d*\s*(Thiện|Ác)/i.test(`${ch.title} ${ch.tradeoff}`),
+        `${d.id}.${key} hides explicit +Thiện/+Ác spoiler labels`
+      );
+    }
+  }
+
+  // 2. Delayed Echo queue triggers cleanly at target wave
+  const queue = [];
+  const queued = SoulSystem.queueDelayedEcho(queue, "shipwreck", "pragmatic", 3);
+  assert.ok(queued && queued.triggerWave === 4, "Pragmatic shipwreck echo scheduled for wave 4");
+  assert.equal(SoulSystem.popDueDelayedEcho(queue, 3), null, "Echo does not fire before triggerWave");
+  const due = SoulSystem.popDueDelayedEcho(queue, 4);
+  assert.ok(due && due.id === "echo_shipwreck_pragmatic", "Echo pops on wave 4");
+  assert.equal(queue.length, 0, "Popped echo removed from queue");
+
+  // 3. Village Pulse (Devotion vs Dread) + Festival soothing + Evil dread amplification
+  const altar = new TownAltar(600, 420, null);
+  const village = new VillageManager(altar, null);
+  const wolf = new Creature(600, 420);
+  wolf.alignment = -40;
+  const evilDoc = wolf.getAlignmentDoctrine();
+  assert.equal(evilDoc.id, "evil");
+  assert.ok(evilDoc.dreadRiskMult > 1.2, "Evil doctrine amplifies Dread buildup");
+  assert.ok(evilDoc.manaRegenMult < 1.0, "Evil doctrine trades slightly tighter passive mana");
+
+  wolf.alignment = 0;
+  const neuDoc = wolf.getAlignmentDoctrine();
+  assert.equal(neuDoc.id, "neutral");
+  assert.equal(neuDoc.pragmaticTradeBonusPct, 15, "Pragmatic Neutral gets +15% pragmatic trade bonus");
+  assert.equal(neuDoc.echoPenaltyMult, 0.75, "Pragmatic Neutral mitigates 25% of negative delayed echoes");
+
+  village.villagePulse = { devotion: 35, dread: 68 };
+  const dreadState = village.getPulseState();
+  assert.equal(dreadState.moodId, "dreadful", "Dread >= 65 triggers dreadful state");
+  assert.ok(dreadState.workRateMult < 0.9, "High Dread slows panicked villagers without Festival");
+  village.festivalTimer = 12;
+  const calmedState = village.getPulseState();
+  assert.equal(calmedState.workRateMult, 1.0, "Active Festival temporarily calms Dread slowdown");
+
+  village.festivalTimer = 0;
+  village.villagePulse = { devotion: 75, dread: 12 };
+  const devotedState = village.getPulseState();
+  assert.equal(devotedState.moodId, "devoted");
+  assert.ok(devotedState.workRateMult > 1.05 && devotedState.faithRateMult > 1.1, "Devoted village boosts labor & faith");
+
+  // 4. Wolf Living Memories, Observed Acts & Quirks
+  const gentleWolf = new Creature(600, 420);
+  gentleWolf.alignment = 25;
+  gentleWolf.onPet(null, null, { wave: 2 });
+  gentleWolf.onPet(null, null, { wave: 3 });
+  gentleWolf.observeGodHand("nurture");
+  assert.ok(gentleWolf.wolfMemories.length >= 1, "onPet records living Wolf memory");
+  assert.equal(gentleWolf.getLivingQuirk().id, "gentle_guardian", "Repeated petting/nurture shapes gentle_guardian quirk");
+
+  const fierceWolf = new Creature(600, 420);
+  fierceWolf.alignment = -30;
+  fierceWolf.onSlap(10, 0, null, null, null, { wave: 4 });
+  fierceWolf.onSlap(10, 0, null, null, null, { wave: 5 });
+  fierceWolf.observeGodHand("wrath");
+  assert.equal(fierceWolf.getLivingQuirk().id, "iron_hunter", "Repeated slapping/wrath shapes iron_hunter quirk");
+
+  // 5. 4-Beat Pacing helper
+  assert.equal(SoulSystem.getPacingPhase({ waveActive: true }), "combat");
+  assert.equal(SoulSystem.getPacingPhase({ waveActive: false, waveCountdown: 6 }), "tension_warning");
+  assert.equal(SoulSystem.getPacingPhase({ waveActive: false, waveCountdown: 30, postWaveSafeTimer: 16 }), "aftermath");
+  assert.equal(SoulSystem.getPacingPhase({ waveActive: false, waveCountdown: 30, postWaveSafeTimer: 4 }), "living_calm");
+
+  // 6. Static HTML/CSS/SW guardrails
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(html.includes("js/soul_system.js"), "index.html loads js/soul_system.js");
+  assert.ok(html.includes('id="btnMoralGrey"') && html.includes('id="hudPulseLabel"'), "index.html contains 3rd neutral choice and HUD pulse readout");
+  assert.ok(html.includes('id="mindQuirkBadge"') && html.includes('id="mindMemoryList"'), "index.html contains Wolf quirk & memory UI");
+  assert.ok(!html.includes("moral-good") && !html.includes("moral-evil"), "index.html removes color-coded moral-good/moral-evil spoiler classes");
+  assert.ok(/bw2pixel-cache-v(4[8-9]|[5-9]\d)/.test(sw), "sw.js bumped to v48+");
+});
+
+
 
 
 

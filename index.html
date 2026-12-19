@@ -26,7 +26,7 @@
   />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c2b3f'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%231b6b84'/%3E%3Cpath d='M9 19c1-5 5-8 7-11 2 3 6 6 7 11-3 3-11 3-14 0z' fill='%2378d97c'/%3E%3Cpath d='M13 13l3-4 3 4-1.5 2h-3z' fill='%23f5e6c4'/%3E%3Ccircle cx='14.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3Ccircle cx='17.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=24" />
+  <link rel="stylesheet" href="style.css?v=25" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -93,21 +93,25 @@
           </div>
         </div>
 
-        <!-- Sự Kiện Đảo Tương Tác Chọn Thiện / Ác -->
-        <div id="moralEventModal" class="moral-event-card hidden" role="dialog" aria-live="polite" aria-label="Sự kiện chọn Thiện hoặc Ác">
+        <!-- Tình Huống Lưỡng Nan Vùng Xám (3 lựa chọn trung tính, ẩn nhãn Thiện/Ác) -->
+        <div id="moralEventModal" class="moral-event-card hidden" role="dialog" aria-live="polite" aria-label="Phán quyết trên đảo">
           <div class="moral-head">
-            <span id="moralEventTitle" class="moral-title">⚖ SỰ KIỆN ĐẢO THẦN THOẠI</span>
-            <span id="moralEventTimer" class="moral-timer">18s</span>
+            <span id="moralEventTitle" class="moral-title">⚖ PHÁN QUYẾT TRÊN ĐẢO</span>
+            <span id="moralEventTimer" class="moral-timer">24s</span>
           </div>
-          <p id="moralEventDesc" class="moral-desc">Một sự kiện đặc biệt vừa xảy ra trên hòn đảo...</p>
+          <p id="moralEventDesc" class="moral-desc">Một biến cố vừa xảy ra trên hòn đảo...</p>
           <div class="moral-actions">
-            <button id="btnMoralGood" class="mythic-btn moral-btn moral-good" type="button">
-              <strong id="moralGoodTitle">✨ Cứu giúp</strong>
-              <small id="moralGoodSub">+Thiện</small>
+            <button id="btnMoralGood" class="mythic-btn moral-btn moral-choice" type="button">
+              <strong id="moralGoodTitle">Mở kho cứu giúp</strong>
+              <small id="moralGoodSub">Cân nhắc nguồn lực</small>
             </button>
-            <button id="btnMoralEvil" class="mythic-btn moral-btn moral-evil" type="button">
-              <strong id="moralEvilTitle">🔥 Chiếm đoạt</strong>
-              <small id="moralEvilSub">+Ác</small>
+            <button id="btnMoralGrey" class="mythic-btn moral-btn moral-choice" type="button">
+              <strong id="moralGreyTitle">Xử lý dung hòa</strong>
+              <small id="moralGreySub">Giữ thế cân bằng</small>
+            </button>
+            <button id="btnMoralEvil" class="mythic-btn moral-btn moral-choice" type="button">
+              <strong id="moralEvilTitle">Hành động cứng rắn</strong>
+              <small id="moralEvilSub">Ưu tiên sức mạnh trước mắt</small>
             </button>
           </div>
         </div>
@@ -390,6 +394,7 @@
           <strong id="weatherLabel" class="res-val">Quang</strong>
         </button>
         <span id="seasonBadge" class="season-badge is-spring" title="Chu kỳ 4 mùa trên đảo">🌸 Xuân</span>
+        <span id="hudPulseLabel" class="hud-pulse-meta" title="Nhịp tim dân làng (Kính Yêu / Khiếp Sợ)">Lòng dân: Bình Ổn</span>
       </div>
 
       <!-- Cụm 3: Tag Thần Thú Hợp Nhất (Máu · Nộ · Đói + Tìm Sói) + Ẩn HUD + Menu Cài đặt -->
@@ -654,7 +659,9 @@
             <span class="section-kicker">Hình Thái &amp; 4 Trục Tính Cách</span>
             <strong id="mindPersonalityTitle" class="archetype-title">🐺 Khởi Nguyên Thuần Khiết</strong>
           </div>
-          <div id="mindDoctrineBadge" class="mind-doctrine-badge is-neutral">⚖ Trung Lập · +10% thu hoạch · Hồi công trình 0.4%/s</div>
+          <div id="mindDoctrineBadge" class="mind-doctrine-badge is-neutral">⚖ Thực Dụng · +10% thu hoạch · +15% lợi giao dịch · -25% dư âm xấu</div>
+          <div id="mindQuirkBadge" class="mind-soul-meta">🐺 Bản sắc: Bạn Đồng Hành Tĩnh Lặng — Đang quan sát từng cử chỉ của Ngài.</div>
+          <div id="mindPulseBadge" class="mind-soul-meta mind-pulse-line">Nhịp tim làng: Bình Ổn · Kính Yêu 55 · Khiếp Sợ 15</div>
           <div class="traits-grid">
             <div class="trait-row"><span>Nhân Từ</span><div class="mw-bar"><div id="pFillKind" class="mw-fill good" style="width:50%"></div></div><strong id="pValKind" class="trait-num">50</strong></div>
             <div class="trait-row"><span>Cần Mẫn</span><div class="mw-bar"><div id="pFillDil" class="mw-fill good" style="width:50%"></div></div><strong id="pValDil" class="trait-num">50</strong></div>
@@ -764,6 +771,13 @@
         </section>
 
         <p id="mindThought" class="mind-thought">Tò mò khám phá hòn đảo...</p>
+
+        <section class="drawer-section mind-memory-section">
+          <div class="section-kicker">Ký ức gần đây của Sói</div>
+          <ul id="mindMemoryList" class="mind-memory-list">
+            <li class="mem-empty">Sói đang lặng lẽ ghi nhớ những lựa chọn đầu tiên của Ngài...</li>
+          </ul>
+        </section>
 
         <section class="drawer-section" title="Nhấp vào biểu tượng (? / ✅ / ❌ / ⚖) bên phải để đổi Thánh Chỉ bất cứ lúc nào">
           <div class="decree-group">
@@ -1245,17 +1259,18 @@
     window.ZZFX = ZZFX;
   </script>
   <script src="js/assets.js?v=11"></script>
-  <script src="js/village.js?v=20"></script>
+  <script src="js/soul_system.js?v=1"></script>
+  <script src="js/village.js?v=21"></script>
   <script src="js/tools.js?v=20261210d"></script>
-  <script src="js/entities.js?v=16"></script>
+  <script src="js/entities.js?v=17"></script>
   <script src="js/equipment.js?v=20261216c"></script>
   <script src="js/combat.js?v=30"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=30"></script>
-  <script src="js/save_system.js?v=4"></script>
-  <script src="js/ui_hud.js?v=7"></script>
+  <script src="js/creature.js?v=31"></script>
+  <script src="js/save_system.js?v=5"></script>
+  <script src="js/ui_hud.js?v=8"></script>
   <script src="js/tutorial.js?v=1"></script>
-  <script src="js/main.js?v=50"></script>
+  <script src="js/main.js?v=51"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

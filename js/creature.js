@@ -466,6 +466,8 @@
         autonomy: 50, // Tự Chủ (100) <-> Tuân Lệnh (0)
         spirituality: 50, // Tâm Linh (0..100)
       };
+      this.wolfMemories = [];
+      this.observedActs = { nurture: 0, wrath: 0, pet: 0, slap: 0 };
       this.activeArchetypeId = "origin";
       this.archetypeAuraTimer = 0;
       this.lastStepHalf = 0;
@@ -1604,7 +1606,7 @@
       );
     }
 
-    /** Học thuyết 2 nhánh Thiện / Ác (Thánh Đảo vs Hắc Đảo) */
+    /** Học thuyết 3 nhánh bất đối xứng: Thánh Đảo / Thực Dụng / Hắc Đảo */
     getAlignmentDoctrine() {
       const a = Number(this.alignment) || 0;
       if (a >= 30) {
@@ -1617,6 +1619,11 @@
           harvestBonusPct: 0,
           evilLifestealPct: 0,
           destructiveSpellCdMult: 1.0,
+          manaRegenMult: 1.08,
+          echoPenaltyMult: 1.0,
+          devotionFaithBonusPct: 18,
+          dreadRiskMult: 0.65,
+          pragmaticTradeBonusPct: 0,
         };
       }
       if (a <= -25) {
@@ -1629,18 +1636,49 @@
           harvestBonusPct: 30,
           evilLifestealPct: 8,
           destructiveSpellCdMult: 0.7,
+          manaRegenMult: 0.92,
+          echoPenaltyMult: 1.15,
+          devotionFaithBonusPct: 0,
+          dreadRiskMult: 1.35,
+          pragmaticTradeBonusPct: 0,
         };
       }
       return {
         id: "neutral",
-        label: "⚖ Trung Lập",
+        label: "⚖ Thực Dụng",
         allyHealPct: 0,
         buildingRegenPct: 0.4,
         festivalReducePct: 0,
         harvestBonusPct: 10,
         evilLifestealPct: 0,
         destructiveSpellCdMult: 1.0,
+        manaRegenMult: 1.0,
+        echoPenaltyMult: 0.75,
+        devotionFaithBonusPct: 8,
+        dreadRiskMult: 0.8,
+        pragmaticTradeBonusPct: 15,
       };
+    }
+
+    getLivingQuirk() {
+      if (global.BW2 && global.BW2.SoulSystem && typeof global.BW2.SoulSystem.evaluateWolfQuirk === "function") {
+        return global.BW2.SoulSystem.evaluateWolfQuirk(this);
+      }
+      return { id: "watchful_companion", name: "Bạn Đồng Hành Tĩnh Lặng", icon: "🐺", desc: "" };
+    }
+
+    rememberEvent(text, tone = "pragmatic", wave = 0) {
+      if (global.BW2 && global.BW2.SoulSystem && typeof global.BW2.SoulSystem.recordWolfMemory === "function") {
+        return global.BW2.SoulSystem.recordWolfMemory(this, text, tone, wave);
+      }
+      return [];
+    }
+
+    observeGodHand(category) {
+      if (global.BW2 && global.BW2.SoulSystem && typeof global.BW2.SoulSystem.recordObservedAct === "function") {
+        return global.BW2.SoulSystem.recordObservedAct(this, category);
+      }
+      return null;
     }
 
     /** Kích hoạt hiệu ứng Cổ Ngữ khi Sói hạ gục 1 quái: Hút Hồn Cổ Thần (+MaxHP vĩnh viễn) & Hồn Bạo Diệt Quái (nổ lan 125px) */
@@ -5005,6 +5043,8 @@
       this.mood = Math.min(100, this.mood + 10);
       this.bond = Math.min(100, this.bond + 8);
       this.shiftAlignment(+6, particles, sfx);
+      this.observeGodHand("pet");
+      this.rememberEvent("Được Ngài vuốt ve khích lệ", "warm", extraCtx.wave || 0);
       if (sfx) sfx.pet();
 
       this.spawnNoblePraiseVfx(particles);
@@ -5058,6 +5098,8 @@
       this.recoilVy = (swipeVy / spd) * 95;
 
       this.shiftAlignment(-10, particles, sfx);
+      this.observeGodHand("slap");
+      this.rememberEvent("Bị Ngài đánh răn đe nặng tay", "fierce", extraCtx.wave || 0);
       if (sfx) sfx.slap();
       if (triggerShake) triggerShake(11, 0.28);
 

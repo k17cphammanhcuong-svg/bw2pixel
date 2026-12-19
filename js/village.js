@@ -1577,6 +1577,39 @@
       this.wonderRelics = [];
       this.grainUpkeepTimer = 0;
       this.starving = false;
+      this.villagePulse = { devotion: 55, dread: 15 };
+    }
+
+    getPulseState() {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (ss && typeof ss.computeVillagePulseState === "function") {
+        return ss.computeVillagePulseState(this.villagePulse, { festivalActive: (this.festivalTimer || 0) > 0 });
+      }
+      const p = this.villagePulse || { devotion: 55, dread: 15 };
+      return {
+        devotion: p.devotion,
+        dread: p.dread,
+        moodId: "harmonious",
+        label: "Bình Ổn",
+        color: "#c8dce6",
+        workRateMult: 1.0,
+        faithRateMult: 1.0,
+        hint: "",
+      };
+    }
+
+    shiftPulse(devDelta, dreadDelta, doctrine = null) {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      const doc = doctrine || this._doctrine || null;
+      if (ss && typeof ss.shiftVillagePulse === "function") {
+        this.villagePulse = ss.shiftVillagePulse(this.villagePulse, devDelta, dreadDelta, doc);
+      } else {
+        const p = this.villagePulse || { devotion: 55, dread: 15 };
+        p.devotion = Math.max(0, Math.min(100, Math.round(p.devotion + (devDelta || 0))));
+        p.dread = Math.max(0, Math.min(100, Math.round(p.dread + (dreadDelta || 0))));
+        this.villagePulse = p;
+      }
+      return this.getPulseState();
     }
 
     /** Cộng/trừ điểm Phúc Lành Lễ Hội (đạt 100% sẽ tự mở Lễ Hội Làng quanh Đền Thờ!) */
@@ -2249,7 +2282,14 @@
       const academyRegen = syn ? syn.academyManaRegen || 0 : 0;
       const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
       const festMult = this.festivalTimer > 0 ? 2.0 : 1.0;
-      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * 0.55 * festMult * dt);
+      const docManaMult =
+        this._doctrine && Number.isFinite(this._doctrine.manaRegenMult) ? this._doctrine.manaRegenMult : 1.0;
+      const pulseState = this.getPulseState();
+      const pulseFaithMult = pulseState && Number.isFinite(pulseState.faithRateMult) ? pulseState.faithRateMult : 1.0;
+      if (this.festivalTimer > 0 && this.villagePulse && this.villagePulse.dread > 10) {
+        this.villagePulse.dread = Math.max(10, this.villagePulse.dread - 0.65 * dt);
+      }
+      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * 0.55 * festMult * docManaMult * pulseFaithMult * dt);
 
       // Tiêu thụ Lúa nuôi dân định kỳ mỗi 15 giây (Mùa Đông tốn hơn; cạn Lúa -> đói lương thực, làm chậm -25%)
       const totalPopUpkeep = this.getTotalPop(villagers);

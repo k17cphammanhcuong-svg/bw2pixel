@@ -827,6 +827,12 @@
           }
         }
       }
+      if (this.hudPulseLabel && this.village && typeof this.village.getPulseState === "function") {
+        const ps = this.village.getPulseState();
+        this.hudPulseLabel.textContent = `Lòng dân: ${ps.label}`;
+        this.hudPulseLabel.style.color = ps.color;
+        this.hudPulseLabel.title = `${ps.hint} (Kính Yêu ${ps.devotion} · Khiếp Sợ ${ps.dread})`;
+      }
 
       // 5. Thanh Chiến Thuật Giao Tranh (Cảnh báo Ngắt Chiêu Boss 1 chạm · Nhắc Combo gọn · Nghỉ Hồi Phục 20s)
       if (this.combatTacticsBar && this.combatTacticsText) {
@@ -1205,17 +1211,44 @@
       }
       if (this.mindDoctrineBadge && typeof c.getAlignmentDoctrine === "function") {
         const doc = c.getAlignmentDoctrine();
-        let summary = "+10% thu hoạch · Hồi công trình 0.4%/s";
+        let summary = "+10% thu hoạch · +15% lợi giao dịch · -25% dư âm xấu";
         if (doc.id === "good") {
           summary = "Hồi 4% Dân Quân · Hồi công trình 1.2%/s · Lễ Hội -25% ST";
         } else if (doc.id === "evil") {
           const stacks = Math.max(0, Math.floor(c.bloodlustStacks || 0));
-          summary = `+30% thu hoạch · +8% hút máu · -30% hồi Sét/Thiên Thạch${stacks > 0 ? ` · 🩸×${stacks}` : ""}`;
+          summary = `+30% thu hoạch · +8% hút máu · -30% hồi Sét/TT · Rủi ro Khiếp Sợ cao${stacks > 0 ? ` · 🩸×${stacks}` : ""}`;
         }
         this.mindDoctrineBadge.textContent = `${doc.label} · ${summary}`;
         this.mindDoctrineBadge.classList.toggle("is-good", doc.id === "good");
         this.mindDoctrineBadge.classList.toggle("is-evil", doc.id === "evil");
         this.mindDoctrineBadge.classList.toggle("is-neutral", doc.id === "neutral");
+      }
+      if (this.mindQuirkBadge && typeof c.getLivingQuirk === "function") {
+        const q = c.getLivingQuirk();
+        this.mindQuirkBadge.textContent = `${q.icon} Bản sắc: ${q.name} — ${q.desc}`;
+      }
+      if (this.mindPulseBadge && this.village && typeof this.village.getPulseState === "function") {
+        const ps = this.village.getPulseState();
+        const echoCount = Array.isArray(this.pendingConsequences) ? this.pendingConsequences.length : 0;
+        const echoStr = echoCount > 0 ? ` · ${echoCount} dư âm chờ trổ` : "";
+        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label} · Kính Yêu ${ps.devotion} · Khiếp Sợ ${ps.dread}${echoStr}`;
+        this.mindPulseBadge.style.color = ps.color;
+      }
+      if (this.mindMemoryList) {
+        const mems = Array.isArray(c.wolfMemories) ? c.wolfMemories : [];
+        const sig = mems.map((m) => `${m.wave}:${m.text}`).join("|");
+        if (this._lastMemorySig !== sig) {
+          this._lastMemorySig = sig;
+          this.mindMemoryList.innerHTML =
+            mems.length > 0
+              ? mems
+                  .map(
+                    (m) =>
+                      `<li class="mem-tone-${m.tone || "pragmatic"}">${m.wave > 0 ? `<span class="mem-wave">Đợt ${m.wave}</span> · ` : ""}${m.text}</li>`
+                  )
+                  .join("")
+              : `<li class="mem-empty">Sói đang lặng lẽ ghi nhớ những lựa chọn đầu tiên của Ngài...</li>`;
+        }
       }
       if (arch) {
         if (this.mindPersonalityBox) {

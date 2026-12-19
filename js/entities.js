@@ -629,8 +629,9 @@
     getWorkSpeedMult() {
       const schoolMult = this._schoolSpeedMult || 1;
       const starvingMult = this._starving ? 0.75 : 1;
-      if (this.workBoostTimer <= 0) return schoolMult * starvingMult;
-      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult;
+      const pulseMult = Number.isFinite(this._pulseWorkMult) ? this._pulseWorkMult : 1;
+      if (this.workBoostTimer <= 0) return schoolMult * starvingMult * pulseMult;
+      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult * pulseMult;
     }
 
     takeDamage(amount, particles, sfx) {
@@ -791,6 +792,8 @@
         village && typeof village.getSchoolSpeedMult === "function" ? village.getSchoolSpeedMult() : 1;
       this._schoolSpeedMult = Math.max(1 + schoolBonus, villageSchoolMult);
       this._starving = Boolean(village && village.starving);
+      this._pulseWorkMult =
+        village && typeof village.getPulseState === "function" ? village.getPulseState().workRateMult : 1;
       const workDt = dt * this.getWorkSpeedMult();
       if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
         const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);
