@@ -15811,9 +15811,11 @@
       if (boss) {
         const mBossMap = (global.BW2 && global.BW2.MILESTONE_BOSSES) || {};
         const mBoss = boss.milestoneBossId ? mBossMap[boss.milestoneBossId] : null;
-        const accentCol = mBoss ? mBoss.tint : "#ff4275";
+        const rivalMap = (global.BW2 && global.BW2.RIVAL_BEAST_META) || {};
+        const rivalMeta = !mBoss && boss.isRivalBeast ? rivalMap[boss.kind] || null : null;
+        const accentCol = mBoss ? mBoss.tint : rivalMeta ? rivalMeta.color : "#ff4275";
         const hasIce = (boss.iceShieldHp || 0) > 0 && (boss.iceShieldTimer || 0) > 0;
-        const bw = Math.min(350, Math.max(220, maxRight - 28));
+        const bw = Math.min(360, Math.max(220, maxRight - 28));
         const bh = hasIce ? 46 : 36;
         const bx = Math.round(Math.min(maxRight - bw, Math.max(14, (maxRight - bw) / 2)));
         const by = waveY + 32;
@@ -15824,8 +15826,12 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, bw, bh);
         ctx.font = '700 12.5px "Be Vietnam Pro", sans-serif';
-        ctx.fillStyle = mBoss ? accentCol : "#ff94b2";
-        const bossTitle = mBoss ? `👑 ${mBoss.name}` : "👹 BOSS: HẢI QUÁI CỰ THÚ";
+        ctx.fillStyle = mBoss || rivalMeta ? accentCol : "#ff94b2";
+        const bossTitle = mBoss
+          ? `👑 ${mBoss.name}`
+          : rivalMeta
+          ? `⚔ ${(boss.name || rivalMeta.label).toUpperCase()}`
+          : "👹 BOSS: HẢI QUÁI CỰ THÚ";
         ctx.fillText(`${bossTitle} (${boss.hp}/${boss.maxHp})`, bx + 10, by + 16);
         ctx.fillStyle = "#120810";
         ctx.fillRect(bx + 8, by + 22, bw - 16, 8);
