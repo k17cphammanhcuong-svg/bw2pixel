@@ -674,28 +674,28 @@
     raider: {
       kind: "raider",
       name: "Yêu Tinh Hải Tặc",
-      drawHeight: 24,
+      drawHeight: 32,
       maxHp: 46,
       atk: 8,
       speed: 62,
       attackRange: 30,
       attackCadence: 1.1,
       pickable: true,
-      pickRadius: 22,
+      pickRadius: 24,
       manaReward: 8,
       shadowScale: 0.44,
     },
     brute: {
       kind: "brute",
       name: "Chiến Binh Cua Đá",
-      drawHeight: 46,
+      drawHeight: 54,
       maxHp: 135,
       atk: 16,
       speed: 39,
       attackRange: 48,
       attackCadence: 1.45,
       pickable: false,
-      pickRadius: 32,
+      pickRadius: 34,
       manaReward: 16,
       shadowScale: 0.48,
     },
@@ -716,21 +716,21 @@
     devourer: {
       kind: "devourer",
       name: "Hải Quái Ăn Thịt",
-      drawHeight: 38,
+      drawHeight: 44,
       maxHp: 98,
       atk: 14,
       speed: 58,
       attackRange: 30,
       attackCadence: 1.05,
       pickable: false,
-      pickRadius: 30,
+      pickRadius: 32,
       manaReward: 22,
       shadowScale: 0.48,
     },
     rival_tiger: {
       kind: "rival_tiger",
       name: "🔥 Hổ Lửa Vô Diện",
-      drawHeight: 156,
+      drawHeight: 158,
       maxHp: 440,
       atk: 28,
       speed: 56,
@@ -759,14 +759,14 @@
       kind: "harpy_raider",
       name: "🦅 Yêu Điểu Hải Tặc",
       isFlying: true,
-      drawHeight: 42,
+      drawHeight: 48,
       maxHp: 68,
       atk: 10,
       speed: 108,
       attackRange: 30,
       attackCadence: 1.25,
       pickable: false,
-      pickRadius: 34,
+      pickRadius: 36,
       manaReward: 14,
       shadowScale: 0.36,
     },
@@ -774,21 +774,21 @@
       kind: "pirate_shaman",
       name: "🧙 Pháp Sư Hải Tặc",
       isShaman: true,
-      drawHeight: 38,
+      drawHeight: 42,
       maxHp: 94,
       atk: 9,
       speed: 58,
       attackRange: 175,
       attackCadence: 1.5,
       pickable: true,
-      pickRadius: 26,
+      pickRadius: 28,
       manaReward: 18,
       shadowScale: 0.46,
     },
     rival_shadow_wolf: {
       kind: "rival_shadow_wolf",
       name: "🌑 Sói Bóng Đêm",
-      drawHeight: 138,
+      drawHeight: 150,
       maxHp: 560,
       atk: 30,
       speed: 68,
@@ -802,7 +802,7 @@
     rival_storm_hawk: {
       kind: "rival_storm_hawk",
       name: "⚡ Ưng Bão Thần",
-      drawHeight: 148,
+      drawHeight: 158,
       maxHp: 540,
       atk: 27,
       speed: 64,
@@ -816,7 +816,7 @@
     rival_stone_turtle: {
       kind: "rival_stone_turtle",
       name: "🪨 Huyền Vũ Thạch Quy",
-      drawHeight: 156,
+      drawHeight: 158,
       maxHp: 740,
       atk: 26,
       speed: 34,
@@ -830,7 +830,7 @@
     rival_crimson_boar: {
       kind: "rival_crimson_boar",
       name: "🐗 Huyết Trư Cổ Thú",
-      drawHeight: 154,
+      drawHeight: 156,
       maxHp: 650,
       atk: 31,
       speed: 52,
@@ -941,7 +941,15 @@
     void_archmage: "boss_void_archmage",
     raider: "enemy_raider",
     brute: "enemy_brute",
+    devourer: "enemy_devourer",
+    harpy_raider: "enemy_harpy_raider",
+    pirate_shaman: "enemy_pirate_shaman",
     boss: "enemy_boss",
+    rival_tiger: "rival_tiger",
+    rival_bear: "rival_bear",
+    rival_storm_hawk: "rival_storm_hawk",
+    rival_stone_turtle: "rival_stone_turtle",
+    rival_crimson_boar: "rival_crimson_boar",
   });
 
   function getMilestoneBossForWave(w) {
@@ -2803,32 +2811,56 @@
         const ch = quadWolfSheet.height / rows;
         const drawH = this.drawHeight;
         const drawW = Math.round(drawH * (cw / ch));
-        let shadowStrip = quadWolfSheet._shadowWolfStrip;
+        let shadowStrip = quadWolfSheet._shadowWolfStripV2;
         if (!shadowStrip && typeof document !== "undefined" && document.createElement) {
-          const cellW = 144;
-          const cellH = Math.max(64, Math.round(cellW * (ch / cw)));
+          const cellW = 148;
+          const cellH = Math.max(68, Math.round(cellW * (ch / cw)));
           shadowStrip = document.createElement("canvas");
           shadowStrip.width = cellW * 4;
           shadowStrip.height = cellH * 2;
           const sctx = shadowStrip.getContext("2d");
-          if (sctx) {
+          // Tạo lớp thân đã nhuộm tím hắc ám và lớp bóng viền đen Hi-Bit 1px để khớp nét 5 Thần Thú Địch
+          const tinted = document.createElement("canvas");
+          tinted.width = shadowStrip.width;
+          tinted.height = shadowStrip.height;
+          const tctx = tinted.getContext("2d");
+          const outline = document.createElement("canvas");
+          outline.width = shadowStrip.width;
+          outline.height = shadowStrip.height;
+          const octx = outline.getContext("2d");
+          if (sctx && tctx && octx) {
             sctx.imageSmoothingEnabled = false;
-            sctx.filter = "brightness(0.42) contrast(1.45) hue-rotate(225deg)";
+            tctx.imageSmoothingEnabled = false;
+            octx.imageSmoothingEnabled = false;
+            tctx.filter = "brightness(0.64) contrast(1.36) saturate(1.48) hue-rotate(232deg)";
             for (let r = 0; r < 2; r++) {
               for (let c = 0; c < 4; c++) {
-                sctx.drawImage(quadWolfSheet, c * cw, r * ch, cw, ch, c * cellW, r * cellH, cellW, cellH);
+                tctx.drawImage(quadWolfSheet, c * cw, r * ch, cw, ch, c * cellW + 2, r * cellH + 2, cellW - 4, cellH - 4);
               }
             }
-            sctx.filter = "none";
-            // Phủ nhẹ lớp tím tối source-atop để tương thích cả Safari/iOS không hỗ trợ ctx.filter
-            sctx.globalCompositeOperation = "source-atop";
-            sctx.fillStyle = "rgba(42, 10, 74, 0.32)";
-            sctx.fillRect(0, 0, shadowStrip.width, shadowStrip.height);
-            sctx.globalCompositeOperation = "source-over";
+            tctx.filter = "none";
+            // Phủ lớp tím hoàng hôn nhẹ source-atop để giữ rõ từng nét lông pixel & tương thích cả Safari/iOS
+            tctx.globalCompositeOperation = "source-atop";
+            tctx.fillStyle = "rgba(62, 22, 114, 0.28)";
+            tctx.fillRect(0, 0, tinted.width, tinted.height);
+            tctx.globalCompositeOperation = "source-over";
+
+            // Tạo mask viền đen 1px kiểu Hi-Bit quanh thân Sói Bóng Đêm
+            octx.drawImage(tinted, 0, 0);
+            octx.globalCompositeOperation = "source-in";
+            octx.fillStyle = "#090510";
+            octx.fillRect(0, 0, outline.width, outline.height);
+            octx.globalCompositeOperation = "source-over";
+
+            sctx.drawImage(outline, -1, 0);
+            sctx.drawImage(outline, 1, 0);
+            sctx.drawImage(outline, 0, -1);
+            sctx.drawImage(outline, 0, 1);
+            sctx.drawImage(tinted, 0, 0);
           }
           shadowStrip._cellW = cellW;
           shadowStrip._cellH = cellH;
-          quadWolfSheet._shadowWolfStrip = shadowStrip;
+          quadWolfSheet._shadowWolfStripV2 = shadowStrip;
         }
         ctx.save();
         const row = this.isMoving ? 1 : 0;
@@ -2873,29 +2905,40 @@
         ctx.fillRect(Math.round(drawW * 0.16), Math.round(-drawH * 0.58), 2, 2);
         ctx.restore();
       } else if (this.isFlying) {
-        // Vẽ Quái Bay Bắt Dân (harpy_raider): bóng mờ bên dưới + cánh vỗ theo animTime + dân làng vùng vẫy dưới móng
+        // Vẽ Quái Bay Bắt Dân (harpy_raider): bóng mờ bên dưới + chuyển động chao cánh mượt cho sprite Hi-Bit
         ctx.save();
         const px = Math.round(this.x);
         const py = Math.round(this.y);
         const flyY = Math.round(this.y - this.z);
-        ctx.fillStyle = "rgba(12, 16, 28, 0.36)";
+        const hasHiHarpy = Boolean(assets && typeof assets.get === "function" && assets.get("enemy_harpy_raider"));
+        ctx.fillStyle = "rgba(12, 16, 28, 0.34)";
         ctx.beginPath();
-        ctx.ellipse(px, py + 2, 18, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + 2, hasHiHarpy ? 20 : 18, hasHiHarpy ? 8 : 7, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Hiệu ứng vỗ cánh động theo animTime
-        const flap = Math.sin(this.animTime * 14);
-        const wingY = flyY - this.drawHeight * 0.62 + flap * 7;
-        ctx.strokeStyle = "#5a3c8c";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(px - 8, flyY - this.drawHeight * 0.58);
-        ctx.quadraticCurveTo(px - 22, wingY - 8, px - 30, wingY + flap * 5);
-        ctx.moveTo(px + 8, flyY - this.drawHeight * 0.58);
-        ctx.quadraticCurveTo(px + 22, wingY - 8, px + 30, wingY + flap * 5);
-        ctx.stroke();
-
-        super.render(ctx, assets, showDebug);
+        const flap = Math.sin(this.animTime * 11);
+        if (!hasHiHarpy) {
+          // Dự phòng khi chưa tải sprite Hi-Bit: vẽ cánh vector cũ
+          const wingY = flyY - this.drawHeight * 0.62 + flap * 7;
+          ctx.strokeStyle = "#5a3c8c";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(px - 8, flyY - this.drawHeight * 0.58);
+          ctx.quadraticCurveTo(px - 22, wingY - 8, px - 30, wingY + flap * 5);
+          ctx.moveTo(px + 8, flyY - this.drawHeight * 0.58);
+          ctx.quadraticCurveTo(px + 22, wingY - 8, px + 30, wingY + flap * 5);
+          ctx.stroke();
+          super.render(ctx, assets, showDebug);
+        } else {
+          // Nhịp vỗ cánh nhẹ theo trục dọc & nghiêng nhẹ khi lượn trên không
+          const hoverY = Math.round(flap * 3.5);
+          ctx.save();
+          ctx.translate(px, flyY + hoverY);
+          ctx.rotate(flap * 0.045 * (this.facing >= 0 ? 1 : -1));
+          ctx.translate(-px, -flyY);
+          super.render(ctx, assets, showDebug);
+          ctx.restore();
+        }
         if (this.hitFlash > 0) {
           ctx.save();
           ctx.globalCompositeOperation = "lighter";

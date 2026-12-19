@@ -5526,6 +5526,80 @@ test("66) Living Soul & Grey Dilemmas: hidden alignment, delayed echoes, Village
   assert.ok(/bw2pixel-cache-v(4[8-9]|[5-9]\d)/.test(sw), "sw.js bumped to v48+");
 });
 
+test("Unified Hi-Bit Monster Roster: all 14 enemy/boss/rival PNGs registered, valid RGBA files, fallback-safe, and proportional heights", () => {
+  const sb = loadBrowserScripts(["js/assets.js", "js/entities.js", "js/combat.js"]);
+  const { Enemy, ENEMY_ASSET_KEYS, ASSET_MANIFEST } = sb.BW2;
+
+  const fullRoster = [
+    ["raider", "enemy_raider", "assets/enemies/enemy_raider.png"],
+    ["brute", "enemy_brute", "assets/enemies/enemy_brute.png"],
+    ["devourer", "enemy_devourer", "assets/enemies/enemy_devourer.png"],
+    ["harpy_raider", "enemy_harpy_raider", "assets/enemies/enemy_harpy_raider.png"],
+    ["pirate_shaman", "enemy_pirate_shaman", "assets/enemies/enemy_pirate_shaman.png"],
+    ["boss", "enemy_boss", "assets/enemies/enemy_boss.png"],
+    ["dread_admiral", "boss_dread_admiral", "assets/enemies/boss_dread_admiral.png"],
+    ["abyssal_leviathan", "boss_abyssal_leviathan", "assets/enemies/boss_abyssal_leviathan.png"],
+    ["void_archmage", "boss_void_archmage", "assets/enemies/boss_void_archmage.png"],
+    ["rival_tiger", "rival_tiger", "assets/enemies/rival_tiger.png"],
+    ["rival_bear", "rival_bear", "assets/enemies/rival_bear.png"],
+    ["rival_storm_hawk", "rival_storm_hawk", "assets/enemies/rival_storm_hawk.png"],
+    ["rival_stone_turtle", "rival_stone_turtle", "assets/enemies/rival_stone_turtle.png"],
+    ["rival_crimson_boar", "rival_crimson_boar", "assets/enemies/rival_crimson_boar.png"],
+  ];
+
+  const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const fallbackSprite = { canvas: { width: 32, height: 32 }, bbox: { x: 0, y: 0, w: 32, h: 32 } };
+  const mockHiSprite = { canvas: { width: 200, height: 200 }, bbox: { x: 0, y: 0, w: 200, h: 200 } };
+
+  for (const [kindOrBoss, assetKey, relPath] of fullRoster) {
+    assert.equal(ENEMY_ASSET_KEYS[kindOrBoss], assetKey, `ENEMY_ASSET_KEYS maps ${kindOrBoss} -> ${assetKey}`);
+    assert.ok(
+      typeof ASSET_MANIFEST[assetKey] === "string" && ASSET_MANIFEST[assetKey].startsWith(relPath),
+      `ASSET_MANIFEST registers ${assetKey} at ${relPath}`
+    );
+    const absPath = path.resolve(process.cwd(), relPath);
+    assert.ok(fs.existsSync(absPath), `PNG exists on disk: ${relPath}`);
+    const bytes = fs.readFileSync(absPath);
+    assert.ok(bytes.length > 5000, `PNG is non-empty artwork: ${relPath}`);
+    assert.ok(bytes.subarray(0, 8).equals(PNG_SIG), `File has valid PNG signature: ${relPath}`);
+
+    const isMilestone = kindOrBoss === "dread_admiral" || kindOrBoss === "abyssal_leviathan" || kindOrBoss === "void_archmage";
+    const enemy = new Enemy({
+      kind: isMilestone ? "boss" : kindOrBoss,
+      milestoneBossId: isMilestone ? kindOrBoss : null,
+      x: 420,
+      y: 420,
+      sprites: { [isMilestone ? "boss" : kindOrBoss]: fallbackSprite },
+    });
+    assert.equal(enemy.getEnemyAssetKey(), assetKey, `Enemy(${kindOrBoss}).getEnemyAssetKey() === ${assetKey}`);
+    assert.equal(
+      enemy.getRenderSprite({ get: (k) => (k === assetKey ? mockHiSprite : null) }),
+      mockHiSprite,
+      `Enemy(${kindOrBoss}) uses Hi-Bit sprite when loaded`
+    );
+    assert.equal(
+      enemy.getRenderSprite({ get: () => null }),
+      fallbackSprite,
+      `Enemy(${kindOrBoss}) falls back cleanly when asset unavailable`
+    );
+  }
+
+  // Harmonized proportional drawHeight hierarchy across monster tiers
+  const mk = (kind) => new Enemy({ kind, x: 400, y: 400, sprites: { [kind]: fallbackSprite } });
+  assert.ok(mk("raider").drawHeight >= 30, "Raider height boosted for Hi-Bit legibility");
+  assert.ok(mk("raider").drawHeight < mk("pirate_shaman").drawHeight, "Shaman taller than Raider");
+  assert.ok(mk("pirate_shaman").drawHeight <= mk("devourer").drawHeight, "Devourer >= Shaman");
+  assert.ok(mk("devourer").drawHeight < mk("harpy_raider").drawHeight, "Harpy wings taller than Devourer");
+  assert.ok(mk("harpy_raider").drawHeight < mk("brute").drawHeight, "Brute towers over regular raiders");
+  assert.ok(mk("brute").drawHeight * 2.5 < mk("rival_shadow_wolf").drawHeight, "Rival Beasts tower over regular enemies");
+  assert.ok(mk("rival_shadow_wolf").drawHeight <= mk("rival_tiger").drawHeight, "Shadow Wolf harmonized with Rival Beasts");
+  assert.ok(mk("rival_tiger").drawHeight <= mk("boss").drawHeight, "Boss >= Rival Beasts");
+
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(/bw2pixel-cache-v(49|[5-9]\d)/.test(sw), "sw.js bumped to v49+");
+});
+
+
 
 
 

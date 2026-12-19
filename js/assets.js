@@ -33,10 +33,18 @@
     kraken: "assets/kraken.webp?v=1",
     enemy_raider: "assets/enemies/enemy_raider.png?v=1",
     enemy_brute: "assets/enemies/enemy_brute.png?v=1",
+    enemy_devourer: "assets/enemies/enemy_devourer.png?v=1",
+    enemy_harpy_raider: "assets/enemies/enemy_harpy_raider.png?v=1",
+    enemy_pirate_shaman: "assets/enemies/enemy_pirate_shaman.png?v=1",
     enemy_boss: "assets/enemies/enemy_boss.png?v=1",
     boss_dread_admiral: "assets/enemies/boss_dread_admiral.png?v=1",
     boss_abyssal_leviathan: "assets/enemies/boss_abyssal_leviathan.png?v=1",
     boss_void_archmage: "assets/enemies/boss_void_archmage.png?v=1",
+    rival_tiger: "assets/enemies/rival_tiger.png?v=1",
+    rival_bear: "assets/enemies/rival_bear.png?v=1",
+    rival_storm_hawk: "assets/enemies/rival_storm_hawk.png?v=1",
+    rival_stone_turtle: "assets/enemies/rival_stone_turtle.png?v=1",
+    rival_crimson_boar: "assets/enemies/rival_crimson_boar.png?v=1",
   };
 
   const ISLAND_EVIL_KEYS = [
@@ -281,7 +289,7 @@
 
     _processLoadedSprite(key, img, tolerance = 30) {
       if (!img) return null;
-      const isPreTrimmedRgba = key.startsWith("enemy_") || key.startsWith("boss_");
+      const isPreTrimmedRgba = key.startsWith("enemy_") || key.startsWith("boss_") || key.startsWith("rival_");
       const isRawImage =
         key === "island_map" ||
         key === "kraken" ||
