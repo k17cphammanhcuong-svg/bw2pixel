@@ -1018,6 +1018,9 @@
       this.shamanShieldTimer = 0;
 
       this.hitFlash = 0;
+      this.lungeTimer = 0;
+      this.recoilTimer = 0;
+      this.recoilDir = -1;
       this.stunTimer = 0;
       this.slowTimer = 0;
       this.atkDebuffTimer = 0;
@@ -1335,6 +1338,8 @@
         this.hp = Math.max(0, this.hp - effAmount);
       }
       this.hitFlash = 0.22;
+      this.recoilTimer = 0.13;
+      this.recoilDir = opts.knockVx ? (opts.knockVx >= 0 ? 1 : -1) : -(this.facing || 1);
       this.shakeTimer = 0.18;
 
       // Cự Thú Băng Hải (abyssal_leviathan): tự dựng Giáp Băng ở mốc <= 60% và <= 30% HP
@@ -1591,6 +1596,8 @@
       if (!this.alive) return;
 
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+      if (this.lungeTimer > 0) this.lungeTimer = Math.max(0, this.lungeTimer - dt);
+      if (this.recoilTimer > 0) this.recoilTimer = Math.max(0, this.recoilTimer - dt);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       if (this.aggroWolfTimer > 0) this.aggroWolfTimer = Math.max(0, this.aggroWolfTimer - dt);
@@ -1764,6 +1771,7 @@
             this.updateFacing(dx);
           } else if (this.attackCooldown <= 0) {
             this.attackCooldown = this.attackCadence * (hasWonderFrostFly ? 1.12 : 1.0);
+            this.lungeTimer = 0.18;
             const harpyAtk = Math.max(1, Math.round(this.atk * (this.waveModifierId === "blood_frenzy" ? 1.18 : 1.0)));
             if (fallbackTarget === creature) {
               creature.takeDamage(harpyAtk, { particles, sfx, attacker: this, village });
@@ -1993,6 +2001,7 @@
           if (this.bossCastTimer <= 0) {
             const castKind = this.bossCastState;
             this.bossCastState = null;
+            this.lungeTimer = 0.18;
             this.bossSkillCooldown = this.isRivalBeast ? 6.6 + Math.random() * 1.8 : 8.4 + Math.random() * 2.0;
             const skillAtk = Math.round(this.atk * bmAtkMult);
             const auraWeakenPctSkill =
@@ -2474,6 +2483,7 @@
         if (this.attackCooldown <= 0) {
           const frostAtkMultS = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
           this.attackCooldown = (this.attackCadence / frostAtkMultS) * wonderFrostCdMult;
+          this.lungeTimer = 0.18;
           const atkDebuffMultS = this.atkDebuffTimer > 0 ? Math.max(0.5, 1 - (this.atkDebuffPct || 30) / 100) : 1;
           const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * atkDebuffMultS));
           if (chosen.kind === "wolf") {
@@ -2538,6 +2548,7 @@
             }
           }
           this.attackCooldown = baseCd + crowdExtraCd;
+          this.lungeTimer = 0.18;
           this.hitCount += 1;
           const auraWeakenPct =
             creature &&
@@ -2669,6 +2680,14 @@
 
     render(ctx, assets, showDebug = false) {
       if (!this.alive && !(this.isDuelBoss && this.duelFadeAlpha > 0.02)) return;
+      if (assets) this._lastAssets = assets;
+      const lungeP = Math.max(0, Math.min(1, (this.lungeTimer || 0) / 0.18));
+      const recoilP = Math.max(0, Math.min(1, (this.recoilTimer || 0) / 0.13));
+      const animShiftX = Math.sin(lungeP * Math.PI) * (this.facing || 1) * 9 + recoilP * (this.recoilDir || -1) * 6;
+      const animTilt = Math.sin(lungeP * Math.PI) * (this.facing || 1) * 0.12 - recoilP * (this.recoilDir || -1) * 0.14;
+      const animScaleX = 1 + Math.sin(lungeP * Math.PI) * 0.08 - recoilP * 0.06;
+      const animScaleY = 1 - Math.sin(lungeP * Math.PI) * 0.06 + recoilP * 0.07;
+      const hasAnimPose = lungeP > 0 || recoilP > 0;
       const useFade = this.isDuelBoss && this.duelFadeAlpha < 0.999;
       if (useFade) {
         ctx.save();
@@ -2873,7 +2892,11 @@
         ctx.ellipse(px, Math.round(this.y + 3), Math.round(drawW * 0.36), Math.round(drawW * 0.15), 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.translate(px, py);
+        ctx.translate(px + animShiftX, py);
+        if (hasAnimPose) {
+          ctx.rotate(animTilt);
+          ctx.scale(animScaleX, animScaleY);
+        }
         if (this.facing < 0) ctx.scale(-1, 1);
         if (shadowStrip && shadowStrip._cellW) {
           ctx.drawImage(
@@ -2928,13 +2951,22 @@
           ctx.moveTo(px + 8, flyY - this.drawHeight * 0.58);
           ctx.quadraticCurveTo(px + 22, wingY - 8, px + 30, wingY + flap * 5);
           ctx.stroke();
+          ctx.save();
+          if (hasAnimPose) {
+            ctx.translate(px + animShiftX, flyY);
+            ctx.rotate(animTilt);
+            ctx.scale(animScaleX, animScaleY);
+            ctx.translate(-px, -flyY);
+          }
           super.render(ctx, assets, showDebug);
+          ctx.restore();
         } else {
-          // Nhịp vỗ cánh nhẹ theo trục dọc & nghiêng nhẹ khi lượn trên không
+          // Nhịp vỗ cánh nhẹ theo trục dọc & nghiêng nhẹ khi lượn trên không + Lao Đánh / Giật Lùi
           const hoverY = Math.round(flap * 3.5);
           ctx.save();
-          ctx.translate(px, flyY + hoverY);
-          ctx.rotate(flap * 0.045 * (this.facing >= 0 ? 1 : -1));
+          ctx.translate(px + animShiftX, flyY + hoverY);
+          ctx.rotate(flap * 0.045 * (this.facing >= 0 ? 1 : -1) + animTilt);
+          if (hasAnimPose) ctx.scale(animScaleX, animScaleY);
           ctx.translate(-px, -flyY);
           super.render(ctx, assets, showDebug);
           ctx.restore();
@@ -2964,6 +2996,14 @@
         ctx.restore();
       } else {
         ctx.save();
+        if (hasAnimPose) {
+          const ax = Math.round(this.x);
+          const ay = Math.round(this.y - this.z);
+          ctx.translate(ax + animShiftX, ay);
+          ctx.rotate(animTilt);
+          ctx.scale(animScaleX, animScaleY);
+          ctx.translate(-ax, -ay);
+        }
         super.render(ctx, assets, showDebug);
         if (this.hitFlash > 0) {
           const flashRatio = Math.min(1, this.hitFlash / 0.22);
@@ -3495,6 +3535,8 @@
       this.sprites = createEnemySprites();
       this.enemies = [];
       this.seaPredators = []; // Quái Biển Ăn Thịt nổi lên ngẫu nhiên ngoài đợt sóng chính
+      this.deathGhosts = []; // Dư ảnh hạ gục (ngã nghiêng + mờ dần) tách riêng khỏi danh sách địch sống
+      this._assets = null;
       this.predatorTimer = 150.0; // Thời gian khởi đầu bình yên trước lần đầu Hải Quái rình bờ
 
       this.waveNumber = 0;
@@ -4105,12 +4147,82 @@
       return spawned;
     }
 
-    update(dt, ctxObj) {
+    spawnDeathGhost(e) {
+      if (!e || e._deathGhostSpawned) return;
+      e._deathGhostSpawned = true;
+      if (e._lastAssets && !this._assets) this._assets = e._lastAssets;
+      const isBig = Boolean((e.isBossLike && e.isBossLike()) || e.kind === "boss" || e.milestoneBossId);
+      const dur = isBig ? 0.52 : 0.28;
+      const spriteKey =
+        typeof e.getEnemyAssetKey === "function" ? e.getEnemyAssetKey() : ENEMY_ASSET_KEYS[e.kind] || null;
+      const drawH = e.drawHeight || 48;
+      let drawW = e.drawWidth || drawH;
+      const activeAssets = this._assets || (global.__bw2Game && global.__bw2Game.assets) || null;
+      const spr =
+        (spriteKey && activeAssets && typeof activeAssets.get === "function" ? activeAssets.get(spriteKey) : null) ||
+        e.customSprite ||
+        null;
+      if (!e.drawWidth && spr) {
+        const bw = spr.bbox ? spr.bbox.w : spr.width || (spr.canvas && spr.canvas.width) || 0;
+        const bh = spr.bbox ? spr.bbox.h : spr.height || (spr.canvas && spr.canvas.height) || 0;
+        if (bw > 0 && bh > 0) drawW = Math.round(drawH * (bw / bh));
+      }
+      if (this.deathGhosts.length >= 18) {
+        this.deathGhosts.shift();
+      }
+      this.deathGhosts.push({
+        x: e.x,
+        y: e.y - (e.z || 0),
+        facing: e.facing || 1,
+        drawHeight: drawH,
+        drawWidth: drawW,
+        spriteKey,
+        fallbackSprite: e.customSprite || null,
+        timer: dur,
+        maxTime: dur,
+        isBig,
+      });
+    }
+
+    reset() {
+      this.enemies = [];
+      this.seaPredators = [];
+      this.deathGhosts = [];
+      this.waveNumber = 0;
+      this.wavesCleared = 0;
+      this.totalKilled = 0;
+      this.state = "COUNTDOWN";
+      this.warningTimer = 0;
+      this.activeBeach = null;
+      this.secondaryBeach = null;
+      this.activeModifier = null;
+      this.activeChallengeId = null;
+      this.challengeWavesLeft = 0;
+    }
+
+    update(dt, ctxObj = {}) {
       const { village, creature, villagers, particles, sfx, onWaveCleared, onWaveStarted } = ctxObj;
+      if (ctxObj && ctxObj.assets && !this._assets) this._assets = ctxObj.assets;
+
+      // Cập nhật hiệu ứng Hạ Gục (deathGhosts) độc lập, tự xóa khi hết thời gian
+      if (this.deathGhosts.length > 0) {
+        for (let i = this.deathGhosts.length - 1; i >= 0; i--) {
+          const g = this.deathGhosts[i];
+          g.timer -= dt;
+          if (g.timer <= 0) {
+            this.deathGhosts.splice(i, 1);
+          }
+        }
+      }
 
       // Cập nhật Hải Quái Ăn Thịt ngẫu nhiên ven biển (độc lập với đợt sóng chính)
       for (const p of this.seaPredators) {
         if (p.alive) p.update(dt, ctxObj);
+      }
+      for (const p of this.seaPredators) {
+        if (p && !p.alive && !p._deathGhostSpawned) {
+          this.spawnDeathGhost(p);
+        }
       }
       const prevPredLen = this.seaPredators.length;
       this.seaPredators = this.seaPredators.filter((p) => p.alive);
@@ -4259,6 +4371,11 @@
           }
         }
         if (spawnedExtras.length > 0) this.enemies.push(...spawnedExtras);
+        for (const e of this.enemies) {
+          if (e && !e.alive && !e._deathGhostSpawned) {
+            this.spawnDeathGhost(e);
+          }
+        }
         const prevLen = this.enemies.length;
         this.enemies = this.enemies.filter((e) => e.alive);
         if (this.enemies.length < prevLen) {
@@ -4314,7 +4431,51 @@
       }
     }
 
-    renderWarningBeacon(ctx, time) {
+    renderDeathGhosts(ctx, assets = null) {
+      if (!ctx || !this.deathGhosts || this.deathGhosts.length === 0) return;
+      const activeAssets = assets || this._assets || (global.__bw2Game && global.__bw2Game.assets) || null;
+      for (const g of this.deathGhosts) {
+        if (!g || g.timer <= 0) continue;
+        const p = Math.max(0, Math.min(1, g.timer / Math.max(0.01, g.maxTime)));
+        const fallProg = 1 - p;
+        const spr =
+          (g.spriteKey && activeAssets && typeof activeAssets.get === "function" ? activeAssets.get(g.spriteKey) : null) ||
+          g.fallbackSprite ||
+          null;
+        const srcCanvas = spr && (spr.canvas || spr.image || (spr.width > 0 ? spr : null));
+        ctx.save();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = p * 0.85;
+        ctx.translate(Math.round(g.x), Math.round(g.y));
+        ctx.rotate((g.facing || 1) * fallProg * 0.95);
+        ctx.scale(1 + fallProg * 0.08, Math.max(0.25, 1 - fallProg * 0.65));
+
+        if (srcCanvas) {
+          const drawH = g.drawHeight || 48;
+          const bx = spr.bbox ? spr.bbox.x : 0;
+          const by = spr.bbox ? spr.bbox.y : 0;
+          const bw = spr.bbox ? spr.bbox.w : spr.width || srcCanvas.naturalWidth || srcCanvas.width || 32;
+          const bh = spr.bbox ? spr.bbox.h : spr.height || srcCanvas.naturalHeight || srcCanvas.height || 32;
+          const drawW = g.drawWidth || Math.round(drawH * (bw / Math.max(1, bh)));
+          if (g.facing < 0) ctx.scale(-1, 1);
+          ctx.drawImage(srcCanvas, bx, by, bw, bh, Math.round(-drawW * 0.5), Math.round(-drawH * 0.92), drawW, drawH);
+        } else {
+          const puffR = Math.max(4, Math.round((g.isBig ? 26 : 15) * p));
+          ctx.fillStyle = g.isBig ? "#d8b4fe" : "#cbd5e1";
+          ctx.beginPath();
+          ctx.arc(0, Math.round(-(g.drawHeight || 32) * 0.35), puffR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    render(ctx, assets = null) {
+      this.renderDeathGhosts(ctx, assets);
+    }
+
+    renderWarningBeacon(ctx, time, assets = null) {
+      this.renderDeathGhosts(ctx, assets);
       if (this.state !== "WARNING" || !this.activeBeach) return;
       const targets = this.secondaryBeach ? [this.activeBeach, this.secondaryBeach] : [this.activeBeach];
       const pulse = 0.5 + Math.sin(time * 8) * 0.5;
@@ -4589,8 +4750,15 @@
         ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), 14, 7, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
-      if (this.hitFlash > 0) ctx.filter = "brightness(2)";
       super.render(ctx, assets, showDebug);
+      if (this.hitFlash > 0) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.min(0.45, this.hitFlash * 2.2);
+        ctx.fillStyle = "#e6f6ff";
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - this.drawHeight * 0.45), 10, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       if (this.hp < this.maxHp) {

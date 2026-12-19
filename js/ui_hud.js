@@ -1486,7 +1486,7 @@
         if (sm) sm.textContent = hasMarket ? `${wNeed}G·${gNeed}L` : "🔒 Cần Chợ";
       }
       if (this.btnAltarEconomyMenu) {
-        const econReady = [this.btnAltarBloom, this.btnOffering, this.btnTradeSurplus].some(
+        const econReady = [this.btnAltarBloom, this.btnOffering].some(
           (btn) => Boolean(btn && !btn.disabled && !btn.classList.contains("is-dim"))
         );
         this.btnAltarEconomyMenu.classList.toggle("has-ready", econReady);

@@ -11538,8 +11538,8 @@
       const toggleDebug = () => {
         this.showDebug = !this.showDebug;
         this.debugMode = this.showDebug;
-        this.btnDebug.classList.toggle("is-active", this.showDebug);
-        this.debugOnlyEls.forEach((el) => el.classList.toggle("hidden", !this.showDebug));
+        if (this.btnDebug) this.btnDebug.classList.toggle("is-active", this.showDebug);
+        document.querySelectorAll(".debug-only").forEach((el) => el.classList.toggle("hidden", !this.showDebug));
       };
       this.btnDebug.addEventListener("click", toggleDebug);
 

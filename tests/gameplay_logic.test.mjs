@@ -3596,7 +3596,8 @@ test("Gói A: Villager Petition priority command, stranded cleanup on death, and
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
-  assert.ok(htmlSrc.includes("btnSalvageUpToRare") && htmlSrc.includes("btnSalvageAll"), "1-tap salvage buttons in index.html");
+  assert.ok(htmlSrc.includes("btnAutoSalvage") && htmlSrc.includes("btnSalvageAll"), "Clean 2-button salvage bar (btnAutoSalvage & btnSalvageAll) in index.html");
+  assert.ok(!htmlSrc.includes('id="btnSalvageCommon"') && !htmlSrc.includes('id="btnSalvageUpToRare"'), "Redundant salvage buttons removed from index.html");
   assert.ok(htmlSrc.includes("btnEqLock") && htmlSrc.includes("btnEqReroll") && htmlSrc.includes("btnEqAscend"), "Lock/Reroll/Ascend buttons in index.html");
   assert.ok(htmlSrc.includes("apexEndlessBox") && htmlSrc.includes("btnEndlessArmor") && htmlSrc.includes("btnEndlessMight"), "Endless Forge UI in index.html");
   assert.ok(/bw2pixel-cache-v(2[5-9]|[3-9]\d)/.test(swSrc), "Service Worker cache bumped cleanly");
@@ -4406,11 +4407,11 @@ test("55) Altar economy popover groups 3 secondary buttons while preserving all 
   const popStart = altarHtml.indexOf('id="altarEconomyPopover"');
   const bloomIdx = altarHtml.indexOf('id="btnAltarBloom"');
   const offerIdx = altarHtml.indexOf('id="btnOffering"');
-  const tradeIdx = altarHtml.indexOf('id="btnTradeSurplus"');
   const festIdx = altarHtml.indexOf('id="btnFestival"');
   assert.ok(altarHtml.includes('id="btnAltarEconomyMenu"'), "btnAltarEconomyMenu toggle button exists");
   assert.ok(popStart > 0, "altarEconomyPopover container exists");
-  assert.ok(bloomIdx > popStart && offerIdx > bloomIdx && tradeIdx > offerIdx && festIdx > tradeIdx, "3 economy buttons live verbatim inside altarEconomyPopover before btnFestival");
+  assert.ok(bloomIdx > popStart && offerIdx > bloomIdx && festIdx > offerIdx, "2 economy buttons (btnAltarBloom, btnOffering) live verbatim inside altarEconomyPopover before btnFestival");
+  assert.ok(!altarHtml.includes('id="btnTradeSurplus"'), "Redundant btnTradeSurplus removed from altarEconomyPopover");
   for (const primaryId of ["btnFestival", "btnMilitaryTech", "btnMiracleStorm", "btnMiracleGoldRain", "btnMiracleTitan"]) {
     assert.ok(altarHtml.includes(`id="${primaryId}"`), `Primary Altar button ${primaryId} remains directly visible`);
   }
@@ -5598,6 +5599,80 @@ test("Unified Hi-Bit Monster Roster: all 14 enemy/boss/rival PNGs registered, va
   const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.ok(/bw2pixel-cache-v(49|[5-9]\d)/.test(sw), "sw.js bumped to v49+");
 });
+
+test("68) Combat animation polish: Enemy lunge/recoil, zero ctx.filter in MilitiaUnit.render, and WaveManager.deathGhosts cleanup", () => {
+  const sb = loadBrowserScripts(["js/assets.js", "js/entities.js", "js/combat.js"]);
+  const { Enemy, WaveManager } = sb.BW2;
+
+  // 1. Enemy.takeDamage activates recoilTimer > 0 and valid recoilDir
+  const raider = new Enemy({ kind: "raider", x: 500, y: 500, sprites: {} });
+  raider.facing = 1;
+  assert.equal(raider.lungeTimer, 0, "lungeTimer initializes to 0");
+  assert.equal(raider.recoilTimer, 0, "recoilTimer initializes to 0");
+  raider.takeDamage(10, { knockVx: -45 });
+  assert.ok(raider.recoilTimer > 0, "takeDamage sets recoilTimer > 0");
+  assert.equal(raider.recoilDir, -1, "recoilDir follows negative knockVx");
+
+  raider.takeDamage(10, { knockVx: 60 });
+  assert.equal(raider.recoilDir, 1, "recoilDir follows positive knockVx");
+
+  raider.facing = -1;
+  raider.takeDamage(10, {});
+  assert.equal(raider.recoilDir, 1, "recoilDir defaults to opposite of facing when knockVx omitted");
+
+  // 2. No ctx.filter = "brightness(2)" in MilitiaUnit.render
+  const combatSrc = fs.readFileSync(path.resolve(process.cwd(), "js/combat.js"), "utf8");
+  const militiaIdx = combatSrc.indexOf("class MilitiaUnit");
+  assert.ok(militiaIdx > 0, "MilitiaUnit class exists in js/combat.js");
+  const militiaSlice = combatSrc.slice(militiaIdx, militiaIdx + 9500);
+  assert.ok(
+    !militiaSlice.includes('ctx.filter = "brightness(2)"'),
+    'MilitiaUnit.render must not use ctx.filter = "brightness(2)"'
+  );
+
+  // 3. WaveManager.deathGhosts initializes empty, spawns on death without keeping alive=true, and cleans up on update(dt)
+  const mockIsland = {
+    centerX: 1440,
+    centerY: 864,
+    radiusX: 900,
+    radiusY: 540,
+    isOnLand: () => true,
+  };
+  const wm = new WaveManager(mockIsland);
+  assert.ok(Array.isArray(wm.deathGhosts) && wm.deathGhosts.length === 0, "WaveManager.deathGhosts starts as empty array");
+
+  const doomed = new Enemy({ kind: "brute", x: 620, y: 510, sprites: {} });
+  doomed.hp = 0;
+  doomed.alive = false;
+  wm.state = "ACTIVE";
+  wm.enemies.push(doomed);
+  wm.update(0.05, { island: mockIsland });
+  assert.equal(wm.enemies.length, 0, "Dead enemy is removed immediately (alive stays false)");
+  assert.equal(wm.deathGhosts.length, 1, "Death ghost spawned for defeated enemy");
+  assert.equal(wm.deathGhosts[0].spriteKey, "enemy_brute", "Ghost stores proper Hi-Bit spriteKey");
+
+  // Expired ghosts are pruned cleanly by update(dt)
+  wm.deathGhosts.push({
+    x: 500,
+    y: 500,
+    facing: 1,
+    drawHeight: 40,
+    drawWidth: 40,
+    spriteKey: "enemy_raider",
+    timer: 0.05,
+    maxTime: 0.28,
+    isBig: false,
+  });
+  wm.update(0.6, { island: mockIsland });
+  assert.equal(wm.deathGhosts.length, 0, "All expired deathGhosts (timer <= 0) are pruned after update(dt)");
+
+  // Cache bump checks
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(/js\/combat\.js\?v=(3[2-9]|[4-9]\d)/.test(html), "index.html bumped combat.js to v32+");
+  assert.ok(/bw2pixel-cache-v(5[1-9]|[6-9]\d)/.test(sw), "sw.js bumped to v51+");
+});
+
 
 
 

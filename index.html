@@ -460,10 +460,6 @@
                 <span class="settings-title">CÀI ĐẶT HỆ THỐNG</span>
                 <span class="settings-sub">Phím tắt</span>
               </div>
-              <button id="btnOverviewMenu" class="settings-item settings-item-mobile-zoom" type="button" role="menuitem" title="Thu phóng vừa khít toàn bộ hòn đảo">
-                <span class="settings-item-label">⛶ Thu gọn toàn đảo</span>
-                <kbd class="keycap">0</kbd>
-              </button>
               <button id="btnTimeCycle" class="settings-item" type="button" role="menuitem" title="Đổi thời gian: Tự động / Ngày / Hoàng hôn / Đêm (T)">
                 <span class="settings-item-label">☀ Tự động</span>
                 <kbd class="keycap">T</kbd>
@@ -814,10 +810,8 @@
         <div class="equip-essence-bar">
           <span class="essence-label">💎 Kim Cương: <strong id="equipEssenceText">0</strong></span>
           <div class="equip-salvage-bar">
-            <button id="btnSalvageCommon" class="mythic-btn btn-sm" type="button" title="Phân giải nhanh toàn bộ đồ Thường chưa khóa trong kho">Rã Thường</button>
-            <button id="btnSalvageUpToRare" class="mythic-btn btn-sm" type="button" title="Phân giải nhanh toàn bộ đồ Thường & Hiếm chưa khóa trong kho">Rã ≤ Hiếm</button>
-            <button id="btnSalvageAll" class="mythic-btn btn-sm btn-danger-soft" type="button" title="Phân giải toàn bộ đồ chưa khóa trong kho (không đụng đồ đang mặc hoặc đã khóa 🔒)">Rã Hết</button>
             <button id="btnAutoSalvage" class="mythic-btn btn-sm" type="button" title="Tự động phân giải trang bị đạt ngưỡng trở xuống thành Kim Cương ngay khi nhặt (không rã Thần Thoại hay đồ mặc vào ô trống)">Tự Rã: Tắt</button>
+            <button id="btnSalvageAll" class="mythic-btn btn-sm btn-danger-soft" type="button" title="Phân giải toàn bộ đồ chưa khóa trong kho (không đụng đồ đang mặc hoặc đã khóa 🔒)">Rã Hết</button>
           </div>
         </div>
 
@@ -1004,7 +998,7 @@
             <!-- Tab 3: Đền Thờ -->
             <div id="dockPanelAltar" class="dock-panel hidden" data-dock-panel="altar" role="tabpanel">
               <div class="altar-econ-wrap">
-                <button id="btnAltarEconomyMenu" class="mythic-btn btn-gold" type="button" aria-expanded="false" aria-controls="altarEconomyPopover" title="Mở nhóm lệnh Kinh Tế Đền Thờ (Sinh Sôi · Hiến Tế · Đổi Hàng)">
+                <button id="btnAltarEconomyMenu" class="mythic-btn btn-gold" type="button" aria-expanded="false" aria-controls="altarEconomyPopover" title="Mở nhóm lệnh Kinh Tế Đền Thờ (Sinh Sôi · Hiến Tế)">
                   📦 <span class="lbl-full">Kinh Tế</span><span class="lbl-short">KTế</span> <small>▾</small>
                 </button>
                 <div id="altarEconomyPopover" class="altar-econ-popover hidden" role="menu" aria-label="Lệnh Kinh Tế Đền Thờ">
@@ -1013,9 +1007,6 @@
                   </button>
                   <button id="btnOffering" class="mythic-btn btn-gold" type="button" title="Hiến tế 40 Gỗ · 25 Đá · 25 Lúa tại Đền Thờ -&gt; +45 Niềm Tin · +18 Kim Cương · +2% Lớn · +22% Phúc Lành">
                     ⛩ Hiến Tế <small>40G·25Đ·25L</small>
-                  </button>
-                  <button id="btnTradeSurplus" class="mythic-btn btn-cyan is-dim" type="button" title="Yêu cầu đã xây Chợ Giao Thương: đổi 72 Gỗ · 64 Lúa lấy +42 Đá · +15 Kim Cương · +15% Lễ Hội (mỗi Chợ còn tự sinh +1 Kim Cương mỗi 35s)">
-                    ⚖ Đổi Hàng <small>🔒 Cần Chợ</small>
                   </button>
                 </div>
               </div>
@@ -1264,13 +1255,13 @@
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=17"></script>
   <script src="js/equipment.js?v=20261216c"></script>
-  <script src="js/combat.js?v=31"></script>
+  <script src="js/combat.js?v=32"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
   <script src="js/creature.js?v=31"></script>
   <script src="js/save_system.js?v=5"></script>
-  <script src="js/ui_hud.js?v=8"></script>
+  <script src="js/ui_hud.js?v=9"></script>
   <script src="js/tutorial.js?v=1"></script>
-  <script src="js/main.js?v=52"></script>
+  <script src="js/main.js?v=53"></script>
   <script>
     if (
       "serviceWorker" in navigator &&
