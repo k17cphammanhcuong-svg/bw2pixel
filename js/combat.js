@@ -3024,6 +3024,48 @@
     },
   };
 
+  const ENDLESS_CHALLENGES = {
+    dual_tide: {
+      id: "dual_tide",
+      name: "⚔️ Song Triều Đổ Bộ",
+      short: "⚔️ Song Triều",
+      risk: "Mọi đợt đều đổ bộ gọng kìm từ 2 bãi biển",
+      reward: "+45% Kim Cương thưởng dọn đợt",
+      diamondMult: 1.45,
+      forcePincer: true,
+    },
+    ocean_bloodlust: {
+      id: "ocean_bloodlust",
+      name: "🩸 Khát Máu Đại Dương",
+      short: "🩸 Khát Máu",
+      risk: "Quái +20% HP & +25% ATK",
+      reward: "×2 tỷ lệ rớt đồ Sử Thi / Thần Thoại từ Boss & Brute",
+      hpMult: 1.2,
+      atkMult: 1.25,
+      rareDropMult: 2.0,
+    },
+    relentless_storm: {
+      id: "relentless_storm",
+      name: "⚡ Bão Tố Không Nghỉ",
+      short: "⚡ Bão Tố",
+      risk: "Nghỉ giữa đợt rút còn 45s",
+      reward: "-25% hồi chiêu Phép Thần & Kỹ năng Sói · +30% Kim Cương",
+      countdownCap: 45,
+      cooldownMult: 0.75,
+      diamondMult: 1.3,
+    },
+    no_retreat: {
+      id: "no_retreat",
+      name: "🌑 Trận Chiến Không Lùi",
+      short: "🌑 Không Lùi",
+      risk: "Công trình ngừng tự hồi máu",
+      reward: "Sói nhận +25% ATK & +30% tốc đánh",
+      disableBuildingRegen: true,
+      wolfAtkMult: 1.25,
+      wolfAtkSpeedMult: 1.3,
+    },
+  };
+
   class WaveManager {
     constructor(island) {
       this.island = island;
@@ -3046,6 +3088,8 @@
       this.secondaryBeach = null;
       this.activeModifier = null;
       this._lastModifierId = null;
+      this.activeChallengeId = null;
+      this.challengeWavesLeft = 0;
 
       const cx = island.centerX;
       const cy = island.centerY;
@@ -3115,18 +3159,66 @@
       return this.difficulty === "nightmare" ? 1.35 : 1.0;
     }
 
+    getActiveChallenge() {
+      if (this.activeChallengeId && this.challengeWavesLeft > 0) {
+        return ENDLESS_CHALLENGES[this.activeChallengeId] || null;
+      }
+      return null;
+    }
+
+    setChallenge(id, waves = 5) {
+      if (!id || !ENDLESS_CHALLENGES[id]) {
+        this.activeChallengeId = null;
+        this.challengeWavesLeft = 0;
+        return null;
+      }
+      this.activeChallengeId = id;
+      this.challengeWavesLeft = Math.max(1, Math.floor(waves));
+      return ENDLESS_CHALLENGES[id];
+    }
+
+    rollChallengeChoices(count = 3) {
+      const allKeys = Object.keys(ENDLESS_CHALLENGES);
+      const targetCount = Math.min(allKeys.length, Math.max(1, Math.floor(count || 3)));
+      const shuffle = (arr) => {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = a[i];
+          a[i] = a[j];
+          a[j] = tmp;
+        }
+        return a;
+      };
+      const others = shuffle(allKeys.filter((k) => k !== this.activeChallengeId));
+      const ordered = this.activeChallengeId && ENDLESS_CHALLENGES[this.activeChallengeId]
+        ? others.concat([this.activeChallengeId])
+        : others;
+      return ordered.slice(0, targetCount).map((k) => ENDLESS_CHALLENGES[k]);
+    }
+
     isPincerWave(w = this.waveNumber) {
+      const ch = this.getActiveChallenge();
+      if (ch && ch.forcePincer) return true;
       return w >= 6 && w % 2 === 0;
     }
 
     /** Thời gian bình yên giữa 2 đợt: chế độ Chuẩn 140-155s (kiểu B&W2); chế độ Ác Mộng giữ nhịp nhanh dồn dập */
     getNextWaveCountdown(clearedWave = this.waveNumber) {
       const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
+      let res;
       if (this.difficulty !== "nightmare") {
-        return Math.min(155.0, 140.0 + (w % 4) * 5.0);
+        res = Math.min(155.0, 140.0 + (w % 4) * 5.0);
+      } else if (w < 4) {
+        res = 80.0;
+      } else {
+        res = Math.max(32.0, Math.round(64 - (w - 4) * 5));
       }
-      if (w < 4) return 80.0;
-      return Math.max(32.0, Math.round(64 - (w - 4) * 5));
+      const ch = this.getActiveChallenge();
+      if (ch && ch.countdownCap) {
+        res = Math.min(res, ch.countdownCap);
+      }
+      return res;
     }
 
     pickBeach() {
@@ -3301,8 +3393,11 @@
       const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
       const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
       const endlessBossAtkMult = w > 10 ? Math.pow(1.095, w - 10) : 1.0;
-      const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
-      const baseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
+      const activeCh = this.getActiveChallenge();
+      let hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
+      let baseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
+      if (activeCh && activeCh.hpMult) hpScale *= activeCh.hpMult;
+      if (activeCh && activeCh.atkMult) baseAtkScale *= activeCh.atkMult;
       const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
@@ -3706,12 +3801,20 @@
           }
 
           const clearedModifier = this.activeModifier;
+          const clearedChallenge = this.getActiveChallenge();
+          if (this.challengeWavesLeft > 0) {
+            this.challengeWavesLeft -= 1;
+            if (this.challengeWavesLeft <= 0) {
+              this.challengeWavesLeft = 0;
+              this.activeChallengeId = null;
+            }
+          }
           this.state = "COUNTDOWN";
           this.countdown = this.getNextWaveCountdown(this.waveNumber);
           this.activeBeach = null;
           this.secondaryBeach = null;
           this.activeModifier = null;
-          if (onWaveCleared) onWaveCleared(this.waveNumber, { modifier: clearedModifier });
+          if (onWaveCleared) onWaveCleared(this.waveNumber, { modifier: clearedModifier, challenge: clearedChallenge });
         }
       }
     }
@@ -5234,6 +5337,7 @@
   global.BW2 = global.BW2 || {};
   global.BW2.ENEMY_DEFS = ENEMY_DEFS;
   global.BW2.WAVE_MODIFIERS = WAVE_MODIFIERS;
+  global.BW2.ENDLESS_CHALLENGES = ENDLESS_CHALLENGES;
   global.BW2.RIVAL_BEAST_KINDS = RIVAL_BEAST_KINDS;
   global.BW2.RIVAL_BEAST_META = RIVAL_BEAST_META;
   global.BW2.createEnemySprites = createEnemySprites;

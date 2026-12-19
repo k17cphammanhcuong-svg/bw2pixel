@@ -238,6 +238,8 @@
             totalKilled: this.waves.totalKilled,
             countdown: Number((this.waves.countdown || 50).toFixed(1)),
             predatorTimer: Number((this.waves.predatorTimer || 45).toFixed(1)),
+            activeChallengeId: this.waves.activeChallengeId || null,
+            challengeWavesLeft: Math.max(0, Math.floor(this.waves.challengeWavesLeft || 0)),
           },
           trialIndex: this.trialIndex,
           trialProgress: this.trials.map((t) => t.progress),
@@ -629,6 +631,18 @@
           if (Number.isFinite(data.waves.predatorTimer)) {
             this.waves.predatorTimer = Math.max(18, Math.min(180, data.waves.predatorTimer));
           }
+          const chMap = global.BW2 && global.BW2.ENDLESS_CHALLENGES ? global.BW2.ENDLESS_CHALLENGES : null;
+          const savedChId = typeof data.waves.activeChallengeId === "string" ? data.waves.activeChallengeId : null;
+          const savedChLeft = Number.isFinite(data.waves.challengeWavesLeft)
+            ? Math.max(0, Math.floor(data.waves.challengeWavesLeft))
+            : 0;
+          if (savedChId && chMap && chMap[savedChId] && savedChLeft > 0) {
+            this.waves.activeChallengeId = savedChId;
+            this.waves.challengeWavesLeft = savedChLeft;
+          } else {
+            this.waves.activeChallengeId = null;
+            this.waves.challengeWavesLeft = 0;
+          }
         }
         if (Number.isFinite(data.trialIndex)) {
           this.trialIndex = Math.max(0, Math.min(this.trials.length, data.trialIndex));
@@ -801,6 +815,8 @@
         this.islandEventBanner.classList.add("hidden");
       }
       this.closeBlessingDraft();
+      this._pendingChallengeDraft = false;
+      if (typeof this.closeChallengeDraft === "function") this.closeChallengeDraft();
       this.altarDefeatOpen = false;
       this.freeBlessingDraws = 1;
       this.manualBlessingDraws = 0;
@@ -847,6 +863,8 @@
       }
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
       this.waves = new WaveManager(this.island);
+      this.waves.activeChallengeId = null;
+      this.waves.challengeWavesLeft = 0;
       this.waves.difficulty = this.difficulty;
       this.peacePause = false;
       this.waves.peacePause = false;

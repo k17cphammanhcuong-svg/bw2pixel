@@ -2231,7 +2231,8 @@
         this.altar.syncMaxHp(this.buildings);
         if (this.altar.hitFlash > 0) this.altar.hitFlash = Math.max(0, this.altar.hitFlash - dt);
         if (this.altar.shakeTimer > 0) this.altar.shakeTimer = Math.max(0, this.altar.shakeTimer - dt);
-        if (this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
+        const blockBuildingRegen = Boolean(this._activeChallenge && this._activeChallenge.disableBuildingRegen);
+        if (!blockBuildingRegen && this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
           const altarRegen = this.festivalTimer > 0 ? 14 : 3.2;
           this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + altarRegen * dt);
         }
@@ -2324,8 +2325,10 @@
       if (this.altar) {
         this.altar.festivalHolyShield = holyFestShield;
       }
-      const regenPct =
-        activeDoctrine && activeDoctrine.buildingRegenPct > 0
+      const disableBuildingRegen = Boolean(this._activeChallenge && this._activeChallenge.disableBuildingRegen);
+      const regenPct = disableBuildingRegen
+        ? 0
+        : activeDoctrine && activeDoctrine.buildingRegenPct > 0
           ? this.festivalTimer > 0
             ? 2.5
             : activeDoctrine.buildingRegenPct

@@ -398,6 +398,95 @@
       this.blessingPendingCost = null;
       this.currentBlessingChoices = [];
       if (this.blessingDraftModal) this.blessingDraftModal.classList.add("hidden");
+      if (this._pendingChallengeDraft) {
+        this._pendingChallengeDraft = false;
+        this.openChallengeDraft();
+      }
+    },
+
+    openChallengeDraft() {
+      if (
+        !this.waves ||
+        typeof this.waves.rollChallengeChoices !== "function" ||
+        !this.challengeDraftModal ||
+        !this.challengeDraftCards
+      ) {
+        return false;
+      }
+      const choices = this.waves.rollChallengeChoices(3);
+      if (!choices || !choices.length) return false;
+      this.challengeDraftOpen = true;
+      this.challengeDraftCards.innerHTML = "";
+      for (const ch of choices) {
+        if (!ch) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "blessing-choice-card";
+        btn.style.setProperty("--blessing-accent", "#ff9d5c");
+        btn.dataset.challengeId = ch.id;
+        btn.innerHTML = `
+          <div class="blessing-card-top">
+            <span class="blessing-card-rank">5 Đợt Endless</span>
+          </div>
+          <strong class="blessing-card-name">${ch.name}</strong>
+          <p class="blessing-card-desc" style="color:#ff8b6b">⚠ Rủi ro: ${ch.risk}</p>
+          <p class="blessing-card-desc" style="color:#ffe27a">✦ Thưởng: ${ch.reward}</p>
+          <span class="blessing-card-cta">⚔ Chấp Nhận Thử Thách</span>
+        `;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (this.sfx && typeof this.sfx.ensureContext === "function") this.sfx.ensureContext();
+          this.selectChallengeChoice(ch.id);
+        });
+        this.challengeDraftCards.appendChild(btn);
+      }
+      this.challengeDraftModal.classList.remove("hidden");
+      if (this.sfx && typeof this.sfx.levelUp === "function") this.sfx.levelUp();
+      return true;
+    },
+
+    selectChallengeChoice(id) {
+      if (!this.waves || typeof this.waves.setChallenge !== "function") return null;
+      const picked = this.waves.setChallenge(id, 5);
+      this.closeChallengeDraft();
+      if (!picked) return null;
+      if (this.creature) {
+        this.creature._activeChallenge = picked;
+        if (typeof this.creature.syncCombatStats === "function") {
+          this.creature.syncCombatStats(this.village);
+        }
+        if (typeof this.creature.pushLog === "function") {
+          this.creature.pushLog(`⚔ Kích hoạt Thử Thách Vô Tận: ${picked.name} (5 đợt) — ${picked.reward}!`);
+        }
+      }
+      if (this.village) {
+        this.village._activeChallenge = picked;
+      }
+      if (picked.countdownCap && this.waves.state === "COUNTDOWN") {
+        this.waves.countdown = Math.min(this.waves.countdown, picked.countdownCap);
+      }
+      if (this.sfx) {
+        if (typeof this.sfx.creatureBless === "function") this.sfx.creatureBless();
+        else if (typeof this.sfx.levelUp === "function") this.sfx.levelUp();
+      }
+      if (this.particles && this.altar) {
+        this.particles.spawnRing(this.altar.x, this.altar.y - 16, 175, "#ffae5c");
+        this.particles.spawnText(
+          this.altar.x,
+          this.altar.y - 114,
+          `⚔ ${picked.name} (5 đợt)!`,
+          "#ffe27a",
+          25
+        );
+      }
+      if (typeof this.saveProgress === "function") this.saveProgress();
+      if (typeof this.syncHUD === "function") this.syncHUD();
+      return picked;
+    },
+
+    closeChallengeDraft() {
+      this.challengeDraftOpen = false;
+      if (this.challengeDraftModal) this.challengeDraftModal.classList.add("hidden");
     },
 
     rerollBlessingDraft() {
@@ -781,6 +870,11 @@
             this.combatTacticsText.textContent = compact
               ? `🕊 Hồi phục an toàn (${Math.ceil(this.postWaveSafeTimer)}s)`
               : `🕊 Thời gian hồi phục an toàn (${Math.ceil(this.postWaveSafeTimer)}s): Xây dựng, Thỉnh Ý & Dạy Phép`;
+          }
+          const activeCh =
+            this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+          if (activeCh && !bossChanneling) {
+            this.combatTacticsText.textContent += ` · ${activeCh.short} (${this.waves.challengeWavesLeft}đ)`;
           }
         }
       }
@@ -1483,7 +1577,9 @@
             this.btnEndlessArmor.classList.toggle("is-dim", curDiamond < armorCost.diamond);
           }
           if (this.btnEndlessMight && mightCost) {
+            const apexShred = typeof c.getApexBonuses === "function" ? c.getApexBonuses().endlessHpShredPct || 0 : 0;
             this.btnEndlessMight.textContent = `⚔ Rèn Lực Vô Hạn (Lv.${mightCost.level} · ${mightCost.diamond}💎)`;
+            this.btnEndlessMight.title = `+4.5% ATK mũ, +3% ST phép & +0.18% MaxHP/cấp (tối đa 4.5% · hiện +${apexShred}% MaxHP)`;
             this.btnEndlessMight.classList.toggle("is-dim", curDiamond < mightCost.diamond);
           }
         }

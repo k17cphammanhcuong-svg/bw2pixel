@@ -555,8 +555,9 @@
       this.prevMoveAngle = null;
       this.sprintDustTimer = 0;
       this._dirLockTimer = 0;
-      this.afterimages = [];
+      this._moveGraceTimer = 0;
       this._afterimageCd = 0;
+      this._lastSpriteDraw = null;
 
       // Hào quang màu công việc (Vàng/Xanh/Xám/Nâu/Đỏ), Quan sát học hỏi (💡), Khoe công (★)
       this.workAura = null;
@@ -904,6 +905,7 @@
         endlessDamageReducePct: endlessArmorLv * 2,
         endlessAtkPct: Math.round((Math.pow(1.045, endlessMightLv) - 1) * 100),
         endlessSpellPct: endlessMightLv * 3,
+        endlessHpShredPct: Math.min(4.5, Number((endlessMightLv * 0.18).toFixed(2))),
         totalPoints: hpLv + atkLv + spdLv + magLv + defLv,
         maxTotalPoints: this.getMaxApexPoints(),
         capstoneUndying: hpLv >= 8,
@@ -1307,7 +1309,8 @@
       const eq = this.equipStats || {};
       const apex = this.getApexBonuses();
       const bossDmgMult = 1 + (apex.bossDmgBonusPct || 0) / 100;
-      const cdMult = Math.max(0.35, 1 - ((eq.cooldownReduce || 0) + (apex.lv7CdReducePct || 0)) / 100);
+      const chCdMult = this._activeChallenge && this._activeChallenge.cooldownMult ? this._activeChallenge.cooldownMult : 1;
+      const cdMult = Math.max(0.25, (1 - ((eq.cooldownReduce || 0) + (apex.lv7CdReducePct || 0)) / 100) * chCdMult);
       this.lv7SkillCooldown = Math.round(this.lv7SkillMaxCooldown * cdMult * 10) / 10;
       if (typeof this.gainLightningKnowledge === "function") {
         this.gainLightningKnowledge(4, particles, sfx);
@@ -1462,7 +1465,8 @@
       const eq = this.equipStats || {};
       const apex = this.getApexBonuses();
       const bossDmgMult = 1 + (apex.bossDmgBonusPct || 0) / 100;
-      const cdMult = Math.max(0.4, 1 - (eq.cooldownReduce || 0) / 100);
+      const chCdMult = this._activeChallenge && this._activeChallenge.cooldownMult ? this._activeChallenge.cooldownMult : 1;
+      const cdMult = Math.max(0.28, (1 - (eq.cooldownReduce || 0) / 100) * chCdMult);
       this.quakeRoarCooldown = Math.round((this.quakeRoarMaxCooldown || 14.0) * cdMult * 10) / 10;
 
       this.playActionAnim("wolf_roar_howl", 0.85);
@@ -1564,7 +1568,8 @@
 
       const { particles = null, sfx = null } = ctxObj;
       const eq = this.equipStats || {};
-      const cdMult = Math.max(0.4, 1 - (eq.cooldownReduce || 0) / 100);
+      const chCdMult = this._activeChallenge && this._activeChallenge.cooldownMult ? this._activeChallenge.cooldownMult : 1;
+      const cdMult = Math.max(0.28, (1 - (eq.cooldownReduce || 0) / 100) * chCdMult);
       this.aegisCoatCooldown = Math.round((this.aegisCoatMaxCooldown || 18.0) * cdMult * 10) / 10;
 
       const shieldAmt = Math.max(20, Math.round(this.maxHp * 0.35));
@@ -1731,6 +1736,7 @@
         (apex.endlessDamageReducePct || 0);
       const overflowDrPct = Math.max(0, rawDrPct - drCap);
       const infinitePowerMult = 1 + Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) * 0.04;
+      const ch = this._activeChallenge || null;
       const eq = Object.assign({}, rawEq, {
         hpRegen: rawEq.hpRegen || 0,
         maxHpRegenPct: (rawEq.maxHpRegenPct || 0) + overflowDrPct * 0.15,
@@ -1746,7 +1752,10 @@
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
         spellPower: (rawEq.spellPower || 0) + (apex.endlessSpellPct || 0),
         speedBonus: rawEq.speedBonus || 0,
-        atkSpeedMult: (bl.atkSpeedMult || 1) * (bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.06 : 1),
+        atkSpeedMult:
+          (bl.atkSpeedMult || 1) *
+          (bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.06 : 1) *
+          (ch && ch.wolfAtkSpeedMult ? ch.wolfAtkSpeedMult : 1),
       });
       this.equipStats = eq;
       const arch = typeof this.getArchetype === "function" ? this.getArchetype() : ARCHETYPES.origin;
@@ -1781,7 +1790,8 @@
         nightBuffMult *
         titanAtkMult *
         winterAtkMult;
-      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult);
+      const chAtkMult = ch && ch.wolfAtkMult ? ch.wolfAtkMult : 1;
+      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult * chAtkMult);
       this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult);
     }
 
@@ -2442,6 +2452,9 @@
         const bl = this.getBlessingBonuses();
         eff *= 1 + (bl.ultHastePct || 0) / 100;
       }
+      if (eff > 0 && this._activeChallenge && this._activeChallenge.cooldownMult > 0 && this._activeChallenge.cooldownMult < 1) {
+        eff /= this._activeChallenge.cooldownMult;
+      }
       this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + eff));
     }
 
@@ -3072,13 +3085,20 @@
           }
         }
         const apexHit = this.getApexBonuses();
-        const bossHitMult = target.kind === "boss" || target.isRivalBeast ? 1 + (apexHit.bossDmgBonusPct || 0) / 100 : 1;
-        const dmg = Math.round(
-          (isCrit ? this.atk * ((freeSpark ? 1.85 : 1.55) + (eq.critDmgMultBonus || 0)) : this.atk) *
-            slamBonusMult *
-            (isRivalDuel ? 1.12 : 1.0) *
-            bossHitMult
-        );
+        const isBossTarget = target.kind === "boss" || Boolean(target.isRivalBeast);
+        const bossHitMult = isBossTarget ? 1 + (apexHit.bossDmgBonusPct || 0) / 100 : 1;
+        const shredPct = apexHit.endlessHpShredPct || 0;
+        const targetShredDmg =
+          shredPct > 0 && target.maxHp > 0
+            ? Math.round(target.maxHp * (shredPct / (isBossTarget ? 200 : 100)))
+            : 0;
+        const dmg =
+          Math.round(
+            (isCrit ? this.atk * ((freeSpark ? 1.85 : 1.55) + (eq.critDmgMultBonus || 0)) : this.atk) *
+              slamBonusMult *
+              (isRivalDuel ? 1.12 : 1.0) *
+              bossHitMult
+          ) + targetShredDmg;
         const ang = Math.atan2(target.y - this.y, target.x - this.x);
         const hasHeavyKnock = eq.affixes && eq.affixes.has("heavy_knock");
         const knockForce = (evil ? 120 : 240) * (hasHeavyKnock ? 1.4 : 1.0) * (st.isHeavySlam ? 1.25 : 1.0);
@@ -3225,7 +3245,13 @@
           const od = Math.hypot(other.x - target.x, other.y - target.y);
           if (od <= splashR) {
             const oAng = Math.atan2(other.y - this.y, other.x - this.x);
-            other.takeDamage(Math.round(this.atk * splashMult), {
+            const otherIsBoss = other.kind === "boss" || Boolean(other.isRivalBeast);
+            const otherShredBase =
+              shredPct > 0 && other.maxHp > 0
+                ? Math.round(other.maxHp * (shredPct / (otherIsBoss ? 200 : 100)))
+                : 0;
+            const otherShredDmg = Math.round(otherShredBase * 0.5);
+            other.takeDamage(Math.round(this.atk * splashMult) + otherShredDmg, {
               particles,
               sfx: null,
               knockVx: Math.cos(oAng) * (evil ? 85 : 190),
@@ -6261,11 +6287,14 @@
           }
         }
       }
+      if (this._moveGraceTimer > 0) this._moveGraceTimer = Math.max(0, this._moveGraceTimer - dt);
+      if (this._afterimageCd > 0) this._afterimageCd = Math.max(0, this._afterimageCd - dt);
       if (this.afterimageTimer > 0) this.afterimageTimer = Math.max(0, this.afterimageTimer - dt);
       for (let i = this.afterimages.length - 1; i >= 0; i--) {
         this.afterimages[i].life -= dt;
         if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
       }
+      while (this.afterimages.length > 4) this.afterimages.shift();
       if (this._slashFxTimer > 0) this._slashFxTimer = Math.max(0, this._slashFxTimer - dt);
       if (Array.isArray(this.slashArcs) && this.slashArcs.length > 0) {
         for (let i = this.slashArcs.length - 1; i >= 0; i--) {
@@ -6318,14 +6347,6 @@
       for (let i = this.footprints.length - 1; i >= 0; i--) {
         this.footprints[i].life -= dt;
         if (this.footprints[i].life <= 0) this.footprints.splice(i, 1);
-      }
-      if (this._afterimageCd > 0) this._afterimageCd = Math.max(0, this._afterimageCd - dt);
-      if (Array.isArray(this.afterimages) && this.afterimages.length > 0) {
-        for (let i = this.afterimages.length - 1; i >= 0; i--) {
-          this.afterimages[i].life -= dt;
-          if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
-        }
-        while (this.afterimages.length > 3) this.afterimages.shift();
       }
 
       this._seasonId = (ctxObj && ctxObj.seasonId) || (village && village.seasonId) || this._seasonId || "spring";
@@ -6587,12 +6608,14 @@
             const blKr = this.getBlessingBonuses();
             const apexKr = this.getApexBonuses();
             const bossKrMult = 1 + (apexKr.bossDmgBonusPct || 0) / 100;
+            const krShredPct = apexKr.endlessHpShredPct || 0;
+            const krShredDmg = krShredPct > 0 && kr.maxHp > 0 ? Math.round(kr.maxHp * (krShredPct / 200)) : 0;
             const fervorKrMult = (this.holyFervorTimer || 0) > 0 ? 1.2 : 1.0;
             const spdMult = (1 + (eq.atkSpeed || 0) / 100) * (eq.atkSpeedMult || 1) * (this.titanTimer > 0 ? 1.5 : 1.0) * fervorKrMult;
             this.krakenAttackCooldown = Math.max(0.45, 0.95 / spdMult);
             this.playActionAnim("wolf_attack_bite", 0.45);
             const isCrit = Math.random() * 100 < (eq.critChance || 12);
-            const dmg = Math.round(this.atk * (isCrit ? 1.75 : 1.25) * bossKrMult);
+            const dmg = Math.round(this.atk * (isCrit ? 1.75 : 1.25) * bossKrMult) + krShredDmg;
             kr.takeDamage(dmg, {
               source: "wolf",
               creature: this,
@@ -6625,6 +6648,7 @@
             if (triggerShake) triggerShake(isCrit ? 8 : 5, 0.16);
           }
         }
+        this._syncPostMoveLocomotionAndAfterimages(dt, _aiStartX, _aiStartY);
         return;
       }
 
@@ -7775,21 +7799,41 @@
         );
       }
 
-      // Tàn ảnh tốc độ (Afterimage) khi tung chiêu hoặc đạt ngưỡng tốc độ / Khát Máu / Hào Quang / Titan
+      this._syncPostMoveLocomotionAndAfterimages(dt, _aiStartX, _aiStartY);
+    }
+
+    /** Giữ nhịp bước chạy liền mạch (chống trượt) & sinh tàn ảnh sprite thật khi Sói chạy nhanh / tung chiêu */
+    _syncPostMoveLocomotionAndAfterimages(dt, startX, startY) {
+      const movedDist = Math.hypot(this.x - startX, this.y - startY);
+      if (!this.isHeld && movedDist > 0.6) {
+        this._moveGraceTimer = 0.14;
+      }
+      const effectiveMoving = Boolean(this.isMoving || (this._moveGraceTimer || 0) > 0);
+      if (
+        this.aiState === "COMBAT" &&
+        effectiveMoving &&
+        this.actionAnim &&
+        (this.actionAnim.key === "wolf_happy_pet" ||
+          this.actionAnim.key === "wolf_eat" ||
+          this.actionAnim.key === "wolf_hurt_shame")
+      ) {
+        this.actionAnim = null;
+      }
+
       if (this._afterimageCd <= 0 && !this.isHeld && !this.isStunned()) {
-        const frameSpd = dt > 0.0001 ? Math.hypot(this.x - _aiStartX, this.y - _aiStartY) / dt : 0;
-        const speed = Math.max(frameSpd, this.isMoving ? this._lastEffSpd || 0 : 0);
+        const frameSpd = dt > 0.0001 ? movedDist / dt : 0;
+        const speed = Math.max(frameSpd, effectiveMoving ? this._lastEffSpd || 0 : 0);
         const actKeyNow = this.actionAnim && this.actionAnim.key ? this.actionAnim.key : "";
         const isActionSkill = Boolean(
           actKeyNow && /attack|bite|claw|slam|roar|cast|howl|lunge|strike|dash/i.test(actKeyNow)
         );
-        const isFastOrSkill = speed > 105 || isActionSkill;
-        const hasSpeedTrigger =
+        const shouldSpawn =
+          (speed > 105 && effectiveMoving) ||
+          isActionSkill ||
           (this.bloodlustStacks || 0) >= 3 ||
           (this.holyFervorTimer || 0) > 0 ||
-          (this.titanTimer || 0) > 0 ||
-          (this.aiState === "COMBAT" && speed > 120);
-        if (isFastOrSkill && hasSpeedTrigger) {
+          (this.titanTimer || 0) > 0;
+        if (shouldSpawn) {
           if (!Array.isArray(this.afterimages)) this.afterimages = [];
           this.afterimages.push({
             x: this.x,
@@ -7798,11 +7842,12 @@
             drawHeight: this.drawHeight,
             biped: this.isBiped(),
             isEvil: this.isEvil(),
-            life: 0.22,
-            maxLife: 0.22,
+            life: 0.26,
+            maxLife: 0.26,
+            sprite: this._lastSpriteDraw ? Object.assign({}, this._lastSpriteDraw) : null,
           });
-          while (this.afterimages.length > 3) this.afterimages.shift();
-          this._afterimageCd = 0.09;
+          while (this.afterimages.length > 4) this.afterimages.shift();
+          this._afterimageCd = 0.065;
         }
       }
     }
@@ -8427,48 +8472,64 @@
       // 2b. Quỹ đạo 3D phía SAU Sói Thần (Ấn Ký Trang Bị)
       this.renderOrbitingSigils(ctx, "back", drawX, pivotY, visW, visH, biped, baseKey);
 
-      // 2c. Tàn ảnh tốc độ (Afterimage) dùng source-over sắc nét ngay TRƯỚC sprite Sói chính (KHÔNG dùng lighter)
+      // 2c. Tàn ảnh tốc độ (Afterimage) bằng khung sprite thật của Sói dùng source-over (KHÔNG dùng lighter hay ctx.filter)
       if (Array.isArray(this.afterimages) && this.afterimages.length > 0) {
         ctx.save();
         ctx.globalCompositeOperation = "source-over";
         for (const a of this.afterimages) {
-          const frac = Math.max(0, Math.min(1, a.life / (a.maxLife || 0.22)));
+          const frac = Math.max(0, Math.min(1, a.life / (a.maxLife || 0.26)));
           if (frac <= 0.02) continue;
-          const hA = Math.max(48, a.drawHeight || this.drawHeight || 112);
-          const dirA = a.facing >= 0 ? 1 : -1;
-          ctx.save();
-          ctx.translate(Math.round(a.x), Math.round(a.y));
-          ctx.scale(dirA, 1);
-          ctx.globalAlpha = frac * 0.26;
-          ctx.fillStyle = a.isEvil ? "#a82424" : "#1b7ea8";
-          if (a.biped) {
-            // Dáng chiến binh 2 chân mảnh gọn
-            ctx.beginPath();
-            ctx.ellipse(0, -hA * 0.46, hA * 0.21, hA * 0.34, 0.14, 0, Math.PI * 2);
-            ctx.ellipse(hA * 0.08, -hA * 0.78, hA * 0.14, hA * 0.13, 0, 0, Math.PI * 2);
-            ctx.fill();
-            // Đuôi & mũi lao tốc độ
-            ctx.beginPath();
-            ctx.moveTo(-hA * 0.14, -hA * 0.34);
-            ctx.quadraticCurveTo(-hA * 0.42, -hA * 0.28, -hA * 0.36, -hA * 0.14);
-            ctx.quadraticCurveTo(-hA * 0.2, -hA * 0.18, -hA * 0.08, -hA * 0.24);
-            ctx.closePath();
-            ctx.fill();
+          if (a.sprite && a.sprite.img) {
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.globalAlpha = frac * 0.34;
+            ctx.translate(Math.round(a.sprite.drawX), Math.round(a.sprite.pivotY));
+            ctx.scale(a.sprite.flipX || 1, 1);
+            ctx.drawImage(
+              a.sprite.img,
+              a.sprite.sx,
+              a.sprite.sy,
+              a.sprite.sw,
+              a.sprite.sh,
+              a.sprite.dx,
+              a.sprite.dy,
+              a.sprite.dw,
+              a.sprite.dh
+            );
+            ctx.restore();
           } else {
-            // Dáng Sói 4 chân lao tới sắc gọn
-            ctx.beginPath();
-            ctx.ellipse(0, -hA * 0.36, hA * 0.34, hA * 0.18, -0.06, 0, Math.PI * 2);
-            ctx.ellipse(hA * 0.26, -hA * 0.52, hA * 0.15, hA * 0.13, 0.1, 0, Math.PI * 2);
-            ctx.fill();
-            // Tai & đuôi vút gió
-            ctx.beginPath();
-            ctx.moveTo(-hA * 0.26, -hA * 0.38);
-            ctx.quadraticCurveTo(-hA * 0.56, -hA * 0.46, -hA * 0.52, -hA * 0.28);
-            ctx.quadraticCurveTo(-hA * 0.34, -hA * 0.24, -hA * 0.2, -hA * 0.3);
-            ctx.closePath();
-            ctx.fill();
+            const hA = Math.max(48, a.drawHeight || this.drawHeight || 112);
+            const dirA = a.facing >= 0 ? 1 : -1;
+            ctx.save();
+            ctx.translate(Math.round(a.x), Math.round(a.y));
+            ctx.scale(dirA, 1);
+            ctx.globalAlpha = frac * 0.26;
+            ctx.fillStyle = a.isEvil ? "#a82424" : "#1b7ea8";
+            if (a.biped) {
+              ctx.beginPath();
+              ctx.ellipse(0, -hA * 0.46, hA * 0.21, hA * 0.34, 0.14, 0, Math.PI * 2);
+              ctx.ellipse(hA * 0.08, -hA * 0.78, hA * 0.14, hA * 0.13, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.moveTo(-hA * 0.14, -hA * 0.34);
+              ctx.quadraticCurveTo(-hA * 0.42, -hA * 0.28, -hA * 0.36, -hA * 0.14);
+              ctx.quadraticCurveTo(-hA * 0.2, -hA * 0.18, -hA * 0.08, -hA * 0.24);
+              ctx.closePath();
+              ctx.fill();
+            } else {
+              ctx.beginPath();
+              ctx.ellipse(0, -hA * 0.36, hA * 0.34, hA * 0.18, -0.06, 0, Math.PI * 2);
+              ctx.ellipse(hA * 0.26, -hA * 0.52, hA * 0.15, hA * 0.13, 0.1, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.moveTo(-hA * 0.26, -hA * 0.38);
+              ctx.quadraticCurveTo(-hA * 0.56, -hA * 0.46, -hA * 0.52, -hA * 0.28);
+              ctx.quadraticCurveTo(-hA * 0.34, -hA * 0.24, -hA * 0.2, -hA * 0.3);
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.restore();
           }
-          ctx.restore();
         }
         ctx.restore();
       }
@@ -8484,7 +8545,8 @@
       // 4. Vẽ trực tiếp hoạt ảnh Master Sprite Sheet 8×7 (4 khung hình/động tác) cho cả dạng 4 chân & 2 chân
       if (masterSprite && masterSprite.canvas) {
         const islandActKey = this.activeIslandAction ? this.activeIslandAction.action : null;
-        const isCombatSprint = this.aiState === "COMBAT" && this.isMoving;
+        const effectiveMoving = Boolean(this.isMoving || (this._moveGraceTimer || 0) > 0);
+        const isCombatSprint = this.aiState === "COMBAT" && effectiveMoving;
         const core = global.WolfAnimCore;
         const resolved =
           core && typeof core.resolveCreatureMasterAnim === "function"
@@ -8492,7 +8554,7 @@
                 actKey,
                 aiState: this.aiState,
                 islandActKey,
-                isMoving: this.isMoving,
+                isMoving: effectiveMoving,
                 moveDir: this.moveDir,
                 facing: this.facing,
                 isCasting,
@@ -8506,13 +8568,14 @@
                 row: 0,
                 cols: [0, 1, 2, 3],
                 fps: 6.5,
-                isIdlePose: !this.isMoving && !this.actionAnim,
+                isIdlePose: !effectiveMoving && !this.actionAnim,
                 isOneShot: isMeleeStrike,
               };
 
-        // Không reset _masterAnimTime khi chuyển hướng walk_* để bước chân không bị giật về frame 0
-        const oldGroup = (this._masterAnimName || "").startsWith("walk_") ? "walk" : this._masterAnimName;
-        const newGroup = resolved.animName.startsWith("walk_") ? "walk" : resolved.animName;
+        // Gộp walk_ / run_ / sprint_ thành 1 nhóm "locomotion" để đổi hướng hay tăng tốc không bao giờ bị giật về frame 0
+        const isLoco = (name) => /^(walk_|run_|sprint_)/.test(name || "");
+        const oldGroup = isLoco(this._masterAnimName) ? "locomotion" : this._masterAnimName;
+        const newGroup = isLoco(resolved.animName) ? "locomotion" : resolved.animName;
         if (oldGroup !== newGroup) {
           this._masterAnimTime = 0;
         }
@@ -8609,6 +8672,20 @@
         } else {
           ctx.drawImage(masterSprite.canvas, sx, sy, sw, sh, masterDx, masterDy, masterDw, masterDh);
         }
+        this._lastSpriteDraw = {
+          img: masterSprite.canvas,
+          sx,
+          sy,
+          sw,
+          sh,
+          dx: masterDx,
+          dy: masterDy,
+          dw: masterDw,
+          dh: masterDh,
+          flipX: 1,
+          drawX,
+          pivotY,
+        };
 
         // Chớp sáng biến hình / bị phạt
         const isHitFlash = this.slapFlash > 0 && Math.floor(this.slapFlash * 25) % 2 === 0;

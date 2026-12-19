@@ -4016,6 +4016,11 @@
       this.blessingDraftSub = document.getElementById("blessingDraftSub");
       this.btnRerollBlessings = document.getElementById("btnRerollBlessings");
       this.btnCloseBlessingDraft = document.getElementById("btnCloseBlessingDraft");
+      this.challengeDraftModal = document.getElementById("challengeDraftModal");
+      this.challengeDraftCards = document.getElementById("challengeDraftCards");
+      this.btnSkipChallengeDraft = document.getElementById("btnSkipChallengeDraft");
+      this.challengeDraftOpen = false;
+      this._pendingChallengeDraft = false;
       this.altarDefeatModal = document.getElementById("altarDefeatModal");
       this.altarDefeatSummary = document.getElementById("altarDefeatSummary");
       this.btnRebuildAltar = document.getElementById("btnRebuildAltar");
@@ -8054,7 +8059,8 @@
     castRain(x, y) {
       if (!this.checkSpellCooldown("rain", x, y)) return false;
       if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return false;
-      this.spellCooldowns.rain = SPELL_COOLDOWNS.rain;
+      const rainCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      this.spellCooldowns.rain = SPELL_COOLDOWNS.rain * (rainCh && rainCh.cooldownMult ? rainCh.cooldownMult : 1.0);
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -8335,7 +8341,11 @@
         this.village && typeof this.village.hasWonderRelic === "function" && this.village.hasWonderRelic("ancient_forge")
           ? 0.35
           : 0;
-      const rareLuckBonus = (blLoot ? blLoot.rareDropBonus || 0 : 0) + forgeLuckBonus;
+      const activeLootCh =
+        this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      const chRareBonus =
+        activeLootCh && activeLootCh.rareDropMult && (isBossLike || enemy.kind === "brute") ? 0.5 : 0;
+      const rareLuckBonus = (blLoot ? blLoot.rareDropBonus || 0 : 0) + forgeLuckBonus + chRareBonus;
 
       // Mục 2: Thưởng đặc biệt khi hạ 1 trong 6 Thần Thú Địch
       if (enemy.isRivalBeast) {
@@ -8566,8 +8576,12 @@
         this.creature && typeof this.creature.getAlignmentDoctrine === "function"
           ? this.creature.getAlignmentDoctrine()
           : null;
+      const lightCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      const lightChCdMult = lightCh && lightCh.cooldownMult ? lightCh.cooldownMult : 1.0;
       this.spellCooldowns.lightning =
-        SPELL_COOLDOWNS.lightning * (lightDoc && Number.isFinite(lightDoc.destructiveSpellCdMult) ? lightDoc.destructiveSpellCdMult : 1.0);
+        SPELL_COOLDOWNS.lightning *
+        (lightDoc && Number.isFinite(lightDoc.destructiveSpellCdMult) ? lightDoc.destructiveSpellCdMult : 1.0) *
+        lightChCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -8790,7 +8804,8 @@
       if (!this.village.spendManaForSpell("shield", x, y, this.particles, this.sfx)) {
         return false;
       }
-      this.spellCooldowns.shield = SPELL_COOLDOWNS.shield;
+      const shieldCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      this.spellCooldowns.shield = SPELL_COOLDOWNS.shield * (shieldCh && shieldCh.cooldownMult ? shieldCh.cooldownMult : 1.0);
       const c = this.creature;
       if (c && typeof c.onGodCastSpell === "function") {
         c.onGodCastSpell(this.particles);
@@ -8864,8 +8879,12 @@
         this.creature && typeof this.creature.getAlignmentDoctrine === "function"
           ? this.creature.getAlignmentDoctrine()
           : null;
+      const meteorCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      const meteorChCdMult = meteorCh && meteorCh.cooldownMult ? meteorCh.cooldownMult : 1.0;
       this.spellCooldowns.meteor =
-        SPELL_COOLDOWNS.meteor * (meteorDoc && Number.isFinite(meteorDoc.destructiveSpellCdMult) ? meteorDoc.destructiveSpellCdMult : 1.0);
+        SPELL_COOLDOWNS.meteor *
+        (meteorDoc && Number.isFinite(meteorDoc.destructiveSpellCdMult) ? meteorDoc.destructiveSpellCdMult : 1.0) *
+        meteorChCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -9898,6 +9917,12 @@
         this.btnCloseBlessingDraft.addEventListener("click", (e) => {
           e.stopPropagation();
           if (this.blessingDraftAllowClose) this.closeBlessingDraft();
+        });
+      }
+      if (this.btnSkipChallengeDraft) {
+        this.btnSkipChallengeDraft.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.closeChallengeDraft();
         });
       }
       if (this.btnRebuildAltar) {
@@ -13561,6 +13586,10 @@
       if (!isSubstep) this.camera.update(dt);
       const evilRatio = this.creature.getEvilTerrainRatio();
       const sunState = this.island.computeSunState(this.dayClock, this.grandTrialActive ? "night" : this.timeMode);
+      const activeCh =
+        this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      if (this.creature) this.creature._activeChallenge = activeCh;
+      if (this.village) this.village._activeChallenge = activeCh;
       this.island.update(dt, this.creature.alignment, this.particles, sunState, this.village);
       this.village.update(
         dt,
@@ -13625,8 +13654,13 @@
         // 1. Cập nhật Đợt Quái Vật Xâm Lăng & Hải Quái Ăn Thịt ven biển (đóng băng đếm ngược khi đang Đấu Tay Đôi 1v1!)
         const waveGrace = this.getGuideStep() === 1 && this.elapsed < 22 && this.waves.waveNumber === 0;
         const duelActive = Boolean(this.rivalDuel && this.rivalDuel.state === "active");
+        const challengeDraftPaused = Boolean(
+          this.challengeDraftOpen || (this.challengeDraftModal && !this.challengeDraftModal.classList.contains("hidden"))
+        );
         const savedDuelCountdown =
-          duelActive && this.waves && this.waves.state === "COUNTDOWN" ? this.waves.countdown : null;
+          (duelActive || challengeDraftPaused) && this.waves && this.waves.state === "COUNTDOWN"
+            ? this.waves.countdown
+            : null;
         if (!waveGrace && (!duelActive || this.waves.state === "ACTIVE")) {
           this.waves.update(dt, {
             island: this.island,
@@ -13636,8 +13670,8 @@
             weatherKind: this.weather ? this.weather.kind : "sunny",
             sunState,
             isNight: Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35)),
-            peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare") || duelActive,
-            suppressPredators: this.postWaveSafeTimer > 0 || Boolean(this.activeMoralEvent) || duelActive,
+            peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare") || duelActive || challengeDraftPaused,
+            suppressPredators: this.postWaveSafeTimer > 0 || Boolean(this.activeMoralEvent) || duelActive || challengeDraftPaused,
             village: this.village,
             resources: this.resources,
             particles: this.particles,
@@ -13677,6 +13711,9 @@
               const wasGrandTrial = Boolean(this.grandTrialActive) || (clearedWaveNum >= 15 && clearedWaveNum % 5 === 0);
               const clearedMod = waveInfo && waveInfo.modifier ? waveInfo.modifier : null;
               const modDiamondMult = clearedMod && Number.isFinite(clearedMod.diamondMult) ? clearedMod.diamondMult : 1.0;
+              const clearedCh = waveInfo && waveInfo.challenge ? waveInfo.challenge : null;
+              const chDiamondMult = clearedCh && Number.isFinite(clearedCh.diamondMult) ? clearedCh.diamondMult : 1.0;
+              const totalDiaMult = modDiamondMult * chDiamondMult;
               this.grandTrialActive = false;
               this.manualBlessingDrawsThisWave = 0;
               this._lastBlessingSig = "";
@@ -13697,7 +13734,7 @@
                 this.recordNightmareCleared();
               }
               if (wasGrandTrial && this.creature && this.creature.equipment) {
-                const trialDia = Math.round(this.applyNightmareDiamondBonus(40) * modDiamondMult);
+                const trialDia = Math.round(this.applyNightmareDiamondBonus(40) * totalDiaMult);
                 this.creature.equipment.essence = (this.creature.equipment.essence || 0) + trialDia;
                 const epicItem =
                   typeof this.creature.equipment.createItem === "function"
@@ -13721,7 +13758,7 @@
                 }
                 this.syncEquipmentUI();
               } else if (clearedNum > 10 && this.creature && this.creature.equipment) {
-                const endlessDia = Math.round(this.applyNightmareDiamondBonus(15) * modDiamondMult);
+                const endlessDia = Math.round(this.applyNightmareDiamondBonus(15) * totalDiaMult);
                 this.creature.equipment.essence += endlessDia;
                 this.particles.spawnText(
                   this.altar.x,
@@ -13731,13 +13768,23 @@
                   24
                 );
               }
+              if (chDiamondMult > 1 && clearedCh && this.particles && this.altar) {
+                const bonusPct = Math.round((chDiamondMult - 1) * 100);
+                this.particles.spawnText(
+                  this.altar.x,
+                  this.altar.y - 152,
+                  `${clearedCh.short}: +${bonusPct}% 💎 Thử Thách!`,
+                  "#ffe27a",
+                  22
+                );
+              }
               this.syncAutoTrials();
               this.saveProgress();
               if (clearedNum === 10 && !this.victoryShown) {
                 this._pendingPostVictoryDraft = true;
               } else {
-                const trialDiaLbl = Math.round(this.applyNightmareDiamondBonus(40) * modDiamondMult);
-                const endlessDiaLbl = Math.round(this.applyNightmareDiamondBonus(15) * modDiamondMult);
+                const trialDiaLbl = Math.round(this.applyNightmareDiamondBonus(40) * totalDiaMult);
+                const endlessDiaLbl = Math.round(this.applyNightmareDiamondBonus(15) * totalDiaMult);
                 this.openBlessingDraft({
                   reason: wasGrandTrial
                     ? `Vượt Đại Thử Thách Đợt ${clearedNum} (+${trialDiaLbl}💎 & Ấn Ký Sử Thi)! Chọn 1 trong 3 Cổ Ngữ:`
@@ -13747,6 +13794,13 @@
                   allowClose: false,
                   pendingCost: null,
                 });
+              }
+              if (clearedNum >= 15 && clearedNum % 5 === 0) {
+                if (this.blessingDraftOpen) {
+                  this._pendingChallengeDraft = true;
+                } else {
+                  this.openChallengeDraft();
+                }
               }
             },
             onVillagerDevoured: (predator, victim) => {

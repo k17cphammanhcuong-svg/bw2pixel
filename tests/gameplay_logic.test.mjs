@@ -4300,7 +4300,7 @@ test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure 
     "closeRecordsModal",
     "showVictoryModal",
   ];
-  assert.equal(Object.keys(mixin).length, 35, "UiHudMixin must expose exactly 35 methods");
+  assert.ok(Object.keys(mixin).length >= 35, "UiHudMixin must expose at least the 35 extracted methods");
   for (const name of expected35) {
     assert.equal(typeof mixin[name], "function", `UiHudMixin.${name} must be a function`);
   }
@@ -4646,7 +4646,7 @@ test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder
   assert.ok(/js\/village\.js\?v=(1[89]|[2-9]\d)/.test(htmlSrc), "index.html bumped village.js to v=18+");
   assert.ok(htmlSrc.includes("js/equipment.js?v=20261216b"), "index.html bumped equipment.js to v=20261216b");
   assert.ok(/js\/combat\.js\?v=(2[2-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=22+");
-  assert.ok(htmlSrc.includes("js/save_system.js?v=2"), "index.html bumped save_system.js to v=2");
+  assert.ok(/js\/save_system\.js\?v=([2-9]|\d{2,})/.test(htmlSrc), "index.html bumped save_system.js to v=2+");
   assert.ok(/js\/ui_hud\.js\?v=([3-9]|\d{2,})/.test(htmlSrc), "index.html bumped ui_hud.js to v=3+");
   assert.ok(/js\/main\.js\?v=(4[1-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=41+");
   assert.ok(/bw2pixel-cache-v(3[4-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v34+");
@@ -4764,7 +4764,7 @@ test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifie
   assert.ok(htmlSrc.includes("style.css?v=23"), "index.html bumped style.css to v=23");
   assert.ok(/js\/combat\.js\?v=(2[3-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=23+");
   assert.ok(/js\/creature\.js\?v=(2[7-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=27+");
-  assert.ok(htmlSrc.includes("js/ui_hud.js?v=4"), "index.html bumped ui_hud.js to v=4");
+  assert.ok(/js\/ui_hud\.js\?v=([4-9]|\d{2,})/.test(htmlSrc), "index.html bumped ui_hud.js to v=4+");
   assert.ok(/js\/main\.js\?v=(4[2-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=42+");
   assert.ok(/bw2pixel-cache-v(3[5-9]|[4-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to bw2pixel-cache-v35+");
 });
@@ -5070,3 +5070,183 @@ test("61) ProtonLightningFX 3 physics bursts (meteorBurst, krakenSplash, festiva
   assert.ok(/js\/proton_lightning\.js\?v=20261217[c-z]/.test(htmlSrc), "index.html bumped proton_lightning.js");
   assert.ok(/bw2pixel-cache-v(4[3-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v43+");
 });
+
+test("62) Wolf locomotion grace, single afterimage decay with real sprite frames, and Endless Might % MaxHP armor-piercing shred", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js", "js/blessings.js", "js/village.js", "js/combat.js", "js/creature.js"]);
+  const { Creature } = sb.BW2;
+
+  // 1. getApexBonuses() computes endlessHpShredPct (0.18%/lv, capped at 4.5%)
+  const wolf = new Creature(600, 420);
+  wolf.growth = 100;
+  wolf.endlessUpgrades = { armor: 0, might: 10 };
+  assert.equal(wolf.getApexBonuses().endlessHpShredPct, 1.8, "endlessMight Lv.10 yields 1.8% MaxHP shred");
+  wolf.endlessUpgrades.might = 30;
+  assert.equal(wolf.getApexBonuses().endlessHpShredPct, 4.5, "endlessMight Lv.30 clamps shred at 4.5%");
+
+  // 2. Melee strike vs 200,000 HP Boss deals significantly higher damage with endlessMight=20 (+3.6% / 2 = +3,600 shred)
+  const makeBoss = () => {
+    let taken = 0;
+    return {
+      kind: "boss",
+      alive: true,
+      isHeld: false,
+      isAirborne: false,
+      x: 636,
+      y: 420,
+      hp: 200000,
+      maxHp: 200000,
+      takeDamage(amt) {
+        taken += amt;
+        this.hp = Math.max(0, this.hp - amt);
+        return this.hp <= 0;
+      },
+      getTaken() {
+        return taken;
+      },
+    };
+  };
+
+  const w0 = new Creature(600, 420);
+  w0.growth = 100;
+  w0.atk = 1000;
+  w0.creativity = 0;
+  w0.equipStats = { critChance: 0 };
+  w0.endlessUpgrades = { armor: 0, might: 0 };
+  const boss0 = makeBoss();
+  w0.pendingStrike = { kind: "combat", timer: 0.01, target: boss0, reach: 90, isHeavySlam: false };
+  w0.resolvePendingStrike({ enemies: [boss0], village: null, particles: null, sfx: null, island: null });
+
+  const w20 = new Creature(600, 420);
+  w20.growth = 100;
+  w20.atk = 1000;
+  w20.creativity = 0;
+  w20.equipStats = { critChance: 0 };
+  w20.endlessUpgrades = { armor: 0, might: 20 };
+  const boss20 = makeBoss();
+  w20.pendingStrike = { kind: "combat", timer: 0.01, target: boss20, reach: 90, isHeavySlam: false };
+  w20.resolvePendingStrike({ enemies: [boss20], village: null, particles: null, sfx: null, island: null });
+
+  assert.equal(boss20.getTaken() - boss0.getTaken(), 3600, "endlessMight=20 adds exact 1.8% (3,600) Boss MaxHP shred");
+
+  // 3. afterimages decays by exactly 1 * dt per update(dt) (duplicate decay loop removed)
+  const wDecay = new Creature(600, 420);
+  wDecay.afterimages = [{ x: 580, y: 420, facing: 1, drawHeight: 112, biped: false, isEvil: false, life: 0.26, maxLife: 0.26, sprite: null }];
+  wDecay._afterimageCd = 1.0;
+  const fakeIsland = { centerX: 600, centerY: 420, isOnLand: () => true, getZoneAt: () => "town", getIslandField: () => 0.3 };
+  const fakeVillage = {
+    grain: 50,
+    wood: 50,
+    stone: 50,
+    mana: 50,
+    buildings: [],
+    seasonId: "spring",
+    getBonuses: () => ({}),
+    getWonderRelicBonuses: () => ({}),
+  };
+  wDecay.update(0.05, { island: fakeIsland, village: fakeVillage, resources: [], villagers: [], enemies: [] });
+  assert.ok(
+    Math.abs(wDecay.afterimages[0].life - 0.21) < 1e-6,
+    `afterimages.life decayed by exactly 1*dt (got ${wDecay.afterimages[0].life})`
+  );
+
+  // 4. Static cache & UI guardrails
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes("+0.18% MaxHP/cấp (tối đa 4.5%)"), "btnEndlessMight title mentions MaxHP shred");
+  assert.ok(/js\/creature\.js\?v=(29|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=29+");
+  assert.ok(/bw2pixel-cache-v(4[4-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v44+");
+});
+
+test("63) Endless Challenge Cards: 4 cards, pincer + 5-wave expiry, relentless_storm 45s cap, unique 3-card roll, and gameplay/UI/save hooks", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js", "js/blessings.js", "js/village.js", "js/combat.js", "js/creature.js"]);
+  const { ENDLESS_CHALLENGES, WaveManager, Creature, TownAltar, VillageManager } = sb.BW2;
+
+  // 1. BW2.ENDLESS_CHALLENGES contains all 4 required challenges
+  assert.ok(ENDLESS_CHALLENGES && typeof ENDLESS_CHALLENGES === "object", "ENDLESS_CHALLENGES exported on BW2");
+  for (const id of ["dual_tide", "ocean_bloodlust", "relentless_storm", "no_retreat"]) {
+    assert.ok(ENDLESS_CHALLENGES[id], `ENDLESS_CHALLENGES includes ${id}`);
+    assert.equal(ENDLESS_CHALLENGES[id].id, id);
+  }
+  assert.equal(Object.keys(ENDLESS_CHALLENGES).length, 4, "Exactly 4 Endless Challenges defined");
+
+  // 2. waves.setChallenge("dual_tide", 5) forces isPincerWave(16) and odd waves, expires cleanly to null after 5 clears
+  const island = { centerX: 600, centerY: 420, radiusX: 460, radiusY: 320, isOnLand: () => true, getZoneAt: () => "town", getIslandField: () => 0.3 };
+  const waves = new WaveManager(island);
+  waves.setChallenge("dual_tide", 5);
+  assert.equal(waves.isPincerWave(15), true, "dual_tide forces pincer on odd wave 15");
+  assert.equal(waves.isPincerWave(16), true, "dual_tide forces pincer on wave 16");
+  assert.equal(waves.getActiveChallenge().id, "dual_tide");
+  assert.equal(waves.challengeWavesLeft, 5);
+
+  const altar = new TownAltar(600, 420, null);
+  const village = new VillageManager(altar, null);
+  const clearedChallenges = [];
+  for (let i = 0; i < 5; i++) {
+    waves.waveNumber = 16 + i;
+    waves.state = "ACTIVE";
+    waves.enemies = [];
+    waves.update(0.05, {
+      island,
+      village,
+      creature: null,
+      villagers: [],
+      militia: [],
+      particles: null,
+      sfx: null,
+      onWaveCleared: (_w, info) => clearedChallenges.push(info && info.challenge ? info.challenge.id : null),
+    });
+  }
+  assert.deepEqual(
+    clearedChallenges,
+    ["dual_tide", "dual_tide", "dual_tide", "dual_tide", "dual_tide"],
+    "All 5 wave clears report dual_tide challenge in waveInfo"
+  );
+  assert.equal(waves.challengeWavesLeft, 0, "challengeWavesLeft reaches 0 after 5 clears");
+  assert.equal(waves.activeChallengeId, null, "activeChallengeId resets to null after 5 clears");
+  assert.equal(waves.getActiveChallenge(), null, "getActiveChallenge() returns null after expiry");
+  assert.equal(waves.isPincerWave(15), false, "Odd wave returns to non-pincer once dual_tide expires");
+
+  // 3. relentless_storm caps getNextWaveCountdown(20) at <= 45s
+  waves.difficulty = "normal";
+  assert.ok(waves.getNextWaveCountdown(20) >= 140, "Normal countdown without challenge is 140s+");
+  waves.setChallenge("relentless_storm", 5);
+  assert.equal(waves.getNextWaveCountdown(20), 45, "relentless_storm caps getNextWaveCountdown(20) at 45s");
+
+  // 4. rollChallengeChoices(3) always returns 3 unique cards
+  for (let r = 0; r < 10; r++) {
+    const rolled = waves.rollChallengeChoices(3);
+    assert.equal(rolled.length, 3, "rollChallengeChoices(3) returns exactly 3 choices");
+    const ids = new Set(rolled.map((c) => c.id));
+    assert.equal(ids.size, 3, "All 3 rolled challenges are unique");
+  }
+
+  // 5. no_retreat boosts Wolf ATK (+25%) & atkSpeedMult (+30%), and pauses building auto-regen
+  const wolf = new Creature(600, 420);
+  wolf.growth = 100;
+  wolf.alignment = 100;
+  wolf._activeChallenge = null;
+  wolf.syncCombatStats(village);
+  const baseAtk = wolf.atk;
+  const baseSpd = wolf.equipStats.atkSpeedMult;
+  wolf._activeChallenge = ENDLESS_CHALLENGES.no_retreat;
+  wolf.syncCombatStats(village);
+  assert.ok(Math.abs(wolf.atk - Math.round(baseAtk * 1.25)) <= 2, "no_retreat boosts Wolf ATK by +25%");
+  assert.ok(Math.abs(wolf.equipStats.atkSpeedMult - baseSpd * 1.3) < 1e-6, "no_retreat boosts Wolf atkSpeedMult by +30%");
+
+  altar.hp = altar.maxHp * 0.5;
+  const hpBefore = altar.hp;
+  village._activeChallenge = ENDLESS_CHALLENGES.no_retreat;
+  village.update(1.0, null, wolf, [], null);
+  assert.equal(altar.hp, hpBefore, "no_retreat pauses building/Altar auto-regen");
+
+  // 6. Static modal, cache bump & script version guardrails
+  const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(htmlSrc.includes('id="challengeDraftModal"'), "index.html contains #challengeDraftModal");
+  assert.ok(htmlSrc.includes('id="btnSkipChallengeDraft"'), "index.html contains #btnSkipChallengeDraft");
+  assert.ok(/js\/combat\.js\?v=(2[8-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=28+");
+  assert.ok(/js\/main\.js\?v=(4[8-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=48+");
+  assert.ok(/bw2pixel-cache-v(4[5-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v45+");
+});
+
+

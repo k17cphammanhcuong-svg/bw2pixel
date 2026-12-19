@@ -898,7 +898,7 @@
               <button id="btnEndlessArmor" class="mythic-btn btn-cyan apex-endless-btn" type="button" title="+4% MaxHP & +2% Giảm ST mỗi cấp (trần tổng DR 78%)">
                 🛡 Rèn Giáp Vô Hạn (Lv.0 · 55💎)
               </button>
-              <button id="btnEndlessMight" class="mythic-btn btn-gold apex-endless-btn" type="button" title="+6% ATK & +3% ST phép của Sói mỗi cấp">
+              <button id="btnEndlessMight" class="mythic-btn btn-gold apex-endless-btn" type="button" title="+4.5% ATK mũ, +3% ST phép &amp; +0.18% MaxHP/cấp (tối đa 4.5%)">
                 ⚔ Rèn Lực Vô Hạn (Lv.0 · 55💎)
               </button>
             </div>
@@ -1152,6 +1152,23 @@
       </div>
     </div>
 
+    <!-- ==================== CHỌN THẺ THỬ THÁCH VÔ TẬN (MỖI 5 ĐỢT ENDLESS) ==================== -->
+    <div id="challengeDraftModal" class="modal-backdrop blessing-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="challengeDraftTitle">
+      <div class="blessing-draft-card">
+        <div class="blessing-draft-head">
+          <span class="blessing-draft-badge">⚔ THỬ THÁCH RỦI RO – THƯỞNG CAO</span>
+          <h2 id="challengeDraftTitle" class="blessing-draft-title">⚔ Thử Thách Vô Tận</h2>
+          <p class="blessing-draft-sub">Chọn 1 Thử Thách kéo dài 5 đợt Endless để đổi lấy phần thưởng vượt trội (đồng hồ đợt tạm dừng an toàn).</p>
+        </div>
+        <div id="challengeDraftCards" class="blessing-cards-grid blessing-draft-grid" role="group" aria-label="Danh sách 3 Thử Thách Vô Tận"></div>
+        <div class="blessing-draft-footer">
+          <button id="btnSkipChallengeDraft" class="mythic-btn modal-btn-secondary blessing-footer-btn" type="button">
+            Bỏ qua (Đánh thường 5 đợt)
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ==================== THẤT THỦ ĐỀN THỜ (PHỤC HỒI / CHƠI LẠI) ==================== -->
     <div id="altarDefeatModal" class="modal-backdrop altar-defeat-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="altarDefeatTitle">
       <div class="altar-defeat-card">
@@ -1217,17 +1234,17 @@
     window.ZZFX = ZZFX;
   </script>
   <script src="js/assets.js?v=10"></script>
-  <script src="js/village.js?v=19"></script>
+  <script src="js/village.js?v=20"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=16"></script>
   <script src="js/equipment.js?v=20261216b"></script>
-  <script src="js/combat.js?v=27"></script>
+  <script src="js/combat.js?v=28"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=28"></script>
-  <script src="js/save_system.js?v=2"></script>
-  <script src="js/ui_hud.js?v=4"></script>
+  <script src="js/creature.js?v=30"></script>
+  <script src="js/save_system.js?v=3"></script>
+  <script src="js/ui_hud.js?v=6"></script>
   <script src="js/tutorial.js?v=1"></script>
-  <script src="js/main.js?v=47"></script>
+  <script src="js/main.js?v=48"></script>
   <script>
     if (
       "serviceWorker" in navigator &&
