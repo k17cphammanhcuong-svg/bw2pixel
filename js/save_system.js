@@ -20,6 +20,7 @@
     /** Gói 2: Bảng Kỷ Lục & Thành Tựu Đảo lưu vĩnh viễn ở localStorage key "bw2_records_v1" */
     loadRecords() {
       const validIds = ["guardian", "feral", "free_spirit", "tyrant", "mystic"];
+      const validBadgeIds = ["milestone_admiral", "milestone_leviathan", "milestone_archmage"];
       const fallback = {
         bestWave: 0,
         totalKrakenDefeated: 0,
@@ -27,6 +28,8 @@
         duelsWon: 0,
         unlockedArchetypes: [],
         clearedNightmare: false,
+        milestoneWaves: [],
+        milestoneBadges: [],
       };
       try {
         const raw = window.localStorage.getItem("bw2_records_v1");
@@ -36,6 +39,18 @@
         const unlocked = Array.isArray(parsed.unlockedArchetypes)
           ? Array.from(new Set(parsed.unlockedArchetypes.filter((id) => validIds.includes(id))))
           : [];
+        const milestoneWaves = Array.isArray(parsed.milestoneWaves)
+          ? Array.from(
+              new Set(
+                parsed.milestoneWaves
+                  .map((n) => Math.floor(Number(n) || 0))
+                  .filter((n) => n >= 20 && n % 10 === 0)
+              )
+            ).sort((a, b) => a - b)
+          : [];
+        const milestoneBadges = Array.isArray(parsed.milestoneBadges)
+          ? Array.from(new Set(parsed.milestoneBadges.filter((id) => validBadgeIds.includes(id))))
+          : [];
         return {
           bestWave: Math.max(0, Math.floor(Number(parsed.bestWave) || 0)),
           totalKrakenDefeated: Math.max(0, Math.floor(Number(parsed.totalKrakenDefeated) || 0)),
@@ -43,6 +58,8 @@
           duelsWon: Math.max(0, Math.floor(Number(parsed.duelsWon) || 0)),
           unlockedArchetypes: unlocked,
           clearedNightmare: Boolean(parsed.clearedNightmare),
+          milestoneWaves,
+          milestoneBadges,
         };
       } catch {
         return fallback;

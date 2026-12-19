@@ -903,6 +903,45 @@
     },
   };
 
+  const MILESTONE_BOSSES = {
+    dread_admiral: {
+      id: "dread_admiral",
+      name: "☠️ Hải Tặc Vương Hắc Triều",
+      short: "Hải Tặc Vương",
+      badgeId: "milestone_admiral",
+      tint: "#ff5c7a",
+      hpMult: 1.45,
+      atkMult: 1.25,
+    },
+    abyssal_leviathan: {
+      id: "abyssal_leviathan",
+      name: "❄️ Cự Thú Băng Hải",
+      short: "Cự Thú Băng",
+      badgeId: "milestone_leviathan",
+      tint: "#6ce6ff",
+      hpMult: 1.65,
+      atkMult: 1.15,
+    },
+    void_archmage: {
+      id: "void_archmage",
+      name: "🔥 Pháp Sư Hư Không",
+      short: "Pháp Sư Hư Không",
+      badgeId: "milestone_archmage",
+      tint: "#c084fc",
+      hpMult: 1.35,
+      atkMult: 1.3,
+    },
+  };
+
+  const MILESTONE_BOSS_ORDER = ["dread_admiral", "abyssal_leviathan", "void_archmage"];
+
+  function getMilestoneBossForWave(w) {
+    const waveNum = Math.floor(Number(w) || 0);
+    if (waveNum < 20 || waveNum % 10 !== 0) return null;
+    const idx = (Math.floor(waveNum / 10) - 2) % 3;
+    return MILESTONE_BOSSES[MILESTONE_BOSS_ORDER[idx]] || null;
+  }
+
   class Enemy extends Entity {
     constructor(opts) {
       const def = ENEMY_DEFS[opts.kind] || ENEMY_DEFS.raider;
@@ -972,6 +1011,15 @@
       this.knockVx = 0;
       this.knockVy = 0;
 
+      // Đại Boss Mốc 10 Đợt (W20 / W30 / W40+ lặp vòng)
+      this.milestoneBossId = opts.milestoneBossId || null;
+      this.iceShieldHp = 0;
+      this.iceShieldTimer = 0;
+      this._iceShieldStage = 0; // 0 -> chưa bật, 1 -> đã bật mốc 60%, 2 -> đã bật mốc 30%
+      this.milestoneSkillCd = 11.0;
+      this.speedBoostTimer = 0;
+      this.pendingMilestoneSummons = false;
+
       // Kỹ năng cổ ngữ có tín hiệu báo trước cho Boss Hải Quái & 6 Thần Thú Địch
       this.isRivalBeast = RIVAL_BEAST_KINDS.includes(def.kind);
       this.isDuelBoss = Boolean(opts.isDuelBoss);
@@ -998,7 +1046,7 @@
     }
 
     isBossLike() {
-      return this.kind === "boss" || this.isRivalBeast;
+      return this.kind === "boss" || this.isRivalBeast || Boolean(this.milestoneBossId);
     }
 
     releaseKidnappedVillager(opts = {}) {
@@ -1035,10 +1083,16 @@
     interruptBossCast(ctx = {}) {
       if (!this.isBossLike() || !this.bossCastState || !this.alive) return false;
       const { particles, sfx, village } = ctx;
+      const prevCast = this.bossCastState;
       this.bossCastState = null;
       this.bossCastTimer = 0;
       this.bossSkillCooldown = 9.5;
-      this.stunTimer = Math.max(this.stunTimer, 2.2);
+      if (prevCast === "fleet_barrage") {
+        this.milestoneSkillCd = Math.max(this.milestoneSkillCd || 0, 12.0);
+        this.stunTimer = Math.max(this.stunTimer, 3.0);
+      } else {
+        this.stunTimer = Math.max(this.stunTimer, 2.2);
+      }
       const bonusDmg = Math.max(25, Math.round(this.maxHp * 0.08));
       this.hp = Math.max(1, this.hp - bonusDmg);
       if (village) village.addMana(18);
@@ -1065,6 +1119,35 @@
         );
       }
       return true;
+    }
+
+    _checkAbyssalIceShield(particles = null, sfx = null) {
+      if (this.milestoneBossId !== "abyssal_leviathan" || !this.alive || this.hp <= 0) return false;
+      const hpRatio = this.hp / Math.max(1, this.maxHp);
+      let triggered = false;
+      if (hpRatio <= 0.3 && this._iceShieldStage < 2) {
+        this._iceShieldStage = 2;
+        triggered = true;
+      } else if (hpRatio <= 0.6 && this._iceShieldStage < 1) {
+        this._iceShieldStage = 1;
+        triggered = true;
+      }
+      if (triggered) {
+        this.iceShieldHp = Math.max(1, Math.round(this.maxHp * 0.18));
+        this.iceShieldTimer = 8.0;
+        if (sfx) sfx.warHorn();
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 16, 165, "#7cf5ff");
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 30,
+            "❄️ GIÁP BĂNG HẢI! (Dùng Sét/Thiên Thạch ×2 để phá!)",
+            "#7cf5ff",
+            24
+          );
+        }
+      }
+      return triggered;
     }
 
     takeDamage(amount, opts = {}) {
@@ -1171,10 +1254,45 @@
           modAmount *= 1.25;
         }
       }
-      const effAmount = Math.max(1, Math.round(modAmount * shieldMult));
-      this.hp = Math.max(0, this.hp - effAmount);
+      let effAmount = Math.max(1, Math.round(modAmount * shieldMult));
+      // Giáp Băng Cự Thú Băng Hải (abyssal_leviathan): Vật lý -50%, Sét/Thiên Thạch ×2 phá giáp tức thì
+      if (this.iceShieldHp > 0 && this.iceShieldTimer > 0) {
+        const isPhysIceHit = source === "wolf" || source === "militia" || source === "tower";
+        const isIceBreaker = source === "lightning" || isLightning === true || source === "meteor";
+        const iceMult = isIceBreaker ? 2.0 : isPhysIceHit ? 0.5 : 1.0;
+        const shieldDmg = Math.max(1, Math.round(effAmount * iceMult));
+        if (shieldDmg >= this.iceShieldHp) {
+          const overflow = Math.max(0, Math.round((shieldDmg - this.iceShieldHp) / iceMult));
+          this.iceShieldHp = 0;
+          this.iceShieldTimer = 0;
+          if (particles) {
+            particles.spawnRing(this.x, this.y - 16, 135, "#7cf5ff");
+            particles.spawnText(this.x, this.y - this.drawHeight - 28, "💥 VỠ GIÁP BĂNG!", "#7cf5ff", 24);
+          }
+          effAmount = overflow;
+        } else {
+          this.iceShieldHp -= shieldDmg;
+          if (particles) {
+            particles.spawnText(
+              this.x,
+              this.y - this.drawHeight - 22,
+              isIceBreaker ? `⚡ PHÁ GIÁP -${shieldDmg}` : `❄️ GIÁP BĂNG -${shieldDmg}`,
+              "#7cf5ff",
+              20
+            );
+          }
+          effAmount = 0;
+        }
+      }
+
+      if (effAmount > 0) {
+        this.hp = Math.max(0, this.hp - effAmount);
+      }
       this.hitFlash = 0.22;
       this.shakeTimer = 0.18;
+
+      // Cự Thú Băng Hải (abyssal_leviathan): tự dựng Giáp Băng ở mốc <= 60% và <= 30% HP
+      this._checkAbyssalIceShield(particles, sfx);
 
       // Pha 2 (HP <= 50%): Boss Hải Quái gọi viện binh / 6 Thần Thú Địch bùng nổ Cuồng Nộ!
       if (this.isBossLike() && !this.phase2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
@@ -1218,13 +1336,15 @@
 
       if (sfx) sfx.hit(this.isBossLike() || effAmount >= 28);
       if (particles) {
-        particles.spawnText(
-          this.x + (Math.random() - 0.5) * 18,
-          this.y - this.z - this.drawHeight - 4,
-          `-${Math.round(effAmount)}`,
-          source === "tower" ? "#aef7ff" : source === "militia" ? "#9ef5c8" : "#ffd257",
-          this.isBossLike() ? 24 : 19
-        );
+        if (effAmount > 0) {
+          particles.spawnText(
+            this.x + (Math.random() - 0.5) * 18,
+            this.y - this.z - this.drawHeight - 4,
+            `-${Math.round(effAmount)}`,
+            source === "tower" ? "#aef7ff" : source === "militia" ? "#9ef5c8" : "#ffd257",
+            this.isBossLike() ? 24 : 19
+          );
+        }
         for (let i = 0; i < (this.isBossLike() ? 10 : 5); i++) {
           particles.spawn(this.x + (Math.random() - 0.5) * 18, this.y - this.z - this.drawHeight * 0.45, {
             vx: (Math.random() - 0.5) * 120,
@@ -1454,6 +1574,14 @@
       if (this.shadowFrenzyTimer > 0) this.shadowFrenzyTimer = Math.max(0, this.shadowFrenzyTimer - dt);
       if (this.reflectShieldTimer > 0) this.reflectShieldTimer = Math.max(0, this.reflectShieldTimer - dt);
       if (this.shamanShieldTimer > 0) this.shamanShieldTimer = Math.max(0, this.shamanShieldTimer - dt);
+      if (this.iceShieldTimer > 0) {
+        this.iceShieldTimer = Math.max(0, this.iceShieldTimer - dt);
+        if (this.iceShieldTimer <= 0) this.iceShieldHp = 0;
+      }
+      if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+      if (this.milestoneBossId === "abyssal_leviathan") {
+        this._checkAbyssalIceShield(particles, sfx);
+      }
       if (this.shamanBeamTimer > 0) {
         this.shamanBeamTimer = Math.max(0, this.shamanBeamTimer - dt);
         if (this.shamanBeamTimer <= 0) this.shamanBeamTargets = [];
@@ -1490,7 +1618,8 @@
           frostMultFly *
           wetSlowFly *
           (hasWonderFrostFly ? 0.82 : 1.0) *
-          modSpeedFly;
+          modSpeedFly *
+          (this.speedBoostTimer > 0 ? 1.2 : 1.0);
 
         if (this.carryingVillager) {
           const v = this.carryingVillager;
@@ -1990,6 +2119,54 @@
                   creature.enemySlowPct = 30;
                 }
               }
+            } else if (castKind === "fleet_barrage") {
+              // ☠️ Hải Tặc Vương Hắc Triều — Loạt Đại Bác Hắc Triều: AOE lên Sói/làng + buff +20% tốc chạy (4s) cho quái đồng minh
+              const barrageR = 260;
+              this.milestoneSkillCd = 12.0;
+              if (triggerShake) triggerShake(14, 0.36);
+              if (sfx) sfx.thunder();
+              if (particles) {
+                particles.spawnRing(this.x, this.y - 10, barrageR, "#ff5c7a");
+                particles.spawnText(
+                  this.x,
+                  this.y - this.drawHeight - 26,
+                  "☠️ LOẠT ĐẠI BÁC HẮC TRIỀU! (+20% Tốc Quái 4s)",
+                  "#ff5c7a",
+                  26
+                );
+              }
+              if (village && village.buildings) {
+                for (const b of village.buildings) {
+                  if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= barrageR) {
+                    b.takeDamage(Math.round(skillAtk * 0.8 * skillAuraMult), particles, null);
+                  }
+                }
+              }
+              if (Array.isArray(villagers)) {
+                for (const v of villagers) {
+                  if (v && v.alive && !v.isHeld && !v.isAirborne && !v.inHouse && Math.hypot(v.x - this.x, v.y - this.y) <= barrageR) {
+                    v.takeDamage(Math.round(skillAtk * 0.7 * skillAuraMult), particles, null);
+                  }
+                }
+              }
+              if (creature && !creature.isStunned() && Math.hypot(creature.x - this.x, creature.y - this.y) <= barrageR + 18) {
+                creature.takeDamage(Math.round(skillAtk * 0.9 * skillAuraMult), {
+                  particles,
+                  sfx: null,
+                  triggerShake: null,
+                  attacker: this,
+                  village,
+                  onEnemyKilled: ctxObj.onEnemyKilled,
+                  onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
+                });
+              }
+              const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
+              for (const ally of allyPool) {
+                if (ally && ally.alive && Math.hypot(ally.x - this.x, ally.y - this.y) <= 340) {
+                  ally.speedBoostTimer = Math.max(ally.speedBoostTimer || 0, 4.0);
+                }
+              }
+              this.speedBoostTimer = Math.max(this.speedBoostTimer || 0, 4.0);
             } else {
               if (this.kind === "boss") this.pendingSummons += 2;
               this.bossShieldTimer = 5.4;
@@ -2018,6 +2195,54 @@
           }
           return;
         }
+
+        // Kỹ năng riêng của 3 Đại Boss Mốc 10 Đợt (khi không đang niệm chiêu khác)
+        if (this.milestoneBossId === "dread_admiral") {
+          this.milestoneSkillCd -= dt;
+          if (this.milestoneSkillCd <= 0) {
+            this.milestoneSkillCd = 12.0;
+            this.bossCastState = "fleet_barrage";
+            this.bossCastDuration = 2.5;
+            this.bossCastTimer = 2.5;
+            this.isMoving = false;
+            if (sfx) sfx.warHorn();
+            if (particles) {
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 28,
+                "☠️ HẢI TẶC VƯƠNG NẠP ĐẠI BÁC! (Sét/Thiên Thạch để ngắt)",
+                "#ff5c7a",
+                22
+              );
+            }
+            return;
+          }
+        } else if (this.milestoneBossId === "void_archmage") {
+          this.milestoneSkillCd -= dt;
+          if (this.milestoneSkillCd <= 0) {
+            this.milestoneSkillCd = 14.0;
+            this.pendingMilestoneSummons = true;
+            if (sfx) sfx.warHorn();
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 12, 220, "#c084fc");
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 28,
+                "🔥 CỔNG HƯ KHÔNG! TRIỆU HỒI YÊU ĐIỂU & PHÁP SƯ!",
+                "#c084fc",
+                24
+              );
+            }
+            if (Array.isArray(ctxObj.militia)) {
+              for (const m of ctxObj.militia) {
+                if (m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= 280) {
+                  m.voidSlowTimer = Math.max(m.voidSlowTimer || 0, 3.5);
+                }
+              }
+            }
+          }
+        }
+
         this.bossSkillCooldown -= dt;
         if (this.bossSkillCooldown <= 0 && chosen.dist <= 340) {
           this.bossSkillToggle = (this.bossSkillToggle + 1) % 2;
@@ -2090,7 +2315,8 @@
         wetSlowMult *
         bmSpdMult *
         (hasWonderFrost ? 0.82 : 1.0) *
-        modSpeedMult;
+        modSpeedMult *
+        (this.speedBoostTimer > 0 ? 1.2 : 1.0);
 
       // Hành vi hỗ trợ hậu phương của Pháp Sư Hải Tặc (pirate_shaman): giữ tầm 150–210px & hồi +14% HP + khiên -25% ST mỗi 5.5s
       if (this.isShaman && this.hasLanded) {
@@ -2456,10 +2682,11 @@
           ctx.setLineDash([]);
           ctx.restore();
         }
+        const mBossMeta = this.milestoneBossId ? MILESTONE_BOSSES[this.milestoneBossId] : null;
         if (this.bossCastState && this.bossCastState !== "storm_dive" && this.bossCastState !== "boar_charge") {
           const prog = Math.max(0, Math.min(1, 1 - this.bossCastTimer / Math.max(0.1, this.bossCastDuration)));
-          const maxR = this.bossCastState === "tide_call" || this.bossCastState === "reflect_shell" || this.bossCastState === "shadow_howl" ? 145 : 205;
-          const col = rivalMeta ? rivalMeta.color : this.bossCastState === "tidal_slam" ? "#ff3b6b" : "#b85cff";
+          const maxR = this.bossCastState === "tide_call" || this.bossCastState === "reflect_shell" || this.bossCastState === "shadow_howl" ? 145 : this.bossCastState === "fleet_barrage" ? 245 : 205;
+          const col = mBossMeta ? mBossMeta.tint : rivalMeta ? rivalMeta.color : this.bossCastState === "tidal_slam" ? "#ff3b6b" : "#b85cff";
           const sec = rivalMeta ? rivalMeta.secondary : "#ffffff";
           if (global.BW2 && typeof global.BW2.drawArcaneRuneCircle === "function") {
             global.BW2.drawArcaneRuneCircle(ctx, this.x, this.y - 4, maxR, this.animTime * 2.2, {
@@ -2481,7 +2708,7 @@
         }
 
         const pulse = 1 + Math.sin(this.animTime * 3.6) * 0.08;
-        const r = Math.round(92 * pulse);
+        const r = Math.round((mBossMeta ? 114 : 92) * pulse);
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         const g = ctx.createRadialGradient(Math.round(this.x), Math.round(this.y - 8), 8, Math.round(this.x), Math.round(this.y - 8), r);
@@ -2498,6 +2725,26 @@
         ctx.ellipse(Math.round(this.x), Math.round(this.y - 6), r, Math.round(r * 0.44), 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+
+        // Hào quang viền màu Đại Boss Mốc 10 Đợt quanh thân
+        if (mBossMeta) {
+          ctx.save();
+          ctx.strokeStyle = mBossMeta.tint;
+          ctx.globalAlpha = 0.78 + Math.sin(this.animTime * 5) * 0.16;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.ellipse(
+            Math.round(this.x),
+            Math.round(this.y - this.z - this.drawHeight * 0.48),
+            Math.round(this.drawHeight * 0.44),
+            Math.round(this.drawHeight * 0.52),
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       // Vẽ riêng cho 🌑 Sói Bóng Đêm từ sprite sheet Sói 4 chân (wolf_good_master) — cache trước strip 4x2 nhỏ để mượt 60FPS & không lag filter mỗi khung hình
@@ -2711,7 +2958,8 @@
       if (this.hp < this.maxHp || this.isBossLike() || this.kind === "devourer" || this.isFlying) {
         const isBig = this.isBossLike();
         const rivalMeta = RIVAL_BEAST_META[this.kind] || null;
-        const bw = isBig ? 124 : this.kind === "brute" ? 42 : this.kind === "devourer" ? 44 : this.isFlying ? 36 : 28;
+        const mBossMeta = this.milestoneBossId ? MILESTONE_BOSSES[this.milestoneBossId] : null;
+        const bw = isBig ? (mBossMeta ? 142 : 124) : this.kind === "brute" ? 42 : this.kind === "devourer" ? 44 : this.isFlying ? 36 : 28;
         const bh = isBig ? 8 : 5;
         const bx = Math.round(this.x - bw / 2);
         const by = Math.round(this.y - this.z - this.drawHeight - (isBig ? 16 : 9));
@@ -2720,17 +2968,28 @@
         ctx.save();
         ctx.fillStyle = "rgba(10, 12, 18, 0.9)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-        ctx.fillStyle = rivalMeta
-          ? rivalMeta.color
-          : this.kind === "boss"
-            ? "#ff4275"
-            : this.kind === "devourer"
-              ? "#ff3b5c"
-              : this.isFlying
-                ? "#b67dff"
-                : "#ff5938";
+        ctx.fillStyle = mBossMeta
+          ? mBossMeta.tint
+          : rivalMeta
+            ? rivalMeta.color
+            : this.kind === "boss"
+              ? "#ff4275"
+              : this.kind === "devourer"
+                ? "#ff3b5c"
+                : this.isFlying
+                  ? "#b67dff"
+                  : "#ff5938";
         ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
-        if (this.isRivalBeast) {
+        if (mBossMeta) {
+          const title = `👑 ${mBossMeta.short}`;
+          ctx.font = '800 13px "Be Vietnam Pro", sans-serif';
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "rgba(10, 12, 18, 0.95)";
+          ctx.lineWidth = 3.5;
+          ctx.strokeText(title, Math.round(this.x), by - 6);
+          ctx.fillStyle = mBossMeta.tint;
+          ctx.fillText(title, Math.round(this.x), by - 6);
+        } else if (this.isRivalBeast) {
           const title = this.isDuelBoss ? `⚔ ${this.def.name} (1v1)` : this.def.name;
           ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
           ctx.textAlign = "center";
@@ -2810,6 +3069,30 @@
         ctx.restore();
       }
 
+      // Vòng khiên lục giác băng xanh sáng (#7cf5ff) của Cự Thú Băng Hải khi có Giáp Băng
+      if (this.iceShieldHp > 0 && this.iceShieldTimer > 0) {
+        ctx.save();
+        const cxI = Math.round(this.x);
+        const cyI = Math.round(this.y - this.z - this.drawHeight * 0.48);
+        const rxI = Math.max(62, Math.round(this.drawHeight * 0.46));
+        const ryI = Math.max(54, Math.round(this.drawHeight * 0.42));
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i - Math.PI / 6;
+          const vx = cxI + Math.cos(ang) * rxI;
+          const vy = cyI + Math.sin(ang) * ryI;
+          if (i === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "rgba(124, 245, 255, 0.16)";
+        ctx.fill();
+        ctx.strokeStyle = "#7cf5ff";
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Nhãn tụ lực Boss / 6 Thần Thú Địch
       if (this.isBossLike() && this.bossCastState) {
         ctx.save();
@@ -2825,6 +3108,7 @@
           boar_charge: "HÚC CUỒNG NỘ",
           tidal_slam: "THỦY TRIỀU",
           tide_call: "TRIỆU HỒI",
+          fleet_barrage: "ĐẠI BÁC HẮC TRIỀU",
         };
         const castName = castMap[this.bossCastState] || "KỸ NĂNG";
         const castLbl = this.isDuelBoss
@@ -3203,6 +3487,10 @@
       return w >= 6 && w % 2 === 0;
     }
 
+    getMilestoneBossForWave(w = this.waveNumber) {
+      return getMilestoneBossForWave(w);
+    }
+
     /** Thời gian bình yên giữa 2 đợt: chế độ Chuẩn 140-155s (kiểu B&W2); chế độ Ác Mộng giữ nhịp nhanh dồn dập */
     getNextWaveCountdown(clearedWave = this.waveNumber) {
       const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
@@ -3398,7 +3686,8 @@
       let baseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
       if (activeCh && activeCh.hpMult) hpScale *= activeCh.hpMult;
       if (activeCh && activeCh.atkMult) baseAtkScale *= activeCh.atkMult;
-      const isBossWave = w % 3 === 0 || w === 10;
+      const mBoss = this.getMilestoneBossForWave(w);
+      const isBossWave = w % 3 === 0 || w === 10 || Boolean(mBoss);
 
       const roster = [];
       let bossKind = "boss";
@@ -3432,9 +3721,13 @@
         bossKind = "boss";
         roster.push("boss", "rival_tiger", "raider", "raider", "raider", "brute", "brute");
       } else if (isBossWave) {
-        // Chế độ Vô Tận (> Đợt 10): Luân phiên Sứ Giả Thần Thú Địch & Hải Quái Cự Thú
-        const cycle = Math.floor(w / 3) % 3;
-        bossKind = cycle === 1 ? "rival_tiger" : cycle === 2 ? "rival_bear" : "boss";
+        // Chế độ Vô Tận (> Đợt 10): Đại Boss Mốc 10 Đợt (W20/W30/W40+...) hoặc luân phiên Sứ Giả Thần Thú Địch & Hải Quái Cự Thú
+        if (mBoss) {
+          bossKind = "boss";
+        } else {
+          const cycle = Math.floor(w / 3) % 3;
+          bossKind = cycle === 1 ? "rival_tiger" : cycle === 2 ? "rival_bear" : "boss";
+        }
         roster.push(bossKind);
         for (let i = 0; i < Math.min(5, 2 + Math.floor(w / 3)); i++) roster.push("raider");
         for (let i = 0; i < Math.min(3, Math.floor(w / 3)); i++) roster.push("brute");
@@ -3482,6 +3775,7 @@
       }
 
       const activeModId = this.activeModifier ? this.activeModifier.id : null;
+      let milestoneBossAssigned = false;
 
       const spawnGroupAtBeach = (group, targetBeach) => {
         group.forEach((kind, idx) => {
@@ -3489,6 +3783,7 @@
           const sx = targetBeach.spawnX + Math.sin(spreadAngle) * 78 + (Math.random() - 0.5) * 26;
           const sy = targetBeach.spawnY + Math.cos(spreadAngle) * 18 + (Math.random() - 0.5) * 16;
           const enemyAtkScale = baseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult);
+          const assignMilestone = Boolean(mBoss && !milestoneBossAssigned && isBossKind(kind));
           const enemy = new Enemy({
             kind,
             x: sx,
@@ -3496,12 +3791,21 @@
             hpScale,
             atkScale: enemyAtkScale,
             waveModifierId: activeModId,
+            milestoneBossId: assignMilestone ? mBoss.id : null,
             sprites: this.sprites,
             landingTarget: {
               x: targetBeach.inlandX + (Math.random() - 0.5) * 90,
               y: targetBeach.inlandY + (Math.random() - 0.5) * 55,
             },
           });
+          if (assignMilestone) {
+            milestoneBossAssigned = true;
+            enemy.maxHp = Math.round(enemy.maxHp * mBoss.hpMult);
+            enemy.hp = enemy.maxHp;
+            enemy.atk = Math.round(enemy.atk * mBoss.atkMult);
+            enemy.drawHeight = Math.round(enemy.drawHeight * 1.28);
+            enemy.name = mBoss.name;
+          }
           enemy.spawnBeachId = targetBeach.id || null;
           this.enemies.push(enemy);
         });
@@ -3518,8 +3822,20 @@
       if (particles) {
         const isTiger = isBossWave && bossKind === "rival_tiger";
         const isBear = isBossWave && bossKind === "rival_bear";
-        const ringCol = isGrandTrial ? "#ff5277" : isTiger ? "#ff7a38" : isBear ? "#66e8ff" : isBossWave ? "#ff3b6b" : "#ff6838";
-        const bannerTxt = isGrandTrial
+        const ringCol = mBoss
+          ? mBoss.tint
+          : isGrandTrial
+            ? "#ff5277"
+            : isTiger
+              ? "#ff7a38"
+              : isBear
+                ? "#66e8ff"
+                : isBossWave
+                  ? "#ff3b6b"
+                  : "#ff6838";
+        const bannerTxt = mBoss
+          ? `👑 ĐẠI BOSS ĐỢT ${w}: ${mBoss.name.toUpperCase()} ĐỔ BỘ!`
+          : isGrandTrial
           ? `🔥 ĐẠI THỬ THÁCH ĐỢT ${w}!`
           : isTiger
           ? `🔥 ĐỢT ${w}: SỨ GIẢ THẦN THÚ ĐỊCH — HỔ LỬA VÔ DIỆN ĐỔ BỘ!`
@@ -3530,13 +3846,13 @@
               : isBossWave
                 ? `⚠ ĐỢT ${w}: BOSS HẢI QUÁI CỰ THÚ ĐỔ BỘ!`
               : `⚠ ĐỢT ${w} ĐỔ BỘ TẠI ${primaryBeach.name.toUpperCase()}!`;
-        particles.spawnRing(primaryBeach.spawnX, primaryBeach.spawnY, isGrandTrial ? 230 : isBossWave ? 200 : 135, "#ff3b5c");
+        particles.spawnRing(primaryBeach.spawnX, primaryBeach.spawnY, mBoss ? 255 : isGrandTrial ? 230 : isBossWave ? 200 : 135, mBoss ? mBoss.tint : "#ff3b5c");
         particles.spawnText(
           primaryBeach.inlandX,
           primaryBeach.inlandY - 56,
           bannerTxt,
           ringCol,
-          isGrandTrial ? 31 : isBossWave ? 29 : 26
+          mBoss ? 32 : isGrandTrial ? 31 : isBossWave ? 29 : 26
         );
         if (secondaryBeach && secondaryRoster.length > 0) {
           particles.spawnRing(secondaryBeach.spawnX, secondaryBeach.spawnY, 175, "#ff3b5c");
@@ -3573,6 +3889,7 @@
           isGrandTrial,
           isBossWave,
           bossKind,
+          milestoneBoss: mBoss,
           isPincer,
           primaryBeach,
           secondaryBeach,
@@ -3761,6 +4078,45 @@
                 spawnedExtras.push(minion);
               }
             }
+            if (e.pendingMilestoneSummons) {
+              e.pendingMilestoneSummons = false;
+              const summonKinds = ["harpy_raider", "harpy_raider", "pirate_shaman"];
+              const w = Math.max(1, this.waveNumber || 1);
+              const wLin = Math.min(w, 10);
+              const diffMult = this.getDifficultyMult();
+              const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
+              const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
+              const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
+              const atkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * endlessRegularAtkMult * diffMult;
+              summonKinds.forEach((sKind, k) => {
+                const ang = (Math.PI * 2 * k) / summonKinds.length;
+                let rx = e.x + Math.cos(ang) * 74;
+                let ry = e.y + Math.sin(ang) * 48;
+                if (ctxObj.island && !ctxObj.island.isOnLand(rx, ry)) {
+                  const midX = e.x + Math.cos(ang) * 30;
+                  const midY = e.y + Math.sin(ang) * 20;
+                  if (ctxObj.island.isOnLand(midX, midY)) {
+                    rx = midX;
+                    ry = midY;
+                  } else {
+                    rx = e.x;
+                    ry = e.y;
+                  }
+                }
+                const minion = new Enemy({
+                  kind: sKind,
+                  x: rx,
+                  y: ry,
+                  hpScale,
+                  atkScale,
+                  sprites: this.sprites,
+                  landingTarget: { x: rx, y: ry },
+                });
+                minion.hasLanded = true;
+                spawnedExtras.push(minion);
+                if (particles) particles.spawnRing(rx, ry, 52, "#c084fc");
+              });
+            }
           }
         }
         if (spawnedExtras.length > 0) this.enemies.push(...spawnedExtras);
@@ -3903,6 +4259,7 @@
       this.scaledAtk = 14;
       this.attackCooldown = 0;
       this.holyFervorTimer = 0;
+      this.voidSlowTimer = 0;
       this.hitFlash = 0;
       this.patrolAngle = slotIndex * ((Math.PI * 2) / 6);
       this.alignmentMode = "neutral"; // "good" | "neutral" | "evil"
@@ -3967,6 +4324,7 @@
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       if (this.holyFervorTimer > 0) this.holyFervorTimer = Math.max(0, this.holyFervorTimer - dt);
+      if (this.voidSlowTimer > 0) this.voidSlowTimer = Math.max(0, this.voidSlowTimer - dt);
 
       const alignment = creature ? creature.alignment : 0;
       const isGood = alignment >= 20;
@@ -4013,7 +4371,7 @@
         }
       }
 
-      const moveSpd = this.speed * (isEvil ? 1.24 : 1.0);
+      const moveSpd = this.speed * (isEvil ? 1.24 : 1.0) * (this.voidSlowTimer > 0 ? 0.75 : 1.0);
       if (target) {
         const reach = 30 + (target.isBossLike && target.isBossLike() ? 32 : 0);
         if (bestD > reach) {
@@ -5338,6 +5696,8 @@
   global.BW2.ENEMY_DEFS = ENEMY_DEFS;
   global.BW2.WAVE_MODIFIERS = WAVE_MODIFIERS;
   global.BW2.ENDLESS_CHALLENGES = ENDLESS_CHALLENGES;
+  global.BW2.MILESTONE_BOSSES = MILESTONE_BOSSES;
+  global.BW2.getMilestoneBossForWave = getMilestoneBossForWave;
   global.BW2.RIVAL_BEAST_KINDS = RIVAL_BEAST_KINDS;
   global.BW2.RIVAL_BEAST_META = RIVAL_BEAST_META;
   global.BW2.createEnemySprites = createEnemySprites;

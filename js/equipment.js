@@ -530,6 +530,34 @@
       };
     }
 
+    /** Tạo trang bị Thần Thoại cường hóa sẵn (mặc định +5, mở sẵn dòng ẩn mốc +5 cho phần thưởng Đại Boss) */
+    createEnchantedMythic(level = 5) {
+      const item = this.createItem({ rarity: "mythic" });
+      const targetLv = Math.min(item.maxLevel || 15, Math.max(0, Math.floor(Number(level) || 0)));
+      item.level = targetLv;
+      if (targetLv > 0 && item.stats) {
+        const statMult = 1 + targetLv * 0.1;
+        const decimalKeys = new Set(["damageReduce", "hpRegen", "energyRegen"]);
+        for (const k of Object.keys(item.stats)) {
+          const v = item.stats[k];
+          if (!Number.isFinite(v)) continue;
+          item.stats[k] = decimalKeys.has(k)
+            ? Math.round(v * statMult * 10) / 10
+            : Math.round(v * statMult);
+        }
+      }
+      if (item.level >= 5 && !item.hiddenStat) {
+        item.hiddenStat = this.getMilestoneStat(item.slot, 5);
+      }
+      if (item.level >= 10 && !item.hiddenStat10) {
+        item.hiddenStat10 = this.getMilestoneStat(item.slot, 10);
+      }
+      if (item.level >= 15 && !item.hiddenStat15) {
+        item.hiddenStat15 = this.getMilestoneStat(item.slot, 15);
+      }
+      return item;
+    }
+
     /** Tạo Ấn Ký Độc Quyền từ Thần Thú Địch (Hổ Lửa Vô Diện / Gấu Băng Bắc Cực) */
     createRivalArtifact(rivalKind = "rival_tiger") {
       const isTiger = rivalKind === "rival_tiger";

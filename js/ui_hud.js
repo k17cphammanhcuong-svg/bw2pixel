@@ -2054,6 +2054,27 @@
           })
           .join("");
       }
+
+      const mBossDefs = (window.BW2 && window.BW2.MILESTONE_BOSSES) || {};
+      const badgeOrder = [
+        { badgeId: "milestone_admiral", label: (mBossDefs.dread_admiral && mBossDefs.dread_admiral.name) || "☠️ Hải Tặc Vương Hắc Triều" },
+        { badgeId: "milestone_leviathan", label: (mBossDefs.abyssal_leviathan && mBossDefs.abyssal_leviathan.name) || "❄️ Cự Thú Băng Hải" },
+        { badgeId: "milestone_archmage", label: (mBossDefs.void_archmage && mBossDefs.void_archmage.name) || "🔥 Pháp Sư Hư Không" },
+      ];
+      const badgeSet = new Set(Array.isArray(this.records.milestoneBadges) ? this.records.milestoneBadges : []);
+      const waveList = Array.isArray(this.records.milestoneWaves) ? this.records.milestoneWaves : [];
+      const recMilestoneCountEl = this.recMilestoneCount || document.getElementById("recMilestoneCount");
+      const recMilestoneBadgesEl = this.recMilestoneBadges || document.getElementById("recMilestoneBadges");
+      if (recMilestoneCountEl) recMilestoneCountEl.textContent = `${badgeSet.size}/3`;
+      if (recMilestoneBadgesEl) {
+        const conquered = badgeOrder.filter((b) => badgeSet.has(b.badgeId)).map((b) => b.label);
+        if (conquered.length === 0) {
+          recMilestoneBadgesEl.textContent = "Chưa chinh phục Đại Boss Mốc 10";
+        } else {
+          const waveSuffix = waveList.length > 0 ? ` · Mốc: ${waveList.map((n) => `W${n}`).join(", ")}` : "";
+          recMilestoneBadgesEl.textContent = `${conquered.join(" · ")}${waveSuffix}`;
+        }
+      }
       this.recordsModal.classList.remove("hidden");
     },
 

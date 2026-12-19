@@ -4178,6 +4178,8 @@ test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 metho
     duelsWon: 0,
     unlockedArchetypes: [],
     clearedNightmare: false,
+    milestoneWaves: [],
+    milestoneBadges: [],
   });
   const formattedNow = fakeGame.formatSavedAt(Date.now());
   assert.ok(typeof formattedNow === "string" && formattedNow.length > 0, "formatSavedAt(Date.now()) returns non-empty string");
@@ -4644,7 +4646,7 @@ test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder
   assert.ok(htmlSrc.includes('id="buWonderRelics"') && htmlSrc.includes('id="mindDoctrineBadge"'), "index.html contains #buWonderRelics & #mindDoctrineBadge");
   assert.ok(/js\/creature\.js\?v=(2[6-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=26+");
   assert.ok(/js\/village\.js\?v=(1[89]|[2-9]\d)/.test(htmlSrc), "index.html bumped village.js to v=18+");
-  assert.ok(htmlSrc.includes("js/equipment.js?v=20261216b"), "index.html bumped equipment.js to v=20261216b");
+  assert.ok(/js\/equipment\.js\?v=(20261216[b-z]|202612(1[7-9]|[23]\d)|202[7-9]\d+)/.test(htmlSrc), "index.html bumped equipment.js to v=20261216b+");
   assert.ok(/js\/combat\.js\?v=(2[2-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=22+");
   assert.ok(/js\/save_system\.js\?v=([2-9]|\d{2,})/.test(htmlSrc), "index.html bumped save_system.js to v=2+");
   assert.ok(/js\/ui_hud\.js\?v=([3-9]|\d{2,})/.test(htmlSrc), "index.html bumped ui_hud.js to v=3+");
@@ -5248,5 +5250,97 @@ test("63) Endless Challenge Cards: 4 cards, pincer + 5-wave expiry, relentless_s
   assert.ok(/js\/main\.js\?v=(4[8-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=48+");
   assert.ok(/bw2pixel-cache-v(4[5-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v45+");
 });
+
+test("64) 10-Wave Milestone Bosses: wave mapping, Abyssal Leviathan ice shield 4x lightning shred, createEnchantedMythic(5), and legacy loadRecords()", () => {
+  const sb = loadBrowserScripts(["js/entities.js", "js/equipment.js", "js/combat.js", "js/save_system.js"]);
+  const { MILESTONE_BOSSES, getMilestoneBossForWave, Enemy, WaveManager, EquipmentManager, SaveSystemMixin } = sb.BW2;
+
+  // 1. Wave mapping: 10 -> null, 20 -> dread_admiral, 30 -> abyssal_leviathan, 40 -> void_archmage, 50 -> dread_admiral
+  assert.ok(MILESTONE_BOSSES && typeof MILESTONE_BOSSES === "object", "MILESTONE_BOSSES exported on BW2");
+  assert.equal(getMilestoneBossForWave(10), null, "Wave 10 has no Milestone Boss");
+  assert.equal(getMilestoneBossForWave(15), null, "Wave 15 has no Milestone Boss");
+  assert.equal(getMilestoneBossForWave(20).id, "dread_admiral");
+  assert.equal(getMilestoneBossForWave(30).id, "abyssal_leviathan");
+  assert.equal(getMilestoneBossForWave(40).id, "void_archmage");
+  assert.equal(getMilestoneBossForWave(50).id, "dread_admiral");
+  assert.equal(getMilestoneBossForWave(60).id, "abyssal_leviathan");
+  assert.equal(getMilestoneBossForWave(70).id, "void_archmage");
+
+  const island = { centerX: 600, centerY: 420, radiusX: 460, radiusY: 320, isOnLand: () => true, getIslandField: () => 0.3 };
+  const wm = new WaveManager(island);
+  assert.equal(wm.getMilestoneBossForWave(10), null);
+  assert.equal(wm.getMilestoneBossForWave(20).id, "dread_admiral");
+  assert.equal(wm.getMilestoneBossForWave(30).id, "abyssal_leviathan");
+  assert.equal(wm.getMilestoneBossForWave(40).id, "void_archmage");
+  assert.equal(wm.getMilestoneBossForWave(50).id, "dread_admiral");
+
+  // 2. abyssal_leviathan raises iceShieldHp > 0 below 60% HP; lightning deals 4x shield dmg vs physical wolf hit
+  const leviathan = new Enemy({
+    kind: "boss",
+    milestoneBossId: "abyssal_leviathan",
+    x: 600,
+    y: 420,
+    maxHp: 2000,
+    atk: 60,
+    sprites: wm.sprites,
+    hasLanded: true,
+  });
+  assert.equal(leviathan.iceShieldHp, 0, "Ice shield starts inactive at 100% HP");
+  // Drop HP below 60% (from 2000 to 1100 = 55%)
+  leviathan.takeDamage(900, { source: "wolf" });
+  assert.ok(leviathan.hp <= leviathan.maxHp * 0.6, "HP dropped below 60%");
+  assert.ok(leviathan.iceShieldHp > 0, "Abyssal Leviathan activates iceShieldHp > 0 below 60% HP");
+  assert.ok(leviathan.iceShieldTimer > 0, "Abyssal Leviathan sets iceShieldTimer > 0");
+
+  // Make sure shield is large enough so neither hit breaks it, then compare wolf (0.5x) vs lightning (2.0x)
+  leviathan.iceShieldHp = 1000;
+  leviathan.iceShieldTimer = 8.0;
+  const beforeWolf = leviathan.iceShieldHp;
+  leviathan.takeDamage(100, { source: "wolf" });
+  const wolfShieldDmg = beforeWolf - leviathan.iceShieldHp;
+
+  const beforeLightning = leviathan.iceShieldHp;
+  leviathan.takeDamage(100, { source: "lightning" });
+  const lightningShieldDmg = beforeLightning - leviathan.iceShieldHp;
+
+  assert.equal(wolfShieldDmg, 50, "Physical wolf hit deals 0.5x damage to ice shield");
+  assert.equal(lightningShieldDmg, 200, "Lightning hit deals 2.0x damage to ice shield");
+  assert.equal(lightningShieldDmg / wolfShieldDmg, 4, "Lightning shreds ice shield 4x faster than physical attacks");
+
+  // 3. EquipmentManager.createEnchantedMythic(5) returns Mythic +5 with unlocked hiddenStat
+  const eq = new EquipmentManager();
+  const mythic5 = eq.createEnchantedMythic(5);
+  assert.equal(mythic5.rarity, "mythic", "Item rarity must be mythic");
+  assert.equal(mythic5.level, 5, "Item level must be 5");
+  assert.ok(mythic5.hiddenStat !== null && typeof mythic5.hiddenStat === "object", "Mythic +5 must unlock hiddenStat");
+
+  // 4. loadRecords() backward compatibility with legacy bw2_records_v1 JSON (without milestoneWaves/milestoneBadges)
+  const store = {
+    bw2_records_v1: JSON.stringify({
+      bestWave: 18,
+      totalKrakenDefeated: 3,
+      totalEnemiesKilled: 240,
+      duelsWon: 2,
+      unlockedArchetypes: ["guardian", "tyrant"],
+      clearedNightmare: true,
+    }),
+  };
+  sb.localStorage = {
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+    setItem: (k, v) => {
+      store[k] = String(v);
+    },
+  };
+  const loaded = JSON.parse(JSON.stringify(SaveSystemMixin.loadRecords()));
+  assert.equal(loaded.bestWave, 18);
+  assert.equal(loaded.totalKrakenDefeated, 3);
+  assert.equal(loaded.totalEnemiesKilled, 240);
+  assert.equal(loaded.duelsWon, 2);
+  assert.deepEqual(loaded.unlockedArchetypes, ["guardian", "tyrant"]);
+  assert.equal(loaded.clearedNightmare, true);
+  assert.deepEqual(loaded.milestoneWaves, [], "Legacy records default milestoneWaves to []");
+  assert.deepEqual(loaded.milestoneBadges, [], "Legacy records default milestoneBadges to []");
+});
+
 
 

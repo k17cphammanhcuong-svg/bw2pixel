@@ -4126,6 +4126,8 @@
       this.recDuelsWon = document.getElementById("recDuelsWon");
       this.recArchCount = document.getElementById("recArchCount");
       this.recordsArchetypeGrid = document.getElementById("recordsArchetypeGrid");
+      this.recMilestoneCount = document.getElementById("recMilestoneCount");
+      this.recMilestoneBadges = document.getElementById("recMilestoneBadges");
       this.btnManualSave = document.getElementById("btnManualSave");
       this.btnExportSave = document.getElementById("btnExportSave");
       this.btnImportSave = document.getElementById("btnImportSave");
@@ -8366,6 +8368,56 @@
         this.particles.spawnRing(enemy.x, enemy.y - 12, 165, rMeta ? rMeta.color : "#7cf5ff");
         this.particles.spawnText(enemy.x, enemy.y - 68, rivalBanner, "#ffe87a", 24);
         this.creature.pushLog(rivalBanner);
+      }
+
+      // Thưởng Đại Boss Mốc 10 Đợt (W20 / W30 / W40+): Kim Cương mốc + chắc chắn 1 Thần Thoại +5 + Huy Hiệu Kỷ Lục vĩnh viễn
+      if (enemy && enemy.milestoneBossId) {
+        const mBossMap = (global.BW2 && global.BW2.MILESTONE_BOSSES) || {};
+        const mBoss = mBossMap[enemy.milestoneBossId] || null;
+        const waveNum = this.waves ? Math.max(20, this.waves.waveNumber || 20) : 20;
+        const bonusDia = 60 + waveNum * 2;
+        this.creature.equipment.essence = (this.creature.equipment.essence || 0) + bonusDia;
+
+        if (typeof this.creature.equipment.createEnchantedMythic === "function" && LootDrop) {
+          const mythicItem = this.creature.equipment.createEnchantedMythic(5);
+          const mythicDrop = new LootDrop({
+            item: mythicItem,
+            x: enemy.x,
+            y: enemy.y,
+          });
+          this.lootDrops.push(mythicDrop);
+          if (this.protonLightning && typeof this.protonLightning.emitFestivalFirework === "function") {
+            this.protonLightning.emitFestivalFirework(mythicDrop.x, mythicDrop.y - 24);
+          }
+        }
+        if (this.sfx) this.sfx.growUp();
+        if (this.particles) {
+          this.particles.spawnRing(enemy.x, enemy.y - 12, 200, mBoss ? mBoss.tint : "#ffe27a");
+          this.particles.spawnText(
+            enemy.x,
+            enemy.y - 84,
+            `🏆 HẠ ĐẠI BOSS ĐỢT ${waveNum}! +${bonusDia}💎 · +1 THẦN THOẠI +5!`,
+            "#ffe87a",
+            27
+          );
+        }
+
+        if (!this.records) this.records = this.loadRecords();
+        if (!Array.isArray(this.records.milestoneWaves)) this.records.milestoneWaves = [];
+        if (!Array.isArray(this.records.milestoneBadges)) this.records.milestoneBadges = [];
+        if (!this.records.milestoneWaves.includes(waveNum)) {
+          this.records.milestoneWaves.push(waveNum);
+          this.records.milestoneWaves.sort((a, b) => a - b);
+        }
+        if (mBoss && mBoss.badgeId && !this.records.milestoneBadges.includes(mBoss.badgeId)) {
+          this.records.milestoneBadges.push(mBoss.badgeId);
+        }
+        this.saveRecords();
+        this.creature.pushLog(
+          `🏆 HẠ ĐẠI BOSS ĐỢT ${waveNum}${mBoss ? ` (${mBoss.name})` : ""}! +${bonusDia}💎 · +1 Trang Bị Thần Thoại +5!`
+        );
+        this.syncEquipmentUI();
+        this.syncHUD();
       }
 
       // Mục 3: Đêm Huyết Nguyệt thưởng thêm Kim Cương khi tiêu diệt quái
@@ -13705,6 +13757,14 @@
                 this.syncHUD();
               } else {
                 this.grandTrialActive = false;
+              }
+              if (info && info.milestoneBoss) {
+                this.triggerShake(12, 0.42);
+                if (this.creature) {
+                  this.creature.pushLog(
+                    `👑 ĐẠI BOSS ĐỢT ${waveNum}: ${info.milestoneBoss.name} đổ bộ! Hạ gục nhận chắc chắn 1 Thần Thoại +5 & Kim Cương mốc!`
+                  );
+                }
               }
             },
             onWaveCleared: (clearedWaveNum, waveInfo = null) => {
