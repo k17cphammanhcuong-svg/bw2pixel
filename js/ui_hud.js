@@ -436,8 +436,18 @@
     },
 
     closeChallengeDraft() {
+      const wasOpen = Boolean(this.challengeDraftOpen);
       this.challengeDraftOpen = false;
       if (this.challengeDraftModal) this.challengeDraftModal.classList.add("hidden");
+      if (
+        wasOpen &&
+        !this.orientationPaused &&
+        !this.blessingDraftOpen &&
+        !this.altarDefeatOpen &&
+        !this.handbookOpen
+      ) {
+        this.lastTime = performance.now();
+      }
     },
 
     rerollBlessingDraft() {
@@ -2235,6 +2245,7 @@
         }
         this.victoryStats.innerHTML = baseStats.join("");
       }
+      if (typeof this.saveProgress === "function") this.saveProgress();
       this.victoryModal.classList.remove("hidden");
       this.sfx.growUp();
     },

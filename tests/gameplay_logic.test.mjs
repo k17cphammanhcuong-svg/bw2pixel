@@ -6972,18 +6972,221 @@ test("80. Causality Package B: 6 Fate Follow-up chains, 3 Island Boons, Sea Karm
   assert.match(sw, /bw2pixel-cache-v(6[6-9]|[7-9]\d)/, "sw.js bumped to v66+");
 });
 
+test("81. Mechanics Audit Fixes: wave no-skip on load/rebuild, post-buff HP/Mana restore, debug hotkey gate, Fate Follow-up dedup, modal pause & v67 cache", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { SoulSystem, SaveSystemMixin, TownAltar, VillageManager, Creature, WaveManager } = sb.BW2;
 
+  // 1. Fate Follow-up already resolved in fateChoices MUST NOT repeat even when seenIds is empty
+  const pickedAfterResolve = SoulSystem.pickGreyDilemma(null, null, {
+    seenIds: [],
+    fateChoices: {
+      pirate_captive: "compassionate",
+      pirate_reckoning: "pragmatic",
+    },
+    wave: 8,
+    preferFollowup: true,
+    rng: () => 0.1,
+  });
+  assert.ok(pickedAfterResolve, "pickGreyDilemma returns a dilemma");
+  assert.notEqual(
+    pickedAfterResolve.id,
+    "pirate_reckoning",
+    "Resolved Fate Follow-up in fateChoices must never repeat even after seenDilemmas rotation"
+  );
 
+  // 2. loadProgress: mid-wave save (wave 10 active, wavesCleared 9) clamps waveNumber -> 9 so Wave 10 Boss is never skipped
+  //    AND preserves post-buff Wolf HP / Village Mana after restoring activeOmenId, islandEndingId, islandBoons, tribeTraitId, season
+  const island = {
+    centerX: 600,
+    centerY: 500,
+    isOnLand: () => true,
+    isWalkable: () => true,
+    getIslandField: () => 0.3,
+    getBeachSpots: () => [{ id: "south", name: "Bãi Nam", spawnX: 600, spawnY: 820, inlandX: 600, inlandY: 700 }],
+    getRandomWalkablePoint: () => ({ x: 600, y: 500 }),
+  };
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(600, 560);
+  wolf.growth = 75;
+  const waves = new WaveManager(island, {});
+  waves.secondaryBeach = { id: "east" };
+  waves.activeModifier = { id: "fog" };
 
+  // Compute expected boosted ATK and maxMana with obsidian_dominion + iron_scar + winter + mystic_sea
+  village.tribeTraitId = "mystic_sea";
+  village.seasonId = "winter";
+  village.recalculateMaxMana(wolf);
+  const boostedMaxMana = village.maxMana;
+  wolf._seasonId = "winter";
+  wolf._endingBuff = SoulSystem.ISLAND_ENDINGS.obsidian_dominion.buffs;
+  wolf._boonBuff = SoulSystem.computeIslandBoonBonuses(["iron_scar"]);
+  wolf.syncCombatStats(village);
+  const boostedAtk = wolf.atk;
+  const boostedMaxHp = wolf.maxHp;
 
+  // Reset live objects back to bare state before loading save payload
+  village.tribeTraitId = null;
+  village.seasonId = "spring";
+  wolf._seasonId = "spring";
+  wolf._endingBuff = null;
+  wolf._boonBuff = null;
+  wolf.syncCombatStats(village);
+  const bareAtk = wolf.atk;
+  assert.ok(boostedAtk > bareAtk, "Test fixture: obsidian_dominion + iron_scar + winter raise Wolf ATK above bare ATK");
 
+  const savePayload = {
+    version: 1,
+    savedAt: Date.now(),
+    difficulty: "normal",
+    seasonIndex: 3,
+    seasonTimer: 60,
+    village: {
+      grain: 120,
+      wood: 100,
+      stone: 80,
+      mana: boostedMaxMana,
+      altarHp: altar.maxHp,
+      buildings: [],
+      tribeTraitId: "mystic_sea",
+    },
+    creature: {
+      x: 600,
+      y: 560,
+      growth: 75,
+      hp: boostedMaxHp,
+      alignment: 40,
+      hunger: 20,
+      energy: 90,
+      mood: 80,
+      bond: 50,
+    },
+    waves: {
+      waveNumber: 10,
+      wavesCleared: 9,
+      totalKilled: 85,
+      countdown: 18,
+    },
+    meta: {
+      islandEndingId: "obsidian_dominion",
+      islandBoons: ["iron_scar"],
+      activeOmenId: "starfall_omen",
+    },
+  };
 
+  const store = new Map();
+  sb.window.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  sb.window.localStorage.setItem("bw2_dao_than_thoai_save_v1", JSON.stringify(savePayload));
+  const mockGame = Object.assign(
+    {
+      island,
+      altar,
+      village,
+      creature: wolf,
+      waves,
+      villagers: [],
+      militia: [],
+      resources: [],
+      lootDrops: [],
+      trials: [],
+      trialIndex: 0,
+      weather: { kind: "sunny", timer: 60, duration: 60, lastHarsh: null },
+      miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+      getCurrentSeason() {
+        const list = [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }];
+        return list[this.seasonIndex || 0] || list[0];
+      },
+      getWeatherMeta() {
+        return { duration: 60 };
+      },
+      getTotalPop() {
+        return 10;
+      },
+      syncActiveOmenToSubsystems() {},
+      syncEndingBuffsToSubsystems() {
+        this.creature._endingBuff =
+          this.islandEndingId && SoulSystem.ISLAND_ENDINGS[this.islandEndingId]
+            ? SoulSystem.ISLAND_ENDINGS[this.islandEndingId].buffs
+            : null;
+      },
+      syncIslandBoonsToSubsystems() {
+        this.creature._boonBuff = SoulSystem.computeIslandBoonBonuses(this.islandBoons || []);
+      },
+      syncDifficultyUI() {},
+      syncSaveTimeMeta() {},
+      recordArchetypeUnlocked() {},
+      recordBestWave() {},
+      _readTutorialDone() {
+        return true;
+      },
+      createNextEndlessBounty() {
+        return null;
+      },
+      clearAllStrandedVillagers() {},
+    },
+    SaveSystemMixin
+  );
 
+  // Provide minimal shared globals used by SaveSystemMixin
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    SEASON_DURATION: 120,
+    SEASONS: [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }],
+    MAX_VISIBLE_VILLAGERS: 20,
+    makeRng: () => Math.random,
+    pickRandom: (arr) => arr[0],
+  };
 
+  const loaded = mockGame.loadProgress(savePayload);
+  assert.equal(loaded, true, "loadProgress succeeds on valid save payload");
+  assert.equal(waves.state, "COUNTDOWN");
+  assert.equal(waves.waveNumber, 9, "Mid-wave save (Wave 10 active, 9 cleared) rolls waveNumber back to 9 so Wave 10 Boss is not skipped");
+  assert.equal(waves.secondaryBeach, null, "loadProgress clears stale secondaryBeach");
+  assert.equal(waves.activeModifier, null, "loadProgress clears stale activeModifier");
+  assert.equal(wolf.atk, boostedAtk, "loadProgress syncs Wolf ATK with restored winter season, ending buffs, and island boons");
+  assert.equal(wolf.hp, boostedMaxHp, "loadProgress preserves Wolf HP up to post-buff maxHp");
+  assert.equal(village.mana, boostedMaxMana, "loadProgress preserves Village Mana up to post-tribe maxMana");
 
+  // 3. Static guardrails for remaining audit fixes across main.js, save_system.js, ui_hud.js, index.html, sw.js
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
 
-
-
-
-
-
+  assert.ok(
+    mainSrc.includes('(e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+") && (this.showDebug || this.debugMode)') &&
+      mainSrc.includes('(e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-") && (this.showDebug || this.debugMode)'),
+    "+/- Wolf level hotkeys must be gated behind Debug mode"
+  );
+  assert.ok(!mainSrc.includes("setSettingsMenuOpen"), "openHandbookModal must not call non-existent setSettingsMenuOpen");
+  assert.ok(
+    mainSrc.includes("this.challengeDraftOpen") && uiSrc.includes("const wasOpen = Boolean(this.challengeDraftOpen);"),
+    "challengeDraftOpen pauses simulation and resets frame clock on close"
+  );
+  assert.ok(saveSrc.includes("this.closeHandbookModal()"), "resetProgressInPlace closes Handbook modal and unpauses game");
+  assert.ok(
+    uiSrc.includes('if (typeof this.saveProgress === "function") this.saveProgress();\n      this.victoryModal.classList.remove("hidden");'),
+    "showVictoryModal persists islandEndingId via saveProgress()"
+  );
+  assert.ok(html.includes('data-dock-tab="spell" data-hotkey="⇧E"'), "Spell tab badge matches Shift+E hotkey");
+  assert.ok(/js\/soul_system\.js\?v=([8-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v8+");
+  assert.ok(/js\/save_system\.js\?v=(1[6-9]|[2-9]\d)/.test(html), "index.html bumped save_system.js to v16+");
+  assert.ok(/js\/ui_hud\.js\?v=(2[2-9]|[3-9]\d)/.test(html), "index.html bumped ui_hud.js to v22+");
+  assert.ok(/js\/main\.js\?v=(6[7-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v67+");
+  assert.match(sw, /bw2pixel-cache-v(6[7-9]|[7-9]\d)/, "sw.js bumped to v67+");
+});

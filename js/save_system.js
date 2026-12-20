@@ -863,6 +863,11 @@
           this.waves.state = "COUNTDOWN";
           this.waves.warningTimer = 0;
           this.waves.activeBeach = null;
+          this.waves.secondaryBeach = null;
+          this.waves.activeModifier = null;
+          if (this.waves.waveNumber > this.waves.wavesCleared) {
+            this.waves.waveNumber = this.waves.wavesCleared;
+          }
           if (Number.isFinite(data.waves.countdown)) {
             this.waves.countdown = Math.max(12, Math.min(180, data.waves.countdown));
           }
@@ -978,6 +983,24 @@
           : SEASON_DURATION;
         if (this.village) this.village.seasonId = this.getCurrentSeason().id;
         if (this.creature) this.creature._seasonId = this.getCurrentSeason().id;
+        // Đồng bộ lại MaxMana & chỉ số chiến đấu sau khi đã khôi phục đủ Bộ Tộc, Mùa, Thiên Thời, Kết Cục & Di Tích Đảo
+        if (this.village && typeof this.village.recalculateMaxMana === "function") {
+          this.village.recalculateMaxMana(c);
+        }
+        if (c && typeof c.syncCombatStats === "function") {
+          c.syncCombatStats(this.village);
+          if (data.creature && Number.isFinite(data.creature.hp)) {
+            c.hp = Math.max(1, Math.min(c.maxHp, data.creature.hp));
+          }
+        }
+        if (this.village) {
+          if (data.village && Number.isFinite(data.village.mana)) {
+            this.village.mana = Math.min(this.village.maxMana, Math.max(0, data.village.mana));
+          }
+          if (typeof this.village.clampResources === "function") {
+            this.village.clampResources();
+          }
+        }
         this.claimedImpressMilestones = Array.isArray(data.claimedImpressMilestones)
           ? data.claimedImpressMilestones.map((n) => Number(n)).filter((n) => Number.isFinite(n))
           : [];
@@ -1047,6 +1070,12 @@
       if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
       if (this.victoryModal) this.victoryModal.classList.add("hidden");
       this.closeRecordsModal();
+      if (typeof this.closeHandbookModal === "function") {
+        this.closeHandbookModal();
+      } else {
+        this.handbookOpen = false;
+        if (this.handbookModal) this.handbookModal.classList.add("hidden");
+      }
       if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
       if (this.islandEventBanner) {
         this.islandEventBanner.classList.remove("has-actions");

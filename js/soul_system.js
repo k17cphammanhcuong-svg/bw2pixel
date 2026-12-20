@@ -1470,7 +1470,7 @@
       const waveNow = Math.max(0, Math.floor(Number(opts.wave) || 0));
       const mutCount = Math.max(0, Math.floor(Number(opts.wildMutationsCount) || 0));
       const eligibleFollowups = FATE_FOLLOWUP_DILEMMAS.filter((fd) => {
-        if (!fd || seenSet.has(fd.id) || fd.id === lastId) return false;
+        if (!fd || seenSet.has(fd.id) || opts.fateChoices[fd.id] || fd.id === lastId) return false;
         if (waveNow < (fd.minWave || 3)) return false;
         if (fd.requiresDilemma) return Boolean(opts.fateChoices[fd.requiresDilemma]);
         if (fd.requiresWildOrDilemma) return mutCount >= 1 || Boolean(opts.fateChoices[fd.requiresWildOrDilemma]);

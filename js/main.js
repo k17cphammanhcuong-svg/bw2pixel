@@ -5205,6 +5205,13 @@
           }
         }
         if (this.waves.getAliveEnemies().length === 0 && this.waves.state === "ACTIVE") {
+          this.waves.enemies = [];
+          this.waves.activeBeach = null;
+          this.waves.secondaryBeach = null;
+          this.waves.activeModifier = null;
+          if (this.waves.waveNumber > this.waves.wavesCleared) {
+            this.waves.waveNumber = this.waves.wavesCleared;
+          }
           this.waves.state = "COUNTDOWN";
           this.waves.countdown = 35;
         }
@@ -7481,6 +7488,7 @@
       const ev = ss.buildWolfDefianceDilemma(pickedAct, actLabel);
       this.wolfDefianceTriggered = true;
       this.activeMoralEvent = { ...ev, timer: 28.0 };
+      this.markPeaceEventServed();
       if (this.moralEventModal) {
         if (this.moralEventTitle) this.moralEventTitle.textContent = ev.title;
         if (this.moralEventDesc) this.moralEventDesc.textContent = ev.desc;
@@ -7490,6 +7498,10 @@
         if (this.moralGreySub) this.moralGreySub.textContent = ev.choices.pragmatic.tradeoff;
         if (this.moralEvilTitle) this.moralEvilTitle.textContent = ev.choices.ruthless.title;
         if (this.moralEvilSub) this.moralEvilSub.textContent = ev.choices.ruthless.tradeoff;
+        const orders = [1, 2, 3].sort(() => Math.random() - 0.5);
+        if (this.btnMoralGood) this.btnMoralGood.style.order = String(orders[0]);
+        if (this.btnMoralGrey) this.btnMoralGrey.style.order = String(orders[1]);
+        if (this.btnMoralEvil) this.btnMoralEvil.style.order = String(orders[2]);
         if (this.moralEventTimerEl) this.moralEventTimerEl.textContent = "28s";
         this.moralEventModal.classList.remove("hidden");
       }
@@ -12276,9 +12288,9 @@
         } else if (e.code === "Digit0" || e.code === "Numpad0") {
           this.syncHudLayoutMetrics();
           this.camera.resetOverview();
-        } else if (e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+") {
+        } else if ((e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+") && (this.showDebug || this.debugMode)) {
           if (typeof this._stepWolfStageLevel === "function") this._stepWolfStageLevel(1);
-        } else if (e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-") {
+        } else if ((e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-") && (this.showDebug || this.debugMode)) {
           if (typeof this._stepWolfStageLevel === "function") this._stepWolfStageLevel(-1);
         }
       });
@@ -13039,9 +13051,14 @@
       if (!ev || !ev.choices) return null;
 
       this.lastMoralEventId = ev.id;
-      const totalDilemmas = ss && Array.isArray(ss.GREY_DILEMMAS) ? ss.GREY_DILEMMAS.length : 18;
-      if (this.seenDilemmas.length >= totalDilemmas) {
-        this.seenDilemmas = [ev.id];
+      const baseDilemmaIds = new Set(ss && Array.isArray(ss.GREY_DILEMMAS) ? ss.GREY_DILEMMAS.map((d) => d.id) : []);
+      const seenBaseCount =
+        baseDilemmaIds.size > 0
+          ? this.seenDilemmas.filter((id) => baseDilemmaIds.has(id)).length
+          : this.seenDilemmas.length;
+      if (baseDilemmaIds.size > 0 && baseDilemmaIds.has(ev.id) && seenBaseCount >= baseDilemmaIds.size) {
+        this.seenDilemmas = this.seenDilemmas.filter((id) => !baseDilemmaIds.has(id));
+        this.seenDilemmas.push(ev.id);
       } else if (!this.seenDilemmas.includes(ev.id)) {
         this.seenDilemmas.push(ev.id);
       }
@@ -15113,8 +15130,8 @@
 
     openHandbookModal() {
       if (!this.handbookModal) return;
-      if (typeof this.setSettingsMenuOpen === "function") {
-        this.setSettingsMenuOpen(false);
+      if (typeof this.setSettingsOpen === "function") {
+        this.setSettingsOpen(false);
       }
       this.handbookOpen = true;
       this.handbookModal.classList.remove("hidden");
@@ -15126,13 +15143,25 @@
       if (this.handbookModal) {
         this.handbookModal.classList.add("hidden");
       }
-      if (wasOpen && !this.orientationPaused && !this.blessingDraftOpen && !this.altarDefeatOpen) {
+      if (
+        wasOpen &&
+        !this.orientationPaused &&
+        !this.blessingDraftOpen &&
+        !this.challengeDraftOpen &&
+        !this.altarDefeatOpen
+      ) {
         this.lastTime = performance.now();
       }
     }
 
     update(dt, opts = null) {
-      if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen || this.handbookOpen) {
+      if (
+        this.orientationPaused ||
+        this.blessingDraftOpen ||
+        this.challengeDraftOpen ||
+        this.altarDefeatOpen ||
+        this.handbookOpen
+      ) {
         return;
       }
       const isSubstep = Boolean(opts && opts.substep);
@@ -15972,7 +16001,15 @@
 
     /** Tác vụ theo thời gian thực chạy đúng 1 lần/frame khi vòng lặp sub-step 1.5x/2x đang bật */
     updateRealTimeFrame(dt) {
-      if (this.orientationPaused || this.blessingDraftOpen || this.altarDefeatOpen) return;
+      if (
+        this.orientationPaused ||
+        this.blessingDraftOpen ||
+        this.challengeDraftOpen ||
+        this.altarDefeatOpen ||
+        this.handbookOpen
+      ) {
+        return;
+      }
       this.camera.update(dt);
       if (this.sessionState !== "PLAYING") return;
 
@@ -16865,6 +16902,7 @@
         const pausedModal = Boolean(
           this.orientationPaused ||
             this.blessingDraftOpen ||
+            this.challengeDraftOpen ||
             this.altarDefeatOpen ||
             this.handbookOpen ||
             this.sessionState !== "PLAYING"
