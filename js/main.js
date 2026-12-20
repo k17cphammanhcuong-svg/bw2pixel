@@ -167,7 +167,7 @@
       grainRegrowMult: 0.65,
       treeRegrowMult: 1.0,
       breedMult: 1.0,
-      dockFishMult: 1.0,
+      dockFishMult: 0.7,
       marketSpeedMult: 1.0,
       woodYieldMult: 1.0,
       grainYieldMult: 1.0,
@@ -7768,7 +7768,11 @@
       }
 
       this.village.mana -= 75;
-      this.miracleCooldowns.storm = 35;
+      const stormCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      const stormChCdMult = stormCh && Number.isFinite(stormCh.cooldownMult) ? stormCh.cooldownMult : 1.0;
+      const stormEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const stormEndCdMult = stormEndBuff && Number.isFinite(stormEndBuff.spellCdMult) ? stormEndBuff.spellCdMult : 1.0;
+      this.miracleCooldowns.storm = 35 * stormChCdMult * stormEndCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -7863,7 +7867,11 @@
       }
 
       this.village.mana -= 95;
-      this.miracleCooldowns.goldRain = 45;
+      const goldCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      const goldChCdMult = goldCh && Number.isFinite(goldCh.cooldownMult) ? goldCh.cooldownMult : 1.0;
+      const goldEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const goldEndCdMult = goldEndBuff && Number.isFinite(goldEndBuff.spellCdMult) ? goldEndBuff.spellCdMult : 1.0;
+      this.miracleCooldowns.goldRain = 45 * goldChCdMult * goldEndCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -7958,7 +7966,11 @@
       }
 
       this.village.mana -= 115;
-      this.miracleCooldowns.titan = 55;
+      const titanCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
+      const titanChCdMult = titanCh && Number.isFinite(titanCh.cooldownMult) ? titanCh.cooldownMult : 1.0;
+      const titanEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const titanEndCdMult = titanEndBuff && Number.isFinite(titanEndBuff.spellCdMult) ? titanEndBuff.spellCdMult : 1.0;
+      this.miracleCooldowns.titan = 55 * titanChCdMult * titanEndCdMult;
       if (typeof c.onGodCastSpell === "function") {
         c.onGodCastSpell(this.particles);
       }
@@ -9542,7 +9554,10 @@
         return false;
       }
       const shieldCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
-      this.spellCooldowns.shield = SPELL_COOLDOWNS.shield * (shieldCh && shieldCh.cooldownMult ? shieldCh.cooldownMult : 1.0);
+      const shieldEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const shieldEndCdMult = shieldEndBuff && Number.isFinite(shieldEndBuff.spellCdMult) ? shieldEndBuff.spellCdMult : 1.0;
+      this.spellCooldowns.shield =
+        SPELL_COOLDOWNS.shield * (shieldCh && shieldCh.cooldownMult ? shieldCh.cooldownMult : 1.0) * shieldEndCdMult;
       const c = this.creature;
       if (c && typeof c.onGodCastSpell === "function") {
         c.onGodCastSpell(this.particles);
@@ -9551,7 +9566,7 @@
       const nearWolf = Math.hypot(c.x - x, c.y - y) <= 240;
       const healPct = Math.min(0.85, (nearWolf ? 0.35 : 0.2) * (1 + (power - 1) * 0.35));
       c.hp = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * healPct));
-      c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 10);
+      c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 7.5);
       if (nearWolf) {
         c.holyFervorTimer = Math.max(c.holyFervorTimer || 0, 6.0);
         if (this.particles) {
@@ -9618,10 +9633,13 @@
           : null;
       const meteorCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const meteorChCdMult = meteorCh && meteorCh.cooldownMult ? meteorCh.cooldownMult : 1.0;
+      const meteorEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const meteorEndCdMult = meteorEndBuff && Number.isFinite(meteorEndBuff.spellCdMult) ? meteorEndBuff.spellCdMult : 1.0;
       this.spellCooldowns.meteor =
         SPELL_COOLDOWNS.meteor *
         (meteorDoc && Number.isFinite(meteorDoc.destructiveSpellCdMult) ? meteorDoc.destructiveSpellCdMult : 1.0) *
-        meteorChCdMult;
+        meteorChCdMult *
+        meteorEndCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -12722,6 +12740,7 @@
     /** Kích hoạt sự kiện Thủy Quái Khổng Lồ (Kraken) ngay vùng nước cạnh Sói */
     spawnKrakenNear(info = {}) {
       if (!KrakenBoss) return null;
+      if (this.kraken && this.kraken.alive) return this.kraken;
       const shoreX = Number.isFinite(info.shoreX) ? info.shoreX : this.creature.x;
       const shoreY = Number.isFinite(info.shoreY) ? info.shoreY : this.creature.y;
       const outAng = Math.atan2(shoreY - this.island.centerY, shoreX - this.island.centerX);
@@ -14329,6 +14348,16 @@
     acceptRivalDuel() {
       const d = this.rivalDuel;
       if (!d || d.state !== "challenge" || !d.beast) return false;
+      if (this.kraken && this.kraken.alive) {
+        if (this.kraken.grabActive && typeof this.kraken.releaseWolf === "function") {
+          this.kraken.releaseWolf("timeout", this.creature, this.particles, this.sfx, this.island);
+        }
+        if (this.creature && this.creature.krakenTarget === this.kraken) {
+          this.creature.krakenTarget = null;
+        }
+        this.kraken.phase = "retreating";
+        this.kraken.submergeTimer = this.kraken.submergeDuration || 1.25;
+      }
       d.state = "active";
       d.duelHonorable = true;
       d.elapsed = 0;
@@ -15306,11 +15335,12 @@
         // 1. Cập nhật Đợt Quái Vật Xâm Lăng & Hải Quái Ăn Thịt ven biển (đóng băng đếm ngược khi đang Đấu Tay Đôi 1v1!)
         const waveGrace = this.getGuideStep() === 1 && this.elapsed < 22 && this.waves.waveNumber === 0;
         const duelActive = Boolean(this.rivalDuel && this.rivalDuel.state === "active");
+        const duelChallengeNow = Boolean(this.rivalDuel && this.rivalDuel.state === "challenge");
         const challengeDraftPaused = Boolean(
           this.challengeDraftOpen || (this.challengeDraftModal && !this.challengeDraftModal.classList.contains("hidden"))
         );
         const savedDuelCountdown =
-          (duelActive || challengeDraftPaused) && this.waves && this.waves.state === "COUNTDOWN"
+          (duelActive || duelChallengeNow || challengeDraftPaused) && this.waves && this.waves.state === "COUNTDOWN"
             ? this.waves.countdown
             : null;
         if (!waveGrace && (!duelActive || this.waves.state === "ACTIVE")) {
@@ -15322,8 +15352,9 @@
             weatherKind: this.weather ? this.weather.kind : "sunny",
             sunState,
             isNight: Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35)),
-            peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare") || duelActive || challengeDraftPaused,
-            suppressPredators: this.postWaveSafeTimer > 0 || Boolean(this.activeMoralEvent) || duelActive || challengeDraftPaused,
+            peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare") || duelActive || duelChallengeNow || challengeDraftPaused,
+            suppressPredators:
+              this.postWaveSafeTimer > 0 || Boolean(this.activeMoralEvent) || duelActive || duelChallengeNow || challengeDraftPaused,
             village: this.village,
             resources: this.resources,
             particles: this.particles,
@@ -15721,10 +15752,20 @@
           this.rivalDuel && this.rivalDuel.state === "active" && this.rivalDuel.beast && this.rivalDuel.beast.alive
             ? this.rivalDuel.beast
             : null;
+        const resSeasonRegrow =
+          typeof this.getCurrentSeason === "function" && this.getCurrentSeason()
+            ? this.getCurrentSeason().grainRegrowMult || 1.0
+            : 1.0;
         for (const r of this.resources) {
           if (r.alive) {
-            r.update(dt, this.island, evilRatio, this.particles, this.sfx, (ent) =>
-              this.handleSplashInSea(ent)
+            r.update(
+              dt,
+              this.island,
+              evilRatio,
+              this.particles,
+              this.sfx,
+              (ent) => this.handleSplashInSea(ent),
+              resSeasonRegrow
             );
             // Ném đá cuội trúng Thần Thú Địch trong Đấu Tay Đôi 1v1 -> gây sát thương & tính can thiệp thô bạo (+Ác)!
             if (
@@ -15872,7 +15913,9 @@
           this.krakenGlobalCooldown = Math.max(0, (this.krakenGlobalCooldown || 0) - dt);
         }
         const peaceActiveNow = Boolean(this.peacePause && this.difficulty !== "nightmare");
-        const duelBusyNow = Boolean(this.rivalDuel && this.rivalDuel.state === "active");
+        const duelBusyNow = Boolean(
+          this.rivalDuel && (this.rivalDuel.state === "active" || this.rivalDuel.state === "challenge")
+        );
         const krakenResting = (this.krakenGlobalCooldown || 0) > 0;
         if (!hasActiveBossOrKraken && !peaceActiveNow && !duelBusyNow && !krakenResting && this.village) {
           const builtDocks = this.village.buildings.filter((b) => b.alive && b.built && b.type === "dock");

@@ -7406,7 +7406,10 @@
         this.everydayState = null;
         this._handHoverTimer = 0;
 
-        const allowTacticalRetreat = this.aiState === "RETREAT_SHAME" && this.tacticalRetreatTimer > 0 && this.retreatPoint;
+        const allowTacticalRetreat =
+          this.aiState === "RETREAT_SHAME" &&
+          this.tacticalRetreatTimer > 0 &&
+          (Boolean(this.retreatPoint) || ((this.retreatHealTimer || 0) > 0 && this.hp < this.maxHp * 0.65));
         const duelBoss = activeEnemies.find((e) => e && e.isDuelBoss);
         if (
           this.aiState !== "COMBAT" &&
@@ -7796,11 +7799,33 @@
             }
           }
         } else if (this.aiState === "RETREAT_SHAME") {
-          if (
-            !this.retreatPoint ||
-            this.moveToward(this.retreatPoint.x, this.retreatPoint.y, this.getRegalWalkSpeed(1.05), dt, island, particles)
-          ) {
-            this.retreatPoint = null;
+          if (this.retreatPoint) {
+            const arrivedRetreat = this.moveToward(
+              this.retreatPoint.x,
+              this.retreatPoint.y,
+              this.getRegalWalkSpeed(1.05),
+              dt,
+              island,
+              particles
+            );
+            if (arrivedRetreat) {
+              this.retreatPoint = null;
+              this.isMoving = false;
+              if (!((this.retreatHealTimer || 0) > 0 && this.hp < this.maxHp * 0.65)) {
+                this.retreatHealTimer = 0;
+                this.aiState = "IDLE";
+              }
+            }
+          } else if ((this.retreatHealTimer || 0) > 0 && this.hp < this.maxHp * 0.65) {
+            this.isMoving = false;
+            this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.1 * dt);
+            this.retreatHealTimer = Math.max(0, this.retreatHealTimer - dt);
+            if (this.retreatHealTimer <= 0 || this.hp >= this.maxHp * 0.65) {
+              this.retreatHealTimer = 0;
+              this.aiState = "IDLE";
+            }
+          } else {
+            this.retreatHealTimer = 0;
             this.aiState = "IDLE";
             this.isMoving = false;
           }
@@ -7812,6 +7837,7 @@
             const safePt = shrine ? { x: shrine.x, y: shrine.y + 38 } : { x: this.homeX, y: this.homeY + 26 };
             if (Math.hypot(safePt.x - this.x, safePt.y - this.y) > 95 && island.isOnLand(safePt.x, safePt.y)) {
               this.tacticalRetreatTimer = 14.0;
+              this.retreatHealTimer = 3.5;
               this.retreatPoint = safePt;
               this.aiState = "RETREAT_SHAME";
               this.currentThought = shrine
@@ -7939,7 +7965,7 @@
           }
         } else if (this.aiState === "COMMAND_MOVE" && this.targetPoint) {
           if (this.moveToward(this.targetPoint.x, this.targetPoint.y, this.getRegalWalkSpeed(1.08), dt, island, particles)) {
-            const arrival = this.pendingDirectArrival;
+            const arrival = this._moveBlocked ? null : this.pendingDirectArrival;
             this.pendingDirectArrival = null;
             this.targetPoint = null;
             if (arrival && arrival.kind === "bless_building" && arrival.target && arrival.target.alive) {
@@ -8552,6 +8578,7 @@
     }
 
     moveToward(tx, ty, spd, dt, island, particles) {
+      this._moveBlocked = false;
       const dx = tx - this.x;
       const dy = ty - this.y;
       const dist = Math.hypot(dx, dy);
@@ -8733,6 +8760,7 @@
         return false;
       }
 
+      this._moveBlocked = true;
       this.isMoving = false;
       return true;
     }

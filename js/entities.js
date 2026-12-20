@@ -1801,12 +1801,13 @@
       this.windPhase = Math.random() * Math.PI * 2;
     }
 
-    update(dt, island, evilRatio, particles, sfx, onSplashInSea) {
+    update(dt, island, evilRatio, particles, sfx, onSplashInSea, seasonRegrowMult = 1) {
       if (!this.alive) return;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.growScale < 1) {
         if (this.kind === "grain" && this.harvestRegrow) {
-          this.growScale = Math.min(1, this.growScale + dt * 0.056);
+          const regrowMult = Number.isFinite(seasonRegrowMult) && seasonRegrowMult > 0 ? seasonRegrowMult : 1;
+          this.growScale = Math.min(1, this.growScale + dt * 0.056 * regrowMult);
           if (this.growScale >= 1) this.harvestRegrow = false;
         } else {
           this.growScale = Math.min(1, this.growScale + dt * 1.45);

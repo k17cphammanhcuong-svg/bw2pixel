@@ -2178,6 +2178,7 @@
               // ☠️ Hải Tặc Vương Hắc Triều — Loạt Đại Bác Hắc Triều: AOE lên Sói/làng + buff +20% tốc chạy (4s) cho quái đồng minh
               const barrageR = 260;
               this.milestoneSkillCd = 12.0;
+              this.bossSkillCooldown = Math.max(this.bossSkillCooldown || 0, 4.0);
               if (triggerShake) triggerShake(14, 0.36);
               if (sfx) sfx.thunder();
               if (particles) {
@@ -2225,6 +2226,7 @@
             } else if (castKind === "void_portal") {
               // 🔥 Pháp Sư Hư Không — Cổng Hư Không: mở cổng triệu hồi Yêu Điểu & Pháp Sư (trần 9 quái phụ) + làm chậm Dân Quân
               this.milestoneSkillCd = 14.0;
+              this.bossSkillCooldown = Math.max(this.bossSkillCooldown || 0, 4.0);
               const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
               const activeAllies = allyPool.filter((a) => a && a.alive && a !== this).length;
               if (activeAllies < 9) {
@@ -2274,6 +2276,9 @@
                   24
                 );
               }
+            }
+            if (this.milestoneBossId && castKind !== "fleet_barrage" && castKind !== "void_portal") {
+              this.milestoneSkillCd = Math.max(this.milestoneSkillCd || 0, 4.0);
             }
           }
           return;
@@ -2502,9 +2507,40 @@
             this.updateFacing(dxT);
             return;
           }
+          // Bị chặn bởi mép nước: trượt dọc trục hoặc lùi vào tâm đảo, tuyệt đối không bắn xuyên màn hình!
+          if (island.isOnLand(ax, this.y)) {
+            this.x = ax;
+            this.isMoving = true;
+            this.updateFacing(dxT);
+            return;
+          }
+          if (island.isOnLand(this.x, ay)) {
+            this.y = ay;
+            this.isMoving = true;
+            this.updateFacing(dxT);
+            return;
+          }
+          const cx = island.centerX || 1440;
+          const cy = island.centerY || 864;
+          const dcx = cx - this.x;
+          const dcy = cy - this.y;
+          const dcl = Math.hypot(dcx, dcy) || 1;
+          const sx = this.x + (dcx / dcl) * effSpeed * dt;
+          const sy = this.y + (dcy / dcl) * effSpeed * dt;
+          if (island.isOnLand(sx, sy)) {
+            this.x = sx;
+            this.y = sy;
+            this.isMoving = true;
+            this.updateFacing(dcx);
+          } else {
+            this.isMoving = false;
+          }
+          return;
         }
         this.isMoving = false;
         this.updateFacing(dxT);
+        const maxShamanAttackRange = Math.max(desiredMax + 15, this.attackRange || 175);
+        if (distT > maxShamanAttackRange) return;
         if (this.attackCooldown <= 0) {
           const frostAtkMultS = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
           this.attackCooldown = (this.attackCadence / frostAtkMultS) * wonderFrostCdMult;
@@ -3889,10 +3925,12 @@
       const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
       const endlessBossAtkMult = w > 10 ? Math.pow(1.095, w - 10) : 1.0;
       const activeCh = this.getActiveChallenge();
-      let hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
-      let baseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
-      if (activeCh && activeCh.hpMult) hpScale *= activeCh.hpMult;
-      if (activeCh && activeCh.atkMult) baseAtkScale *= activeCh.atkMult;
+      const rawHpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
+      const rawBaseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
+      const chHpMult = activeCh && activeCh.hpMult ? activeCh.hpMult : 1.0;
+      const chAtkMult = activeCh && activeCh.atkMult ? activeCh.atkMult : 1.0;
+      const hpScale = rawHpScale * chHpMult;
+      const baseAtkScale = rawBaseAtkScale * chAtkMult;
       const mBoss = this.getMilestoneBossForWave(w);
       const isBossWave = w % 3 === 0 || w === 10 || Boolean(mBoss);
 
@@ -3993,13 +4031,16 @@
           const omenWave =
             this.activeOmenId && ssWave && ssWave.SEASONAL_OMENS ? ssWave.SEASONAL_OMENS[this.activeOmenId] : null;
           const omenAtkMult = omenWave && Number.isFinite(omenWave.enemyAtkMult) ? omenWave.enemyAtkMult : 1.0;
-          const enemyAtkScale = baseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult) * omenAtkMult;
           const assignMilestone = Boolean(mBoss && !milestoneBossAssigned && isBossKind(kind));
+          // Đại Boss mốc 10 đợt (W20/W30/W40...) không bị nhân chồng debuff tăng HP/ATK từ Thẻ Thử Thách 5 đợt
+          const unitHpScale = assignMilestone ? rawHpScale * Math.min(1.0, chHpMult) : hpScale;
+          const unitBaseAtkScale = assignMilestone ? rawBaseAtkScale * Math.min(1.0, chAtkMult) : baseAtkScale;
+          const enemyAtkScale = unitBaseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult) * omenAtkMult;
           const enemy = new Enemy({
             kind,
             x: sx,
             y: sy,
-            hpScale,
+            hpScale: unitHpScale,
             atkScale: enemyAtkScale,
             waveModifierId: activeModId,
             milestoneBossId: assignMilestone ? mBoss.id : null,

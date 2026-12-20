@@ -7485,3 +7485,221 @@ test("82) Post-d49f199 Audit: Apex free-milestone refund exploit fix, Rival boss
   assert.match(sw, /bw2pixel-cache-v(6[8-9]|[7-9]\d)/, "sw.js bumped to v68+");
 });
 
+test("83) Top-5 Balance & Logic Audit Fixes: Shaman range guard, Milestone Boss cap + skill lockout, Winter dock/grain balance, Wolf retreat heal & moveBlocked, Kraken/Duel/Shield cooldowns", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { VillageManager, Building, TownAltar, Resource, Enemy, WaveManager, Creature } = sb.BW2;
+
+  // 1. Pirate Shaman blocked by water at long range NEVER fires out-of-range hitscan attack
+  const coveIsland = {
+    centerX: 600,
+    centerY: 500,
+    isOnLand(x, y) {
+      // Narrow land peninsula around x <= 260, water channel between 260..500, main land x >= 500
+      return x <= 260 || x >= 500;
+    },
+    isWalkable(x, y) {
+      return this.isOnLand(x, y);
+    },
+    addScorch() {},
+  };
+  const shaman = new Enemy({ kind: "pirate_shaman", x: 258, y: 500, sprites: {}, hasLanded: true });
+  shaman.attackCooldown = 0;
+  shaman.shamanHealCd = 10;
+  const farWolf = new Creature(760, 500);
+  farWolf.maxHp = 500;
+  farWolf.hp = 500;
+  const farAltar = new TownAltar(780, 500, {});
+  const farVillage = new VillageManager(farAltar, {});
+  shaman.update(0.25, {
+    island: coveIsland,
+    creature: farWolf,
+    villagers: [],
+    militia: [],
+    village: farVillage,
+    allies: [shaman],
+    enemies: [shaman],
+  });
+  assert.equal(farWolf.hp, 500, "Water-blocked Pirate Shaman must NOT deal hitscan damage from 500px away");
+  assert.equal(shaman.attackCooldown, 0, "Out-of-range Pirate Shaman must not consume attackCooldown");
+
+  // 2a. 5-wave Challenge debuff (ocean_bloodlust) does NOT stack HP/ATK multipliers onto 10-wave Milestone Bosses
+  const mockBeachIsland = {
+    centerX: 600,
+    centerY: 500,
+    isOnLand: () => true,
+    getBeaches: () => [{ id: "south", name: "Bãi Nam", spawnX: 600, spawnY: 820, inlandX: 600, inlandY: 700 }],
+  };
+  const origRand = sb.Math.random;
+  let bossW20Plain, raiderW20Plain, bossW20Blood, raiderW20Blood;
+  try {
+    sb.Math.random = () => 0.1;
+    const wmNoCh = new WaveManager(mockBeachIsland);
+    wmNoCh.waveNumber = 20;
+    wmNoCh.spawnWaveEnemies(null, null, null);
+    bossW20Plain = wmNoCh.enemies.find((e) => e.milestoneBossId === "dread_admiral");
+    raiderW20Plain = wmNoCh.enemies.find((e) => e.kind === "raider");
+    assert.ok(bossW20Plain, "Wave 20 spawns dread_admiral Milestone Boss");
+
+    sb.Math.random = () => 0.1;
+    const wmWithCh = new WaveManager(mockBeachIsland);
+    wmWithCh.setChallenge("ocean_bloodlust", 5);
+    wmWithCh.waveNumber = 20;
+    wmWithCh.spawnWaveEnemies(null, null, null);
+    bossW20Blood = wmWithCh.enemies.find((e) => e.milestoneBossId === "dread_admiral");
+    raiderW20Blood = wmWithCh.enemies.find((e) => e.kind === "raider");
+  } finally {
+    sb.Math.random = origRand;
+  }
+  assert.equal(bossW20Blood.maxHp, bossW20Plain.maxHp, "Milestone Boss HP is capped against 5-wave Challenge hpMult");
+  assert.equal(bossW20Blood.atk, bossW20Plain.atk, "Milestone Boss ATK is capped against 5-wave Challenge atkMult");
+  assert.ok(raiderW20Blood.maxHp > raiderW20Plain.maxHp, "Escort raiders still receive ocean_bloodlust Challenge hpMult");
+
+  // 2b. Milestone Boss enforces >= 4.0s lockout between milestoneSkillCd and bossSkillCooldown
+  const admiral = new Enemy({ kind: "boss", x: 600, y: 500, milestoneBossId: "dread_admiral", sprites: {}, hasLanded: true });
+  admiral.bossCastState = "fleet_barrage";
+  admiral.bossCastTimer = 0.05;
+  admiral.bossSkillCooldown = 0.2;
+  admiral.update(0.1, {
+    island: { centerX: 600, centerY: 500, isOnLand: () => true, addScorch() {} },
+    creature: farWolf,
+    villagers: [],
+    militia: [],
+    village: farVillage,
+    allies: [admiral],
+    enemies: [admiral],
+  });
+  assert.ok(admiral.bossSkillCooldown >= 4.0, "Finishing fleet_barrage enforces >= 4.0s lockout on bossSkillCooldown");
+
+  admiral.bossCastState = "tidal_slam";
+  admiral.bossCastTimer = 0.05;
+  admiral.milestoneSkillCd = 0.1;
+  admiral.update(0.1, {
+    island: { centerX: 600, centerY: 500, isOnLand: () => true, addScorch() {} },
+    creature: farWolf,
+    villagers: [],
+    militia: [],
+    village: farVillage,
+    allies: [admiral],
+    enemies: [admiral],
+  });
+  assert.ok(admiral.milestoneSkillCd >= 4.0, "Finishing regular boss skill enforces >= 4.0s lockout on milestoneSkillCd");
+
+  // 3. Winter Grain balance: Dock uses skipMultiplier & 0.70x Winter mult, and Resource.update applies seasonRegrowMult
+  const winAltar = new TownAltar(600, 500, {});
+  const winVillage = new VillageManager(winAltar, {});
+  winVillage.grain = 0;
+  winVillage.seasonId = "winter";
+  for (let i = 0; i < 3; i++) {
+    const gr = new Building({ type: "granary", x: 520 + i * 60, y: 500, built: true });
+    gr.built = true;
+    gr.level = 3;
+    winVillage.buildings.push(gr);
+  }
+  assert.ok(winVillage.getGrainMultiplier() >= 4.0, "3x Lv.3 Granaries give >= 4.0x grain multiplier");
+  const dock = new Building({ type: "dock", x: 100, y: 520, built: true });
+  dock.built = true;
+  dock.level = 3;
+  dock.dockTimer = 0.05;
+  winVillage.buildings.push(dock);
+  dock.update(0.1, null, { village: winVillage, weatherKind: "sunny", rng: () => 0.99 });
+  assert.equal(winVillage.grain, Math.round(26 * 0.7), "Lv.3 Dock in Winter adds 18 fish (26*0.7) without Granary multiplier");
+
+  const regrowGrainNormal = new Resource({ kind: "grain", x: 600, y: 500, sprites: { grain: {} }, growScale: 0.25 });
+  regrowGrainNormal.harvestRegrow = true;
+  regrowGrainNormal.update(1.0, { isOnLand: () => true }, 0, null, null, null, 1.0);
+  const regrowGrainWinter = new Resource({ kind: "grain", x: 600, y: 500, sprites: { grain: {} }, growScale: 0.25 });
+  regrowGrainWinter.harvestRegrow = true;
+  regrowGrainWinter.update(1.0, { isOnLand: () => true }, 0, null, null, null, 0.65);
+  assert.ok(
+    regrowGrainWinter.growScale < regrowGrainNormal.growScale,
+    "Resource.update slows grain harvestRegrow in Winter using seasonRegrowMult (0.65)"
+  );
+
+  // 4. Wolf RETREAT_SHAME heals at Shrine/Altar for retreatHealTimer before re-entering COMBAT + moveToward sets _moveBlocked
+  const flatIsland = {
+    centerX: 600,
+    centerY: 500,
+    isOnLand(x, y) {
+      return x >= 100 && x <= 1100 && y >= 100 && y <= 900;
+    },
+    isWalkable(x, y) {
+      return this.isOnLand(x, y);
+    },
+  };
+  const retreatWolf = new Creature(900, 500);
+  retreatWolf.homeX = 600;
+  retreatWolf.homeY = 500;
+  retreatWolf.syncCombatStats(farVillage);
+  retreatWolf.hp = Math.max(5, Math.floor(retreatWolf.maxHp * 0.15)); // < 25% triggers tactical retreat
+  retreatWolf.aiState = "COMBAT";
+  retreatWolf.tacticalRetreatTimer = 0;
+  const dummyEnemy = new Enemy({ kind: "raider", x: 960, y: 500, sprites: {}, hasLanded: true });
+  retreatWolf.update(0.1, {
+    island: flatIsland,
+    village: farVillage,
+    resources: [],
+    villagers: [],
+    enemies: [dummyEnemy],
+    waveState: "ACTIVE",
+  });
+  assert.equal(retreatWolf.aiState, "RETREAT_SHAME", "Low-HP wolf enters RETREAT_SHAME");
+  assert.equal(retreatWolf.retreatHealTimer, 3.5, "Tactical retreat arms 3.5s recovery window");
+  // Teleport wolf to retreatPoint and tick 1.0s under combatLocked -> must stay in RETREAT_SHAME and heal!
+  retreatWolf.x = retreatWolf.retreatPoint.x;
+  retreatWolf.y = retreatWolf.retreatPoint.y;
+  retreatWolf.update(0.1, {
+    island: flatIsland,
+    village: farVillage,
+    resources: [],
+    villagers: [],
+    enemies: [dummyEnemy],
+    waveState: "ACTIVE",
+  });
+  assert.equal(retreatWolf.aiState, "RETREAT_SHAME", "Wolf remains in RETREAT_SHAME upon arrival to recover HP");
+  const hpBeforeRecover = retreatWolf.hp;
+  retreatWolf.update(1.0, {
+    island: flatIsland,
+    village: farVillage,
+    resources: [],
+    villagers: [],
+    enemies: [dummyEnemy],
+    waveState: "ACTIVE",
+  });
+  assert.ok(
+    retreatWolf.hp >= hpBeforeRecover + retreatWolf.maxHp * 0.09,
+    "Wolf heals +10% MaxHP/s during Shrine/Altar recovery pause"
+  );
+
+  const blockedWolf = new Creature(1099, 500);
+  const moveRes = blockedWolf.moveToward(1500, 500, 120, 0.2, flatIsland, null);
+  assert.equal(moveRes, true);
+  assert.equal(blockedWolf._moveBlocked, true, "moveToward sets _moveBlocked = true when blocked by water");
+
+  // 5. Static guardrails for Kraken duplicate guard, Duel challenge isolation, Shield 7.5s & CD multipliers, cache v69+
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  assert.ok(mainSrc.includes("if (this.kraken && this.kraken.alive) return this.kraken;"), "spawnKrakenNear guards against duplicate Kraken");
+  assert.ok(mainSrc.includes('const duelChallengeNow = Boolean(this.rivalDuel && this.rivalDuel.state === "challenge");'), "rivalDuel challenge state pauses wave/predators");
+  assert.ok(mainSrc.includes('this.rivalDuel.state === "active" || this.rivalDuel.state === "challenge"'), "rivalDuel challenge state blocks Kraken");
+  assert.ok(mainSrc.includes("c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 7.5);"), "castShield tauntShieldTimer balanced to 7.5s");
+  assert.ok(mainSrc.includes("this.miracleCooldowns.storm = 35 * stormChCdMult * stormEndCdMult;"), "Grand Miracles apply challenge & ending cooldown multipliers");
+  assert.ok(mainSrc.includes("dockFishMult: 0.7"), "Winter SEASONS entry sets dockFishMult to 0.7");
+  assert.ok(/js\/village\.js\?v=(2[89]|[3-9]\d)/.test(html), "index.html bumped village.js to v28+");
+  assert.ok(/js\/entities\.js\?v=(2[3-9]|[3-9]\d)/.test(html), "index.html bumped entities.js to v23+");
+  assert.ok(/js\/combat\.js\?v=(3[7-9]|[4-9]\d)/.test(html), "index.html bumped combat.js to v37+");
+  assert.ok(/js\/creature\.js\?v=(4[4-9]|[5-9]\d)/.test(html), "index.html bumped creature.js to v44+");
+  assert.ok(/js\/main\.js\?v=(69|[7-9]\d)/.test(html), "index.html bumped main.js to v69+");
+  assert.match(sw, /bw2pixel-cache-v(69|[7-9]\d)/, "sw.js bumped to v69+");
+});
+
+

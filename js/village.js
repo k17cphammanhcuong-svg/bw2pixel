@@ -1158,10 +1158,15 @@
             this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
             const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
             const portMult = syn && syn.portBonus ? 1.25 : 1.0;
-            const seasonFishMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
+            const seasonFishMult =
+              village && village.seasonId === "summer"
+                ? 1.25
+                : village && village.seasonId === "winter"
+                  ? 0.7
+                  : 1.0;
             const fishYield = Math.round((lv === 1 ? 12 : lv === 2 ? 18 : 26) * portMult * seasonFishMult);
             if (village) {
-              village.addGrain(fishYield);
+              village.addGrain(fishYield, { skipMultiplier: true });
               if (typeof village.addFestivalBlessing === "function") {
                 village.addFestivalBlessing(3.5, ctxObj);
               }
