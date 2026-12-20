@@ -10456,11 +10456,10 @@
           this.particles.spawnText(this.altar.x, this.altar.y - 72, "♾ CHẾ ĐỘ VÔ TẬN BẮT ĐẦU!", "#ffe27a", 25);
           if (this._pendingPostVictoryDraft) {
             this._pendingPostVictoryDraft = false;
-            this.openBlessingDraft({
-              reason: "Chinh phục Đợt 10! Chọn 1 Cổ Ngữ Thần Lực bước vào Chế Độ Vô Tận:",
-              allowClose: false,
-              pendingCost: null,
-            });
+            if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
+              this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+            }
+            this.syncHUD();
           }
         });
       }
@@ -13502,11 +13501,11 @@
       d.duelHonorable = false;
       if (this.creature) {
         this.creature.shiftAlignment(-10, this.particles, this.sfx);
-        this.creature.pushLog(`⚡ Can thiệp bằng ${source === "meteor" ? "Thiên Thạch" : source === "rock" ? "Ném Đá" : "Phép Sét"} vào Đấu Tay Đôi 1v1 (-10 Thiện / +Ác).`);
+        this.creature.pushLog(`⚡ Can thiệp bằng ${source === "meteor" ? "Thiên Thạch" : source === "rock" ? "Ném Đá" : "Phép Sét"} vào Đấu Tay Đôi 1v1 — Sói cảm nhận khí tức tàn nhẫn.`);
       }
       if (d.beast && this.particles) {
         this.particles.spawnRing(d.beast.x, d.beast.y - 18, 140, "#ff5c47");
-        this.particles.spawnText(d.beast.x, d.beast.y - 96, "⚡ Chơi không công bằng! (+Ác -10)", "#ff7566", 24);
+        this.particles.spawnText(d.beast.x, d.beast.y - 96, "⚡ Can thiệp 1v1! Sói cảm nhận khí tức tàn nhẫn...", "#ff7566", 24);
       }
       if (this.sfx) this.sfx.warHorn();
       return true;
@@ -14500,24 +14499,13 @@
               if (clearedNum === 10 && !this.victoryShown) {
                 this._pendingPostVictoryDraft = true;
               } else {
-                const trialDiaLbl = Math.round(this.applyNightmareDiamondBonus(40) * totalDiaMult);
-                const endlessDiaLbl = Math.round(this.applyNightmareDiamondBonus(15) * totalDiaMult);
-                this.openBlessingDraft({
-                  reason: wasGrandTrial
-                    ? `Vượt Đại Thử Thách Đợt ${clearedNum} (+${trialDiaLbl}💎 & Ấn Ký Sử Thi)! Chọn 1 trong 3 Cổ Ngữ:`
-                    : clearedNum > 10
-                      ? `Chiến thắng Viễn Chinh Đợt ${clearedNum} (+${endlessDiaLbl}💎)! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên:`
-                      : `Chiến thắng Đợt ${clearedNum}! Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên cho Sói Thần:`,
-                  allowClose: false,
-                  pendingCost: null,
-                });
+                if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
+                  this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+                }
+                this.syncHUD();
               }
               if (clearedNum >= 15 && clearedNum % 5 === 0) {
-                if (this.blessingDraftOpen) {
-                  this._pendingChallengeDraft = true;
-                } else {
-                  this.openChallengeDraft();
-                }
+                this.openChallengeDraft();
               }
             },
             onVillagerDevoured: (predator, victim) => {

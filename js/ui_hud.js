@@ -1297,12 +1297,24 @@
         }
       }
 
+      const describeHabitWeight = (w, isForbidden) => {
+        if (isForbidden || w <= 0.12) return "🚫 Cấm";
+        if (w < 0.55) return "Ít làm";
+        if (w < 1.15) return "Bình thường";
+        if (w < 1.75) return "Quen làm";
+        return "★ Rất thích";
+      };
       for (const [key, els] of Object.entries(this.mindWeightEls)) {
         if (!els || !els.fill || !els.val) continue;
         const wVal = c.weights[key] ?? 1;
         els.fill.style.width = `${Math.round((wVal / 3.0) * 100)}%`;
         const dec = c.habitDecrees ? c.habitDecrees[key] : null;
-        els.val.textContent = dec === "allow" ? "✅" : dec === "forbid" ? "❌" : dec === "free" ? "⚖" : "?";
+        const habitLabel = describeHabitWeight(wVal, dec === "forbid");
+        els.val.textContent = habitLabel;
+        els.val.title = `Thói quen: ${habitLabel} · Nhấp để đổi Thánh Chỉ`;
+        if (els.val.parentElement && els.val.parentElement.style) {
+          els.val.parentElement.style.gridTemplateColumns = "74px 1fr auto";
+        }
         els.val.classList.toggle("is-allow", dec === "allow");
         els.val.classList.toggle("is-forbid", dec === "forbid");
         els.val.classList.toggle("is-free", dec === "free");
