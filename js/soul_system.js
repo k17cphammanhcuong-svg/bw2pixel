@@ -1396,19 +1396,27 @@
     return best;
   }
 
-  function recordWolfMemory(creature, text, tone = "pragmatic", wave = 0) {
+  function recordWolfMemory(creature, text, tone = "pragmatic", wave = 0, calendar = "") {
     if (!creature || !text) return [];
     if (!Array.isArray(creature.wolfMemories)) creature.wolfMemories = [];
     const clean = String(text).trim();
     if (!clean) return creature.wolfMemories;
+    const calStr =
+      typeof calendar === "string" && calendar.trim()
+        ? calendar.trim()
+        : typeof creature._calendarLabel === "string"
+        ? creature._calendarLabel.trim()
+        : "";
     if (creature.wolfMemories[0] && creature.wolfMemories[0].text === clean) {
       creature.wolfMemories[0].wave = Math.max(0, Math.floor(Number(wave) || 0));
+      if (calStr) creature.wolfMemories[0].calendar = calStr;
       return creature.wolfMemories;
     }
     creature.wolfMemories.unshift({
       text: clean,
       tone: tone || "pragmatic",
       wave: Math.max(0, Math.floor(Number(wave) || 0)),
+      calendar: calStr,
     });
     if (creature.wolfMemories.length > 5) creature.wolfMemories.length = 5;
     return creature.wolfMemories;
@@ -2912,11 +2920,12 @@
     const text = typeof entry.text === "string" ? entry.text.trim() : "";
     if (!text) return arr;
     const wave = Math.max(0, Math.floor(Number(entry.wave) || 0));
+    const calendar = typeof entry.calendar === "string" ? entry.calendar.trim() : "";
     const icon = typeof entry.icon === "string" && entry.icon ? entry.icon : "📜";
     const tag = typeof entry.tag === "string" && entry.tag ? entry.tag : "destiny";
     const last = arr[arr.length - 1];
-    if (last && last.wave === wave && last.text === text) return arr;
-    arr.push({ wave, icon, tag, text });
+    if (last && last.wave === wave && last.calendar === calendar && last.text === text) return arr;
+    arr.push({ wave, calendar, icon, tag, text });
     if (arr.length > 16) arr.splice(0, arr.length - 16);
     return arr;
   }

@@ -2084,15 +2084,15 @@
       return { id: "watchful_companion", name: "Bạn Đồng Hành Tĩnh Lặng", icon: "🐺", desc: "" };
     }
 
-    rememberEvent(text, tone = "pragmatic", wave = 0) {
+    rememberEvent(text, tone = "pragmatic", wave = 0, calendar = "") {
       if (global.BW2 && global.BW2.SoulSystem && typeof global.BW2.SoulSystem.recordWolfMemory === "function") {
-        return global.BW2.SoulSystem.recordWolfMemory(this, text, tone, wave);
+        return global.BW2.SoulSystem.recordWolfMemory(this, text, tone, wave, calendar || this._calendarLabel || "");
       }
       return [];
     }
 
-    recordWolfMemory(text, tone = "pragmatic", wave = 0) {
-      return this.rememberEvent(text, tone, wave);
+    recordWolfMemory(text, tone = "pragmatic", wave = 0, calendar = "") {
+      return this.rememberEvent(text, tone, wave, calendar);
     }
 
     observeGodHand(category) {

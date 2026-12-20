@@ -82,7 +82,7 @@
     },
     shrine: {
       type: "shrine",
-      name: "Đài Chiến Thần",
+      name: "Đài Thần",
       woodCost: 35,
       stoneCost: 45,
       manaCost: 25,
@@ -1682,7 +1682,7 @@
       return false;
     }
 
-    /** Kích hoạt Lễ Hội Làng 22 giây quanh Đền Thờ: x2 Niềm Tin, dâng Kim Cương & Mâm Lễ Vật cho Sói! */
+    /** Kích hoạt Lễ Hội Làng 22 giây quanh Đền Thờ: x2 Đức Tin, tăng Uy Danh & dâng Mâm Lễ Vật cho Sói! */
     startFestival(ctx = {}) {
       const { creature, particles, sfx, onSpawnFeast } = ctx;
       this.festivalTimer = 22.0;
@@ -1697,14 +1697,12 @@
         ctx.onFestivalStarted();
       }
 
-      this.addMana(18);
-      if (creature && creature.equipment) {
-        creature.equipment.essence = (creature.equipment.essence || 0) + 8;
-      }
+      this.addMana(22);
+      this.petitionImpressivenessBonus = Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0)) + 10;
       if (creature) {
         creature.addGrowth(1.5, particles, null);
         if (typeof creature.pushLog === "function") {
-          creature.pushLog("🏮 Lễ Hội Làng bùng nổ quanh Đền Thờ! Dân dâng Niềm Tin, Kim Cương & Mâm Lễ Vật.");
+          creature.pushLog("🏮 Lễ Hội Làng bùng nổ quanh Đền Thờ! Dân dâng Đức Tin, Uy Danh & Mâm Lễ Vật.");
         }
       }
       if (sfx) sfx.victory();
@@ -1724,7 +1722,7 @@
         particles.spawnText(
           this.altar.x,
           this.altar.y - 116,
-          "🏮 LỄ HỘI LÀNG TẠ ƠN! (x2 NIỀM TIN · +8💎 · MÂM LỄ VẬT)",
+          "🏮 LỄ HỘI LÀNG TẠ ƠN! (x2 ĐỨC TIN · +10★ UY DANH · MÂM LỄ VẬT)",
           "#ffe880",
           27
         );
@@ -2577,13 +2575,11 @@
         this.festivalOfferingTick -= dt;
         if (this.festivalOfferingTick <= 0 && this.altar) {
           this.festivalOfferingTick = 4.6;
-          this.addMana(10);
-          if (creature && creature.equipment) {
-            creature.equipment.essence = (creature.equipment.essence || 0) + 4;
-          }
+          this.addMana(12);
+          this.petitionImpressivenessBonus = Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0)) + 3;
           if (particles) {
             particles.spawnRing(this.altar.x, this.altar.y - 10, 96, "#ffe27a");
-            particles.spawnText(this.altar.x, this.altar.y - 98, "🏮 Cống phẩm Lễ Hội: +10 Niềm Tin · +4💎", "#ffe27a", 21);
+            particles.spawnText(this.altar.x, this.altar.y - 98, "🏮 Cống phẩm Lễ Hội: +12 Đức Tin · +3★", "#ffe27a", 21);
           }
         }
         if (this.festivalTimer <= 0 && particles && this.altar) {

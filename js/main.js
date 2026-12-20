@@ -4168,7 +4168,6 @@
       this.statStoneEl = document.getElementById("statStone");
       this.statGrainEl = document.getElementById("statGrain");
       this.statManaEl = document.getElementById("statMana");
-      this.statDiamondEl = document.getElementById("statDiamond");
       this.statImpEl = document.getElementById("statImp");
 
       this.chipWood = document.getElementById("chipWood");
@@ -4226,11 +4225,6 @@
       this.btnSpellLightning = document.getElementById("btnSpellLightning");
       this.btnSpellShield = document.getElementById("btnSpellShield");
       this.btnSpellMeteor = document.getElementById("btnSpellMeteor");
-      this.btnWolfSkillE = document.getElementById("btnWolfSkillE");
-      this.btnWolfSkillT = document.getElementById("btnWolfSkillT");
-      this.btnWolfLv7Skill = document.getElementById("btnWolfLv7Skill");
-      this.btnWolfUlt = document.getElementById("btnWolfUlt");
-      this.btnCallWave = document.getElementById("btnCallWave");
       this.btnPeacePause = document.getElementById("btnPeacePause");
       this.mindBlessingsList = document.getElementById("mindBlessingsList");
       this.mindBlessingCount = document.getElementById("mindBlessingCount");
@@ -4340,14 +4334,14 @@
       this.recordsModal = document.getElementById("recordsModal");
       this.btnCloseRecords = document.getElementById("btnCloseRecords");
       this.btnCloseRecordsFoot = document.getElementById("btnCloseRecordsFoot");
-      this.recBestWave = document.getElementById("recBestWave");
+      this.recBestYear = document.getElementById("recBestYear");
+      this.recBestPop = document.getElementById("recBestPop");
+      this.recBestImp = document.getElementById("recBestImp");
+      this.recWolfSpells = document.getElementById("recWolfSpells");
       this.recTotalKraken = document.getElementById("recTotalKraken");
-      this.recTotalKills = document.getElementById("recTotalKills");
       this.recDuelsWon = document.getElementById("recDuelsWon");
       this.recArchCount = document.getElementById("recArchCount");
       this.recordsArchetypeGrid = document.getElementById("recordsArchetypeGrid");
-      this.recMilestoneCount = document.getElementById("recMilestoneCount");
-      this.recMilestoneBadges = document.getElementById("recMilestoneBadges");
       this.btnManualSave = document.getElementById("btnManualSave");
       this.btnExportSave = document.getElementById("btnExportSave");
       this.btnImportSave = document.getElementById("btnImportSave");
@@ -4359,26 +4353,18 @@
       this.btnOffering = document.getElementById("btnOffering");
       this.btnFestival = document.getElementById("btnFestival");
       this.festivalPctText = document.getElementById("festivalPctText");
-      this.combatTacticsBar = document.getElementById("combatTacticsBar");
-      this.combatTacticsText = document.getElementById("combatTacticsText");
 
-      // Mục 1–5: Thời tiết, Dân Quân, Đại Lễ Kì Tích Đền Thờ & Thỉnh Cầu Dân Làng
+      // Mục 1–5: Thời tiết, Đại Lễ Kì Tích Đền Thờ & Thỉnh Cầu Dân Làng
       this.weatherChip = document.getElementById("weatherChip");
       this.weatherIcon = document.getElementById("weatherIcon");
       this.weatherLabel = document.getElementById("weatherLabel");
       this.seasonBadge = document.getElementById("seasonBadge");
-      this.militiaStepper = document.getElementById("militiaStepper");
-      this.btnMilitiaMinus = document.getElementById("btnMilitiaMinus");
-      this.btnMilitiaPlus = document.getElementById("btnMilitiaPlus");
-      this.cntMilitia = document.getElementById("cntMilitia");
       this.btnMiracleStorm = document.getElementById("btnMiracleStorm");
       this.miracleStormMeta = document.getElementById("miracleStormMeta");
       this.btnMiracleGoldRain = document.getElementById("btnMiracleGoldRain");
       this.miracleGoldMeta = document.getElementById("miracleGoldMeta");
       this.btnMiracleTitan = document.getElementById("btnMiracleTitan");
       this.miracleTitanMeta = document.getElementById("miracleTitanMeta");
-      this.btnMilitaryTech = document.getElementById("btnMilitaryTech");
-      this.militaryTechMeta = document.getElementById("militaryTechMeta");
       this.petitionBanner = document.getElementById("petitionBanner");
       this.petitionTitle = document.getElementById("petitionTitle");
       this.petitionTimer = document.getElementById("petitionTimer");
@@ -4398,7 +4384,7 @@
       this.saveChoiceModal = document.getElementById("saveChoiceModal");
       this.scWolfMeta = document.getElementById("scWolfMeta");
       this.scVillageMeta = document.getElementById("scVillageMeta");
-      this.scWaveMeta = document.getElementById("scWaveMeta");
+      this.scCivMeta = document.getElementById("scCivMeta");
       this.scSavedAtMeta = document.getElementById("scSavedAtMeta");
       this.saveChoiceActions = document.getElementById("saveChoiceActions");
       this.btnChoiceContinue = document.getElementById("btnChoiceContinue");
@@ -4409,9 +4395,7 @@
       this.resetConfirmModal = document.getElementById("resetConfirmModal");
       this.btnCancelResetModal = document.getElementById("btnCancelResetModal");
       this.btnConfirmResetModal = document.getElementById("btnConfirmResetModal");
-      this.difficultyToggleButtons = Array.from(document.querySelectorAll("[data-new-difficulty]"));
-      this.settingsDifficultyBadge = document.getElementById("settingsDifficultyBadge");
-      this.recNightmareClear = document.getElementById("recNightmareClear");
+      this.difficultyToggleButtons = [];
 
       // Bảng Tâm Trí Sói (Creature Mind Panel — Gói A + Gói 2/3)
       this.mindPanel = document.getElementById("mindPanel");
@@ -4437,6 +4421,7 @@
       this.mindPersonalityTitle = document.getElementById("mindPersonalityTitle");
       this.mindArchPassive = document.getElementById("mindArchPassive");
       this.mindArchUlt = document.getElementById("mindArchUlt");
+      this.btnMindWolfUlt = document.getElementById("btnMindWolfUlt");
       this.mindArchHint = document.getElementById("mindArchHint");
       this.pFillKind = document.getElementById("pFillKind");
       this.pFillDil = document.getElementById("pFillDil");
@@ -4454,43 +4439,7 @@
       this.btnWolfLvUp = document.getElementById("btnWolfLvUp");
       this.btnGrowBoost = document.getElementById("btnGrowBoost");
       this.btnCreatureMiracle = document.getElementById("btnCreatureMiracle");
-      this.btnTabMind = document.getElementById("btnTabMind");
-      this.btnTabEquip = document.getElementById("btnTabEquip");
-      this.btnTabUpgrade = document.getElementById("btnTabUpgrade");
-      this.upgradeTabBadge = document.getElementById("upgradeTabBadge");
       this.mindTabMind = document.getElementById("mindTabMind");
-      this.mindTabEquip = document.getElementById("mindTabEquip");
-      this.mindTabUpgrade = document.getElementById("mindTabUpgrade");
-      this.apexLockedBox = document.getElementById("apexLockedBox");
-      this.apexUnlockedBox = document.getElementById("apexUnlockedBox");
-      this.apexUnlockPct = document.getElementById("apexUnlockPct");
-      this.apexUnlockFill = document.getElementById("apexUnlockFill");
-      this.apexDiamondVal = document.getElementById("apexDiamondVal");
-      this.apexPointsVal = document.getElementById("apexPointsVal");
-      this.apexUpgradeList = document.getElementById("apexUpgradeList");
-      this.apexEndlessBox = document.getElementById("apexEndlessBox");
-      this.btnEndlessArmor = document.getElementById("btnEndlessArmor");
-      this.btnEndlessMight = document.getElementById("btnEndlessMight");
-      this.equipBadgeCount = document.getElementById("equipBadgeCount");
-      this.equipEssenceText = document.getElementById("equipEssenceText");
-      this.btnSalvageAll = document.getElementById("btnSalvageAll");
-      this.btnAutoSalvage = document.getElementById("btnAutoSalvage");
-      this.equipSlotsGrid = document.getElementById("equipSlotsGrid");
-      this.equipSetSummary = document.getElementById("equipSetSummary");
-      this.equipInvCount = document.getElementById("equipInvCount");
-      this.equipInventoryGrid = document.getElementById("equipInventoryGrid");
-      this.equipInspectorEmpty = document.getElementById("equipInspectorEmpty");
-      this.equipInspector = document.getElementById("equipInspector");
-      this.eqInspName = document.getElementById("eqInspName");
-      this.eqInspRarity = document.getElementById("eqInspRarity");
-      this.eqInspMeta = document.getElementById("eqInspMeta");
-      this.eqInspSetNotice = document.getElementById("eqInspSetNotice");
-      this.eqInspStats = document.getElementById("eqInspStats");
-      this.btnEqToggle = document.getElementById("btnEqToggle");
-      this.btnEqEnchant = document.getElementById("btnEqEnchant");
-      this.btnEqSalvage = document.getElementById("btnEqSalvage");
-      this.btnEqLock = document.getElementById("btnEqLock");
-      this.btnEqAscend = document.getElementById("btnEqAscend");
       this.questCard = document.getElementById("questCard");
       this.questTitle = document.getElementById("questTitle");
       this.questProg = document.getElementById("questProg");
@@ -5902,48 +5851,47 @@
       return applied;
     }
 
-    /** Tạo Thử Thách Tuần Hoàn (Chế độ Vô Tận sau khi hoàn thành Chương 1 & 2) */
+    /** Tạo Thử Thách Tuần Hoàn (sau khi hoàn thành Chương 1 & 2) */
     createNextEndlessBounty() {
       const idx = this.bountiesCompleted || 0;
       const templates = [
         {
           kind: "hunt",
-          title: `♾ Lệnh Truy Nã #${idx + 1} · Diệt Quái Biển`,
-          desc: "Cùng Sói Thần & Dân Quân tiêu diệt 10 quái biển (Boss tính 5).",
-          goal: 10,
-          reward: { mana: 45, essence: 36, growth: 2.5, chest: (idx + 1) % 3 === 0 },
+          title: `♾ Thử Thách #${idx + 1} · Bảo Vệ Bờ Biển`,
+          desc: "Cùng Sói Thần đẩy lùi 6 Hải Quái hoặc đánh lui Kraken ven biển.",
+          goal: 6,
+          reward: { mana: 55, imp: 15, growth: 2.5 },
         },
         {
           kind: "combo",
           title: `♾ Thử Thách #${idx + 1} · Bậc Thầy Nguyên Tố`,
           desc: "Kích hoạt 2 lần Combo Phép (Mưa+Sét · Mưa+Thiên Thạch · Khiên+Sói).",
           goal: 2,
-          reward: { mana: 50, essence: 42, growth: 2.5, chest: (idx + 1) % 3 === 0 },
+          reward: { mana: 60, imp: 18, growth: 2.5 },
         },
         {
           kind: "festival",
           title: `♾ Thử Thách #${idx + 1} · Mở Hội Tạ Ơn`,
           desc: "Tích đầy Phúc Lành hoặc dùng 80 Lúa (từ 60%) để mở 1 Lễ Hội Làng.",
           goal: 1,
-          reward: { mana: 40, essence: 38, growth: 2.0, chest: (idx + 1) % 3 === 0 },
+          reward: { mana: 50, imp: 20, growth: 2.0 },
         },
         {
           kind: "petition",
           title: `♾ Thử Thách #${idx + 1} · Lắng Nghe Dân Làng`,
           desc: "Giải quyết 2 Thỉnh Cầu của dân làng trên đảo.",
           goal: 2,
-          reward: { mana: 45, essence: 40, growth: 2.0, chest: (idx + 1) % 3 === 0 },
+          reward: { mana: 55, imp: 18, growth: 2.0 },
         },
         {
           kind: "upgrade",
-          title: `♾ Thử Thách #${idx + 1} · Cường Hóa Đế Chế`,
-          desc: "Nâng cấp 1 Công Trình lên cấp cao hơn hoặc Cường Hóa 1 Ấn Ký.",
+          title: `♾ Thử Thách #${idx + 1} · Hưng Thịnh Văn Minh`,
+          desc: "Nâng cấp 1 Công Trình trên đảo lên cấp cao hơn.",
           goal: 1,
-          reward: { mana: 45, essence: 44, growth: 2.5, chest: (idx + 1) % 3 === 0 },
+          reward: { mana: 55, imp: 22, growth: 2.5 },
         },
       ];
       const tpl = templates[idx % templates.length];
-      const chestTxt = tpl.reward.chest ? " · 1 Rương Sử Thi/Thần Thoại" : "";
       return {
         kind: tpl.kind,
         title: tpl.title,
@@ -5951,7 +5899,7 @@
         goal: tpl.goal,
         progress: 0,
         reward: tpl.reward,
-        rewardText: `Thưởng: +${tpl.reward.mana}M · +${tpl.reward.essence}💎 · +${tpl.reward.growth}% Lớn${chestTxt}`,
+        rewardText: `Thưởng: +${tpl.reward.mana} Đức Tin (✦) · +${tpl.reward.imp}★ Uy Danh · +${tpl.reward.growth}% Lớn`,
       };
     }
 
@@ -5965,14 +5913,12 @@
       if (this.endlessBounty.progress >= this.endlessBounty.goal) {
         const b = this.endlessBounty;
         const rw = b.reward || {};
-        if (rw.mana) this.village.addMana(rw.mana, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
-        if (rw.growth) this.creature.addGrowth(rw.growth, this.particles, this.sfx, { raw: true });
-        if (rw.essence && this.creature.equipment) this.creature.equipment.essence += rw.essence;
-        if (rw.chest && this.creature.equipment) {
-          const rar = Math.random() < 0.28 ? "mythic" : "epic";
-          const bonusItem = this.creature.equipment.createItem({ rarity: rar });
-          this.lootDrops.push(new LootDrop({ item: bonusItem, x: this.creature.x + 54, y: this.creature.y + 18 }));
+        if (rw.mana) this.village.addMana(rw.mana);
+        if (rw.imp) {
+          this.village.petitionImpressivenessBonus =
+            Math.max(0, Math.floor(this.village.petitionImpressivenessBonus || 0)) + Math.floor(rw.imp);
         }
+        if (rw.growth) this.creature.addGrowth(rw.growth, this.particles, this.sfx, { raw: true });
         this.bountiesCompleted = (this.bountiesCompleted || 0) + 1;
         this.sfx.growUp();
         this.particles.spawnRing(this.creature.x, this.creature.y - 20, 145, "#ffe27a");
@@ -6009,18 +5955,12 @@
         const cur = this.trials[this.trialIndex];
         if (!cur || cur.progress < cur.goal) break;
         const rw = cur.reward || {};
-        if (rw.mana) this.village.addMana(rw.mana, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
+        if (rw.mana) this.village.addMana(rw.mana);
+        if (rw.imp) {
+          this.village.petitionImpressivenessBonus =
+            Math.max(0, Math.floor(this.village.petitionImpressivenessBonus || 0)) + Math.floor(rw.imp);
+        }
         if (rw.growth) this.creature.addGrowth(rw.growth, this.particles, this.sfx, { raw: true });
-        if (rw.essence && this.creature.equipment) this.creature.equipment.essence += rw.essence;
-        if (rw.epicDrop && this.creature.equipment) {
-          const bonusItem = this.creature.equipment.createItem({ rarity: "epic" });
-          this.lootDrops.push(new LootDrop({ item: bonusItem, x: this.creature.x + 55, y: this.creature.y + 18 }));
-        }
-        if (rw.rareDrop && this.creature.equipment) {
-          const rareItem = this.creature.equipment.createItem({ rarity: "rare" });
-          this.lootDrops.push(new LootDrop({ item: rareItem, x: this.creature.x + 52, y: this.creature.y + 16 }));
-          this._firstArtifactGuaranteed = true;
-        }
         this.sfx.growUp();
         this.particles.spawnRing(this.creature.x, this.creature.y - 20, 140, "#ffe27a");
         this.particles.spawnText(
@@ -7470,14 +7410,27 @@
       return buffs;
     }
 
+    getCalendarStamp() {
+      const count = Math.max(0, Math.floor(Number(this.seasonCount) || 0));
+      const year = Math.floor(count / 4) + 1;
+      const s = typeof this.getCurrentSeason === "function" ? this.getCurrentSeason() : { name: "Xuân" };
+      const seasonName = (s && s.name) || "Xuân";
+      return {
+        year,
+        seasonName,
+        label: `Năm ${year} · Mùa ${seasonName}`,
+      };
+    }
+
     recordChronicle(icon, text, tag = "destiny") {
       const ss = global.BW2 && global.BW2.SoulSystem;
       if (!Array.isArray(this.chronicle)) this.chronicle = [];
       const curW = this.waves ? this.waves.wavesCleared || this.waves.waveNumber || 0 : 0;
+      const calendar = this.getCalendarStamp().label;
       if (ss && typeof ss.appendChronicleEntry === "function") {
-        ss.appendChronicleEntry(this.chronicle, { wave: curW, icon, text, tag });
+        ss.appendChronicleEntry(this.chronicle, { wave: curW, calendar, icon, text, tag });
       } else if (text) {
-        this.chronicle.push({ wave: curW, icon: icon || "📜", tag, text });
+        this.chronicle.push({ wave: curW, calendar, icon: icon || "📜", tag, text });
         if (this.chronicle.length > 16) this.chronicle.shift();
       }
     }
@@ -7658,7 +7611,11 @@
       if (this.village) this.village.seasonId = season.id;
       if (this.creature) {
         this.creature._seasonId = season.id;
+        this.creature._calendarLabel = this.getCalendarStamp().label;
         this.creature.syncCombatStats(this.village);
+      }
+      if (typeof this.syncGodgameRecords === "function") {
+        this.syncGodgameRecords();
       }
       if (announce) {
         this.weatherEventBufferTimer = Math.max(this.weatherEventBufferTimer || 0, 15);
@@ -8906,8 +8863,8 @@
         this.plantGrainSafely(null, null);
       } else if (bld.type === "market") {
         this.particles.spawnRing(bld.x, bld.y - 10, 105, "#ffe27a");
-        this.particles.spawnText(bld.x, bld.y - bld.h - 12, "🏪 CHỢ MỞ CỬA! TẠO KIM CƯƠNG ĐỊNH KỲ!", "#ffe27a", 23);
-        this.creature.pushLog("🏪 Chợ Đảo hoàn thành: giao thương tạo Kim Cương định kỳ!");
+        this.particles.spawnText(bld.x, bld.y - bld.h - 12, "🏪 CHỢ MỞ CỬA! TẠO ĐỨC TIN & TÀI NGUYÊN!", "#ffe27a", 23);
+        this.creature.pushLog("🏪 Chợ Đảo hoàn thành: giao thương tạo Đức Tin & tài nguyên định kỳ!");
       } else if (bld.type === "school") {
         this.particles.spawnRing(bld.x, bld.y - 10, 110, "#9ee8ff");
         this.particles.spawnText(bld.x, bld.y - bld.h - 12, "🏫 TRƯỜNG HỌC! +TỐC ĐỘ DÂN & HỌC PHÉP!", "#9ee8ff", 23);
@@ -8917,9 +8874,12 @@
         this.particles.spawnText(bld.x, bld.y - bld.h - 10, "THÁP CANH SẴN SÀNG BẮN!", "#aefaff", 22);
       } else if (bld.type === "shrine") {
         this.creature.syncCombatStats(this.village);
+        if (typeof this.village.recalculateMaxMana === "function") {
+          this.village.recalculateMaxMana(this.creature);
+        }
         this.particles.spawnRing(bld.x, bld.y - 12, 120, "#c79eff");
-        this.particles.spawnText(bld.x, bld.y - bld.h - 12, "SÓI THẦN +60 HP · +12 ATK!", "#d9b8ff", 24);
-        this.creature.pushLog("Đài Chiến Thần hoàn thành: Sói Thần nhận +60 HP & +12 ATK!");
+        this.particles.spawnText(bld.x, bld.y - bld.h - 12, "⛩ ĐÀI THẦN! +60 TRẦN ĐỨC TIN · +55★ UY DANH!", "#d9b8ff", 23);
+        this.creature.pushLog("Đài Thần hoàn thành: tăng trần & hồi Đức Tin thụ động, +55★ Uy Danh và giúp Sói tăng Tâm Linh!");
       } else if (bld.type === "dock") {
         this.particles.spawnRing(bld.x, bld.y - 10, 110, "#66e8ff");
         this.particles.spawnText(bld.x, bld.y - bld.h - 12, "⛵ BẾN THUYỀN MỞ CỬA! RA KHƠI ĐÁNH CÁ & SĂN RƯƠNG!", "#8ceeff", 22);
@@ -9087,6 +9047,7 @@
 
     /** Sói Thần tự thi triển Phép Mưa sau khi đã học thuộc 100% (không tốn Mana người chơi) */
     executeWolfRain(x, y) {
+      if (typeof this.recordWolfSpellCast === "function") this.recordWolfSpellCast();
       const eq = this.creature.equipStats || {};
       const radMult = 1 + (eq.spellRadius || 0) / 100;
       const radius = Math.round(135 * radMult);
@@ -9134,6 +9095,7 @@
 
     /** Sói Thần tự thi triển Phép Sét sau khi đã học thuộc 100% (đánh kẻ địch hoặc công trình khi giận dữ) */
     executeWolfLightning(x, y) {
+      if (typeof this.recordWolfSpellCast === "function") this.recordWolfSpellCast();
       const eq = this.creature.equipStats || {};
       const powerMult = 1 + (eq.spellPower || 0) / 100;
       const radMult = 1 + (eq.spellRadius || 0) / 100;
@@ -10875,26 +10837,6 @@
           }
         });
       }
-      if (this.combatTacticsBar) {
-        this.combatTacticsBar.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const boss = this.waves ? this.waves.getActiveBoss() : null;
-          if (!boss || !boss.bossCastState) return;
-          this.sfx.ensureContext();
-          if (this.mindPanel && !this.mindPanel.classList.contains("hidden")) {
-            this.mindPanel.classList.add("hidden");
-            this.syncDrawerButtons();
-          }
-          if (this.isCompactMobileHud()) this.setDockTrayOpen(false);
-          const focusZoom = Math.max(this.camera.fitZoom * 1.35, 0.72);
-          this.camera.focusOn(boss.x, boss.y - 20, focusZoom);
-          this.setBlueprintMode(null);
-          this.setTouchMode("lightning", { lockContinuous: false });
-          this.particles.spawnRing(boss.x, boss.y - 16, 95, "#ffe27a");
-          this.particles.spawnText(boss.x, boss.y - 95, "⚡ Chạm vào Boss để Giáng Sét ngắt chiêu!", "#ffe27a", 21);
-          this.hapticPulse(18);
-        });
-      }
       if (this.btnQuestGuide) {
         this.btnQuestGuide.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -10902,27 +10844,6 @@
           this.focusActiveQuestTarget();
           this.sfx.pickup();
           this.hapticPulse(10);
-        });
-      }
-      if (this.btnWolfSkillE) {
-        this.btnWolfSkillE.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          this.triggerQuakeRoar();
-        });
-      }
-      if (this.btnWolfSkillT) {
-        this.btnWolfSkillT.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          this.triggerAegisCoat();
-        });
-      }
-      if (this.btnWolfLv7Skill) {
-        this.btnWolfLv7Skill.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          this.triggerLv7Skill();
         });
       }
       if (this.btnSkipChallengeDraft) {
@@ -10947,47 +10868,10 @@
           this.resetProgressInPlace({ announce: true });
         });
       }
-      if (this.btnWolfUlt) {
-        this.btnWolfUlt.addEventListener("click", () => {
+      if (this.btnMindWolfUlt) {
+        this.btnMindWolfUlt.addEventListener("click", () => {
           this.sfx.ensureContext();
-          const ok = this.creature.triggerUltimate({
-            particles: this.particles,
-            sfx: this.sfx,
-            village: this.village,
-            villagers: this.villagers,
-            enemies: this.waves.getAliveEnemies(),
-            kraken: this.kraken,
-            island: this.island,
-            triggerShake: (m, d) => this.triggerShake(m, d),
-            onEnemyKilled: (en, src) => this.handleEnemyKilled(en, src),
-            onKrakenDefeated: (k) => this.handleKrakenDefeated(k),
-            onWolfCastRain: (rx, ry) => this.executeWolfRain(rx, ry),
-            onWolfCastLightning: (lx, ly) => this.executeWolfLightning(lx, ly),
-            onSpawnResource: (kind, rx, ry, fromMiracle) => this.spawnResource(kind, rx, ry, fromMiracle),
-          });
-          if (ok) {
-            // Ngắt chiêu Boss nếu Boss đang tụ lực trong tầm Tuyệt Kỹ + kích hoạt Combo Khiên Thánh nếu đứng trong hào quang Khiên
-            for (const en of this.waves.getAliveEnemies()) {
-              if (en.kind === "boss" && en.bossCastState && Math.hypot(en.x - this.creature.x, en.y - this.creature.y) <= 320) {
-                en.interruptBossCast({ particles: this.particles, sfx: this.sfx, village: this.village, source: "wolf_ult" });
-              }
-            }
-            const shieldZone = this.findOverlappingSpellZone("shield", this.creature.x, this.creature.y, 80);
-            if (shieldZone) {
-              shieldZone.ttl = 0;
-              this.triggerRadiantBastionCombo(this.creature.x, this.creature.y);
-            }
-          } else {
-            this.sfx.error();
-            this.particles.spawnText(
-              this.creature.x,
-              this.creature.y - this.creature.drawHeight - 16,
-              `Tuyệt Kỹ cần 100% Nộ (hiện ${Math.floor(this.creature.ultCharge || 0)}%)`,
-              "#ffe27a",
-              20
-            );
-          }
-          this.syncHUD();
+          this.triggerWolfArchetypeUlt({ silent: false });
         });
       }
 
@@ -11621,16 +11505,6 @@
 
       this.canvas.addEventListener("touchend", finishTouch, { passive: false });
       this.canvas.addEventListener("touchcancel", finishTouch, { passive: false });
-      if (this.btnCallWave) {
-        this.btnCallWave.addEventListener("click", () => {
-          this.sfx.ensureContext();
-          if (this.peacePause) {
-            this.setPeacePause(false, { silent: true, skipSave: true });
-          }
-          this.waves.callWaveNow(this.village, this.particles, this.sfx, this.creature);
-          this.syncHUD();
-        });
-      }
       if (this.btnPeacePause) {
         this.btnPeacePause.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -11991,189 +11865,6 @@
         this.syncHUD();
       });
 
-      if (this.btnTabMind) this.btnTabMind.addEventListener("click", () => this.setMindTab("mind"));
-      if (this.btnTabEquip) this.btnTabEquip.addEventListener("click", () => this.setMindTab("equip"));
-      if (this.btnTabUpgrade) this.btnTabUpgrade.addEventListener("click", () => this.setMindTab("upgrade"));
-
-      // Đột Phá Đỉnh Cao (Capstone) tự động thức tỉnh ở Mức 7 & Mức 10; Tab Nâng Cấp chỉ hiển thị & mở Lò Rèn Vô Hạn (Đợt 11+)
-
-      const bindEndlessForgeBtn = (btn, key) => {
-        if (!btn) return;
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          const waveNum = this.waves ? this.waves.waveNumber : 0;
-          const res = this.creature.upgradeEndlessStat(key, waveNum, this.village, this.particles, this.sfx);
-          if (res.ok) {
-            this.saveProgress();
-            this.syncHUD();
-            this.syncUpgradeUI();
-          } else {
-            this.sfx.error();
-            this.showApexNotice(res.reason);
-          }
-        });
-      };
-      bindEndlessForgeBtn(this.btnEndlessArmor, "armor");
-      bindEndlessForgeBtn(this.btnEndlessMight, "might");
-
-      if (this.equipSlotsGrid) {
-        this.equipSlotsGrid.addEventListener("click", (e) => {
-          const card = e.target.closest("[data-slot]");
-          if (!card || !this.creature.equipment) return;
-          const item = this.creature.equipment.equipped[card.dataset.slot];
-          if (item) {
-            this.creature.equipment.selectedItemId = item.uid;
-            this.syncEquipmentUI();
-          }
-        });
-      }
-
-      if (this.btnSalvageAll) {
-        this.btnSalvageAll.addEventListener("click", () => {
-          if (!this.creature.equipment) return;
-          const res = this.creature.equipment.salvageAllUnlocked();
-          if (res.count > 0) {
-            this.sfx.pickup();
-            this.particles.spawnText(this.creature.x, this.creature.y - 45, `💎 Rã Hết ${res.count} món mở khóa -> +${res.essence}💎`, "#9be8ff", 20);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
-      if (this.btnAutoSalvage) {
-        this.btnAutoSalvage.addEventListener("click", () => {
-          const eq = this.creature && this.creature.equipment;
-          if (!eq || typeof eq.cycleAutoSalvageTier !== "function") return;
-          const tier = eq.cycleAutoSalvageTier();
-          if (this.sfx) {
-            if (typeof this.sfx.click === "function") this.sfx.click();
-            else this.sfx.pickup();
-          }
-          const labels = {
-            off: "Tắt Tự Rã đồ khi nhặt",
-            common: "Auto-Rã: Tự rã đồ Thường",
-            rare: "Auto-Rã: Tự rã ≤ Hiếm",
-            epic: "Auto-Rã: Tự rã ≤ Sử Thi",
-          };
-          if (this.particles && this.creature) {
-            this.particles.spawnText(this.creature.x, this.creature.y - 45, `💎 ${labels[tier] || labels.off}`, "#9be8ff", 19);
-          }
-          this.syncEquipmentUI();
-          this.saveProgress();
-        });
-      }
-
-      if (this.btnEqToggle) {
-        this.btnEqToggle.addEventListener("click", () => {
-          const eqMgr = this.creature.equipment;
-          if (!eqMgr || !eqMgr.selectedItemId) return;
-          const item = eqMgr.getItemById(eqMgr.selectedItemId);
-          if (!item) return;
-          if (eqMgr.isEquipped(item.uid)) {
-            if (eqMgr.unequipSlot(item.slot)) {
-              this.creature.syncCombatStats(this.village);
-              this.sfx.pickup();
-            }
-          } else {
-            this.creature.equipLootItem(item, this.particles, this.sfx, this.village);
-          }
-          this.saveProgress();
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
-      if (this.btnEqEnchant) {
-        this.btnEqEnchant.addEventListener("click", () => {
-          const eqMgr = this.creature.equipment;
-          if (!eqMgr || !eqMgr.selectedItemId) return;
-          const res = eqMgr.enchantItem(eqMgr.selectedItemId, this.village);
-          if (res.ok) {
-            this.creature.syncCombatStats(this.village);
-            this.sfx.growUp();
-            const name = eqMgr.getItemDisplayName(res.item, this.creature.isEvil());
-            const msText =
-              res.unlockedMilestone === 15
-                ? `👑 +15 THẦN KHÍ! ${name}`
-                : res.unlockedMilestone === 10
-                ? `★★ +10 ĐỘT PHÁ! ${name}`
-                : res.unlockedHidden
-                ? `★ +5 DÒNG ẨN! ${name}`
-                : `✨ CƯỜNG HÓA ${name}!`;
-            this.particles.spawnText(
-              this.creature.x,
-              this.creature.y - this.creature.drawHeight - 16,
-              msText,
-              "#ffe27a",
-              22
-            );
-            this.recordEndlessBounty("upgrade", 1);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-            this.particles.spawnText(this.creature.x, this.creature.y - 48, res.reason, "#ff7c61", 19);
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
-      if (this.btnEqSalvage) {
-        this.btnEqSalvage.addEventListener("click", () => {
-          const eqMgr = this.creature.equipment;
-          if (!eqMgr || !eqMgr.selectedItemId) return;
-          const res = eqMgr.salvageItem(eqMgr.selectedItemId);
-          if (res.ok) {
-            this.sfx.pickup();
-            this.particles.spawnText(this.creature.x, this.creature.y - 45, `💎 Phân giải +${res.essence} Kim Cương`, "#9be8ff", 20);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-            if (res.reason) this.particles.spawnText(this.creature.x, this.creature.y - 45, res.reason, "#ff7c61", 19);
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
-      if (this.btnEqLock) {
-        this.btnEqLock.addEventListener("click", () => {
-          const eqMgr = this.creature.equipment;
-          if (!eqMgr || !eqMgr.selectedItemId) return;
-          const res = eqMgr.toggleLockItem(eqMgr.selectedItemId);
-          if (res.ok) {
-            this.sfx.pickup();
-            this.saveProgress();
-          }
-          this.syncEquipmentUI();
-        });
-      }
-
-      if (this.btnEqAscend) {
-        this.btnEqAscend.addEventListener("click", () => {
-          const eqMgr = this.creature.equipment;
-          if (!eqMgr || !eqMgr.selectedItemId) return;
-          const res = eqMgr.ascendItemRarity(eqMgr.selectedItemId);
-          if (res.ok) {
-            this.creature.syncCombatStats(this.village);
-            this.sfx.growUp();
-            const r = RARITIES[res.toRarity] || RARITIES.mythic;
-            this.particles.spawnText(this.creature.x, this.creature.y - 52, `⬆ THĂNG PHẨM ${r.name.toUpperCase()} (-${res.cost}💎)!`, r.color || "#ffe27a", 22);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-            this.particles.spawnText(this.creature.x, this.creature.y - 48, res.reason, "#ff7c61", 19);
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
       const setSettingsBtnLabel = (btn, text) => {
         if (!btn) return;
         const lbl = btn.querySelector(".settings-item-label");
@@ -12350,18 +12041,6 @@
           this.sfx.pickup();
         });
       }
-      if (this.btnMilitiaMinus) {
-        this.btnMilitiaMinus.addEventListener("click", () => {
-          this.sfx.ensureContext();
-          this.adjustMilitia(-1);
-        });
-      }
-      if (this.btnMilitiaPlus) {
-        this.btnMilitiaPlus.addEventListener("click", () => {
-          this.sfx.ensureContext();
-          this.adjustMilitia(1);
-        });
-      }
       if (this.btnMiracleStorm) {
         this.btnMiracleStorm.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -12378,22 +12057,6 @@
         this.btnMiracleTitan.addEventListener("click", () => {
           this.sfx.ensureContext();
           this.castTitanForm();
-        });
-      }
-      if (this.btnMilitaryTech) {
-        this.btnMilitaryTech.addEventListener("click", () => {
-          this.sfx.ensureContext();
-          if (this.village && typeof this.village.upgradeMilitaryTech === "function") {
-            const res = this.village.upgradeMilitaryTech(this.particles, this.sfx);
-            if (res && res.ok) {
-              if (this.creature) {
-                this.creature.pushLog(`⚔ Rèn Quân Đảo đạt Lv.${res.level} (+${Math.round((res.mult - 1) * 100)}% HP & ST Dân Quân + Tháp Canh)!`);
-              }
-              this.syncHUD();
-              this.syncExpansionHUD();
-              this.saveProgress();
-            }
-          }
         });
       }
       if (this.btnPetitionFocus) {
@@ -12608,21 +12271,10 @@
           else this.triggerQuakeRoar();
         } else if (e.code === "KeyF") {
           this.setDockTab("altar");
-        } else if (e.code === "KeyG" && this.btnCallWave) {
-          this.btnCallWave.click();
         } else if (e.code === "KeyP" && this.btnPeacePause && !this.btnPeacePause.classList.contains("hidden")) {
           this.btnPeacePause.click();
         } else if (e.code === "KeyC") {
           toggleMind();
-        } else if (e.code === "KeyI") {
-          const isOpen = !this.mindPanel.classList.contains("hidden");
-          if (isOpen && this.activeMindTab === "equip") {
-            this.mindPanel.classList.add("hidden");
-          } else {
-            this.mindPanel.classList.remove("hidden");
-            this.setMindTab("equip");
-          }
-          this.syncDrawerButtons();
         } else if (e.code === "KeyT") {
           if (e.shiftKey) cycleTimeMode();
           else this.triggerAegisCoat();
@@ -12648,8 +12300,9 @@
           this.setTouchMode("meteor");
         } else if (e.code === "KeyQ") {
           this.triggerLv7Skill();
-        } else if (e.code === "KeyR" && this.btnWolfUlt) {
-          this.btnWolfUlt.click();
+        } else if (e.code === "KeyR") {
+          this.sfx.ensureContext();
+          this.triggerWolfArchetypeUlt({ silent: false });
         } else if (e.code === "KeyH") {
           this.setHudHidden(!this.hudHidden);
         } else if (e.code === "KeyX") {
@@ -14622,6 +14275,91 @@
       return false;
     }
 
+    syncGodgameRecords() {
+      if (!this.records) this.records = this.loadRecords();
+      let dirty = false;
+      const yearNow = this.getCalendarStamp ? this.getCalendarStamp().year : Math.floor((this.seasonCount || 0) / 4) + 1;
+      if (yearNow > (this.records.bestYear || 1)) {
+        this.records.bestYear = yearNow;
+        dirty = true;
+      }
+      const popNow = typeof this.getTotalPop === "function" ? this.getTotalPop() : 4;
+      if (popNow > (this.records.bestPop || 4)) {
+        this.records.bestPop = popNow;
+        dirty = true;
+      }
+      const impNow = this.village && typeof this.village.getImpressiveness === "function" ? Math.round(this.village.getImpressiveness()) : 48;
+      if (impNow > (this.records.bestImpressiveness || 48)) {
+        this.records.bestImpressiveness = impNow;
+        dirty = true;
+      }
+      if (this.creature && this.creature.spellKnowledge) {
+        const sk = this.creature.spellKnowledge;
+        const learned =
+          ((sk.rain || 0) >= 100 ? 1 : 0) +
+          ((sk.lightning || 0) >= 100 ? 1 : 0) +
+          ((sk.shield || 0) >= 100 ? 1 : 0);
+        if (learned > (this.records.wolfSpellsLearned || 0)) {
+          this.records.wolfSpellsLearned = learned;
+          dirty = true;
+        }
+      }
+      if (dirty) this.saveRecords();
+    }
+
+    recordWolfSpellCast() {
+      if (!this.records) this.records = this.loadRecords();
+      this.records.wolfSpellsCast = Math.max(0, Math.floor(Number(this.records.wolfSpellsCast) || 0)) + 1;
+      this.saveRecords();
+      this.syncGodgameRecords();
+    }
+
+    triggerWolfArchetypeUlt(opts = {}) {
+      if (!this.creature || typeof this.creature.triggerUltimate !== "function") return false;
+      const ok = this.creature.triggerUltimate({
+        particles: this.particles,
+        sfx: this.sfx,
+        village: this.village,
+        villagers: this.villagers,
+        enemies: this.waves ? this.waves.getAliveEnemies() : [],
+        kraken: this.kraken,
+        island: this.island,
+        triggerShake: (m, d) => this.triggerShake(m, d),
+        onEnemyKilled: (en, src) => this.handleEnemyKilled(en, src),
+        onKrakenDefeated: (k) => this.handleKrakenDefeated(k),
+        onWolfCastRain: (rx, ry) => this.executeWolfRain(rx, ry),
+        onWolfCastLightning: (lx, ly) => this.executeWolfLightning(lx, ly),
+        onSpawnResource: (kind, rx, ry, fromMiracle) => this.spawnResource(kind, rx, ry, fromMiracle),
+      });
+      if (ok) {
+        for (const en of this.waves ? this.waves.getAliveEnemies() : []) {
+          if (en.kind === "boss" && en.bossCastState && Math.hypot(en.x - this.creature.x, en.y - this.creature.y) <= 320) {
+            en.interruptBossCast({ particles: this.particles, sfx: this.sfx, village: this.village, source: "wolf_ult" });
+          }
+        }
+        const shieldZone = this.findOverlappingSpellZone("shield", this.creature.x, this.creature.y, 80);
+        if (shieldZone) {
+          shieldZone.ttl = 0;
+          this.triggerRadiantBastionCombo(this.creature.x, this.creature.y);
+        }
+        this.syncHUD();
+        return true;
+      }
+      if (!opts.silent) {
+        if (this.sfx) this.sfx.error();
+        if (this.particles) {
+          this.particles.spawnText(
+            this.creature.x,
+            this.creature.y - this.creature.drawHeight - 16,
+            `Tuyệt Kỹ cần 100% Linh Khí (hiện ${Math.floor(this.creature.ultCharge || 0)}%)`,
+            "#ffe27a",
+            20
+          );
+        }
+      }
+      return false;
+    }
+
     /** ========================================================================
      * ĐẤU TAY ĐÔI THẦN THÚ 1v1 (RIVAL BEAST DUEL — HỔ THẦN / GẤU BĂNG)
      * ======================================================================== */
@@ -15473,8 +15211,8 @@
           desc: "Trả lời 1 lần Thỉnh Ý của Sói Thần để định hình thói quen đầu tiên.",
           goal: 1,
           progress: 0,
-          rewardText: "Thưởng: +30 Mana · +3% Lớn",
-          reward: { mana: 30, growth: 3, essence: 0 },
+          rewardText: "Thưởng: +30 Đức Tin (✦) · +10★ Uy Danh · +3% Lớn",
+          reward: { mana: 30, imp: 10, growth: 3 },
         },
         {
           id: "decree_3",
@@ -15482,8 +15220,8 @@
           desc: "Ban thêm 3 Thánh Chỉ (Đồng ý / Không đồng ý / Tùy Thần Thú) để thức tỉnh Hình Thái.",
           goal: 3,
           progress: 0,
-          rewardText: "Thưởng: +35 Niềm Tin · +4% Lớn · +15 Kim Cương",
-          reward: { mana: 35, growth: 4, essence: 15 },
+          rewardText: "Thưởng: +40 Đức Tin (✦) · +15★ Uy Danh · +4% Lớn",
+          reward: { mana: 40, imp: 15, growth: 4 },
         },
         {
           id: "spell_master",
@@ -15491,17 +15229,17 @@
           desc: "Làm mẫu Phép Mưa hoặc Sét gần Sói đến khi Sói học thuộc 100%.",
           goal: 1,
           progress: 0,
-          rewardText: "Thưởng: +45 Niềm Tin · +5% Lớn · +18 Kim Cương",
-          reward: { mana: 45, growth: 5, essence: 18 },
+          rewardText: "Thưởng: +50 Đức Tin (✦) · +18★ Uy Danh · +5% Lớn",
+          reward: { mana: 50, imp: 18, growth: 5 },
         },
         {
           id: "defeat_sea",
           title: "📜 Chương 1 (4/10) · Hộ Vệ Đảo Thần",
-          desc: "Cùng Sói Thần tiêu diệt 5 quái biển hoặc hạ 1 Hải Quái Cự Thú (bảo đảm rơi Ấn Ký).",
+          desc: "Cùng Sói Thần đẩy lùi 5 quái biển hoặc đánh lui 1 Thủy Quái Kraken ven bờ.",
           goal: 5,
           progress: 0,
-          rewardText: "Thưởng: +65 Niềm Tin · +5% Lớn · +35 Kim Cương · 1 Rương Hiếm",
-          reward: { mana: 65, growth: 5, essence: 35, rareDrop: true },
+          rewardText: "Thưởng: +70 Đức Tin (✦) · +25★ Uy Danh · +5% Lớn",
+          reward: { mana: 70, imp: 25, growth: 5 },
         },
         {
           id: "equip_item",
@@ -15509,8 +15247,8 @@
           desc: "Khen (Vuốt ve) hoặc Phạt (Đánh) Sói Thần 1 lần để khắc ghi bài học đầu tiên.",
           goal: 1,
           progress: 0,
-          rewardText: "Thưởng: +75 Đức Tin · +6% Lớn · +20★ Uy Danh",
-          reward: { mana: 75, growth: 6, essence: 0 },
+          rewardText: "Thưởng: +75 Đức Tin (✦) · +20★ Uy Danh · +6% Lớn",
+          reward: { mana: 75, imp: 20, growth: 6 },
         },
         {
           id: "build_civic",
@@ -15518,8 +15256,8 @@
           desc: "Hoàn thành 1 🏪 Chợ Đảo và 1 🏫 Trường Học để bùng nổ kinh tế & học phép.",
           goal: 2,
           progress: 0,
-          rewardText: "Thưởng: +45 Niềm Tin · +30 Kim Cương · +4% Lớn",
-          reward: { mana: 45, growth: 4, essence: 30 },
+          rewardText: "Thưởng: +55 Đức Tin (✦) · +25★ Uy Danh · +4% Lớn",
+          reward: { mana: 55, imp: 25, growth: 4 },
         },
         {
           id: "spell_combo",
@@ -15527,8 +15265,8 @@
           desc: "Kích hoạt 1 Combo Phép (Mưa+Sét · Khiên+Sói · Thiên Thạch+Mưa).",
           goal: 1,
           progress: 0,
-          rewardText: "Thưởng: +55 Niềm Tin · +35 Kim Cương · +5% Lớn",
-          reward: { mana: 55, growth: 5, essence: 35 },
+          rewardText: "Thưởng: +65 Đức Tin (✦) · +28★ Uy Danh · +5% Lớn",
+          reward: { mana: 65, imp: 28, growth: 5 },
         },
         {
           id: "beach_explore",
@@ -15536,8 +15274,8 @@
           desc: "Thu thập 3 báu vật dạt bờ biển hoặc để Sói chơi cùng sinh vật bãi cát.",
           goal: 3,
           progress: 0,
-          rewardText: "Thưởng: +50 Niềm Tin · +32 Kim Cương · +4% Lớn",
-          reward: { mana: 50, growth: 4, essence: 32 },
+          rewardText: "Thưởng: +60 Đức Tin (✦) · +24★ Uy Danh · +4% Lớn",
+          reward: { mana: 60, imp: 24, growth: 4 },
         },
         {
           id: "biped_form",
@@ -15545,17 +15283,17 @@
           desc: "Nuôi dưỡng Sói Thần đạt mốc 60% Trưởng Thành để thức tỉnh Mức 7.",
           goal: 1,
           progress: 0,
-          rewardText: "Thưởng: +75 Niềm Tin · +55 Kim Cương · 1 Rương Sử Thi",
-          reward: { mana: 75, growth: 3, essence: 55, epicDrop: true },
+          rewardText: "Thưởng: +85 Đức Tin (✦) · +40★ Uy Danh · +3% Lớn",
+          reward: { mana: 85, imp: 40, growth: 3 },
         },
         {
           id: "boss_slayer",
-          title: "📜 Chương 2 (10/10) · Đại Tướng Hộ Đảo",
-          desc: "Hạ gục 2 Hải Quái Cự Thú có cổ ngữ hoặc bảo vệ đảo vượt qua Đợt 6.",
+          title: "📜 Chương 2 (10/10) · Huyền Thoại Đảo Thần",
+          desc: "Đánh lui 2 lần Thủy Quái Kraken hoặc thắng 2 trận Đấu Thần Thú trên đảo.",
           goal: 2,
           progress: 0,
-          rewardText: "Thưởng: +110 Niềm Tin · +90 Kim Cương · 1 Rương Sử Thi",
-          reward: { mana: 110, growth: 6, essence: 90, epicDrop: true },
+          rewardText: "Thưởng: +120 Đức Tin (✦) · +60★ Uy Danh · +6% Lớn",
+          reward: { mana: 120, imp: 60, growth: 6 },
         },
       ];
     }
@@ -16037,26 +15775,62 @@
               }
               this.sfx.arrow();
             }
-          } else if (b.type === "shrine" && !this.creature.isStunned()) {
-            const distW = Math.hypot(this.creature.x - b.x, this.creature.y - b.y);
-            if (distW <= (b.def.healRange || 220)) {
-              const needsHeal = this.creature.hp < this.creature.maxHp || this.creature.energy < 95;
-              if (needsHeal) {
-                const shrineHealRate = Math.max(12, this.creature.maxHp * 0.015);
-                this.creature.hp = Math.min(this.creature.maxHp, this.creature.hp + shrineHealRate * dt);
-                this.creature.energy = Math.min(100, this.creature.energy + 4 * dt);
-                this.shrineHealBeams.push({
-                  sx: b.x,
-                  sy: b.y - 58,
-                  tx: this.creature.x,
-                  ty: this.creature.y - this.creature.drawHeight * 0.48,
-                });
+          } else if (b.type === "shrine") {
+            const shrineLv = Math.max(1, Math.floor(b.level || 1));
+            // Đài Thần tỏa linh khí tạo Đức Tin thụ động cho Đền Thờ
+            if (this.village && typeof this.village.addMana === "function") {
+              this.village.addMana((0.75 + (shrineLv - 1) * 0.45) * dt);
+            }
+            if (!this.creature.isStunned()) {
+              const distW = Math.hypot(this.creature.x - b.x, this.creature.y - b.y);
+              if (distW <= (b.def.healRange || 220)) {
+                const needsSpirit =
+                  this.creature.hp < this.creature.maxHp ||
+                  this.creature.energy < 96 ||
+                  (this.creature.spellCooldown || 0) > 0;
+                if (needsSpirit) {
+                  const shrineHealRate = Math.max(12, this.creature.maxHp * 0.015);
+                  this.creature.hp = Math.min(this.creature.maxHp, this.creature.hp + shrineHealRate * dt);
+                  this.creature.energy = Math.min(100, this.creature.energy + (5.5 + shrineLv) * dt);
+                  if ((this.creature.spellCooldown || 0) > 0) {
+                    this.creature.spellCooldown = Math.max(0, this.creature.spellCooldown - 0.55 * shrineLv * dt);
+                  }
+                  this.shrineHealBeams.push({
+                    sx: b.x,
+                    sy: b.y - 58,
+                    tx: this.creature.x,
+                    ty: this.creature.y - this.creature.drawHeight * 0.48,
+                  });
+                }
               }
             }
           }
         }
 
-        // Cập nhật mũi tên ánh sáng Tháp Canh (hỗ trợ tia sét nảy từ Cộng Hưởng Đài Chiến Thần)
+        // Tự kích hoạt Tuyệt Kỹ Hình Thái theo cảm xúc / gắn kết hoặc khi đang hộ đảo (thay cho nút lớn góc dưới)
+        if (this._autoUltCooldown > 0) {
+          this._autoUltCooldown = Math.max(0, this._autoUltCooldown - dt);
+        }
+        if (
+          this.creature &&
+          (this.creature.ultCharge || 0) >= 100 &&
+          !this.creature.isStunned() &&
+          (this._autoUltCooldown || 0) <= 0
+        ) {
+          const hasThreat =
+            aliveEnemies.length > 0 ||
+            Boolean(this.kraken && this.kraken.alive) ||
+            Boolean(this.rivalDuel && this.rivalDuel.state === "active");
+          const highEmotion =
+            (this.creature.mood || 0) >= 82 && (this.creature.bond || 0) >= 58;
+          if (hasThreat || highEmotion) {
+            if (this.triggerWolfArchetypeUlt({ silent: true })) {
+              this._autoUltCooldown = 36;
+            }
+          }
+        }
+
+        // Cập nhật mũi tên ánh sáng Tháp Canh (hỗ trợ tia sét nảy từ Cộng Hưởng Đài Thần)
         for (let i = this.projectiles.length - 1; i >= 0; i--) {
           const alive = this.projectiles[i].update(
             dt,

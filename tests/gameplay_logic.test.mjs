@@ -3604,10 +3604,9 @@ test("Gói A: Villager Petition priority command, stranded cleanup on death, and
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
-  assert.ok(htmlSrc.includes("btnAutoSalvage") && htmlSrc.includes("btnSalvageAll"), "Clean 2-button salvage bar (btnAutoSalvage & btnSalvageAll) in index.html");
+  assert.equal(htmlSrc.includes("btnAutoSalvage") || htmlSrc.includes("btnSalvageAll"), false, "Dead salvage buttons removed from index.html");
   assert.ok(!htmlSrc.includes('id="btnSalvageCommon"') && !htmlSrc.includes('id="btnSalvageUpToRare"'), "Redundant salvage buttons removed from index.html");
-  assert.ok(htmlSrc.includes("btnEqLock") && !htmlSrc.includes('id="btnEqReroll"') && htmlSrc.includes("btnEqAscend"), "Lock & Ascend buttons in index.html (btnEqReroll removed for locked organic philosophy)");
-  assert.ok(htmlSrc.includes("apexEndlessBox") && htmlSrc.includes("btnEndlessArmor") && htmlSrc.includes("btnEndlessMight"), "Endless Forge UI in index.html");
+  assert.equal(htmlSrc.includes("apexEndlessBox") || htmlSrc.includes("btnEndlessArmor") || htmlSrc.includes("btnEndlessMight"), false, "Dead Endless Forge UI removed from index.html");
   assert.ok(/bw2pixel-cache-v(2[5-9]|[3-9]\d)/.test(swSrc), "Service Worker cache bumped cleanly");
   assert.ok(mainSrc.includes("clearAllStrandedVillagers"), "main.js clears isStranded across villagers");
   assert.ok(mainSrc.includes('commandPetitionPriority'), "main.js uses commandPetitionPriority for petition banner buttons");
@@ -3745,7 +3744,7 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
   // Static guardrails for Gói B UI & cache bump
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes("btnWolfSkillE") && htmlSrc.includes("btnWolfSkillT"), "index.html contains #btnWolfSkillE and #btnWolfSkillT");
+  assert.equal(htmlSrc.includes('id="btnWolfSkillE"') || htmlSrc.includes('id="btnWolfSkillT"'), false, "Dead #btnWolfSkillE and #btnWolfSkillT removed from index.html");
   assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
   assert.ok(/bw2pixel-cache-v(2[6-9]|[3-9]\d)/.test(swSrc), "sw.js cache bumped to v26+");
 });
@@ -4037,17 +4036,13 @@ test("52. Auto-Salvage by rarity tier & combat popup deferral checks", () => {
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes('id="btnAutoSalvage"'), "index.html contains btnAutoSalvage button");
+  assert.equal(htmlSrc.includes('id="btnAutoSalvage"'), false, "Dead btnAutoSalvage removed from index.html");
   assert.match(htmlSrc, /js\/equipment\.js\?v=20261216[a-z]/, "index.html bumped equipment.js");
   assert.match(htmlSrc, /js\/main\.js\?v=(3[6-9]|[4-9]\d)/, "index.html bumped main.js to v36+");
   assert.match(swSrc, /bw2pixel-cache-v(29|[3-9]\d)/, "sw.js cache bumped to v29+");
-  const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
   const saveSysSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
   assert.ok(mainSrc.includes("isCombatPopupBlocked()"), "js/main.js defines isCombatPopupBlocked()");
-  assert.ok(
-    uiHudSrc.includes("autoSalvageTier") && saveSysSrc.includes("autoSalvageTier"),
-    "ui_hud.js and save_system.js handle autoSalvageTier"
-  );
+  assert.ok(saveSysSrc.includes("autoSalvageTier"), "save_system.js keeps backward-compatible autoSalvageTier");
 });
 
 test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 methods & full save/records compatibility", () => {
@@ -4182,6 +4177,11 @@ test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 metho
   const defaultRec = fakeGame.loadRecords();
   assert.deepEqual(JSON.parse(JSON.stringify(defaultRec)), {
     bestWave: 0,
+    bestYear: 1,
+    bestPop: 4,
+    bestImpressiveness: 48,
+    wolfSpellsLearned: 0,
+    wolfSpellsCast: 0,
     totalKrakenDefeated: 0,
     totalEnemiesKilled: 0,
     duelsWon: 0,
@@ -4409,7 +4409,7 @@ test("55) Altar economy popover groups 3 secondary buttons while preserving all 
 
   // 1) HTML popover structure inside #dockPanelAltar preserves all 3 secondary IDs & 5 primary buttons
   const altarStart = htmlSrc.indexOf('id="dockPanelAltar"');
-  const altarEnd = htmlSrc.indexOf("<!-- Luôn hiện: Chiến đấu", altarStart);
+  const altarEnd = htmlSrc.indexOf('class="dock-fixed-right"', altarStart);
   assert.ok(altarStart > 0 && altarEnd > altarStart, "dockPanelAltar section exists");
   const altarHtml = htmlSrc.slice(altarStart, altarEnd);
 
@@ -4421,9 +4421,8 @@ test("55) Altar economy popover groups 3 secondary buttons while preserving all 
   assert.ok(popStart > 0, "altarEconomyPopover container exists");
   assert.ok(bloomIdx > popStart && offerIdx > bloomIdx && festIdx > offerIdx, "2 economy buttons (btnAltarBloom, btnOffering) live verbatim inside altarEconomyPopover before btnFestival");
   assert.ok(!altarHtml.includes('id="btnTradeSurplus"'), "Redundant btnTradeSurplus removed from altarEconomyPopover");
-  for (const primaryId of ["btnFestival", "btnMilitaryTech"]) {
-    assert.ok(altarHtml.includes(`id="${primaryId}"`), `Primary Altar button ${primaryId} remains directly visible`);
-  }
+  assert.ok(altarHtml.includes('id="btnFestival"'), "Primary Altar button btnFestival remains directly visible");
+  assert.equal(altarHtml.includes('id="btnMilitaryTech"'), false, "Legacy Rèn Quân button removed from Altar tab");
 
   // 2) CSS rules & mobile landscape polish
   assert.ok(cssSrc.includes(".altar-econ-wrap"), "style.css defines .altar-econ-wrap");
@@ -4772,7 +4771,7 @@ test("Elemental Spell Combos (Wet+Lightning & Holy Fervor), Endless Wave Modifie
   assert.ok(mainSrc.includes("cycleGameSpeed") && mainSrc.includes("this.gameSpeed"), "main.js implements cycleGameSpeed & gameSpeed");
   assert.ok(mainSrc.includes("bossCastState") && mainSrc.includes("stepDt"), "main.js sub-steps physics and auto-slows to 1x on bossCastState");
   assert.ok(mainSrc.includes("HÀO QUANG +20% TỐC ĐÁNH!"), "castShield grants Holy Fervor floating text");
-  assert.ok(uiHudSrc.includes("activeModifier") && uiHudSrc.includes("combatTacticsText"), "ui_hud.js displays activeModifier in combatTacticsText");
+  assert.equal(uiHudSrc.includes("combatTacticsText"), false, "Dead combatTacticsText removed from ui_hud.js");
   assert.ok(htmlSrc.includes('id="btnGameSpeed"'), "index.html includes #btnGameSpeed top bar toggle");
   assert.ok(cssSrc.includes("#btnGameSpeed.is-active"), "style.css styles #btnGameSpeed.is-active");
   assert.ok(/style\.css\?v=(2[3-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped style.css to v=23+");
@@ -5166,7 +5165,7 @@ test("62) Wolf locomotion grace, single afterimage decay with real sprite frames
   // 4. Static cache & UI guardrails
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes("+0.18% MaxHP/cấp (tối đa 4.5%)"), "btnEndlessMight title mentions MaxHP shred");
+  assert.equal(htmlSrc.includes('id="btnEndlessMight"'), false, "Dead btnEndlessMight removed from index.html");
   assert.ok(/js\/creature\.js\?v=(29|[3-9]\d)/.test(htmlSrc), "index.html bumped creature.js to v=29+");
   assert.ok(/bw2pixel-cache-v(4[4-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v44+");
 });
@@ -5695,7 +5694,7 @@ test("69) Combat dock unification: 3 Miracles inside #dockPanelSpell & Wolf AI s
   // 1. All 3 Miracle buttons live inside #dockPanelSpell (not #dockPanelAltar)
   const spellStart = html.indexOf('id="dockPanelSpell"');
   const altarStart = html.indexOf('id="dockPanelAltar"');
-  const altarEnd = html.indexOf("<!-- Luôn hiện: Chiến đấu", altarStart);
+  const altarEnd = html.indexOf('class="dock-fixed-right"', altarStart);
   assert.ok(spellStart > 0 && altarStart > spellStart && altarEnd > altarStart, "dockPanelSpell & dockPanelAltar exist");
   const spellHtml = html.slice(spellStart, altarStart);
   const altarHtml = html.slice(altarStart, altarEnd);
@@ -6060,7 +6059,7 @@ test("72) Organic Wolf Philosophy (Đợt 2): 5 reset/reroll buttons removed, au
   for (const id of removedBtns) {
     assert.equal(html.includes(`id="${id}"`), false, `${id} must be removed from index.html`);
   }
-  assert.ok(html.includes('id="btnEndlessArmor"') && html.includes('id="btnEndlessMight"'), "Endless Forge buttons remain intact");
+  assert.equal(html.includes('id="btnEndlessArmor"') || html.includes('id="btnEndlessMight"'), false, "Endless Forge buttons removed from Godgame HTML");
 
   // 2. unlockRandomMilestoneCapstone sets 1 Apex branch to Lv.8 and activates its capstone in getApexBonuses()
   const sb = loadBrowserScripts([
@@ -6478,7 +6477,7 @@ test("75) Balance & Gameplay Audit Fixes (P0+P1+P2): Endless infinitePower, Myth
   const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.equal(mainSrc.includes("this.waves.waveActive"), false, "main.js no longer reads nonexistent waves.waveActive");
-  assert.ok(uiHudSrc.includes('c.getEndlessUpgradeCost("armor")'), "wolfTagAlertDot checks Endless Forge instead of removed manual Apex");
+  assert.equal(uiHudSrc.includes("btnEndlessArmor"), false, "Dead Endless Forge UI removed from ui_hud.js");
   assert.match(swSrc, /bw2pixel-cache-v(6[1-9]|[7-9]\d)/, "sw.js cache bumped to v61+");
 });
 
@@ -8119,7 +8118,162 @@ test("86) Step 5 HUD Polish & 3 Display Bug Fixes: SVG close icon, WORLD_TREE_RU
   assert.ok(hbBlock.includes("Thiện ↔ Ác"), "Handbook documents unified Good/Evil landscape & Event Pacer");
   assert.ok(css.includes(".workforce-rail") && css.includes("flex-wrap: wrap;") && css.includes(".game-viewport.drawer-open .workforce-rail"), "Workforce rail wraps cleanly within drawer-open safe width");
   assert.ok(css.includes(".hud-utility-group .mythic-btn") && css.includes("min-height: 44px;"), "Mobile utility buttons enforce >= 44x44px touch targets");
-  assert.match(sw, /bw2pixel-cache-v71/, "sw.js bumped to v71");
+  assert.match(sw, /bw2pixel-cache-v(7[1-9]|[8-9]\d)/, "sw.js bumped to v71+");
+});
+
+test("87) Commit 1 Cleanup: 1-way legacy save migration, dead RPG/Wave DOM removed, Godgame records, Year/Season history & Đài Thần", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+
+  const deletedIds = [
+    "btnTabEquip",
+    "mindTabEquip",
+    "btnTabUpgrade",
+    "mindTabUpgrade",
+    "btnAutoSalvage",
+    "btnSalvageAll",
+    "btnEndlessArmor",
+    "btnEndlessMight",
+    "chipDiamond",
+    "statDiamond",
+    "btnCallWave",
+    "btnWolfSkillE",
+    "btnWolfSkillT",
+    "btnWolfLv7Skill",
+    "combatTacticsBar",
+    "btnMilitaryTech",
+    "militiaStepper",
+    "btnWolfUlt",
+    "btnDiffNightmare",
+    "recBestWave",
+    "recTotalKills",
+    "recNightmareClear",
+    "recMilestoneCount",
+  ];
+  for (const id of deletedIds) {
+    assert.equal(html.includes(`id="${id}"`), false, `Dead DOM #${id} must be deleted from index.html`);
+  }
+
+  assert.ok(html.includes('id="scCivMeta"') && !html.includes("Ác Mộng"), "Welcome modal shows civilization summary without Nightmare mode");
+  for (const recId of ["recBestYear", "recBestPop", "recBestImp", "recWolfSpells"]) {
+    assert.ok(html.includes(`id="${recId}"`), `Records modal contains Godgame stat #${recId}`);
+  }
+  assert.ok(html.includes('id="btnMindWolfUlt"'), "Compact archetype ultimate button lives inside Mind drawer");
+
+  const trialsBlock = mainSrc.slice(mainSrc.indexOf("    createInitialTrials() {"), mainSrc.indexOf("    async start() {"));
+  assert.equal(/Kim Cương|💎|Rương Hiếm|Rương Sử Thi|Ấn Ký|Đợt 6/.test(trialsBlock), false, "createInitialTrials has zero Diamond/Chest/Wave remnants");
+
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, WaveManager, SaveSystemMixin, SoulSystem, BUILDING_DEFS } = sb.BW2;
+  assert.equal(BUILDING_DEFS.shrine.name, "Đài Thần", "Shrine building renamed to Đài Thần");
+
+  const store = new Map();
+  sb.window.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    MAX_VISIBLE_VILLAGERS: 20,
+    SEASON_DURATION: 210,
+    SEASONS: [
+      { id: "spring", name: "Xuân" },
+      { id: "summer", name: "Hạ" },
+      { id: "autumn", name: "Thu" },
+      { id: "winter", name: "Đông" },
+    ],
+  };
+
+  const mockIsland = {
+    centerX: 1440,
+    centerY: 864,
+    radiusX: 900,
+    radiusY: 540,
+    isOnLand: () => true,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+    getBeachSpots: () => [{ id: "south", name: "Bãi Nam", spawnX: 1440, spawnY: 1300, inlandX: 1440, inlandY: 1180 }],
+  };
+  const altar = new TownAltar(1440, 820, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(1440, 880);
+  const waves = new WaveManager(mockIsland, {});
+  const game = Object.assign(Object.create(SaveSystemMixin), {
+    island: mockIsland,
+    altar,
+    village,
+    creature: wolf,
+    waves,
+    villagers: [],
+    resources: [],
+    trials: [{ id: "decree_1", goal: 1, progress: 0 }],
+    trialIndex: 0,
+    weather: { kind: "sunny", timer: 50, duration: 50, lastHarsh: null },
+    miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+    seasonIndex: 0,
+    seasonCount: 0,
+    seasonTimer: 210,
+    difficulty: "normal",
+    peacePause: false,
+    getCurrentSeason() {
+      return sb.BW2.MAIN_SHARED.SEASONS[this.seasonIndex % 4];
+    },
+    getCalendarStamp() {
+      const yr = Math.floor((this.seasonCount || 0) / 4) + 1;
+      return { year: yr, seasonName: this.getCurrentSeason().name, label: `Năm ${yr} · Mùa ${this.getCurrentSeason().name}` };
+    },
+    getWeatherMeta: () => ({ duration: 50 }),
+    getTotalPop: () => 4,
+    syncDifficultyUI() {},
+    syncSaveTimeMeta() {},
+    recordArchetypeUnlocked() {},
+    clearAllStrandedVillagers() {},
+    _readTutorialDone: () => true,
+    createNextEndlessBounty: () => null,
+  });
+
+  const legacySave = {
+    v: 3,
+    difficulty: "nightmare",
+    peacePause: false,
+    diamond: 999,
+    equips: [{ id: "old_sword" }],
+    upgrades: { armor: 5 },
+    wave: 15,
+    village: { wood: 100, stone: 50, grain: 80, mana: 120, buildings: [] },
+    creature: { growth: 25, alignment: 10, hp: 200, energy: 80, mood: 75, hunger: 20 },
+    waves: { waveNumber: 15, wavesCleared: 15, countdown: 49 },
+    meta: { seasonCount: 5 },
+  };
+  assert.equal(game.loadProgress(legacySave), true, "Legacy save with diamond/equips/upgrades/nightmare loads cleanly");
+  assert.equal(game.difficulty, "normal", "Legacy nightmare save normalized to normal");
+  assert.equal(game.peacePause, true, "Legacy save migrated 1-way to peacePause=true");
+  assert.equal(waves.peacePause, true, "WaveManager inherits peacePause=true on legacy migration");
+  assert.equal(waves.state, "COUNTDOWN", "WaveManager stays in valid COUNTDOWN state");
+  assert.equal(Number.isNaN(wolf.hp) || Number.isNaN(village.mana), false, "No NaN values after loading legacy save");
+
+  const migratedOptIn = Object.assign({}, legacySave, { godgameMigrated: true, peacePause: false });
+  assert.equal(game.loadProgress(migratedOptIn), true);
+  assert.equal(game.peacePause, false, "Post-migration save respects player opting back into raids");
+
+  wolf._calendarLabel = "Năm 2 · Mùa Hạ";
+  wolf.rememberEvent("Bảo vệ dân làng an toàn", "warm", 0);
+  assert.equal(wolf.wolfMemories[0].calendar, "Năm 2 · Mùa Hạ");
+  const chron = [];
+  SoulSystem.appendChronicleEntry(chron, { wave: 0, calendar: "Năm 2 · Mùa Hạ", icon: "📜", text: "Khởi dựng Đài Thần" });
+  assert.equal(chron[0].calendar, "Năm 2 · Mùa Hạ");
+  assert.equal(uiSrc.includes("Đợt ${m.wave}") || uiSrc.includes("Đợt ${ch.wave}"), false, "ui_hud.js no longer renders Đợt X in Wolf memories or Chronicle");
 });
 
 

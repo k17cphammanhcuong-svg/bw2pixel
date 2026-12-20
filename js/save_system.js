@@ -31,6 +31,11 @@
       ];
       const fallback = {
         bestWave: 0,
+        bestYear: 1,
+        bestPop: 4,
+        bestImpressiveness: 48,
+        wolfSpellsLearned: 0,
+        wolfSpellsCast: 0,
         totalKrakenDefeated: 0,
         totalEnemiesKilled: 0,
         duelsWon: 0,
@@ -65,6 +70,11 @@
           : [];
         return {
           bestWave: Math.max(0, Math.floor(Number(parsed.bestWave) || 0)),
+          bestYear: Math.max(1, Math.floor(Number(parsed.bestYear) || 1)),
+          bestPop: Math.max(4, Math.floor(Number(parsed.bestPop) || 4)),
+          bestImpressiveness: Math.max(48, Math.floor(Number(parsed.bestImpressiveness) || 48)),
+          wolfSpellsLearned: Math.max(0, Math.min(3, Math.floor(Number(parsed.wolfSpellsLearned) || 0))),
+          wolfSpellsCast: Math.max(0, Math.floor(Number(parsed.wolfSpellsCast) || 0)),
           totalKrakenDefeated: Math.max(0, Math.floor(Number(parsed.totalKrakenDefeated) || 0)),
           totalEnemiesKilled: Math.max(0, Math.floor(Number(parsed.totalEnemiesKilled) || 0)),
           duelsWon: Math.max(0, Math.floor(Number(parsed.duelsWon) || 0)),
@@ -121,6 +131,7 @@
 
     openSaveChoiceModal(data) {
       if (!this.saveChoiceModal || !data) return;
+      const { SEASONS } = getShared();
       const growth = Math.round(Math.max(0, Math.min(100, (data.creature && data.creature.growth) || 0)));
       const stageNames = [
         "Ấu Lang",
@@ -141,17 +152,39 @@
           ? Math.max(0, Math.floor(data.village.reservePop))
           : 0;
       const vCount = vVisible + vReserve;
-      const bCount = data.village && Array.isArray(data.village.buildings) ? data.village.buildings.length : 1;
-      const wavesCleared = (data.waves && Number.isFinite(data.waves.wavesCleared)) ? data.waves.wavesCleared : 0;
-      const trialNum = Number.isFinite(data.trialIndex) ? Math.min(this.trials.length, data.trialIndex + 1) : 1;
+      const bList = data.village && Array.isArray(data.village.buildings) ? data.village.buildings : [];
+      const bCount = Math.max(1, bList.length);
+      const seasonCount =
+        data.meta && Number.isFinite(Number(data.meta.seasonCount))
+          ? Math.max(0, Math.floor(Number(data.meta.seasonCount)))
+          : 0;
+      const yearNum = Math.floor(seasonCount / 4) + 1;
+      const sList = Array.isArray(SEASONS) && SEASONS.length ? SEASONS : [{ name: "Xuân" }, { name: "Hạ" }, { name: "Thu" }, { name: "Đông" }];
+      const sIdx = Number.isFinite(Number(data.seasonIndex))
+        ? ((Math.floor(Number(data.seasonIndex)) % sList.length) + sList.length) % sList.length
+        : seasonCount % sList.length;
+      const seasonName = (sList[sIdx] && sList[sIdx].name) || "Xuân";
+      let estImp = Number.isFinite(Number(data.village && data.village.savedImpressiveness))
+        ? Math.max(0, Math.round(Number(data.village.savedImpressiveness)))
+        : 0;
+      if (estImp <= 0) {
+        const bDefs = (global.BW2 && global.BW2.BUILDING_DEFS) || {};
+        estImp = 48 + Math.max(0, Math.floor(Number(data.village && data.village.petitionImpressivenessBonus) || 0));
+        for (const sb of bList) {
+          if (sb && sb.built !== false && bDefs[sb.type]) {
+            const lv = Math.max(1, Math.floor(Number(sb.level) || 1));
+            estImp += Math.round((bDefs[sb.type].impressiveness || 0) * (1 + (lv - 1) * 0.45));
+          }
+        }
+      }
 
-      const diffBadge = data.difficulty === "nightmare" ? " · 🔥 Ác Mộng" : "";
-      if (this.scWolfMeta) this.scWolfMeta.textContent = `${stageNames[stageIdx]} · ${growth}%${diffBadge}`;
+      if (this.scWolfMeta) this.scWolfMeta.textContent = `${stageNames[stageIdx]} · ${growth}%`;
       if (this.scVillageMeta) this.scVillageMeta.textContent = `${vCount} dân · ${bCount} công trình`;
-      if (this.scWaveMeta) this.scWaveMeta.textContent = `Đã vượt ${wavesCleared} đợt · Nhiệm vụ ${trialNum}/${this.trials.length}`;
+      const civTarget = this.scCivMeta || this.scWaveMeta;
+      if (civTarget) civTarget.textContent = `Năm ${yearNum} · Mùa ${seasonName} · Uy Danh ${estImp}★`;
       if (this.scSavedAtMeta) this.scSavedAtMeta.textContent = this.formatSavedAt(data.savedAt);
 
-      this.setNewGameDifficulty(this.selectedNewDifficulty || "normal");
+      this.selectedNewDifficulty = "normal";
       if (this.saveChoiceNewConfirm) this.saveChoiceNewConfirm.classList.add("hidden");
       if (this.saveChoiceActions) this.saveChoiceActions.classList.remove("hidden");
       this.saveChoiceModal.classList.remove("hidden");
@@ -364,8 +397,9 @@
             lastMoralEventId: this.lastMoralEventId || null,
             seenDilemmas: Array.isArray(this.seenDilemmas) ? this.seenDilemmas.slice(0, 32) : [],
           },
-          difficulty: this.difficulty || "normal",
-          peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare"),
+          difficulty: "normal",
+          godgameMigrated: true,
+          peacePause: Boolean(this.peacePause),
           seasonIndex: Math.max(0, Math.floor(this.seasonIndex || 0)) % SEASONS.length,
           seasonTimer: Number((Number.isFinite(this.seasonTimer) ? this.seasonTimer : SEASON_DURATION).toFixed(1)),
           claimedImpressMilestones: Array.isArray(this.claimedImpressMilestones)
@@ -377,6 +411,12 @@
           worldW: WORLD_W,
           worldH: WORLD_H,
         };
+        if (this.village && typeof this.village.getImpressiveness === "function") {
+          payload.village.savedImpressiveness = Math.round(this.village.getImpressiveness());
+        }
+        if (typeof this.syncGodgameRecords === "function") {
+          this.syncGodgameRecords();
+        }
         window.localStorage.setItem("bw2_dao_than_thoai_save_v1", JSON.stringify(payload));
         this._hasSessionProgress = true;
         this.lastSavedAt = now;
@@ -1038,9 +1078,23 @@
             this.miracleCooldowns.titan = Math.max(0, Number(data.meta.miracleCooldowns.titan) || 0);
           }
         }
-        this.difficulty = data.difficulty === "nightmare" ? "nightmare" : "normal";
-        this.peacePause =
-          this.difficulty !== "nightmare" && (data.peacePause !== undefined ? Boolean(data.peacePause) : true);
+        const wasMigrated = Boolean(data.godgameMigrated);
+        this.difficulty = "normal";
+        this.peacePause = wasMigrated
+          ? data.peacePause !== undefined
+            ? Boolean(data.peacePause)
+            : true
+          : true;
+        if (this.waves) {
+          this.waves.difficulty = "normal";
+          this.waves.peacePause = this.peacePause;
+          if (!wasMigrated && this.waves.state !== "ACTIVE") {
+            this.waves.state = "COUNTDOWN";
+            this.waves.activeBeach = null;
+            this.waves.warningTimer = 0;
+            this.waves.countdown = 50;
+          }
+        }
         this.seasonIndex = Number.isFinite(data.seasonIndex)
           ? ((Math.floor(data.seasonIndex) % SEASONS.length) + SEASONS.length) % SEASONS.length
           : 0;
@@ -1048,7 +1102,12 @@
           ? Math.max(1, Math.min(SEASON_DURATION, Number(data.seasonTimer)))
           : SEASON_DURATION;
         if (this.village) this.village.seasonId = this.getCurrentSeason().id;
-        if (this.creature) this.creature._seasonId = this.getCurrentSeason().id;
+        if (this.creature) {
+          this.creature._seasonId = this.getCurrentSeason().id;
+          if (typeof this.getCalendarStamp === "function") {
+            this.creature._calendarLabel = this.getCalendarStamp().label;
+          }
+        }
         // Đồng bộ lại MaxMana & chỉ số chiến đấu sau khi đã khôi phục đủ Bộ Tộc, Mùa, Thiên Thời, Kết Cục & Di Tích Đảo
         if (this.village && typeof this.village.recalculateMaxMana === "function") {
           this.village.recalculateMaxMana(c);
@@ -1093,10 +1152,13 @@
         if (loadedArch && loadedArch.id && loadedArch.id !== "origin") {
           this.recordArchetypeUnlocked(loadedArch.id);
         }
-        if (this.waves && this.waves.wavesCleared > 0) {
-          this.recordBestWave(this.waves.wavesCleared);
+        if (typeof this.syncGodgameRecords === "function") {
+          this.syncGodgameRecords();
         }
         this.syncSaveTimeMeta();
+        if (!wasMigrated) {
+          c.pushLog("🕊 Đã chuyển đổi bản lưu cũ sang chế độ Đảo Thần Thoại Bình Yên (bạn có thể bật lại Thử Thách Đột Kích bất cứ lúc nào).");
+        }
         c.pushLog(`💾 Đã khôi phục Đảo Thần Thoại (${this.village.buildings.length} công trình · ${this.getTotalPop()} dân).`);
         return true;
       } catch (err) {
@@ -1312,7 +1374,10 @@
       this.seasonIndex = 0;
       this.seasonTimer = SEASON_DURATION;
       if (this.village) this.village.seasonId = "spring";
-      if (this.creature) this.creature._seasonId = "spring";
+      if (this.creature) {
+        this.creature._seasonId = "spring";
+        this.creature._calendarLabel = "Năm 1 · Mùa Xuân";
+      }
       this._seasonParticles = this.createSeasonParticles();
       this.weather = {
         kind: "sunny",
@@ -1348,7 +1413,6 @@
       this.bountiesCompleted = 0;
       this._firstArtifactGuaranteed = false;
       this.spellLockContinuous = false;
-      if (this.combatTacticsBar) this.combatTacticsBar.classList.add("hidden");
 
       if (this.btnTimeCycle && this._setSettingsBtnLabel) {
         this._setSettingsBtnLabel(this.btnTimeCycle, "☀ Tự động");

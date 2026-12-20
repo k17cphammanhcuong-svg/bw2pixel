@@ -600,26 +600,18 @@
     },
 
     syncDifficultyUI() {
-      const isNightmare = this.difficulty === "nightmare";
-      if (isNightmare && this.peacePause) {
-        this.peacePause = false;
-      }
+      this.difficulty = "normal";
       if (this.waves) {
-        this.waves.difficulty = isNightmare ? "nightmare" : "normal";
-        this.waves.peacePause = !isNightmare && Boolean(this.peacePause);
-      }
-      if (this.settingsDifficultyBadge) {
-        this.settingsDifficultyBadge.textContent = isNightmare ? "🔥 Ác Mộng (+35%)" : "🌿 Chuẩn";
-        this.settingsDifficultyBadge.classList.toggle("is-nightmare", isNightmare);
+        this.waves.difficulty = "normal";
+        this.waves.peacePause = Boolean(this.peacePause);
       }
       this.syncPeacePauseUI();
     },
 
     syncPeacePauseUI() {
       if (!this.btnPeacePause) return;
-      const isNightmare = this.difficulty === "nightmare";
-      const active = !isNightmare && Boolean(this.peacePause);
-      this.btnPeacePause.classList.toggle("hidden", isNightmare);
+      const active = Boolean(this.peacePause);
+      this.btnPeacePause.classList.remove("hidden");
       this.btnPeacePause.classList.toggle("is-active", active);
       this.btnPeacePause.setAttribute("aria-pressed", active ? "true" : "false");
       const sm = this.btnPeacePause.querySelector("small");
@@ -711,29 +703,7 @@
         }
       }
 
-      // 2. Dân Quân (#militiaStepper)
-      const maxM = this.getMaxMilitia();
-      if (this.cntMilitia) {
-        const aliveM = this.militia ? this.militia.length : 0;
-        this.cntMilitia.textContent = `${aliveM}/${maxM}`;
-      }
-      if (this.militiaStepper) {
-        this.militiaStepper.classList.toggle("is-locked", maxM <= 0);
-        const alignTag =
-          this.creature.alignment >= 20
-            ? "Khiên Quang Minh (-35% ST nhận, hồi máu gần Đền/Tháp)"
-            : this.creature.alignment <= -20
-              ? "Tiên Phong Cuồng Nộ (+40% ATK, +24% tốc độ)"
-              : "Cân bằng (Tuần tra Đền/Tháp & chặn Hải Quái)";
-        this.militiaStepper.title =
-          maxM > 0
-            ? `Dân Quân Làng: ${this.militia.length}/${maxM} (Mục tiêu: ${this.militiaDesired}) · ${alignTag}`
-            : `Dân Quân mở khóa khi tổng dân > 20 (mỗi 2 dân hậu phương = 1 Lính Gác, tối đa 6)`;
-      }
-      if (this.btnMilitiaMinus) this.btnMilitiaMinus.disabled = this.militiaDesired <= 0;
-      if (this.btnMilitiaPlus) this.btnMilitiaPlus.disabled = maxM <= 0 || this.militiaDesired >= maxM;
-
-      // 3. Đại Lễ Kì Tích Đền Thờ (Spec 1: mở khóa bằng Uy Danh ★ 180 / 380 / 650)
+      // 2. Đại Lễ Kì Tích Đền Thờ (Spec 1: mở khóa bằng Uy Danh ★ 180 / 380 / 650)
       const curImp = this.village ? this.village.getImpressiveness() : 0;
       const syncMiracleBtn = (btn, metaEl, reqImp, cost, cdKey, baseMeta) => {
         if (!btn) return;
@@ -759,26 +729,7 @@
         this.creature && this.creature.titanTimer > 0 ? `🔥 ${Math.ceil(this.creature.titanTimer)}s` : "115M"
       );
 
-      // 3b. Rèn Quân Đảo (ngốn Gỗ/Đá/Lúa cuối game -> +15% HP & ST Dân Quân + Tháp Canh mỗi cấp, tối đa Lv.12)
-      if (this.btnMilitaryTech && this.village && typeof this.village.getMilitaryTechCost === "function") {
-        const techLv = Math.max(0, Math.floor(this.village.militaryTechLv || 0));
-        const maxTechLv = this.village.getMaxMilitaryTechLevel ? this.village.getMaxMilitaryTechLevel() : 12;
-        const isMaxed = techLv >= maxTechLv;
-        const tc = this.village.getMilitaryTechCost();
-        const canBuy = !isMaxed && this.village.canAffordMilitaryTech();
-        this.btnMilitaryTech.classList.toggle("is-dim", isMaxed || !canBuy);
-        if (this.militaryTechMeta) {
-          this.militaryTechMeta.textContent = isMaxed
-            ? "Lv." + techLv + " (MAX)"
-            : `Lv.${techLv} · ${tc.wood}G·${tc.stone}Đ·${tc.grain}L`;
-        }
-        const curPct = techLv * 15;
-        this.btnMilitaryTech.title = isMaxed
-          ? `Rèn Quân Đảo đã đạt cấp tối đa Lv.${techLv} (+${curPct}% HP & ST Dân Quân + Tháp Canh)`
-          : `Rèn Quân Đảo (hiện Lv.${techLv}/${maxTechLv} · +${curPct}% HP & ST Dân Quân + Tháp Canh) · Cấp tiếp: ${tc.wood} Gỗ · ${tc.stone} Đá · ${tc.grain} Lúa (+15% vĩnh viễn)`;
-      }
-
-      // 4. Banner Thỉnh Cầu Dân Làng
+      // 3. Banner Thỉnh Cầu Dân Làng
       if (this.petitionBanner) {
         const pet = this.activePetition;
         const show = Boolean(pet && !this.hudHidden && this.sessionState === "PLAYING" && !this.isCombatPopupBlocked());
@@ -852,57 +803,6 @@
         this.hudPulseLabel.style.color = ps.color;
         this.hudPulseLabel.title = ps.hint || `Nhịp tim dân làng: ${ps.label}`;
       }
-
-      // 5. Thanh Chiến Thuật Giao Tranh (Cảnh báo Ngắt Chiêu Boss 1 chạm · Nhắc Combo gọn · Nghỉ Hồi Phục 20s)
-      if (this.combatTacticsBar && this.combatTacticsText) {
-        const canShow = !this.hudHidden && this.sessionState === "PLAYING";
-        const boss = this.waves ? this.waves.getActiveBoss() : null;
-        const bossChanneling = Boolean(boss && boss.bossCastState);
-        const inWave = Boolean(this.waves && (this.waves.state === "ACTIVE" || this.waves.getAliveEnemies().length > 0));
-        const inSafe = !inWave && (this.postWaveSafeTimer || 0) > 0;
-        const modalOpen = Boolean(
-          (this.activeMoralEvent && this.moralEventModal && !this.moralEventModal.classList.contains("hidden")) ||
-            (this.activePetition && this.petitionBanner && !this.petitionBanner.classList.contains("hidden"))
-        );
-        const compact = this.isCompactMobileHud();
-
-        if (!canShow || (!bossChanneling && !inWave && !inSafe) || (!bossChanneling && modalOpen)) {
-          this.combatTacticsBar.classList.add("hidden");
-          this.combatTacticsBar.classList.remove("is-boss-interrupt", "is-safe-window");
-        } else {
-          this.combatTacticsBar.classList.remove("hidden");
-          this.combatTacticsBar.classList.toggle("is-boss-interrupt", bossChanneling);
-          this.combatTacticsBar.classList.toggle("is-safe-window", !bossChanneling && inSafe);
-          if (bossChanneling) {
-            this.combatTacticsText.textContent = compact
-              ? `⚡ BOSS TỤ LỰC (${boss.bossCastTimer.toFixed(1)}s) · CHẠM CHỌN SÉT NGẮT CHIÊU!`
-              : `⚡ BOSS TỤ LỰC (${boss.bossCastTimer.toFixed(1)}s) — CHẠM ĐỂ CHỌN SÉT NGẮT CHIÊU (+18M)!`;
-          } else if (inWave) {
-            const modShort =
-              this.waves && this.waves.activeModifier && this.waves.activeModifier.short
-                ? this.waves.activeModifier.short
-                : "";
-            if (modShort) {
-              this.combatTacticsText.textContent = compact
-                ? `${modShort} · ☁+⚡ +30% · 🛡 Hào Quang`
-                : `${modShort} · ✦ ☁+⚡ Bão Sét (+30%) · 🛡 Hào Quang (+20% tốc)`;
-            } else {
-              this.combatTacticsText.textContent = compact
-                ? "☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh"
-                : "✦ Combo: ☁+⚡ Bão Sét · ☁+☄ Hơi Nóng · 🛡+🌟 Thánh Vệ · Ném Yêu Tinh xuống biển +12M";
-            }
-          } else {
-            this.combatTacticsText.textContent = compact
-              ? `🕊 Hồi phục an toàn (${Math.ceil(this.postWaveSafeTimer)}s)`
-              : `🕊 Thời gian hồi phục an toàn (${Math.ceil(this.postWaveSafeTimer)}s): Xây dựng, Thỉnh Ý & Dạy Phép`;
-          }
-          const activeCh =
-            this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
-          if (activeCh && !bossChanneling) {
-            this.combatTacticsText.textContent += ` · ${activeCh.short} (${this.waves.challengeWavesLeft}đ)`;
-          }
-        }
-      }
     },
 
     syncHUD() {
@@ -922,7 +822,7 @@
       if (this.hudGrowthFill) this.hudGrowthFill.style.width = `${Math.min(100, c.growth)}%`;
       if (this.hudGrowthText) this.hudGrowthText.textContent = `${Math.floor(c.growth)}%`;
       if (this.hudGrowthBox) {
-        this.hudGrowthBox.title = `Thanh Trưởng Thành: Mức ${stage.level}/10 · ${stage.name} (${c.growth.toFixed(1)}%) · 100% mở khóa Nâng Cấp Cự Thú`;
+        this.hudGrowthBox.title = `Thanh Trưởng Thành: Mức ${stage.level}/10 · ${stage.name} (${c.growth.toFixed(1)}%)`;
       }
 
       const visiblePop = this.getVisiblePop();
@@ -965,10 +865,6 @@
       if (this.chipMana && typeof this.village.getMaxManaBreakdown === "function") {
         const mb = this.village.getMaxManaBreakdown(c);
         this.chipMana.title = `Đức Tin (${Math.floor(this.village.mana)}/${mb.total}, trần tối đa 600) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus}`;
-      }
-      if (this.statDiamondEl && c.equipment) {
-        const diaVal = Math.floor(c.equipment.essence || 0);
-        this.statDiamondEl.textContent = this.formatCompactStat(diaVal);
       }
       const curImpVal = this.village.getImpressiveness();
       if (this.tagPop) {
@@ -1189,21 +1085,6 @@
         const mtTitle = `Thiên Thạch (${this.village.getSpellCost("meteor")}M · Hồi 10s): ~${estMeteor} ST + 14% MaxHP diện rộng (7% lên Boss) & Ngắt Chiêu Boss [Phím 4 · Thần Lực ×${spPower.toFixed(2)}]`;
         if (this.btnSpellMeteor.title !== mtTitle) this.btnSpellMeteor.title = mtTitle;
       }
-      if (this.btnCallWave) {
-        const isActive = this.waves.state === "ACTIVE";
-        const earlyBase = this.waves.state === "COUNTDOWN" && this.waves.countdown > 15 ? 12 : 6;
-        const earlyDia = this.waves.difficulty === "nightmare" ? Math.round(earlyBase * 1.25) : earlyBase;
-        this.btnCallWave.classList.toggle("is-dim", isActive);
-        const waveHtml = isActive
-          ? `⚔ Đợt ${this.waves.waveNumber} <small>(${this.waves.enemies.length} quái)</small>`
-          : this.waves.state === "WARNING"
-          ? `⚠ Đổ bộ ngay!`
-          : `⚔ Gọi Đợt ${this.waves.waveNumber + 1} <small>(+${earlyDia}💎)</small>`;
-        if (this._lastWaveBtnHtml !== waveHtml) {
-          this._lastWaveBtnHtml = waveHtml;
-          this.btnCallWave.innerHTML = waveHtml;
-        }
-      }
       this.syncPeacePauseUI();
 
       // Đồng bộ Bảng Tâm Trí Sói (Creature Mind Panel)
@@ -1360,18 +1241,31 @@
         this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label}${seaStr}${boonStr}${echoStr}${endStr}`;
         this.mindPulseBadge.style.color = ps.color;
       }
+      const formatHistoryStamp = (entry) => {
+        if (entry && typeof entry.calendar === "string" && entry.calendar.trim()) {
+          return entry.calendar.trim();
+        }
+        const w = entry && Number.isFinite(Number(entry.wave)) ? Math.max(0, Math.floor(Number(entry.wave))) : 0;
+        if (w > 0) {
+          const seasons = ["Xuân", "Hạ", "Thu", "Đông"];
+          const yr = Math.max(1, Math.ceil(w / 4));
+          const sn = seasons[(w - 1) % 4];
+          return `Năm ${yr} · Mùa ${sn}`;
+        }
+        return "";
+      };
       if (this.mindMemoryList) {
         const mems = Array.isArray(c.wolfMemories) ? c.wolfMemories : [];
-        const sig = mems.map((m) => `${m.wave}:${m.text}`).join("|");
+        const sig = mems.map((m) => `${formatHistoryStamp(m)}:${m.text}`).join("|");
         if (this._lastMemorySig !== sig) {
           this._lastMemorySig = sig;
           this.mindMemoryList.innerHTML =
             mems.length > 0
               ? mems
-                  .map(
-                    (m) =>
-                      `<li class="mem-tone-${m.tone || "pragmatic"}">${m.wave > 0 ? `<span class="mem-wave">Đợt ${m.wave}</span> · ` : ""}${m.text}</li>`
-                  )
+                  .map((m) => {
+                    const stamp = formatHistoryStamp(m);
+                    return `<li class="mem-tone-${m.tone || "pragmatic"}">${stamp ? `<span class="mem-wave">${stamp}</span> · ` : ""}${m.text}</li>`;
+                  })
                   .join("")
               : `<li class="mem-empty">Sói đang lặng lẽ ghi nhớ những lựa chọn đầu tiên của Ngài...</li>`;
         }
@@ -1394,16 +1288,16 @@
       const chronListEl = this.mindChronicleList || document.getElementById("mindChronicleList");
       if (chronListEl) {
         const recentChron = Array.isArray(this.chronicle) ? this.chronicle.slice(-4).reverse() : [];
-        const chronSig = recentChron.map((ch) => `${ch.wave}:${ch.text}`).join("|");
+        const chronSig = recentChron.map((ch) => `${formatHistoryStamp(ch)}:${ch.text}`).join("|");
         if (this._lastChronSig !== chronSig) {
           this._lastChronSig = chronSig;
           chronListEl.innerHTML =
             recentChron.length > 0
               ? recentChron
-                  .map(
-                    (ch) =>
-                      `<li>${ch.wave > 0 ? `<span class="mem-wave">Đợt ${ch.wave}</span> · ` : ""}${ch.icon || "📜"} ${ch.text}</li>`
-                  )
+                  .map((ch) => {
+                    const stamp = formatHistoryStamp(ch);
+                    return `<li>${stamp ? `<span class="mem-wave">${stamp}</span> · ` : ""}${ch.icon || "📜"} ${ch.text}</li>`;
+                  })
                   .join("")
               : `<li class="mem-empty">Hòn đảo đang chờ dấu ấn nhân quả đầu tiên của Ngài...</li>`;
         }
@@ -1565,9 +1459,6 @@
         }
       }
 
-      if (this.equipBadgeCount && c.equipment) {
-        this.equipBadgeCount.textContent = String(c.equipment.inventory.length);
-      }
       if (rainPct >= 100 || lightPct >= 100 || shieldPct >= 100) {
         this.recordTrialProgress("spell_master", 1);
       }
@@ -1578,84 +1469,19 @@
         this.recordTrialProgress("equip_item", 1);
       }
       this.syncDifficultyUI();
-      if (this.btnWolfSkillE && typeof c.getQuakeRoarMeta === "function") {
-        const metaE = c.getQuakeRoarMeta();
-        const cdE = Math.ceil(c.quakeRoarCooldown || 0);
-        const readyE = metaE.unlocked && cdE <= 0 && !c.isStunned();
-        this.btnWolfSkillE.classList.toggle("is-ready", readyE);
-        this.btnWolfSkillE.classList.toggle("is-dim", !readyE);
-        this.btnWolfSkillE.classList.toggle("is-locked", !metaE.unlocked);
-        this.btnWolfSkillE.title = metaE.unlocked
-          ? `${metaE.icon} ${metaE.name}: ${metaE.desc} [Phím E · Hồi 14s]`
-          : "🔒 Gầm Địa Chấn mở khóa ở Mức 5 [Phím E]";
-        const eHtml = !metaE.unlocked
-          ? '<span class="lbl-full">🔒 Lv5</span><span class="lbl-short">🔒5</span>'
-          : cdE > 0
-            ? `<span class="lbl-full">🌊 ${cdE}s</span><span class="lbl-short">🌊${cdE}</span>`
-            : '<span class="lbl-full">🌊 E</span><span class="lbl-short">🌊E</span>';
-        if (this._lastSkillEHtml !== eHtml) {
-          this._lastSkillEHtml = eHtml;
-          this.btnWolfSkillE.innerHTML = eHtml;
-        }
-      }
-      if (this.btnWolfSkillT && typeof c.getAegisCoatMeta === "function") {
-        const metaT = c.getAegisCoatMeta();
-        const cdT = Math.ceil(c.aegisCoatCooldown || 0);
-        const readyT = metaT.unlocked && cdT <= 0 && !c.isStunned();
-        this.btnWolfSkillT.classList.toggle("is-ready", readyT);
-        this.btnWolfSkillT.classList.toggle("is-dim", !readyT);
-        this.btnWolfSkillT.classList.toggle("is-locked", !metaT.unlocked);
-        this.btnWolfSkillT.title = metaT.unlocked
-          ? `${metaT.icon} ${metaT.name}: ${metaT.desc} [Phím T · Hồi 18s]`
-          : "🔒 Khiên Nguyên Tố mở khóa ở Mức 8 [Phím T]";
-        const tHtml = !metaT.unlocked
-          ? '<span class="lbl-full">🔒 Lv8</span><span class="lbl-short">🔒8</span>'
-          : cdT > 0
-            ? `<span class="lbl-full">🛡 ${cdT}s</span><span class="lbl-short">🛡${cdT}</span>`
-            : '<span class="lbl-full">🛡 T</span><span class="lbl-short">🛡T</span>';
-        if (this._lastSkillTHtml !== tHtml) {
-          this._lastSkillTHtml = tHtml;
-          this.btnWolfSkillT.innerHTML = tHtml;
-        }
-      }
-      if (this.btnWolfLv7Skill && typeof c.getLv7SkillMeta === "function") {
-        const meta = c.getLv7SkillMeta();
-        const cd = Math.ceil(c.lv7SkillCooldown || 0);
-        const ready = meta.unlocked && cd <= 0 && !c.isStunned();
-        this.btnWolfLv7Skill.classList.toggle("is-ready", ready);
-        this.btnWolfLv7Skill.classList.toggle("is-dim", !ready);
-        this.btnWolfLv7Skill.classList.toggle("is-locked", !meta.unlocked);
-        this.btnWolfLv7Skill.classList.toggle("is-evil", meta.unlocked && meta.mode === "evil");
-        this.btnWolfLv7Skill.title = meta.unlocked
-          ? `${meta.icon} ${meta.name}: ${meta.desc} [Phím Q]`
-          : `🔒 Mở khóa kỹ năng chủ động khi Sói đạt Mức 7 (2 Chân) [Phím Q]`;
-        const lv7Html = !meta.unlocked
-          ? '<span class="lbl-full">🔒 Kỹ năng Lv7</span><span class="lbl-short">🔒 Lv7</span>'
-          : cd > 0
-            ? `<span class="lbl-full">${meta.icon} ${meta.shortName} <small>${cd}s</small></span><span class="lbl-short">${meta.icon} ${cd}s</span>`
-            : `<span class="lbl-full">${meta.icon} ${meta.shortName}!</span><span class="lbl-short">${meta.icon} Q!</span>`;
-        if (this._lastLv7SkillHtml !== lv7Html) {
-          this._lastLv7SkillHtml = lv7Html;
-          this.btnWolfLv7Skill.innerHTML = lv7Html;
-        }
-      }
-      if (this.btnWolfUlt) {
+      if (this.btnMindWolfUlt) {
         const ultPct = Math.floor(c.ultCharge || 0);
         const ready = ultPct >= 100;
         const ultIcon = (arch && arch.icon) || "🌟";
         const ultLabel = (arch && arch.ultName) || "Tuyệt Kỹ";
-        const shortReady = c.isEvil() ? "NỘ" : "LINH HỒN";
-        this.btnWolfUlt.classList.toggle("is-ready", ready);
-        this.btnWolfUlt.classList.toggle("is-dim", !ready);
+        this.btnMindWolfUlt.classList.toggle("is-ready", ready);
+        this.btnMindWolfUlt.classList.toggle("is-dim", !ready);
         if (arch) {
-          this.btnWolfUlt.title = `${arch.icon} ${arch.ultName} (${arch.name}): ${arch.ultShort} [Phím R]`;
+          this.btnMindWolfUlt.title = `${arch.icon} ${arch.ultName} (${arch.name}): ${arch.ultShort} [Phím R · tự kích hoạt khi cảm xúc/giao tranh cao]`;
         }
-        const ultHtml = ready
-          ? `<span class="lbl-full">${ultIcon} ${ultLabel.toUpperCase()}!</span><span class="lbl-short">${ultIcon} ${shortReady}!</span>`
-          : `<span class="lbl-full">${ultIcon} Tuyệt Kỹ <small>(${ultPct}%)</small></span><span class="lbl-short">${ultIcon} ${ultPct}%</span>`;
-        if (this._lastUltBtnHtml !== ultHtml) {
-          this._lastUltBtnHtml = ultHtml;
-          this.btnWolfUlt.innerHTML = ultHtml;
+        const ultTxt = ready ? `${ultIcon} ${ultLabel}!` : `${ultIcon} Tuyệt Kỹ (${ultPct}%)`;
+        if (this.btnMindWolfUlt.textContent !== ultTxt) {
+          this.btnMindWolfUlt.textContent = ultTxt;
         }
       }
       this.syncBlessingsUI();
@@ -1692,330 +1518,23 @@
               : `${pct}%`;
         }
       }
-      if (this.upgradeTabBadge) {
-        const up = c.apexUpgrades || {};
-        const hasCapstone = ["hp", "atk", "speed", "magic", "defense"].some((k) => (up[k] || 0) >= 8);
-        const waveNum = this.waves ? this.waves.waveNumber || 0 : 0;
-        const unlocked = hasCapstone || waveNum >= 11 || (typeof c.isApexUnlocked === "function" && c.isApexUnlocked());
-        this.upgradeTabBadge.textContent = unlocked ? "★" : "🔒";
-        this.upgradeTabBadge.classList.toggle("is-unlocked", unlocked);
-      }
       this.syncExpansionHUD();
       this.syncQuestUI();
       this.syncGuideUI();
-      if (this.activeMindTab === "equip") {
-        this.syncEquipmentUI();
-      } else if (this.activeMindTab === "upgrade") {
-        this.syncUpgradeUI();
-      }
     },
 
-    setMindTab(tab) {
-      this.activeMindTab = tab === "equip" ? "equip" : tab === "upgrade" ? "upgrade" : "mind";
-      if (this.btnTabMind) {
-        this.btnTabMind.classList.toggle("is-active", this.activeMindTab === "mind");
-        this.btnTabMind.setAttribute("aria-selected", this.activeMindTab === "mind" ? "true" : "false");
-      }
-      if (this.btnTabEquip) {
-        this.btnTabEquip.classList.toggle("is-active", this.activeMindTab === "equip");
-        this.btnTabEquip.setAttribute("aria-selected", this.activeMindTab === "equip" ? "true" : "false");
-      }
-      if (this.btnTabUpgrade) {
-        this.btnTabUpgrade.classList.toggle("is-active", this.activeMindTab === "upgrade");
-        this.btnTabUpgrade.setAttribute("aria-selected", this.activeMindTab === "upgrade" ? "true" : "false");
-      }
-      if (this.mindTabMind) this.mindTabMind.classList.toggle("hidden", this.activeMindTab !== "mind");
-      if (this.mindTabEquip) this.mindTabEquip.classList.toggle("hidden", this.activeMindTab !== "equip");
-      if (this.mindTabUpgrade) this.mindTabUpgrade.classList.toggle("hidden", this.activeMindTab !== "upgrade");
-      if (this.mindPanel) this.mindPanel.classList.toggle("is-equip-wide", this.activeMindTab === "equip");
+    setMindTab() {
+      this.activeMindTab = "mind";
+      if (this.mindTabMind) this.mindTabMind.classList.remove("hidden");
+      if (this.mindPanel) this.mindPanel.classList.remove("is-equip-wide");
       this.syncDrawerButtons();
-      if (this.activeMindTab === "equip") {
-        this._lastInvSig = null;
-        this.syncEquipmentUI();
-      } else if (this.activeMindTab === "upgrade") {
-        this.syncUpgradeUI();
-      }
     },
 
-    /** Hiện dòng cảnh báo ngắn ngay trong bảng Nâng Cấp Sói (tự ẩn sau 2s) */
-    showApexNotice(msg) {
-      if (!this.apexUnlockedBox || !msg) return;
-      let el = this.apexUnlockedBox.querySelector(".apex-inline-warn");
-      if (!el) {
-        el = document.createElement("div");
-        el.className = "apex-inline-warn";
-        el.setAttribute("role", "alert");
-        el.style.cssText =
-          "margin:6px 0 8px;padding:6px 10px;border-radius:6px;background:rgba(165,36,24,0.28);border:1px solid rgba(255,124,97,0.55);color:#ffd2c7;font-size:12px;font-weight:600;text-align:center;";
-        if (this.apexUpgradeList && this.apexUpgradeList.parentNode === this.apexUnlockedBox) {
-          this.apexUnlockedBox.insertBefore(el, this.apexUpgradeList);
-        } else {
-          this.apexUnlockedBox.appendChild(el);
-        }
-      }
-      el.textContent = `⚠ ${msg}`;
-      el.classList.remove("hidden");
-      if (this._apexWarnTimer) clearTimeout(this._apexWarnTimer);
-      this._apexWarnTimer = setTimeout(() => {
-        if (el) el.classList.add("hidden");
-      }, 2000);
-    },
+    showApexNotice() {},
 
-    /** Đồng bộ Tab Đột Phá Đã Thức Tỉnh (tự động ở Mức 7 & Mức 10) & Lò Rèn Vô Hạn (Đợt 11+) */
-    syncUpgradeUI() {
-      const c = this.creature;
-      if (!c) return;
-      if (this.apexLockedBox) this.apexLockedBox.classList.add("hidden");
-      if (this.apexUnlockedBox) this.apexUnlockedBox.classList.remove("hidden");
+    syncUpgradeUI() {},
 
-      const curDiamond = Math.floor((c.equipment && c.equipment.essence) || 0);
-      if (this.apexDiamondVal) this.apexDiamondVal.textContent = String(curDiamond);
-
-      // Lò Rèn Vô Hạn (mở khóa từ Đợt 11+)
-      const waveNum = this.waves ? this.waves.waveNumber || 0 : 0;
-      const endlessUnlocked = waveNum >= 11;
-      if (this.apexEndlessBox) {
-        this.apexEndlessBox.classList.toggle("hidden", !endlessUnlocked);
-        if (endlessUnlocked && typeof c.getEndlessUpgradeCost === "function") {
-          const armorCost = c.getEndlessUpgradeCost("armor");
-          const mightCost = c.getEndlessUpgradeCost("might");
-          if (this.btnEndlessArmor && armorCost) {
-            this.btnEndlessArmor.textContent = `🛡 Rèn Giáp Vô Hạn (Lv.${armorCost.level} · ${armorCost.diamond}💎)`;
-            this.btnEndlessArmor.classList.toggle("is-dim", curDiamond < armorCost.diamond);
-          }
-          if (this.btnEndlessMight && mightCost) {
-            const apexShred = typeof c.getApexBonuses === "function" ? c.getApexBonuses().endlessHpShredPct || 0 : 0;
-            this.btnEndlessMight.textContent = `⚔ Rèn Lực Vô Hạn (Lv.${mightCost.level} · ${mightCost.diamond}💎)`;
-            this.btnEndlessMight.title = `+4.5% ATK mũ, +3% ST phép & +0.18% MaxHP/cấp (tối đa 4.5% · hiện +${apexShred}% MaxHP)`;
-            this.btnEndlessMight.classList.toggle("is-dim", curDiamond < mightCost.diamond);
-          }
-        }
-      }
-
-      if (!this.apexUpgradeList) return;
-      const defs = typeof c.getApexUpgradeDefs === "function" ? c.getApexUpgradeDefs() : {};
-      const up = c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
-      const order = ["hp", "atk", "speed", "magic", "defense"];
-      const awakenedKeys = order.filter((key) => defs[key] && Math.floor(Number(up[key]) || 0) >= 8);
-      const stageLv = typeof c.getStageLevel === "function" ? c.getStageLevel() : 1;
-
-      const sig = `cap:${awakenedKeys.join(",")}|lv:${stageLv}|end:${endlessUnlocked ? 1 : 0}`;
-      if (this._lastApexSig === sig) return;
-      this._lastApexSig = sig;
-
-      if (awakenedKeys.length === 0) {
-        this.apexUpgradeList.innerHTML =
-          '<div class="apex-card"><p class="apex-intro">Đạt Mức 7 &amp; Mức 10 để Sói tự thức tỉnh Đột Phá ngẫu nhiên.</p></div>';
-        return;
-      }
-
-      const cardsHtml = awakenedKeys
-        .map((key) => {
-          const def = defs[key];
-          return `
-            <div class="apex-card">
-              <div class="apex-card-head">
-                <span class="apex-card-name">${def.icon} ${def.capstoneTitle}</span>
-                <span class="apex-card-lv">★ Đã Thức Tỉnh</span>
-              </div>
-              <div class="apex-card-capstone is-unlocked">
-                ${def.name}: ${def.capstoneDesc}
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-      const nextHint =
-        awakenedKeys.length < 2
-          ? '<p class="apex-intro">Đạt Mức 10 để Sói tự thức tỉnh thêm 1 Đột Phá ngẫu nhiên.</p>'
-          : "";
-      this.apexUpgradeList.innerHTML = cardsHtml + nextHint;
-    },
-
-    syncEquipmentUI() {
-      const { EQUIP_SLOTS, RARITIES, ELEMENTS, SET_DEFS } = global.BW2;
-      const eqMgr = this.creature && this.creature.equipment;
-      if (!eqMgr) return;
-      const evil = this.creature.isEvil();
-
-      if (this.equipBadgeCount) this.equipBadgeCount.textContent = String(eqMgr.inventory.length);
-      if (this.equipEssenceText) this.equipEssenceText.textContent = String(eqMgr.essence);
-      if (this.equipInvCount) this.equipInvCount.textContent = `${eqMgr.inventory.length}/${eqMgr.maxInventory}`;
-      if (this.btnAutoSalvage) {
-        const tier = eqMgr.autoSalvageTier || "off";
-        const tierTextMap = {
-          off: "Tự Rã: Tắt",
-          common: "Tự Rã: Thường",
-          rare: "Tự Rã: ≤ Hiếm",
-          epic: "Tự Rã: ≤ Sử Thi",
-        };
-        this.btnAutoSalvage.textContent = tierTextMap[tier] || tierTextMap.off;
-        this.btnAutoSalvage.classList.toggle("is-active", tier !== "off");
-      }
-
-      if (this.equipSlotsGrid) {
-        const cards = this.equipSlotsGrid.querySelectorAll("[data-slot]");
-        cards.forEach((card) => {
-          const slot = card.dataset.slot;
-          const item = eqMgr.equipped[slot];
-          const nameEl = card.querySelector(".eq-slot-name");
-          card.classList.toggle("is-selected", Boolean(item && item.uid === eqMgr.selectedItemId));
-          if (item) {
-            const r = RARITIES[item.rarity] || RARITIES.common;
-            card.style.borderColor = r.border;
-            if (nameEl) {
-              nameEl.textContent = (item.locked ? "🔒 " : "") + eqMgr.getItemDisplayName(item, evil);
-              nameEl.style.color = r.color;
-            }
-          } else {
-            card.style.borderColor = "#39515a";
-            if (nameEl) {
-              nameEl.textContent = "Trống";
-              nameEl.style.color = "#8ba4ad";
-            }
-          }
-        });
-      }
-
-      if (this.equipSetSummary) {
-        const st = this.creature.equipStats || {};
-        const lines = [];
-        for (const setId of Object.keys(SET_DEFS)) {
-          const cnt = (st.setCounts && st.setCounts[setId]) || 0;
-          if (cnt > 0) {
-            const sd = SET_DEFS[setId];
-            lines.push(`<strong style="color:${sd.color}">${sd.name} (${cnt}/4)</strong>`);
-            if (cnt >= 2) lines.push(`• ${sd.twoPieceDesc}`);
-            if (cnt >= 4) lines.push(`• ${sd.fourPieceDesc}`);
-          }
-        }
-        this.equipSetSummary.innerHTML = lines.length > 0 ? lines.join("<br>") : "Chưa kích hoạt Hiệu Ứng Bộ (2/4 món).";
-      }
-
-      if (this.equipInventoryGrid) {
-        const sig =
-          eqMgr.inventory.map((i) => `${i.uid}:${i.level}:${i.rarity}:${i.locked ? 1 : 0}`).join("|") +
-          "|" +
-          (eqMgr.selectedItemId || "");
-        if (this._lastInvSig !== sig) {
-          this._lastInvSig = sig;
-          this.equipInventoryGrid.innerHTML = "";
-          for (let i = 0; i < eqMgr.maxInventory; i++) {
-            const item = eqMgr.inventory[i];
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "equip-inv-cell";
-            if (item) {
-              const r = RARITIES[item.rarity] || RARITIES.common;
-              const slotMeta = EQUIP_SLOTS[item.slot];
-              btn.style.borderColor = r.border;
-              btn.style.background = r.bg;
-              btn.classList.toggle("is-selected", item.uid === eqMgr.selectedItemId);
-              btn.title = (item.locked ? "🔒 " : "") + eqMgr.getItemDisplayName(item, evil);
-              btn.innerHTML = `${item.locked ? `<span class="eq-cell-lock">🔒</span>` : ""}<span>${slotMeta.icon}</span>${item.level > 0 ? `<span class="eq-cell-lv">+${item.level}</span>` : ""}`;
-              btn.addEventListener("click", () => {
-                eqMgr.selectedItemId = item.uid;
-                this.syncEquipmentUI();
-              });
-            } else {
-              btn.disabled = true;
-              btn.innerHTML = `<span style="opacity:0.25">·</span>`;
-            }
-            this.equipInventoryGrid.appendChild(btn);
-          }
-        }
-      }
-
-      if (this.equipInspector) {
-        const sel = eqMgr.selectedItemId ? eqMgr.getItemById(eqMgr.selectedItemId) : null;
-        if (!sel) {
-          this.equipInspector.classList.add("hidden");
-          if (this.equipInspectorEmpty) this.equipInspectorEmpty.classList.remove("hidden");
-        } else {
-          this.equipInspector.classList.remove("hidden");
-          if (this.equipInspectorEmpty) this.equipInspectorEmpty.classList.add("hidden");
-          const r = RARITIES[sel.rarity] || RARITIES.common;
-          const elMeta = ELEMENTS[sel.element] || ELEMENTS.sea;
-          const slotMeta = EQUIP_SLOTS[sel.slot];
-          const isEq = eqMgr.isEquipped(sel.uid);
-          this.eqInspName.textContent = (sel.locked ? "🔒 " : "") + eqMgr.getItemDisplayName(sel, evil);
-          this.eqInspName.style.color = r.color;
-          this.eqInspRarity.textContent = r.name;
-          this.eqInspRarity.style.color = r.color;
-          this.eqInspMeta.textContent = `${slotMeta.icon} ${slotMeta.label} · Hệ ${elMeta.label}${sel.setId && SET_DEFS[sel.setId] ? " · " + SET_DEFS[sel.setId].name : ""}`;
-
-          if (typeof eqMgr.compareItemToEquipped === "function") {
-            const cmp = eqMgr.compareItemToEquipped(sel, evil);
-            if (this.eqInspSetNotice) {
-              if (cmp.setNotices && cmp.setNotices.length > 0) {
-                this.eqInspSetNotice.innerHTML = cmp.setNotices
-                  .map((n) => `<span class="${n.kind === "gain" ? "set-diff-gain" : "set-diff-loss"}">${n.text}</span>`)
-                  .join("");
-                this.eqInspSetNotice.classList.remove("hidden");
-              } else {
-                this.eqInspSetNotice.innerHTML = "";
-                this.eqInspSetNotice.classList.add("hidden");
-              }
-            }
-            const htmlLines = cmp.statRows.map((row) => {
-              const baseLabel = row.isLossOnly ? `<span style="opacity:0.7">${row.label}</span>` : row.label;
-              if (!isEq && row.diff !== 0) {
-                const fmtDiff = row.dec
-                  ? (Math.round(row.diff * 10) / 10).toFixed(1).replace(/\.0$/, "")
-                  : String(row.diff);
-                const diffBadge =
-                  row.diff > 0
-                    ? ` <span style="color:#6ef5a5">(+${fmtDiff}${row.unit} ▲)</span>`
-                    : ` <span style="color:#ff7b7b">(${fmtDiff}${row.unit} ▼)</span>`;
-                return `<li>${baseLabel}${diffBadge}</li>`;
-              }
-              return `<li>${baseLabel}</li>`;
-            });
-            for (const extra of cmp.extraLines) {
-              htmlLines.push(`<li>${extra}</li>`);
-            }
-            this.eqInspStats.innerHTML = htmlLines.join("");
-          } else {
-            if (this.eqInspSetNotice) this.eqInspSetNotice.classList.add("hidden");
-            const statLines = eqMgr.getStatSummaryLines(sel, evil);
-            this.eqInspStats.innerHTML = statLines.map((l) => `<li>${l}</li>`).join("");
-          }
-
-          this.btnEqToggle.textContent = isEq ? "Tháo" : "Mặc";
-          const cost = eqMgr.getEnchantCost(sel);
-          if (cost) {
-            this.btnEqEnchant.disabled = false;
-            this.btnEqEnchant.textContent = `+${sel.level + 1} (${cost.essence}💎)`;
-          } else {
-            this.btnEqEnchant.disabled = true;
-            this.btnEqEnchant.textContent = "Tối đa +15";
-          }
-          this.btnEqSalvage.disabled = isEq || Boolean(sel.locked);
-          this.btnEqSalvage.textContent = isEq
-            ? "Đang mặc"
-            : sel.locked
-              ? "🔒 Đang khóa"
-              : `Rã (+${eqMgr.getSalvageValue(sel)}💎)`;
-
-          if (this.btnEqLock) {
-            this.btnEqLock.textContent = sel.locked ? "🔓 Mở khóa" : "🔒 Khóa";
-          }
-          if (this.btnEqAscend) {
-            const asc = eqMgr.getAscendCost(sel);
-            if (asc) {
-              const nextR = RARITIES[asc.nextRarity] || RARITIES.mythic;
-              this.btnEqAscend.disabled = false;
-              this.btnEqAscend.textContent = `⬆ ${nextR.name} (${asc.diamond}💎)`;
-              this.btnEqAscend.classList.toggle("is-dim", eqMgr.essence < asc.diamond);
-            } else {
-              this.btnEqAscend.disabled = true;
-              this.btnEqAscend.textContent = "★ Thần Thoại";
-              this.btnEqAscend.classList.add("is-dim");
-            }
-          }
-        }
-      }
-    },
+    syncEquipmentUI() {},
 
     openBuildingUpgradePopup(bld) {
       if (!bld || !bld.alive || !bld.built || !this.buildingUpgradePopup) return;
@@ -2031,7 +1550,7 @@
         market: "+75% Đức Tin & sản lượng giao thương mỗi kỳ · +45% HP",
         school: "+18% tốc độ dân & lớn nhanh · +45% tốc độ Sói học phép",
         tower: bld.level === 2 ? "Bắn 2 mục tiêu cùng lúc! · +Sát thương" : "+25% tốc bắn & sát thương · +45% HP",
-        shrine: "+40% buff HP & ATK cho Sói Thần",
+        shrine: "+30 trần Đức Tin · +Hồi Đức Tin thụ động · +Uy Danh & Tâm Linh Sói",
         wonder: "+45% Uy Danh & tốc độ hồi Đức Tin Đền",
       };
       if (this.buInfo) {
@@ -2053,7 +1572,7 @@
           this.btnConfirmBuildUpgrade.textContent = "★ ĐÃ TỐI ĐA";
         } else {
           this.btnConfirmBuildUpgrade.disabled = false;
-          const extraPart = cost.mana ? `·${cost.mana}M` : cost.essence ? `·${cost.essence}💎` : "";
+          const extraPart = cost.mana ? `·${cost.mana}M` : "";
           this.btnConfirmBuildUpgrade.textContent = `⬆ Nâng Cấp (${cost.wood}G·${cost.stone}Đ${extraPart})`;
         }
       }
@@ -2233,6 +1752,9 @@
 
     openRecordsModal() {
       if (!this.recordsModal) return;
+      if (typeof this.syncGodgameRecords === "function") {
+        this.syncGodgameRecords();
+      }
       this.records = this.loadRecords();
       if (this.creature && typeof this.creature.getArchetype === "function") {
         const curArch = this.creature.getArchetype();
@@ -2240,17 +1762,17 @@
           this.recordArchetypeUnlocked(curArch.id);
         }
       }
-      if (this.waves && this.waves.wavesCleared > this.records.bestWave) {
-        this.recordBestWave(this.waves.wavesCleared);
-      }
 
-      if (this.recBestWave) this.recBestWave.textContent = `Đợt ${this.records.bestWave}`;
-      if (this.recTotalKraken) this.recTotalKraken.textContent = String(this.records.totalKrakenDefeated);
-      if (this.recTotalKills) this.recTotalKills.textContent = String(this.records.totalEnemiesKilled);
-      if (this.recDuelsWon) this.recDuelsWon.textContent = String(this.records.duelsWon || 0);
-      if (this.recNightmareClear) {
-        this.recNightmareClear.textContent = this.records.clearedNightmare ? "🔥 Đã Chinh Phục" : "🔒 Chưa";
+      if (this.recBestYear) this.recBestYear.textContent = `Năm ${Math.max(1, this.records.bestYear || 1)}`;
+      if (this.recBestPop) this.recBestPop.textContent = `${Math.max(4, this.records.bestPop || 4)} dân`;
+      if (this.recBestImp) this.recBestImp.textContent = `${Math.max(48, this.records.bestImpressiveness || 48)}★`;
+      if (this.recWolfSpells) {
+        const learned = Math.max(0, Math.min(3, this.records.wolfSpellsLearned || 0));
+        const cast = Math.max(0, this.records.wolfSpellsCast || 0);
+        this.recWolfSpells.textContent = `${learned}/3 · ${cast} lần`;
       }
+      if (this.recTotalKraken) this.recTotalKraken.textContent = String(this.records.totalKrakenDefeated || 0);
+      if (this.recDuelsWon) this.recDuelsWon.textContent = String(this.records.duelsWon || 0);
 
       const archDefs = (window.BW2 && window.BW2.ARCHETYPES) || {};
       const order = [
@@ -2274,27 +1796,6 @@
             </div>`;
           })
           .join("");
-      }
-
-      const mBossDefs = (window.BW2 && window.BW2.MILESTONE_BOSSES) || {};
-      const badgeOrder = [
-        { badgeId: "milestone_admiral", label: (mBossDefs.dread_admiral && mBossDefs.dread_admiral.name) || "☠️ Hải Tặc Vương Hắc Triều" },
-        { badgeId: "milestone_leviathan", label: (mBossDefs.abyssal_leviathan && mBossDefs.abyssal_leviathan.name) || "❄️ Cự Thú Băng Hải" },
-        { badgeId: "milestone_archmage", label: (mBossDefs.void_archmage && mBossDefs.void_archmage.name) || "🔥 Pháp Sư Hư Không" },
-      ];
-      const badgeSet = new Set(Array.isArray(this.records.milestoneBadges) ? this.records.milestoneBadges : []);
-      const waveList = Array.isArray(this.records.milestoneWaves) ? this.records.milestoneWaves : [];
-      const recMilestoneCountEl = this.recMilestoneCount || document.getElementById("recMilestoneCount");
-      const recMilestoneBadgesEl = this.recMilestoneBadges || document.getElementById("recMilestoneBadges");
-      if (recMilestoneCountEl) recMilestoneCountEl.textContent = `${badgeSet.size}/3`;
-      if (recMilestoneBadgesEl) {
-        const conquered = badgeOrder.filter((b) => badgeSet.has(b.badgeId)).map((b) => b.label);
-        if (conquered.length === 0) {
-          recMilestoneBadgesEl.textContent = "Chưa chinh phục Đại Boss Mốc 10";
-        } else {
-          const waveSuffix = waveList.length > 0 ? ` · Mốc: ${waveList.map((n) => `W${n}`).join(", ")}` : "";
-          recMilestoneBadgesEl.textContent = `${conquered.join(" · ")}${waveSuffix}`;
-        }
       }
 
       // Đợt 3: Bộ sưu tập 6 Kết Cục Thiên Ý đã mở khóa
@@ -2383,9 +1884,15 @@
         ];
         const recentChronicle = Array.isArray(this.chronicle) ? this.chronicle.slice(-3) : [];
         if (recentChronicle.length > 0) {
+          const fmtStamp = (ch) => {
+            if (ch && ch.calendar) return ch.calendar;
+            const w = ch && Number.isFinite(Number(ch.wave)) ? Math.max(1, Math.floor(Number(ch.wave))) : 1;
+            const seasons = ["Xuân", "Hạ", "Thu", "Đông"];
+            return `Năm ${Math.max(1, Math.ceil(w / 4))} · Mùa ${seasons[(w - 1) % 4]}`;
+          };
           baseStats.push(
             `<span style="grid-column:1/-1;text-align:left;line-height:1.4">📜 <b>Biên Niên Sử Đảo:</b><br>${recentChronicle
-              .map((ch) => `• ${ch.icon} Đợt ${ch.wave}: ${ch.text}`)
+              .map((ch) => `• ${ch.icon} ${fmtStamp(ch)}: ${ch.text}`)
               .join("<br>")}</span>`
           );
         }
