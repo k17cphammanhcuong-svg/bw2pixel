@@ -4527,6 +4527,10 @@
       this.mindChronicleList = document.getElementById("mindChronicleList");
       this.mindPulseBadge = document.getElementById("mindPulseBadge");
       this.hudPulseLabel = document.getElementById("hudPulseLabel");
+      this.hudAlignmentPill = document.getElementById("hudAlignmentPill");
+      this.hudAlignmentIcon = document.getElementById("hudAlignmentIcon");
+      this.hudAlignmentText = document.getElementById("hudAlignmentText");
+      this.hudAlignmentDot = document.getElementById("hudAlignmentDot");
       this.activeMindTab = "mind";
       this.trialIndex = 0;
       this.trials = this.createInitialTrials();
@@ -4849,6 +4853,7 @@
         this.camera.viewW = CANVAS_W;
         this.camera.viewH = CANVAS_H;
       }
+      if (typeof this.syncDrawerButtons === "function") this.syncDrawerButtons();
       this.syncHudLayoutMetrics();
     }
 

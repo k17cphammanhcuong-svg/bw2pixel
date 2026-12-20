@@ -201,8 +201,21 @@
       if (vp) {
         vp.classList.toggle("drawer-open", open);
         const wide = open && this.mindPanel.classList.contains("is-equip-wide");
-        const dw = open ? (wide ? Math.min(576, Math.round(window.innerWidth * 0.92) + 16) : 384) : 0;
+        const measured = open && typeof this.mindPanel.getBoundingClientRect === "function"
+          ? Math.round(this.mindPanel.getBoundingClientRect().width)
+          : 0;
+        const fallbackW = wide ? Math.min(560, Math.round(window.innerWidth * 0.92)) : 368;
+        const dw = open ? Math.max(measured, fallbackW) + 16 : 0;
         vp.style.setProperty("--drawer-w", `${dw}px`);
+        // Trên màn hình hẹp nếu mở Tâm Trí Sói khiến khoảng trống bên trái < 320px -> tự thu gọn thanh Nhân lực tránh đè/cắt mép
+        if (open && window.innerWidth - dw < 320 && this.roleDock && !this.roleDock.classList.contains("is-collapsed")) {
+          if (typeof this.setWorkforceExpanded === "function") {
+            this.setWorkforceExpanded(false, false);
+          } else {
+            this.roleDock.classList.remove("is-expanded");
+            this.roleDock.classList.add("is-collapsed");
+          }
+        }
       }
       if (open && typeof this._hidePcTooltip === "function") {
         this._hidePcTooltip();
@@ -796,6 +809,43 @@
           }
         }
       }
+      if (this.hudAlignmentPill && this.creature) {
+        const alignVal = Number.isFinite(this.creature.alignment)
+          ? Math.max(-100, Math.min(100, this.creature.alignment))
+          : 0;
+        const pct = Math.max(4, Math.min(96, ((alignVal + 100) / 200) * 100));
+        let cls = "is-neutral";
+        let ico = "⚖";
+        let txt = "Cân Bằng";
+        let tip = "Thiên hướng Cân Bằng: Hài hòa giữa Lòng dân, Đức Tin và sức lao động.";
+        if (alignVal >= 45) {
+          cls = "is-good";
+          ico = "☀";
+          txt = "Thánh Thiện";
+          tip = "Thiên hướng Thánh Thiện: Bầu trời ấm sáng, tăng mạnh Lòng dân, Uy Danh (★) và tốc độ hồi Đức Tin khi dân cầu nguyện.";
+        } else if (alignVal > 10) {
+          cls = "is-good";
+          ico = "☀";
+          txt = "Nhân Từ";
+          tip = "Thiên hướng Nhân Từ: Ánh sáng ấm dần, tăng Lòng dân, Uy Danh (★) và tốc độ hồi Đức Tin khi dân cầu nguyện.";
+        } else if (alignVal <= -45) {
+          cls = "is-evil";
+          ico = "🔥";
+          txt = "Bạo Chúa";
+          tip = "Thiên hướng Bạo Chúa: Mây xám sương lạnh & ánh đỏ quanh Đền; dân sợ hãi khai thác nhanh hơn nhưng Lòng dân giảm mạnh.";
+        } else if (alignVal < -10) {
+          cls = "is-evil";
+          ico = "🔥";
+          txt = "Uy Áp";
+          tip = "Thiên hướng Uy Áp: Sương lạnh nhẹ quanh đảo; dân e sợ làm nhanh hơn ngắn hạn nhưng Lòng dân suy giảm.";
+        }
+        this.hudAlignmentPill.classList.remove("is-good", "is-neutral", "is-evil");
+        this.hudAlignmentPill.classList.add(cls);
+        this.hudAlignmentPill.title = tip;
+        if (this.hudAlignmentIcon && this.hudAlignmentIcon.textContent !== ico) this.hudAlignmentIcon.textContent = ico;
+        if (this.hudAlignmentText && this.hudAlignmentText.textContent !== txt) this.hudAlignmentText.textContent = txt;
+        if (this.hudAlignmentDot) this.hudAlignmentDot.style.left = `${pct.toFixed(1)}%`;
+      }
       if (this.hudPulseLabel && this.village && typeof this.village.getPulseState === "function") {
         const ps = this.village.getPulseState();
         this.hudPulseLabel.textContent = `Lòng dân: ${ps.label}`;
@@ -1238,11 +1288,13 @@
         this.wolfFeedbackPill.classList.toggle("hidden", !showFb);
         if (showFb) {
           if (this.wolfFeedbackLabel) {
-            const nextTxt = `Sói vừa ${lw.label || "hành động"}`;
+            const fmtAct = global.BW2 && typeof global.BW2.formatActionLabel === "function" ? global.BW2.formatActionLabel : (s) => s;
+            const cleanLbl = fmtAct(lw.label || lw.action || "hành động");
+            const nextTxt = `Sói vừa ${cleanLbl}`;
             if (this.wolfFeedbackLabel.textContent !== nextTxt) this.wolfFeedbackLabel.textContent = nextTxt;
           }
           if (this.wolfFeedbackFill) {
-            const pct = Math.max(0, Math.min(100, (lw.timer / Math.max(0.5, lw.maxTimer || 6.5)) * 100));
+            const pct = Math.max(0, Math.min(100, (lw.timer / Math.max(0.5, lw.maxTime || lw.maxTimer || 6.5)) * 100));
             this.wolfFeedbackFill.style.width = `${pct.toFixed(1)}%`;
           }
         }
@@ -1457,11 +1509,12 @@
           this._lastIslandDecreeSig = sig;
           const decidedCount = islandKeys.filter((k) => Boolean(c.habitDecrees[k])).length;
           if (this.islandDecreeCount) this.islandDecreeCount.textContent = `${decidedCount}/${islandKeys.length}`;
+          const fmtAct = global.BW2 && typeof global.BW2.formatActionLabel === "function" ? global.BW2.formatActionLabel : (k) => ACTION_LABELS[k] || k;
           this.islandDecreeList.innerHTML = islandKeys
             .map((k) => {
               const dec = c.habitDecrees[k];
               const icon = (islandMeta[k] && islandMeta[k].icon) || "✦";
-              const label = ACTION_LABELS[k] || k;
+              const label = fmtAct(k);
               const badge = dec === "allow" ? "✅" : dec === "forbid" ? "❌" : dec === "free" ? "⚖" : "?";
               const cls = dec === "allow" ? "is-allow" : dec === "forbid" ? "is-forbid" : dec === "free" ? "is-free" : "";
               const tip = dec ? "🔒 Thánh Chỉ đã khắc theo Thiên Ý" : "Chờ Sói tự Thỉnh Ý hành động này";
@@ -1473,7 +1526,13 @@
 
       if (this._lastLogSig !== c.memoryLog.join("|")) {
         this._lastLogSig = c.memoryLog.join("|");
-        this.mindLogEl.innerHTML = c.memoryLog.map((line) => `<li>${line}</li>`).join("");
+        const fmtAct = global.BW2 && typeof global.BW2.formatActionLabel === "function" ? global.BW2.formatActionLabel : (k) => ACTION_LABELS[k] || k;
+        this.mindLogEl.innerHTML = c.memoryLog
+          .map((line) => {
+            const cleanLine = String(line || "").replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (tok) => fmtAct(tok));
+            return `<li>${cleanLine}</li>`;
+          })
+          .join("");
       }
 
       const miracleReady = c.canUseMiracle();

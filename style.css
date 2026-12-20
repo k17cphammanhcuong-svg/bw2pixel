@@ -1012,16 +1012,17 @@ button:focus-visible {
   position: absolute;
   top: calc(var(--hud-top-h) + 8px);
   left: max(12px, env(safe-area-inset-left));
-  z-index: 18;
+  z-index: 22;
   display: inline-flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 5px;
-  max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right)));
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  column-gap: 5px;
+  box-sizing: border-box;
+  max-width: calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
+  overflow: visible;
   padding: 4px 7px;
-  transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui);
+  transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui), max-width 180ms var(--ease-ui);
 }
 
 .workforce-rail::-webkit-scrollbar {
@@ -1029,7 +1030,7 @@ button:focus-visible {
 }
 
 .game-viewport.drawer-open .workforce-rail {
-  max-width: calc(100vw - var(--drawer-w, 384px) - 24px);
+  max-width: calc(100vw - var(--drawer-w, 384px) - max(28px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
 }
 
 .workforce-toggle-btn {
@@ -1076,12 +1077,13 @@ button:focus-visible {
 }
 
 .workforce-rail:not(.is-collapsed) {
-  z-index: 86;
+  z-index: 26;
 }
 
 .workforce-rail.is-collapsed {
   padding: 3px 5px;
   gap: 0;
+  flex-wrap: nowrap;
 }
 
 .workforce-rail.is-collapsed .workforce-items {
@@ -7177,6 +7179,145 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     font-size: 0.76rem;
   }
 }
+
+/* ==================== BƯỚC 5: DỌN THOÁNG HUD, CHỈ BÁO THIỆN-ÁC & VÁ 3 LỖI HIỂN THỊ ==================== */
+.hud-align-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 193, 122, 0.34);
+  background: rgba(14, 24, 32, 0.78);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #efe1bc;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hud-align-pill.is-good {
+  border-color: rgba(124, 236, 255, 0.62);
+  background: rgba(16, 42, 54, 0.86);
+  color: #c8f7ff;
+}
+
+.hud-align-pill.is-evil {
+  border-color: rgba(255, 118, 86, 0.65);
+  background: rgba(54, 18, 18, 0.88);
+  color: #ffc1b0;
+}
+
+.hud-align-ico {
+  line-height: 1;
+  font-size: 0.82rem;
+}
+
+.hud-align-track {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e85138 0%, #dfc078 50%, #74e8ff 100%);
+  opacity: 0.88;
+}
+
+.hud-align-dot {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid #0b1620;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.65);
+  transition: left 200ms ease;
+}
+
+.hud-utility-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(12, 21, 28, 0.56);
+  border: 1px solid rgba(227, 193, 122, 0.22);
+}
+
+.handbook-close-btn svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Đảm bảo thanh Nhân lực không bao giờ bị cắt mép phải khi mở Tâm Trí Sói ở cả desktop & mobile */
+.game-viewport.drawer-open .workforce-rail.is-expanded,
+.game-viewport.drawer-open .workforce-rail:not(.is-collapsed) {
+  max-width: calc(100vw - var(--drawer-w, 384px) - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
+  overflow-x: visible;
+  z-index: 26;
+}
+
+.workforce-rail:not(.is-collapsed) .workforce-items {
+  max-width: 100%;
+}
+
+/* Mobile-first: mọi nút tiện ích & tương tác trên màn hình cảm ứng đạt tối thiểu vùng chạm 44x44px */
+@media (pointer: coarse) {
+  .hud-utility-group .mythic-btn,
+  .hud-action-btns .wolf-focus-btn,
+  .res-tag-toggle,
+  .workforce-toggle-btn {
+    position: relative;
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .hud-utility-group {
+    gap: 5px;
+    padding: 2px 3px;
+  }
+}
+
+/* iPhone ngang siêu gọn (<= 932x440px): giữ hình thức gọn thoáng không che đảo, mở rộng hitbox ẩn đủ 44x44px cho mọi nút */
+@media (max-width: 932px) and (max-height: 440px) {
+  .hud-utility-group {
+    gap: 6px;
+    padding: 1px 3px;
+  }
+
+  .hud-utility-group .mythic-btn,
+  .hud-action-btns .wolf-focus-btn,
+  .hud-top-bar .res-tag-toggle,
+  .workforce-toggle-btn {
+    position: relative;
+    min-width: 34px;
+    min-height: 30px;
+  }
+
+  .hud-utility-group .mythic-btn::after,
+  .hud-action-btns .wolf-focus-btn::after,
+  .hud-top-bar .res-tag-toggle::after,
+  .workforce-toggle-btn::after {
+    content: "";
+    position: absolute;
+    inset: -7px -5px;
+  }
+
+  .game-viewport.drawer-open .workforce-rail,
+  .game-viewport.drawer-open .workforce-rail.is-expanded {
+    max-width: calc(100vw - var(--drawer-w, 384px) - max(18px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
+  }
+}
+
+@media (max-width: 760px) {
+  .hud-align-track {
+    display: none;
+  }
+}
+
 
 
 

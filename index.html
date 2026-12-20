@@ -26,7 +26,7 @@
   />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c2b3f'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%231b6b84'/%3E%3Cpath d='M9 19c1-5 5-8 7-11 2 3 6 6 7 11-3 3-11 3-14 0z' fill='%2378d97c'/%3E%3Cpath d='M13 13l3-4 3 4-1.5 2h-3z' fill='%23f5e6c4'/%3E%3Ccircle cx='14.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3Ccircle cx='17.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=28" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -37,13 +37,13 @@
 
         <!-- Nút hủy đặt Bản thiết kế -->
         <button id="btnCancelBlueprint" class="mythic-btn btn-cancel-bp hidden" type="button" title="Hủy đặt bản thiết kế (Esc)">
-          ✕ Hủy đặt công trình
+          &times; Hủy đặt công trình
         </button>
 
         <!-- Thanh trạng thái Chỉ Định Thần Thú (hiện khi đang chọn mục tiêu cho Sói) -->
         <div id="directModeBar" class="direct-mode-bar hidden" role="status" aria-live="polite">
           <span class="direct-mode-text">👆 Chỉ Định Thần Thú: Chạm Rừng, Mỏ, Ruộng, Công trình, Quái hoặc vị trí trên đảo</span>
-          <button id="btnCancelDirect" class="mythic-btn btn-cancel-direct" type="button" title="Hủy Chỉ Định (Esc)">✕ Hủy</button>
+          <button id="btnCancelDirect" class="mythic-btn btn-cancel-direct" type="button" title="Hủy Chỉ Định (Esc)">&times; Hủy</button>
         </div>
 
         <!-- Dải trạng thái cảm ứng (chạm bật/tắt khóa niệm liên tục hoặc hủy về Bàn Tay) -->
@@ -53,7 +53,7 @@
             🔓 1 lần
           </button>
           <button id="btnCancelTouchMode" class="touch-chip-btn touch-chip-cancel" type="button" aria-label="Quay về Bàn Tay" title="Quay về Bàn Tay">
-            ✕
+            &times;
           </button>
         </div>
 
@@ -258,7 +258,11 @@
           <div id="handbookCard" class="handbook-card">
             <div class="handbook-head">
               <h2 id="handbookModalTitle" class="handbook-title">📖 Sổ Tay Thần Chủ</h2>
-              <button id="btnCloseHandbook" class="handbook-close-btn" type="button" title="Đóng Sổ Tay Thần Chủ" aria-label="Đóng Sổ Tay Thần Chủ">✕</button>
+              <button id="btnCloseHandbook" class="handbook-close-btn" type="button" title="Đóng Sổ Tay Thần Chủ" aria-label="Đóng Sổ Tay Thần Chủ">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+                  <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+              </button>
             </div>
             <div class="handbook-content">
               <details class="handbook-section" open>
@@ -266,17 +270,26 @@
                 <div class="handbook-body">
                   <p><strong>Xuân &amp; Hạ:</strong> Cây cối và ruộng lúa sinh trưởng nhanh nhất. Lý tưởng để mở rộng dân số và tích trữ gỗ, lương thực.</p>
                   <p><strong>Thu:</strong> Mùa thu hoạch rộ trước khi băng giá ập đến. Hãy kiểm tra sức chứa Kho và nâng cấp nếu cần.</p>
-                  <p><strong>Đông:</strong> Tuyết rơi, sản lượng lương thực giảm mạnh và dân làng tiêu thụ nhiều hơn. Cạn kho sẽ khiến dân đói và giảm Đức Tin.</p>
-                  <p class="handbook-tip"><strong>Mẹo:</strong> Luôn giữ kho lương thực đầy ít nhất 60% trước khi sang Đông.</p>
+                  <p><strong>Đông:</strong> Tuyết rơi, sản lượng lúa giảm mạnh và dân làng tiêu thụ nhiều hơn. Ngư dân ở Bến Thuyền là nguồn thực phẩm bền bỉ mùa lạnh.</p>
+                  <p class="handbook-tip"><strong>Mẹo:</strong> Khi gặp <strong>Mùa Hạn</strong>, niệm <strong>☁ Mưa</strong> gần đồng ruộng để giải hạn và thu thêm Đức Tin.</p>
+                </div>
+              </details>
+
+              <details class="handbook-section">
+                <summary class="handbook-summary">⚖ Thiện ↔ Ác, Cảnh Quan &amp; Nhịp Sự Kiện</summary>
+                <div class="handbook-body">
+                  <p><strong>Nhân Từ (Thiện):</strong> Cứu dân SOS, xây công trình dân sinh, niệm phép bảo vệ và khen Sói làm bầu trời ấm sáng, tăng <strong>Lòng dân</strong>, <strong>Uy Danh (★)</strong> và tốc độ hồi <strong>Đức Tin</strong> khi dân cầu nguyện.</p>
+                  <p><strong>Bạo Chúa (Ác):</strong> Cưỡng thu, gầm dọa, giáng phạt hoặc dựng nhiều Tháp Canh phủ sương lạnh &amp; ánh đỏ quanh Đền — dân sợ hãi khai thác nhanh hơn ngắn hạn nhưng <strong>Lòng dân</strong> sụt giảm.</p>
+                  <p><strong>Nhịp Đảo Bình Yên:</strong> Các sự kiện chủ động (SOS, Phán Quyết, Luồng Cá Thần, Kraken) được điều tiết giãn nhịp để bạn thoải mái ngắm làng và dạy Sói. Đột kích Hải Quái hoàn toàn tùy chọn qua nút <strong>🕊 Bình Yên</strong>.</p>
                 </div>
               </details>
 
               <details class="handbook-section">
                 <summary class="handbook-summary">⛵ Đánh bắt biển &amp; Kraken</summary>
                 <div class="handbook-body">
-                  <p><strong>Thuyền đánh cá:</strong> Cho dân ra biển đánh bắt để kiếm nguồn thức ăn dồi dào, rất hữu ích khi đất đảo chật hoặc vào mùa Đông.</p>
-                  <p><strong>Kraken trỗi dậy:</strong> Quái vật biển có thể bất ngờ xuất hiện tấn công khu vực ven bờ và thuyền cá.</p>
-                  <p><strong>Cách đối phó:</strong> Dùng Bàn Tay Thần ném đá/vật nặng hoặc điều Sói Thần ra sát bờ để đẩy lùi nó trước khi thuyền bị đánh chìm.</p>
+                  <p><strong>Bến Thuyền &amp; Luồng Cá Thần:</strong> Cho dân ra biển đánh bắt kiếm thực phẩm ổn định và chỉ định Sói ra săn Luồng Cá Thần để nhận Lúa, Đức Tin và Uy Danh.</p>
+                  <p><strong>Kraken trỗi dậy:</strong> Hoạt động đánh bắt ven bờ đôi khi đánh thức Thủy Quái Kraken rình sát bờ biển.</p>
+                  <p><strong>Cách đối phó:</strong> Điều Sói Thần ra sát bờ, dùng phép Sét/Khiên hoặc nhấc Sói khỏi xúc tu bằng Bàn Tay Thần để đẩy lùi Kraken và nhận Thần Tích, Đức Tin, Uy Danh.</p>
                 </div>
               </details>
 
@@ -284,17 +297,16 @@
                 <summary class="handbook-summary">🐺 Đấu Sói (Mỏ Đá)</summary>
                 <div class="handbook-body">
                   <p><strong>Thách đấu:</strong> Các trận so tài giữa Sói của bạn và Thần Thú đối thủ diễn ra tại khu vực Mỏ Đá.</p>
-                  <p><strong>Cơ chế chiến đấu:</strong> Sức mạnh phụ thuộc vào chỉ số rèn luyện, cấp tiến hóa và thao tác chủ động của bạn (căn nhịp cắn chí mạng, gầm đẩy lùi, né đòn).</p>
-                  <p><strong>Phần thưởng:</strong> Chiến thắng mang về kinh nghiệm, Đức Tin lớn và chiến lợi phẩm nâng cấp.</p>
+                  <p><strong>Phần thưởng:</strong> Chiến thắng mang về trưởng thành, <strong>Đức Tin</strong>, <strong>Uy Danh</strong> và thức tỉnh <strong>Thần Tích</strong> mới.</p>
                 </div>
               </details>
 
               <details class="handbook-section">
                 <summary class="handbook-summary">✨ Đức Tin, Vòng Ảnh Hưởng &amp; Dạy Sói</summary>
                 <div class="handbook-body">
-                  <p><strong>Vòng Ảnh Hưởng:</strong> Tăng <strong>Uy Danh (★)</strong> bằng cách xây công trình, mở lễ hội và chăm lo dân làng để nới rộng Vòng Ảnh Hưởng và mở Đại Lễ Kì Tích (180★ / 380★ / 650★).</p>
+                  <p><strong>Vòng Ảnh Hưởng:</strong> Tăng <strong>Uy Danh (★)</strong> bằng cách xây công trình, mở lễ hội và chăm lo dân làng để mở rộng Vòng Ảnh Hưởng và mở Đại Lễ Kì Tích (180★ / 380★ / 650★).</p>
                   <p><strong>Nhấc-Thả Đổi Nghề (Disciple):</strong> Dân làng tự cân bằng nghề thông minh, nhưng bạn có thể nhấc bất kỳ ai thả vào Rừng, Mỏ Đá, Ruộng, Bến Thuyền, Đền Thờ hoặc Nhà Dân để khóa nghề ưu tiên 90 giây.</p>
-                  <p><strong>Khen / Phạt &amp; Thần Tích:</strong> Mỗi khi Sói hành động, dùng bảng Khen/Phạt để rèn tính cách, dạy phép qua quan sát (Mưa, Sét, Khiên) và thức tỉnh các Thần Tích tự nhiên.</p>
+                  <p><strong>Khen / Phạt &amp; Dây Xích Mềm:</strong> Dùng thanh Khen/Phạt để rèn thói quen, định hướng Sói bằng Dây Xích Mềm và dạy 3 phép qua quan sát (<strong>☁ Mưa</strong>, <strong>⚡ Sét</strong>, <strong>🛡 Khiên</strong>).</p>
                 </div>
               </details>
             </div>
@@ -416,10 +428,15 @@
           <strong id="weatherLabel" class="res-val">Quang</strong>
         </button>
         <span id="seasonBadge" class="season-badge is-spring" title="Chu kỳ 4 mùa trên đảo">🌸 Xuân</span>
+        <span id="hudAlignmentPill" class="hud-align-pill is-neutral" title="Thiên Hướng Thiện – Ác: chuyển mượt theo lựa chọn, công trình, phép thuật và cách dạy Sói">
+          <span id="hudAlignmentIcon" class="hud-align-ico" aria-hidden="true">⚖</span>
+          <span id="hudAlignmentText" class="hud-align-txt">Cân Bằng</span>
+          <span class="hud-align-track" aria-hidden="true"><span id="hudAlignmentDot" class="hud-align-dot" style="left: 50%"></span></span>
+        </span>
         <span id="hudPulseLabel" class="hud-pulse-meta" title="Nhịp tim dân làng (Kính Yêu / Khiếp Sợ)">Lòng dân: Bình Ổn</span>
       </div>
 
-      <!-- Cụm 3: Tag Thần Thú Hợp Nhất (Máu · Nộ · Đói + Tìm Sói) + Ẩn HUD + Menu Cài đặt -->
+      <!-- Cụm 3: Tag Thần Thú Hợp Nhất + Nhóm Tiện Ích Phụ (Tốc độ, Sổ tay, Ẩn HUD, Cài đặt) -->
       <div class="hud-zone hud-zone-actions">
         <div class="hud-action-btns">
           <div id="wolfTagGroup" class="wolf-tag-group">
@@ -428,7 +445,7 @@
               id="btnMind"
               class="mythic-btn btn-drawer-toggle wolf-tag-btn"
               type="button"
-              title="Mở / Đóng Bảng Tâm Trí, Ấn Ký &amp; Nâng Cấp (Phím C · Ấn Ký: I)"
+              title="Mở / Đóng Bảng Tâm Trí Sói Thần (Phím C)"
             >
               <span id="wolfTagIcon" class="wolf-tag-icon" aria-hidden="true">🐺</span>
               <span class="wolf-tag-body">
@@ -456,26 +473,27 @@
               🎯
             </button>
           </div>
-          <button id="btnGameSpeed" class="mythic-btn btn-top-icon" type="button" data-hotkey="X" title="Chuyển tốc độ game: 1x / 1.5x / 2x (Phím X · tự trả 1x khi Boss niệm chiêu)">⏩ 1x</button>
-          <button id="btnHandbook" class="mythic-btn btn-settings-gear btn-handbook" type="button" title="Sổ Tay Thần Chủ (?)" aria-label="Sổ Tay Thần Chủ">
-            ?
-          </button>
-          <button id="btnToggleHud" class="mythic-btn btn-settings-gear" type="button" title="Ẩn toàn bộ giao diện để nhìn trọn đảo (Phím H)" aria-label="Ẩn giao diện">
-            👁
-          </button>
-
-          <div class="settings-anchor">
-            <button
-              id="btnSettingsMenu"
-              class="mythic-btn btn-settings-gear"
-              type="button"
-              aria-haspopup="true"
-              aria-expanded="false"
-              aria-controls="settingsPopover"
-              title="Cài đặt hệ thống (Toàn đảo, Thời gian, Âm thanh, Debug, Chơi lại)"
-            >
-              ⚙
+          <div class="hud-utility-group" role="group" aria-label="Tiện ích điều khiển">
+            <button id="btnGameSpeed" class="mythic-btn btn-top-icon" type="button" data-hotkey="X" title="Chuyển tốc độ game: 1x / 1.5x / 2x (Phím X · tự trả 1x khi Boss niệm chiêu)">⏩ 1x</button>
+            <button id="btnHandbook" class="mythic-btn btn-settings-gear btn-handbook" type="button" title="Sổ Tay Thần Chủ (?)" aria-label="Sổ Tay Thần Chủ">
+              ?
             </button>
+            <button id="btnToggleHud" class="mythic-btn btn-settings-gear" type="button" title="Ẩn toàn bộ giao diện để nhìn trọn đảo (Phím H)" aria-label="Ẩn giao diện">
+              👁
+            </button>
+
+            <div class="settings-anchor">
+              <button
+                id="btnSettingsMenu"
+                class="mythic-btn btn-settings-gear"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="settingsPopover"
+                title="Cài đặt hệ thống (Toàn đảo, Thời gian, Âm thanh, Debug, Chơi lại)"
+              >
+                ⚙
+              </button>
 
             <div id="settingsPopover" class="settings-popover hidden" role="menu" aria-label="Cài đặt hệ thống">
               <div class="settings-head">
@@ -514,6 +532,7 @@
                 <span class="settings-item-label">🔄 Chơi lại từ đầu</span>
               </button>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -849,7 +868,7 @@
           </div>
 
           <div class="decree-group">
-            <div class="section-kicker kicker-gold">Tương Tác Đảo (<span id="islandDecreeCount">0/20</span>)</div>
+            <div class="section-kicker kicker-gold">Tương Tác Đảo (<span id="islandDecreeCount">0/26</span>)</div>
             <div id="islandDecreeList" class="island-decree-list"></div>
           </div>
         </section>
@@ -1281,18 +1300,18 @@
     window.ZZFX = ZZFX;
   </script>
   <script src="js/assets.js?v=13"></script>
-  <script src="js/soul_system.js?v=8"></script>
-  <script src="js/village.js?v=29"></script>
+  <script src="js/soul_system.js?v=9"></script>
+  <script src="js/village.js?v=30"></script>
   <script src="js/tools.js?v=20261210d"></script>
-  <script src="js/entities.js?v=24"></script>
+  <script src="js/entities.js?v=25"></script>
   <script src="js/equipment.js?v=20261216d"></script>
   <script src="js/combat.js?v=37"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=45"></script>
-  <script src="js/save_system.js?v=18"></script>
-  <script src="js/ui_hud.js?v=23"></script>
+  <script src="js/creature.js?v=46"></script>
+  <script src="js/save_system.js?v=19"></script>
+  <script src="js/ui_hud.js?v=24"></script>
   <script src="js/tutorial.js?v=2"></script>
-  <script src="js/main.js?v=70"></script>
+  <script src="js/main.js?v=71"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

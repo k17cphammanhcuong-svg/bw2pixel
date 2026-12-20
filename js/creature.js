@@ -53,7 +53,24 @@
     SHARE_FISH_CHILDREN: "Chia cá tươi cho trẻ nhỏ",
     PATROL_QUARRY: "Tuần tra bảo vệ khu mỏ đá",
     STALK_SAND_SHORE: "Rình mồi hoang dã dọc bãi cát",
+    // 8 Tương tác tự chủ giữa Sói Thần với công trình & tài nguyên trên đảo
+    WORLD_SCHOOL: "Nghe giảng ở Trường Học",
+    WORLD_MARKET: "Ghé thăm Chợ Đảo",
+    WORLD_TOWER: "Tiếp sức Tháp Canh",
+    WORLD_GRANARY_BLESS: "Ban phước Kho Lúa",
+    WORLD_GRANARY_STEAL: "Ăn vụng Kho Lúa",
+    WORLD_TREE_RUB: "Cọ lưng vào thân cây",
+    WORLD_ORE_SNIFF: "Đánh hơi vỉa quặng",
+    WORLD_GRAIN_SPLASH: "Tưới mát bụi lúa non",
   };
+
+  function formatActionLabel(act) {
+    if (!act) return "tương tác trên đảo";
+    const key = String(act).trim();
+    if (ACTION_LABELS[key]) return ACTION_LABELS[key];
+    if (/^[A-Z0-9]+(?:_[A-Z0-9]+)+$/.test(key)) return "tương tác trên đảo";
+    return key;
+  }
 
   /**
    * 20 Tương tác đảo phong phú (hỏi Thỉnh Ý đúng 1 lần duy nhất):
@@ -654,7 +671,11 @@
     }
 
     pushLog(msg) {
-      this.memoryLog.unshift(msg);
+      let clean = String(msg || "");
+      if (/[A-Z0-9]+_[A-Z0-9_]+/.test(clean)) {
+        clean = clean.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, (tok) => formatActionLabel(tok));
+      }
+      this.memoryLog.unshift(clean);
       if (this.memoryLog.length > 5) this.memoryLog.pop();
     }
 
@@ -2825,7 +2846,7 @@
       if (!action) return;
       this.recentGoodAction = {
         action,
-        label: label || ACTION_LABELS[action] || action,
+        label: label ? formatActionLabel(label) : formatActionLabel(action),
         timer: 8.0,
       };
     }
@@ -2846,7 +2867,7 @@
         particles.spawnText(this.x, this.y - this.drawHeight - 20, "✨ Sói ghi nhớ lời khen!", "#ffe880", 23);
       }
       this.currentThought = "Thần khen ngợi đúng lúc — con sẽ ghi nhớ và chăm làm việc tốt này hơn!";
-      this.pushLog(`✨ Sói ghi nhớ lời khen! (+12 xu hướng ${ACTION_LABELS[act] || act})`);
+      this.pushLog(`✨ Sói ghi nhớ lời khen! (+12 xu hướng ${formatActionLabel(act)})`);
       return true;
     }
 
@@ -2858,7 +2879,7 @@
       }
       this.learningWindow = {
         action,
-        label: customLabel || ACTION_LABELS[action] || action,
+        label: customLabel ? formatActionLabel(customLabel) : formatActionLabel(action),
         timer: 6.5,
         maxTime: 6.5,
         feedbackCount: 0,
@@ -5329,12 +5350,15 @@
       }
 
       const say = (text, color = "#9be8ff") => {
+        const cleanText = String(text || "").trim();
         if (particles) {
           particles.spawnRing(this.x, this.y - 12, 92, color);
-          particles.spawnText(this.x, this.y - this.drawHeight - 16, text, color, 21);
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, cleanText, color, 21);
         }
-        this.currentThought = text;
-        this.pushLog(`${meta.icon} ${text}`);
+        this.currentThought = cleanText;
+        const iconPrefix = meta && meta.icon ? String(meta.icon) : "";
+        const alreadyHasIcon = Boolean(iconPrefix && cleanText.startsWith(iconPrefix));
+        this.pushLog(alreadyHasIcon || !iconPrefix ? cleanText : `${iconPrefix} ${cleanText}`);
       };
 
       switch (act) {
@@ -11205,6 +11229,7 @@
 
   global.BW2 = global.BW2 || {};
   global.BW2.ACTION_LABELS = ACTION_LABELS;
+  global.BW2.formatActionLabel = formatActionLabel;
   global.BW2.ISLAND_INTERACTIONS = ISLAND_INTERACTIONS;
   global.BW2.ISLAND_INTERACTION_KEYS = ISLAND_INTERACTION_KEYS;
   global.BW2.GROWTH_STAGES = GROWTH_STAGES;

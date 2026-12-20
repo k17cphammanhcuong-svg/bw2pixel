@@ -8060,6 +8060,69 @@ test("85) Step 4 Event Pacer & Unified Alignment: 45-60s global cooldown, anti-o
   assert.equal(/tradeoff:.*💎/.test(soulSrc), false, "Grey Dilemma tradeoffs contain no diamond rewards");
 });
 
+test("86) Step 5 HUD Polish & 3 Display Bug Fixes: SVG close icon, WORLD_TREE_RUB Vietnamese map + zero duplicate emoji, workforce-rail wrap & 44px mobile touch targets", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/village.js",
+    "js/entities.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, ACTION_LABELS, ISLAND_INTERACTION_KEYS, formatActionLabel, VillageManager, TownAltar } = sb.BW2;
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const css = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  // Bug 1: Zero ✕ dingbat characters in index.html; Handbook close button uses crisp inline SVG
+  assert.equal(html.includes("✕"), false, "index.html contains zero U+2715 ✕ glyphs that render as □");
+  assert.match(html, /id="btnCloseHandbook"[\s\S]*?<svg[\s\S]*?<\/svg>/, "Handbook close button uses inline SVG");
+
+  // Bug 2: All 26 ISLAND_INTERACTION_KEYS + 8 WORLD_* keys mapped to Vietnamese with diacritics, zero raw UPPER_SNAKE_CASE leaks, zero duplicate 🐟 🐟
+  const worldKeys = [
+    "WORLD_SCHOOL",
+    "WORLD_MARKET",
+    "WORLD_TOWER",
+    "WORLD_GRANARY_BLESS",
+    "WORLD_GRANARY_STEAL",
+    "WORLD_TREE_RUB",
+    "WORLD_ORE_SNIFF",
+    "WORLD_GRAIN_SPLASH",
+  ];
+  assert.equal(ISLAND_INTERACTION_KEYS.length, 26, "All 26 Island Interactions registered");
+  for (const k of [...ISLAND_INTERACTION_KEYS, ...worldKeys]) {
+    assert.ok(ACTION_LABELS[k] && !/^[A-Z0-9_]+$/.test(ACTION_LABELS[k]), `${k} has a Vietnamese label in ACTION_LABELS`);
+  }
+  assert.equal(formatActionLabel("WORLD_TREE_RUB"), "Cọ lưng vào thân cây");
+  assert.equal(/^[A-Z0-9_]+$/.test(formatActionLabel("UNKNOWN_RAW_KEY")), false, "Unknown UPPER_SNAKE_CASE key never leaks raw");
+
+  const wolf = new Creature(1000, 760);
+  wolf.pushLog("✨ Thưởng WORLD_TREE_RUB thành công");
+  assert.equal(wolf.memoryLog[0].includes("WORLD_TREE_RUB"), false, "pushLog sanitizes WORLD_TREE_RUB");
+  assert.ok(wolf.memoryLog[0].includes("Cọ lưng vào thân cây"), "pushLog translates WORLD_TREE_RUB to Vietnamese");
+
+  const altar = new TownAltar(1000, 700, {});
+  const village = new VillageManager(altar, {});
+  const mockSchool = { alive: true };
+  wolf.executeIslandInteraction(
+    { action: "FISH_AT_BEACH", targetPoint: { x: 1020, y: 760, waterX: 1060, waterY: 770, fishSchool: mockSchool } },
+    { village, particles: null, sfx: null, villagers: [], enemies: [] }
+  );
+  assert.equal(wolf.memoryLog[0].includes("🐟 🐟"), false, "FISH_AT_BEACH log has no duplicate 🐟 🐟 emoji");
+  assert.ok(wolf.memoryLog[0].startsWith("🐟 SĂN LUỒNG CÁ THẦN!"), "FISH_AT_BEACH log keeps single clean 🐟 icon");
+
+  // Bug 3 + HUD Polish: Alignment pill, utility group, Handbook Godgame sync, workforce-rail wrap & drawer-open max-width, v71 cache
+  assert.ok(html.includes('id="hudAlignmentPill"') && html.includes('class="hud-utility-group"'), "Top HUD includes Alignment pill and utility button group");
+  const hbBlock = html.slice(html.indexOf('id="handbookModal"'), html.indexOf('id="oracleModal"'));
+  assert.equal(/Kim Cương|💎|Tự Rã|Auto-Salvage/i.test(hbBlock), false, "Handbook contains no outdated Diamond or Auto-Salvage references");
+  assert.ok(hbBlock.includes("Thiện ↔ Ác"), "Handbook documents unified Good/Evil landscape & Event Pacer");
+  assert.ok(css.includes(".workforce-rail") && css.includes("flex-wrap: wrap;") && css.includes(".game-viewport.drawer-open .workforce-rail"), "Workforce rail wraps cleanly within drawer-open safe width");
+  assert.ok(css.includes(".hud-utility-group .mythic-btn") && css.includes("min-height: 44px;"), "Mobile utility buttons enforce >= 44x44px touch targets");
+  assert.match(sw, /bw2pixel-cache-v71/, "sw.js bumped to v71");
+});
+
+
 
 
 
