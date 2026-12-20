@@ -2170,6 +2170,9 @@
       if (this.planningAura && Number.isFinite(this.planningAura.impressBonus)) {
         score += Math.max(0, Math.round(this.planningAura.impressBonus));
       }
+      if (Number.isFinite(this._alignment) && this._alignment > 0) {
+        score += Math.round((Math.min(100, this._alignment) / 100) * 40);
+      }
       return score;
     }
 
@@ -2449,7 +2452,19 @@
 
     update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny", seasonId = null) {
       if (seasonId) this.seasonId = seasonId;
-      if (creature) this.recalculateMaxMana(creature);
+      if (creature) {
+        this.recalculateMaxMana(creature);
+        this._alignment = Number.isFinite(creature.alignment) ? Math.max(-100, Math.min(100, creature.alignment)) : 0;
+        if (Math.abs(this._alignment) >= 18) {
+          this._alignPulseTimer = (this._alignPulseTimer || 0) + dt;
+          if (this._alignPulseTimer >= 14.0) {
+            this._alignPulseTimer = 0;
+            const doc = typeof creature.getAlignmentDoctrine === "function" ? creature.getAlignmentDoctrine() : null;
+            if (this._alignment > 0) this.shiftPulse(+1, -1, doc);
+            else this.shiftPulse(-1, +1, doc);
+          }
+        }
+      }
       const syn = this.refreshSynergies();
       const endingBuff = this.getEndingBuffs();
       const boonBuff = this.getBoonBonuses();

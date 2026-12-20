@@ -144,7 +144,7 @@
         },
         ruthless: {
           title: "Trưng thu toàn bộ khoang hàng",
-          tradeoff: "+26💎 · +45 Gỗ",
+          tradeoff: "+45 Gỗ · +22 Đá · Ép lao dịch 22s",
           hiddenAlignment: -12,
           devotionDelta: -6,
           dreadDelta: +11,
@@ -236,7 +236,7 @@
       choices: {
         compassionate: {
           title: "Mở chợ công khai, bảo hộ họ",
-          tradeoff: "+22💎 · Dân hăng say 22s",
+          tradeoff: "+28 Đức Tin · +16★ Uy Danh · Dân hăng say 22s",
           hiddenAlignment: +10,
           devotionDelta: +8,
           dreadDelta: -3,
@@ -255,7 +255,7 @@
         },
         pragmatic: {
           title: "Kiểm tra hàng, thu thuế vừa phải",
-          tradeoff: "+14💎 · +30 Gỗ · +20 Đá",
+          tradeoff: "+18 Đức Tin · +30 Gỗ · +20 Đá",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +2,
@@ -274,7 +274,7 @@
         },
         ruthless: {
           title: "Tịch thu toàn bộ khoang hàng",
-          tradeoff: "+55 Gỗ · +40 Đá · +18💎",
+          tradeoff: "+55 Gỗ · +40 Đá · Ép lao dịch 22s",
           hiddenAlignment: -12,
           devotionDelta: -7,
           dreadDelta: +12,
@@ -320,7 +320,7 @@
         },
         pragmatic: {
           title: "Mài mảnh ngọc chia cho dân quân",
-          tradeoff: "+24 Niềm Tin · +16💎",
+          tradeoff: "+28 Đức Tin · +12★ Uy Danh",
           hiddenAlignment: +2,
           devotionDelta: +4,
           dreadDelta: 0,
@@ -450,7 +450,7 @@
         },
         pragmatic: {
           title: "Lấy tin tình báo rồi trục xuất",
-          tradeoff: "+16💎 · +20 Niềm Tin",
+          tradeoff: "+28 Đức Tin · +18 Đá",
           hiddenAlignment: -1,
           devotionDelta: +2,
           dreadDelta: +3,
@@ -469,7 +469,7 @@
         },
         ruthless: {
           title: "Xử thị uy ngay trước bờ biển",
-          tradeoff: "+30% Nộ · +22💎",
+          tradeoff: "+35% Nộ · +30 Gỗ · Ép lao dịch 22s",
           hiddenAlignment: -14,
           devotionDelta: -8,
           dreadDelta: +14,
@@ -515,7 +515,7 @@
         },
         pragmatic: {
           title: "Giao thợ nghiên cứu vỏ trứng",
-          tradeoff: "+28 Đá · +14💎",
+          tradeoff: "+28 Đá · +18 Đức Tin",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +2,
@@ -599,7 +599,7 @@
         },
         ruthless: {
           title: "Khai quật sạch kho báu ngay đêm nay",
-          tradeoff: "+36💎 · +30 Gỗ",
+          tradeoff: "+45 Gỗ · +35 Đá · Ép lao dịch 24s",
           hiddenAlignment: -13,
           devotionDelta: -9,
           dreadDelta: +13,
@@ -691,7 +691,7 @@
       choices: {
         compassionate: {
           title: "Tha mạng đổi tin rồi thả đi",
-          tradeoff: "+26 Niềm Tin · +14💎",
+          tradeoff: "+34 Đức Tin · +14★ Uy Danh",
           hiddenAlignment: +10,
           devotionDelta: +7,
           dreadDelta: -4,
@@ -729,7 +729,7 @@
         },
         ruthless: {
           title: "Xử tử thị uy ngay mũi đá biển",
-          tradeoff: "+35% Nộ · +24💎",
+          tradeoff: "+35% Nộ · +24 Đá · Ép lao dịch 22s",
           hiddenAlignment: -14,
           devotionDelta: -8,
           dreadDelta: +14,
@@ -794,7 +794,7 @@
         },
         ruthless: {
           title: "Đuổi thẳng để giữ bí mật hòn đảo",
-          tradeoff: "+28💎 · +20 Đá",
+          tradeoff: "+34 Đá · +24 Gỗ · Ép lao dịch 22s",
           hiddenAlignment: -11,
           devotionDelta: -6,
           dreadDelta: +10,
@@ -840,7 +840,7 @@
         },
         pragmatic: {
           title: "Đào rãnh giữ ẩm, chờ triều tự cứu",
-          tradeoff: "+22 Lúa · +16💎",
+          tradeoff: "+28 Lúa · +18 Đức Tin",
           hiddenAlignment: +2,
           devotionDelta: +3,
           dreadDelta: 0,
@@ -859,7 +859,7 @@
         },
         ruthless: {
           title: "Mổ lấy thịt & xương cổ làm giáp",
-          tradeoff: "+48 Lúa · +30💎 · +3% Lớn",
+          tradeoff: "+55 Lúa · +3% Lớn · Ép lao dịch 22s",
           hiddenAlignment: -14,
           devotionDelta: -9,
           dreadDelta: +13,
@@ -905,7 +905,7 @@
         },
         pragmatic: {
           title: "Cất vào kho để thợ nghiên cứu cấu trúc",
-          tradeoff: "+30 Đá · +18💎",
+          tradeoff: "+36 Đá · +18 Đức Tin",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +1,
@@ -924,7 +924,7 @@
         },
         ruthless: {
           title: "Nấu chảy lõi tượng lấy linh thạch",
-          tradeoff: "+34💎 · +25% Nộ",
+          tradeoff: "+42 Đá · +28% Nộ · Ép lao dịch 22s",
           hiddenAlignment: -12,
           devotionDelta: -7,
           dreadDelta: +11,
@@ -989,7 +989,7 @@
         },
         ruthless: {
           title: "Phạt nặng sung công toàn bộ tài sản làm gương",
-          tradeoff: "+42 Lúa · +24💎",
+          tradeoff: "+52 Lúa · Ép lao dịch 22s",
           hiddenAlignment: -12,
           devotionDelta: -8,
           dreadDelta: +12,
@@ -1100,7 +1100,7 @@
         },
         pragmatic: {
           title: "Đổi một ít lúa lấy khí giới phòng thân",
-          tradeoff: "-14 Lúa · +24 Đá · +18💎",
+          tradeoff: "-14 Lúa · +32 Đá · +20 Gỗ",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +2,
@@ -1119,7 +1119,7 @@
         },
         ruthless: {
           title: "Tập kích cưỡng đoạt toàn bộ khoang vũ khí",
-          tradeoff: "+32💎 · +30% Nộ · +1 Rương Hiếm",
+          tradeoff: "+35 Đá · +35% Nộ · Ép lao dịch 24s",
           hiddenAlignment: -14,
           devotionDelta: -8,
           dreadDelta: +14,
@@ -1184,7 +1184,7 @@
         },
         ruthless: {
           title: "Phạt nặng cả nhà để giữ nghiêm phép đền",
-          tradeoff: "+26💎 · +25 Lúa",
+          tradeoff: "+30 Lúa · +26 Đá · Ép lao dịch 22s",
           hiddenAlignment: -13,
           devotionDelta: -10,
           dreadDelta: +13,
@@ -1249,7 +1249,7 @@
         },
         ruthless: {
           title: "Ép thợ mỏ khai thác tối đa ngay lập tức",
-          tradeoff: "+45 Đá · +32💎",
+          tradeoff: "+55 Đá · +25% Nộ · Ép lao dịch 22s",
           hiddenAlignment: -13,
           devotionDelta: -9,
           dreadDelta: +13,
@@ -2245,7 +2245,7 @@
         },
         pragmatic: {
           title: "⚖ Giao thương công bằng & chia lợi ích",
-          tradeoff: "+26💎 Kim Cương · +28 Gỗ · +20 Đá",
+          tradeoff: "+34 Gỗ · +26 Đá · +14★ Uy Danh",
           hiddenAlignment: +1,
           devotionDelta: +2,
           dreadDelta: +1,
@@ -2263,7 +2263,7 @@
         },
         ruthless: {
           title: "⚔ Khẳng định chủ quyền & thu thuế hải trình",
-          tradeoff: "+38💎 Kim Cương · +35% Nộ Sói · Dân e dè hơn",
+          tradeoff: "+45 Gỗ · +35% Nộ Sói · Ép lao dịch 24s",
           hiddenAlignment: -10,
           devotionDelta: -5,
           dreadDelta: +8,
@@ -2317,7 +2317,7 @@
         },
         pragmatic: {
           title: "🔮 Khắc cổ ngữ vào giáp trụ & tháp canh",
-          tradeoff: "+24💎 Kim Cương · +30 Đá · +1 Ấn Ký Hiếm",
+          tradeoff: "+34 Đá · +26 Đức Tin · Thức tỉnh Thần Tích",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +1,
@@ -2335,7 +2335,7 @@
         },
         ruthless: {
           title: "🔥 Hấp thụ toàn bộ cuồng khí vào Sói Thần",
-          tradeoff: "Sói +4.5% Trưởng Thành · +45% Nộ · +26💎 · Khiếp Sợ tăng",
+          tradeoff: "Sói +4.5% Trưởng Thành · +45% Nộ · Ép lao dịch 24s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +7,
@@ -2381,7 +2381,7 @@
         },
         pragmatic: {
           title: "⚖ Để Sói tự đáp lời theo bản năng Thiên Ý",
-          tradeoff: "+22💎 · Sói +3.5% Trưởng Thành · +30% Nộ · Tích thêm Mầm Dã Tính",
+          tradeoff: "Sói +3.5% Trưởng Thành · +30% Nộ · Tích thêm Mầm Dã Tính",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: 0,
@@ -2399,7 +2399,7 @@
         },
         ruthless: {
           title: "🔥 Khuất phục bầy sói ngoài khơi bằng uy áp",
-          tradeoff: "+34💎 · Sói +4% Trưởng Thành · +50% Nộ · Khiếp Sợ tăng",
+          tradeoff: "Sói +4% Trưởng Thành · +50% Nộ · Ép lao dịch 24s",
           hiddenAlignment: -8,
           devotionDelta: -4,
           dreadDelta: +7,
@@ -2453,7 +2453,7 @@
         },
         pragmatic: {
           title: "⚖ Ký khế ước chia sẻ tuyến hàng hải",
-          tradeoff: "+28💎 · +25 Gỗ · +25 Đá · Mở Khế Ước Bền Vững",
+          tradeoff: "+32 Gỗ · +32 Đá · +22 Đức Tin · Mở Khế Ước Bền Vững",
           hiddenAlignment: +1,
           devotionDelta: +2,
           dreadDelta: 0,
@@ -2471,7 +2471,7 @@
         },
         ruthless: {
           title: "⚔ Tịch thu phần hàng quý làm thuế bảo hộ",
-          tradeoff: "+42💎 · +30% Nộ Sói · Khiếp Sợ tăng · Biển nổi Hải Nộ",
+          tradeoff: "+45 Gỗ · +35 Đá · +30% Nộ Sói · Ép lao dịch 24s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +7,
@@ -2525,7 +2525,7 @@
         },
         pragmatic: {
           title: "🔮 Dẫn triều cường vào vòng cổ ngữ phòng thủ",
-          tradeoff: "+26💎 · +24 Mana · +25 Đá",
+          tradeoff: "+30 Đức Tin · +30 Đá",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +1,
@@ -2543,7 +2543,7 @@
         },
         ruthless: {
           title: "⚡ Rút cạn linh lực triều cường cho Sói Thần",
-          tradeoff: "+40💎 · +45% Nộ · Sói +4% Trưởng Thành · Tăng mạnh Hải Nộ",
+          tradeoff: "+45% Nộ · Sói +4% Trưởng Thành · Ép lao dịch 24s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +7,
@@ -2597,7 +2597,7 @@
         },
         pragmatic: {
           title: "⚖ Đổi lương thực lấy thép tốt & rèn ấn ký",
-          tradeoff: "Tốn 15 Lúa · +28💎 · +28 Đá · +25% Nộ Sói",
+          tradeoff: "Tốn 15 Lúa · +36 Đá · +25% Nộ Sói",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +1,
@@ -2615,7 +2615,7 @@
         },
         ruthless: {
           title: "🔥 Ép họ phục tùng làm tiên phong cảm tử",
-          tradeoff: "+36💎 · +50% Nộ Sói · Sói +3.5% Trưởng Thành · Khiếp Sợ tăng",
+          tradeoff: "+50% Nộ Sói · Sói +3.5% Trưởng Thành · Ép lao dịch 24s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +8,
@@ -2780,7 +2780,7 @@
         },
         pragmatic: {
           title: "⚖ Giữ lệnh cấm nhưng vuốt ve trấn an Sói",
-          tradeoff: "Giữ nguyên Thánh Chỉ · +10 Gắn Kết · +20💎 · Tích 1 Mầm Dã Tính",
+          tradeoff: "Giữ nguyên Thánh Chỉ · +10 Gắn Kết · +22 Đức Tin · Tích 1 Mầm Dã Tính",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: 0,
@@ -2798,7 +2798,7 @@
         },
         ruthless: {
           title: "🔥 Trấn áp uy quyền — không dung thứ phá giới!",
-          tradeoff: "Giữ lệnh cấm sắt thép · +24💎 · +35% Nộ · Sói +3% Trưởng Thành · -8 Gắn Kết",
+          tradeoff: "Giữ lệnh cấm sắt thép · +35% Nộ · Sói +3% Trưởng Thành · Ép lao dịch 22s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +8,

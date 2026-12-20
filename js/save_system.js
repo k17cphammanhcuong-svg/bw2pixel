@@ -320,6 +320,7 @@
             manualBlessingDrawsThisWave: Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0)),
             rivalDuelCooldown: Number((Number.isFinite(this.rivalDuelCooldown) ? this.rivalDuelCooldown : 240).toFixed(1)),
             krakenGlobalCooldown: Number(Math.max(0, Number(this.krakenGlobalCooldown) || 0).toFixed(1)),
+            eventPacerCooldown: Number(Math.max(0, Number(this.eventPacerCooldown) || 0).toFixed(1)),
             firstArtifactGuaranteed: Boolean(this._firstArtifactGuaranteed),
             militiaDesired: Math.max(0, Math.floor(this.militiaDesired || 0)),
             autoMilitiaAnnounced: Boolean(this._autoMilitiaAnnounced),
@@ -597,7 +598,12 @@
 
         if (data.creature) {
           if (Number.isFinite(data.creature.growth)) c.growth = Math.max(0, Math.min(100, data.creature.growth));
-          if (Number.isFinite(data.creature.alignment)) c.alignment = Math.max(-100, Math.min(100, data.creature.alignment));
+          c.alignment = Number.isFinite(data.creature.alignment)
+            ? Math.max(-100, Math.min(100, data.creature.alignment))
+            : 0;
+          c.spriteKey = c.isEvil() ? "wolf_evil" : "wolf_good";
+          this._visualAlignment = c.alignment;
+          if (this.village) this.village._alignment = c.alignment;
           if (Number.isFinite(data.creature.hunger)) c.hunger = data.creature.hunger;
           if (Number.isFinite(data.creature.energy)) c.energy = data.creature.energy;
           if (Number.isFinite(data.creature.mood)) c.mood = data.creature.mood;
@@ -960,6 +966,8 @@
         } else if (this.trialIndex >= this.trials.length) {
           this.endlessBounty = this.createNextEndlessBounty();
         }
+        this.eventPacerCooldown = 0;
+        this.weatherEventBufferTimer = 0;
         if (data.meta && typeof data.meta === "object") {
           if (Number.isFinite(data.meta.elapsed)) {
             this.elapsed = Math.max(0, Number(data.meta.elapsed));
@@ -1000,6 +1008,12 @@
           } else {
             this.krakenGlobalCooldown = 0;
           }
+          if (Number.isFinite(data.meta.eventPacerCooldown)) {
+            this.eventPacerCooldown = Math.max(0, Math.min(90, Number(data.meta.eventPacerCooldown)));
+          } else {
+            this.eventPacerCooldown = 0;
+          }
+          this.weatherEventBufferTimer = 0;
           if (Number.isFinite(data.meta.militiaDesired)) {
             this.militiaDesired = Math.max(0, Math.min(6, Math.floor(data.meta.militiaDesired)));
           }
@@ -1223,13 +1237,16 @@
       this.beachTreasureTimer = 14.0;
       this.beachPlayCooldown = 0;
       this.fishSchool = null;
-      this.fishSchoolTimer = 24 + Math.random() * 16;
+      this.fishSchoolTimer = 46 + Math.random() * 14;
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
       this.krakenGlobalCooldown = 0;
       this.krakenStalkCooldown = 140 + Math.random() * 50;
       this.krakenStalkWaitTimer = 0;
+      this.eventPacerCooldown = 22;
+      this.weatherEventBufferTimer = 0;
+      this._visualAlignment = this.creature ? this.creature.alignment : 0;
       this.rivalDuel = null;
       this.rivalDuelCooldown = 220 + Math.random() * 60;
       this.setWorkforceAuto(true, true);

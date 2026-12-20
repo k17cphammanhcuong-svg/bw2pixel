@@ -820,7 +820,9 @@
       const omenWork = vOmen && Number.isFinite(vOmen.workSpeedMult) ? vOmen.workSpeedMult : 1;
       const endWork = vEndBuff && Number.isFinite(vEndBuff.workSpeedMult) ? vEndBuff.workSpeedMult : 1;
       const boonWork = vBoon && Number.isFinite(vBoon.workSpeedMult) ? vBoon.workSpeedMult : 1;
-      this._omenWorkMult = omenWork * endWork * boonWork;
+      const alignVal = creature && Number.isFinite(creature.alignment) ? creature.alignment : 0;
+      const evilFearWorkMult = alignVal < 0 ? 1 + (Math.min(100, Math.abs(alignVal)) / 100) * 0.28 : 1.0;
+      this._omenWorkMult = omenWork * endWork * boonWork * evilFearWorkMult;
       const workDt = dt * this.getWorkSpeedMult();
       if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
         const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);
@@ -1515,7 +1517,9 @@
           this.workTick += dt;
           if (this.workTick >= 1.85) {
             this.workTick = 0;
-            const manaGain = Number((6 * 0.55).toFixed(1));
+            const alignVal = creature && Number.isFinite(creature.alignment) ? creature.alignment : 0;
+            const goodFaithMult = alignVal > 0 ? 1 + (Math.min(100, alignVal) / 100) * 0.45 : 1.0;
+            const manaGain = Number((6 * 0.55 * goodFaithMult).toFixed(1));
             village.addMana(manaGain);
             if (particles) {
               particles.spawn(this.x, this.y - this.drawHeight, {
@@ -1525,7 +1529,7 @@
                 color: "#7cf5ff",
                 life: 0.85,
               });
-              particles.spawnText(this.x, this.y - this.drawHeight - 16, `+${manaGain} Mana`, "#7cf5ff", 18);
+              particles.spawnText(this.x, this.y - this.drawHeight - 16, `+${manaGain} Đức Tin`, "#7cf5ff", 18);
             }
           }
         }

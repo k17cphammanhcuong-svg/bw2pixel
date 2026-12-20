@@ -7899,5 +7899,167 @@ test("84) Godgame Redesign Specs 1-3: Influence Ring 4 tiers, Faith economy, Div
   assert.match(sw, /bw2pixel-cache-v(7\d|[89]\d)/, "sw.js bumped to v70+");
 });
 
+test("85) Step 4 Event Pacer & Unified Alignment: 45-60s global cooldown, anti-overlap, legacy save alignment=0, crossing 0, Good Faith/Uy Danh & Evil fear speed", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/village.js",
+    "js/entities.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { VillageManager, TownAltar, Villager, Creature, SaveSystemMixin } = sb.BW2;
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const soulSrc = fs.readFileSync(path.resolve(process.cwd(), "js/soul_system.js"), "utf8");
+
+  // 1. Event Pacer methods extracted and verified: 45-60s global cooldown + anti-overlap + modal guard
+  const extractMethod = (name) => {
+    const re = new RegExp(`${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n    \\}`);
+    const m = mainSrc.match(re);
+    assert.ok(m, `${name} must exist in js/main.js`);
+    return new Function(`return function ${m[0]}`)();
+  };
+  const isAnyBlockingModalOpen = extractMethod("isAnyBlockingModalOpen");
+  const hasActiveUrgentEvent = extractMethod("hasActiveUrgentEvent");
+  const canTriggerPacedEvent = extractMethod("canTriggerPacedEvent");
+  const armEventPacerCooldown = extractMethod("armEventPacerCooldown");
+
+  const pacerCtx = {
+    eventPacerCooldown: 0,
+    weatherEventBufferTimer: 0,
+    activePetition: null,
+    activeMoralEvent: null,
+    kraken: null,
+    rivalDuel: null,
+    fishSchool: null,
+    creature: { aiState: "IDLE" },
+    handbookModal: { classList: { contains: (c) => c === "hidden" } },
+    isCombatPopupBlocked: () => false,
+    isAnyBlockingModalOpen,
+    hasActiveUrgentEvent,
+    canTriggerPacedEvent,
+    armEventPacerCooldown,
+  };
+  assert.equal(pacerCtx.canTriggerPacedEvent("petition"), true, "Allows event when idle and cooldown is 0");
+  const armed = pacerCtx.armEventPacerCooldown(45, 60);
+  assert.ok(armed >= 45 && armed <= 60, `armEventPacerCooldown sets 45-60s (got ${armed})`);
+  assert.equal(pacerCtx.canTriggerPacedEvent("petition"), false, "Global cooldown blocks subsequent urgent events");
+
+  pacerCtx.eventPacerCooldown = 0;
+  pacerCtx.kraken = { alive: true, active: true };
+  assert.equal(pacerCtx.hasActiveUrgentEvent(), true, "Active Kraken counts as urgent event");
+  assert.equal(pacerCtx.canTriggerPacedEvent("petition"), false, "Kraken blocks SOS/Petition");
+  assert.equal(pacerCtx.canTriggerPacedEvent("moral"), false, "Kraken blocks Moral Event");
+
+  pacerCtx.kraken = null;
+  pacerCtx.handbookModal = { classList: { contains: () => false } };
+  assert.equal(pacerCtx.isAnyBlockingModalOpen(), true, "Visible handbookModal blocks urgent events");
+  assert.equal(pacerCtx.canTriggerPacedEvent("moral"), false, "Open modal prevents Moral Event trigger");
+
+  pacerCtx.handbookModal = { classList: { contains: (c) => c === "hidden" } };
+  pacerCtx.weatherEventBufferTimer = 12;
+  assert.equal(pacerCtx.canTriggerPacedEvent("petition"), false, "Weather/Season buffer prevents immediate ambush");
+
+  // 2. Legacy save missing creature.alignment defaults cleanly to 0 (no NaN/undefined)
+  const altar = new TownAltar(1000, 700, {});
+  const village = new VillageManager(altar, {});
+  const legacyWolf = new Creature(1000, 760);
+  legacyWolf.alignment = 42;
+  const mockGame = Object.assign(
+    {
+      island: { centerX: 1000, centerY: 700, isOnLand: () => true, isWalkable: () => true },
+      altar,
+      village,
+      creature: legacyWolf,
+      waves: { waveNumber: 0, wavesCleared: 0, totalKilled: 0, countdown: 60, state: "COUNTDOWN", enemies: [], pendingSpawns: [] },
+      villagers: [],
+      militia: [],
+      resources: [],
+      lootDrops: [],
+      trials: [],
+      trialIndex: 0,
+      weather: { kind: "sunny", timer: 60, duration: 60, lastHarsh: null },
+      miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+      getCurrentSeason: () => ({ id: "spring" }),
+      getWeatherMeta: () => ({ duration: 60 }),
+      getTotalPop: () => 4,
+      syncActiveOmenToSubsystems() {},
+      syncEndingBuffsToSubsystems() {},
+      syncIslandBoonsToSubsystems() {},
+      syncDifficultyUI() {},
+      syncSaveTimeMeta() {},
+      recordArchetypeUnlocked() {},
+      recordBestWave() {},
+      _readTutorialDone: () => true,
+      createNextEndlessBounty: () => null,
+      clearAllStrandedVillagers() {},
+    },
+    SaveSystemMixin
+  );
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    SEASON_DURATION: 120,
+    SEASONS: [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }],
+    MAX_VISIBLE_VILLAGERS: 20,
+  };
+  mockGame.loadProgress({
+    v: 2,
+    savedAt: Date.now(),
+    village: { grain: 50, wood: 50, stone: 30, mana: 80, altarHp: altar.maxHp, buildings: [] },
+    creature: { x: 1000, y: 760, growth: 15, hp: 140 }, // intentionally missing alignment
+    waves: { waveNumber: 0, wavesCleared: 0, totalKilled: 0, countdown: 60 },
+  });
+  assert.equal(legacyWolf.alignment, 0, "Legacy save without alignment defaults cleanly to 0");
+  assert.equal(Number.isFinite(mockGame.eventPacerCooldown), true, "Legacy save without eventPacerCooldown is finite");
+  assert.equal(mockGame._visualAlignment, 0, "Visual alignment syncs to 0 on legacy load");
+
+  // 3. Crossing Alignment 0 boundary flips state cleanly & applies Good (Faith/Uy Danh) vs Evil (Fear speed)
+  legacyWolf.shiftAlignment(+60, null, null);
+  assert.equal(legacyWolf.isEvil(), false);
+  assert.equal(legacyWolf.spriteKey, "wolf_good");
+  village.update(0.1, null, legacyWolf, [], null, null, "sunny", "spring");
+  const goodImp = village.getImpressiveness();
+  legacyWolf.shiftAlignment(-120, null, null); // +60 -> -60 crossing 0
+  assert.equal(legacyWolf.alignment, -60);
+  assert.equal(legacyWolf.isEvil(), true);
+  assert.equal(legacyWolf.spriteKey, "wolf_evil");
+  village.update(0.1, null, legacyWolf, [], null, null, "sunny", "spring");
+  const evilImp = village.getImpressiveness();
+  assert.ok(goodImp > evilImp, `Good alignment increases Uy Danh (${goodImp} > ${evilImp})`);
+
+  // Evil alignment boosts villager gather/work speed via fear
+  const worker = new Villager({ name: "Tâm", x: 1000, y: 740 });
+  const flatIsland = { centerX: 1000, centerY: 700, isOnLand: () => true, isWalkable: () => true, clampToLand: (x, y) => ({ x, y }) };
+  worker.update(0.1, { island: flatIsland, village, creature: legacyWolf, resources: [], villagers: [worker], enemies: [] });
+  const evilWorkMult = worker.getWorkSpeedMult();
+  legacyWolf.shiftAlignment(+120, null, null); // -60 -> +60
+  worker.update(0.1, { island: flatIsland, village, creature: legacyWolf, resources: [], villagers: [worker], enemies: [] });
+  const goodWorkMult = worker.getWorkSpeedMult();
+  assert.ok(evilWorkMult > goodWorkMult, `Evil fear boosts villager work speed (${evilWorkMult.toFixed(2)} > ${goodWorkMult.toFixed(2)})`);
+
+  // Good alignment boosts worshipper prayer Faith gain
+  const worshipper = new Villager({ name: "An", x: altar.x + 76, y: altar.y + 12 });
+  worshipper.profession = "worshipper";
+  worshipper.prayAngle = 0;
+  worshipper.workTick = 1.8;
+  village.mana = 10;
+  worshipper.update(0.1, { island: flatIsland, village, creature: legacyWolf, resources: [], villagers: [worshipper], enemies: [] });
+  const goodPrayerMana = village.mana - 10;
+  legacyWolf.alignment = 0;
+  worshipper.workTick = 1.8;
+  village.mana = 10;
+  worshipper.update(0.1, { island: flatIsland, village, creature: legacyWolf, resources: [], villagers: [worshipper], enemies: [] });
+  const neutralPrayerMana = village.mana - 10;
+  assert.ok(goodPrayerMana > neutralPrayerMana, `Good alignment speeds up prayer Faith regen (${goodPrayerMana} > ${neutralPrayerMana})`);
+
+  // 4. Zero leftover diamond tradeoffs in SOS petitions or Grey Dilemmas
+  assert.equal(/Bỏ mặc cướp \(\+14💎\)|Gầm dọa \(\+12💎\)/.test(mainSrc), false, "SOS evil branches contain no diamond rewards");
+  assert.equal(/tradeoff:.*💎/.test(soulSrc), false, "Grey Dilemma tradeoffs contain no diamond rewards");
+});
+
+
 
 

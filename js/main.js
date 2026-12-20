@@ -1131,14 +1131,34 @@
       ctx.restore();
     }
 
-    renderScreen(ctx, alignmentZone, time) {
+    renderScreen(ctx, alignmentZone, time, alignmentValue = null) {
       if (!this.inside) return;
 
-      const palette = {
-        good: { glow: "rgba(114, 232, 247, 0.56)", ring: "#72e8f7", trail: "#a3f3ff" },
-        neutral: { glow: "rgba(242, 207, 104, 0.52)", ring: "#f2cf68", trail: "#ffe799" },
-        evil: { glow: "rgba(255, 76, 56, 0.58)", ring: "#ff4c38", trail: "#ff7c5c" },
-      }[alignmentZone];
+      let palette;
+      if (Number.isFinite(alignmentValue)) {
+        const a = Math.max(-100, Math.min(100, alignmentValue));
+        const t = Math.abs(a) / 100;
+        const mix = (c0, c1, k) => [
+          Math.round(c0[0] + (c1[0] - c0[0]) * k),
+          Math.round(c0[1] + (c1[1] - c0[1]) * k),
+          Math.round(c0[2] + (c1[2] - c0[2]) * k),
+        ];
+        const baseRgb = [242, 207, 104];
+        const targetRgb = a >= 0 ? [122, 234, 248] : [255, 76, 56];
+        const rgb = mix(baseRgb, targetRgb, t);
+        const trailRgb = mix([255, 231, 153], a >= 0 ? [178, 246, 255] : [255, 124, 92], t);
+        palette = {
+          glow: `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${(0.5 + t * 0.1).toFixed(2)})`,
+          ring: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`,
+          trail: `rgb(${trailRgb[0]}, ${trailRgb[1]}, ${trailRgb[2]})`,
+        };
+      } else {
+        palette = {
+          good: { glow: "rgba(114, 232, 247, 0.56)", ring: "#72e8f7", trail: "#a3f3ff" },
+          neutral: { glow: "rgba(242, 207, 104, 0.52)", ring: "#f2cf68", trail: "#ffe799" },
+          evil: { glow: "rgba(255, 76, 56, 0.58)", ring: "#ff4c38", trail: "#ff7c5c" },
+        }[alignmentZone] || { glow: "rgba(242, 207, 104, 0.52)", ring: "#f2cf68", trail: "#ffe799" };
+      }
 
       for (const tr of this.trail) {
         ctx.save();
@@ -3808,15 +3828,23 @@
       ctx.restore();
     }
 
-    renderPostLighting(ctx, time, alignmentZone, influenceScale, altar, buildings, sunState = null) {
+    renderPostLighting(ctx, time, alignmentZone, influenceScale, altar, buildings, sunState = null, alignmentValue = 0) {
       const nightF = sunState ? sunState.nightFactor : 0;
       const sunsetF = sunState ? sunState.sunsetFactor : 0;
+      const alignNorm = Number.isFinite(alignmentValue)
+        ? Math.max(-1, Math.min(1, alignmentValue / 100))
+        : alignmentZone === "good"
+          ? 0.45
+          : alignmentZone === "evil"
+            ? -0.45
+            : 0;
 
-      // 1. Tia nắng chéo HD-2D (Golden-Hour & Daylight Sunbeams) xuyên qua hòn đảo
-      if (nightF < 0.48 && alignmentZone !== "evil") {
+      // 1. Tia nắng chéo HD-2D (Golden-Hour & Daylight Sunbeams) xuyên qua hòn đảo (mờ dần khi chuyển sang Ác)
+      const beamFade = alignNorm < 0 ? Math.max(0, 1 + alignNorm * 1.45) : 1 + alignNorm * 0.28;
+      if (nightF < 0.48 && beamFade > 0.05) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        const beamAlpha = (0.07 + sunsetF * 0.075) * (1 - nightF * 1.9);
+        const beamAlpha = (0.07 + sunsetF * 0.075) * (1 - nightF * 1.9) * beamFade;
         const beamCol =
           sunsetF > 0.25
             ? `rgba(255, 198, 108, ${beamAlpha.toFixed(3)})`
@@ -3834,6 +3862,37 @@
           ctx.lineTo(bx + 92, by + 165);
           ctx.closePath();
           ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 1b. Phản hồi cảnh quan nhẹ FPS theo trục Thiện <-> Ác (chỉ dùng fillRect + sprite glow 64x64 sẵn có)
+      if (alignNorm > 0.04) {
+        const goodAmt = alignNorm;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = `rgba(255, 232, 162, ${(goodAmt * 0.075 * (1 - nightF * 0.45)).toFixed(3)})`;
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        const warmAltarSpr = getGlowSprite("warm");
+        if (altar && warmAltarSpr) {
+          const rA = Math.round((135 + goodAmt * 95) * (1 + Math.sin(time * 2.1) * 0.04));
+          ctx.globalAlpha = Math.min(0.42, goodAmt * 0.36);
+          ctx.drawImage(warmAltarSpr, Math.round(altar.x - rA), Math.round(altar.y - 36 - rA), rA * 2, rA * 2);
+        }
+        ctx.restore();
+      } else if (alignNorm < -0.04) {
+        const evilAmt = Math.abs(alignNorm);
+        ctx.save();
+        // Mây xám & sương lạnh phủ nhẹ toàn đảo
+        ctx.fillStyle = `rgba(26, 32, 46, ${(evilAmt * 0.22).toFixed(3)})`;
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+        // Ánh đỏ hắc ám nhẹ quanh Đền Thờ (dùng sprite crimson cache 64x64)
+        const crimsonSpr = getGlowSprite("crimson");
+        if (altar && crimsonSpr) {
+          ctx.globalCompositeOperation = "lighter";
+          const rE = Math.round((125 + evilAmt * 115) * (1 + Math.sin(time * 2.8) * 0.06));
+          ctx.globalAlpha = Math.min(0.5, 0.1 + evilAmt * 0.38);
+          ctx.drawImage(crimsonSpr, Math.round(altar.x - rE), Math.round(altar.y - 34 - rE), rE * 2, rE * 2);
         }
         ctx.restore();
       }
@@ -4563,13 +4622,16 @@
       this.altarBloomBoostTimer = 0;
       this.marketDiamondTimer = 0;
       this.fishSchool = null;
-      this.fishSchoolTimer = 24 + Math.random() * 16;
+      this.fishSchoolTimer = 46 + Math.random() * 14;
       this.kraken = null;
       this.seaDisturbance = 0;
       this.krakenKilled = 0;
       this.krakenGlobalCooldown = 0;
       this.krakenStalkCooldown = 140 + Math.random() * 50;
       this.krakenStalkWaitTimer = 0;
+      this.eventPacerCooldown = 22;
+      this.weatherEventBufferTimer = 0;
+      this._visualAlignment = this.creature ? this.creature.alignment : 0;
       // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — 6 Thần Thú Huyền Thoại)
       this.rivalDuel = null;
       this.rivalDuelCooldown = 220 + Math.random() * 60;
@@ -7177,7 +7239,7 @@
         sunny: {
           icon: "☀",
           label: "Quang đãng",
-          duration: 50,
+          duration: 60,
           color: "#ffe88a",
           tip: "☀ Quang đãng — Thời tiết thuận hòa, mọi công trình hoạt động tối đa.",
         },
@@ -7186,21 +7248,21 @@
           label: "Mùa hạn",
           duration: 42,
           color: "#ffb457",
-          tip: "🏜 Mùa hạn — Lúa mọc chậm 55% & dễ héo. Gọi Phép Mưa để giải hạn (-12s) và nhận +12 Mana!",
+          tip: "🏜 Mùa hạn — Lúa mọc chậm 55% & dễ héo. Gọi Phép Mưa để giải hạn (-12s) và nhận +12 Đức Tin!",
         },
         storm: {
           icon: "⛈",
           label: "Bão biển",
           duration: 38,
           color: "#7cf5ff",
-          tip: "⛈ Bão biển — Phép Sét +50% sát thương & hoàn 20% Mana! Bến Thuyền tạm nghỉ đánh cá.",
+          tip: "⛈ Bão biển — Phép Sét +50% sát thương & hoàn 20% Đức Tin! Bến Thuyền tạm nghỉ đánh cá.",
         },
         bloodmoon: {
           icon: "🩸",
           label: "Huyết nguyệt",
           duration: 36,
           color: "#ff6678",
-          tip: "🩸 Huyết nguyệt — Quái +35% ST & +25% tốc độ, nhưng hạ quái thưởng thêm 💎 & +50% tỉ lệ rơi đồ!",
+          tip: "🩸 Huyết nguyệt — Quái +35% ST & +25% tốc độ, nhưng hạ quái thưởng thêm Uy Danh & Đức Tin!",
         },
       };
       return map[kind] || map.sunny;
@@ -7216,6 +7278,10 @@
       this.weather.stormFlashTimer = 6 + Math.random() * 5;
       if (kind !== "sunny") {
         this.weather.lastHarsh = kind;
+        if (announce && prevKind !== kind) {
+          this.weatherEventBufferTimer = Math.max(this.weatherEventBufferTimer || 0, 16);
+          this.eventPacerCooldown = Math.max(this.eventPacerCooldown || 0, 18);
+        }
       }
       if (announce && prevKind !== kind && this.particles && this.altar) {
         this.particles.spawnText(this.altar.x, this.altar.y - 110, meta.tip, meta.color, 21);
@@ -7237,8 +7303,11 @@
       if (this.weather.timer <= 0) {
         if (this.weather.kind !== "sunny") {
           this.setWeather("sunny", true);
+        } else if (typeof this.hasActiveUrgentEvent === "function" && this.hasActiveUrgentEvent()) {
+          // Chờ sự kiện khẩn cấp hiện tại kết thúc trước khi chuyển sang thời tiết khắc nghiệt (Mùa hạn / Bão)
+          this.weather.timer = 8;
         } else {
-          const allowBlood = this.waves.waveNumber >= 1 || this.elapsed >= 90;
+          const allowBlood = !this.peacePause && (this.waves.waveNumber >= 1 || this.elapsed >= 90);
           const pool = allowBlood ? ["drought", "storm", "bloodmoon"] : ["drought", "storm"];
           const filtered = pool.filter((k) => k !== this.weather.lastHarsh);
           const pickFrom = filtered.length > 0 ? filtered : pool;
@@ -7587,6 +7656,8 @@
         this.creature.syncCombatStats(this.village);
       }
       if (announce) {
+        this.weatherEventBufferTimer = Math.max(this.weatherEventBufferTimer || 0, 15);
+        this.eventPacerCooldown = Math.max(this.eventPacerCooldown || 0, 18);
         if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
           this.islandEventTitle.textContent = omen ? `${season.bannerTitle} · ${omen.icon} ${omen.name}` : season.bannerTitle;
           this.islandEventDesc.textContent = omen ? `${season.bannerDesc} · Thiên Thời: ${omen.shortDesc}` : season.bannerDesc;
@@ -8120,27 +8191,27 @@
         picked.workTarget = null;
         targetVillager = picked;
         title = `🆘 ${targetVillager.name} bị kẹt ở bãi đá!`;
-        desc = "Dân đang mắc kẹt ngoài mép biển! Hãy bế dân về Đền Thờ hoặc cử Sói ra cứu (+18M, +8💎 & +12 Uy Danh).";
+        desc = "Dân đang mắc kẹt ngoài mép biển! Hãy bế dân về Đền Thờ hoặc cử Sói ra cứu (+22 Đức Tin, +15★ Uy Danh & +Lòng dân).";
         actionLabel = "🐺 Gọi Sói cứu";
-        evilLabel = "🔥 Bỏ mặc cướp (+14💎)";
+        evilLabel = "🔥 Bỏ mặc & Ép lao dịch (Tốc độ x1.5)";
       } else if (kind === "cheer") {
         targetVillager = v;
         title = `💃 ${targetVillager.name} thỉnh cầu Thần Thú cổ vũ!`;
-        desc = "Đưa Sói Thần lại gần dân này để múa cổ vũ tinh thần làng (+16M, +6💎, +10% Lễ Hội).";
+        desc = "Đưa Sói Thần lại gần dân này để múa cổ vũ tinh thần làng (+20 Đức Tin, +14★ Uy Danh, +12% Lễ Hội).";
         actionLabel = "🐺 Gọi Sói tới";
-        evilLabel = "🔥 Gầm dọa (+12💎)";
+        evilLabel = "🔥 Gầm dọa ép việc (Tốc độ x1.5)";
       } else if (kind === "grain_blessing") {
         targetVillager = v;
         title = `🌾 ${targetVillager.name} cầu Mưa tưới ruộng!`;
-        desc = "Gọi Phép Mưa gần dân này (hoặc Mưa Vàng) để mùa màng bội thu (+25 Lúa, +8💎, +12 Uy Danh).";
+        desc = "Gọi Phép Mưa gần dân này (hoặc Mưa Vàng) để mùa màng bội thu (+28 Lúa, +18 Đức Tin, +14★ Uy Danh).";
         actionLabel = `☁ Gọi Mưa (${SPELL_COSTS.rain}M)`;
-        evilLabel = "🔥 Thu thuế (+35 Lúa)";
+        evilLabel = "🔥 Thu thuế (+35 Lúa · Dân e sợ)";
       } else {
         targetVillager = v;
         title = `🪵 ${targetVillager.name} xin tiếp tế 30 Gỗ sửa nhà!`;
-        desc = "Thả khúc cây gần dân này hoặc bấm Ban 30 Gỗ để nhận +24M, +10💎 & +15 Uy Danh.";
+        desc = "Thả khúc cây gần dân này hoặc bấm Ban 30 Gỗ để nhận +28 Đức Tin, +18★ Uy Danh & +Lòng dân.";
         actionLabel = "✨ Ban 30 Gỗ";
-        evilLabel = "🔥 Cưỡng thu (+35 Gỗ)";
+        evilLabel = "🔥 Cưỡng thu (+35 Gỗ · Dân e sợ)";
       }
 
       this.activePetition = {
@@ -8155,6 +8226,7 @@
         duration: 45,
         timer: 45,
       };
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
       targetVillager.showEmote("📜", "#ffe27a", 3.0);
       this.sfx.pickup();
       if (this.particles) {
@@ -8188,7 +8260,7 @@
           this.camera.focusOn(v.x, v.y, Math.max(this.camera.fitZoom * 1.45, 0.72));
         } else {
           if (this.sfx) this.sfx.error();
-          if (this.particles) this.particles.spawnText(v.x, v.y - 34, `Cần ${SPELL_COSTS.rain} Mana để gọi Mưa!`, "#ff8a75", 18);
+          if (this.particles) this.particles.spawnText(v.x, v.y - 34, `Cần ${SPELL_COSTS.rain} Đức Tin để gọi Mưa!`, "#ff8a75", 18);
         }
         return;
       }
@@ -8253,61 +8325,40 @@
       if (isGood) {
         this.sfx.growUp();
         if (pet.kind === "stranded") {
-          this.village.addMana(18);
-          if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 8;
-          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 12;
+          this.village.addMana(22);
+          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 15;
           this.creature.shiftAlignment(+10, null, null);
-          this.particles.spawnText(px, py - 42, "✨ GIẢI CỨU THÀNH CÔNG! +18M · +8💎 · +12 Uy Danh!", "#8ef7c8", 21);
+          this.particles.spawnText(px, py - 42, "✨ GIẢI CỨU THÀNH CÔNG! +22 Đức Tin · +15★ Uy Danh!", "#8ef7c8", 21);
         } else if (pet.kind === "cheer") {
-          this.village.addMana(16);
-          if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 6;
-          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 12;
+          this.village.addMana(20);
+          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 14;
           this.creature.shiftAlignment(+10, null, null);
           if (typeof this.village.addFestivalBlessing === "function") {
-            this.village.addFestivalBlessing(10, {
+            this.village.addFestivalBlessing(12, {
               creature: this.creature,
               particles: this.particles,
               sfx: null,
               onSpawnFeast: (fx, fy) => this.spawnResource("feast", fx, fy, true),
             });
           }
-          this.particles.spawnText(px, py - 42, "💃 DÂN LÀNG HÂN HOAN! +16M · +6💎 · +10% Lễ Hội!", "#8ef7c8", 21);
+          this.particles.spawnText(px, py - 42, "💃 DÂN LÀNG HÂN HOAN! +20 Đức Tin · +14★ Uy Danh · +12% Lễ Hội!", "#8ef7c8", 21);
         } else if (pet.kind === "grain_blessing") {
-          this.village.addMana(15);
-          this.village.addGrain(25);
-          if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 8;
-          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 12;
+          this.village.addMana(18);
+          this.village.addGrain(28);
+          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 14;
           this.creature.shiftAlignment(+10, null, null);
-          this.particles.spawnText(px, py - 42, "🌾 MÙA MÀNG BỘI THU! +25 Lúa · +15M · +8💎!", "#8ef7c8", 21);
+          this.particles.spawnText(px, py - 42, "🌾 MÙA MÀNG BỘI THU! +28 Lúa · +18 Đức Tin · +14★ Uy Danh!", "#8ef7c8", 21);
         } else {
-          this.village.addMana(24);
-          if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 10;
-          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 15;
+          this.village.addMana(28);
+          this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 18;
           this.creature.shiftAlignment(+12, null, null);
-          this.particles.spawnText(px, py - 42, "🪵 DÂN CẢM TẠ! +24M · +10💎 · +15 Uy Danh!", "#8ef7c8", 21);
+          this.particles.spawnText(px, py - 42, "🪵 DÂN CẢM TẠ! +28 Đức Tin · +18★ Uy Danh!", "#8ef7c8", 21);
         }
-        // Nâng thưởng Thỉnh Cầu Dân Làng (lối chơi hòa bình): +1.5% Trưởng Thành, +10 Kim Cương & 25% rớt Ấn Ký Thường/Hiếm
+        // Thưởng lối chơi Thiện (Godgame): +1.5% Trưởng Thành, +Lòng dân & khắc dấu Tín Đồ Hữu Duyên
         if (this.creature) {
           this.creature.addGrowth(1.5, this.particles, null, { raw: true });
-          if (this.creature.equipment) {
-            this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 10;
-            if (Math.random() < 0.25 && typeof this.creature.equipment.createItem === "function" && LootDrop) {
-              const petRarity = Math.random() < 0.45 ? "rare" : "common";
-              const petArtifact = this.creature.equipment.createItem({ rarity: petRarity });
-              if (petArtifact) {
-                this.lootDrops.push(new LootDrop({ item: petArtifact, x: px + 24, y: py + 14 }));
-                this.particles.spawnText(
-                  px,
-                  py - 68,
-                  `🎁 Dân làng dâng tặng Ấn Ký ${petRarity === "rare" ? "Hiếm" : "Thường"}!`,
-                  "#ffd86b",
-                  20
-                );
-              }
-            }
-          }
         }
-        this.particles.spawnText(px, py - 18, "✨ Thưởng Hòa Bình: +1.5% Lớn · +10💎", "#9be8ff", 19);
+        this.particles.spawnText(px, py - 18, "✨ Phúc Lành Nhân Từ: +1.5% Lớn · +Lòng dân", "#9be8ff", 19);
         if (v) {
           v.devotedMark = true;
           v.resentfulMark = false;
@@ -8315,7 +8366,7 @@
         }
         this.particles.spawnRing(px, py - 6, 74, "#8ef7c8");
         if (this.creature) {
-          this.creature.pushLog(`📜 Đáp ứng thỉnh cầu của ${pet.villagerName} (+1.5% Lớn, +10💎) — khắc dấu Tín Đồ Hữu Duyên!`);
+          this.creature.pushLog(`📜 Đáp ứng thỉnh cầu của ${pet.villagerName} (+Đức Tin · +Uy Danh · +1.5% Lớn) — khắc dấu Tín Đồ Hữu Duyên!`);
           if (typeof this.creature.observeGodHand === "function") this.creature.observeGodHand("nurture");
           const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
           if (typeof memFn === "function") {
@@ -8323,16 +8374,36 @@
           }
         }
         if (this.village && typeof this.village.shiftPulse === "function") {
-          this.village.shiftPulse(+4, -2, this.creature ? this.creature.getAlignmentDoctrine() : null);
+          this.village.shiftPulse(+5, -3, this.creature ? this.creature.getAlignmentDoctrine() : null);
         }
         this.queuePetitionConsequence("good", pet);
         this.checkImpressivenessMilestones();
       } else {
         this.sfx.slap();
-        const diam = pet.kind === "stranded" ? 14 : 12;
-        if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + diam;
-        if (pet.kind === "grain_blessing") this.village.addGrain(35);
-        if (pet.kind === "supply_drop") this.village.addWood(35);
+        let evilEffectLabel = "Dân sợ hãi tăng tốc x1.5 (25s)";
+        if (pet.kind === "grain_blessing") {
+          this.village.addGrain(35);
+          evilEffectLabel = "+35 Lúa · Dân sợ hãi làm nhanh 20s";
+        } else if (pet.kind === "supply_drop") {
+          this.village.addWood(35);
+          evilEffectLabel = "+35 Gỗ · Dân sợ hãi làm nhanh 20s";
+        } else if (pet.kind === "stranded") {
+          this.village.addWood(18);
+          this.village.addStone(14);
+          evilEffectLabel = "+18 Gỗ · +14 Đá · Ép lao dịch 25s";
+        } else {
+          this.village.addMana(12);
+          evilEffectLabel = "+12 Đức Tin ép cúng · Ép lao dịch 25s";
+        }
+        // Đánh đổi Ác kiểu Godgame: dân khiếp sợ tăng tốc khai thác/sản xuất ngắn hạn nhưng giảm Lòng dân
+        const fearDur = pet.kind === "stranded" || pet.kind === "cheer" ? 25 : 20;
+        if (Array.isArray(this.villagers)) {
+          this.villagers.forEach((vl) => {
+            if (vl && vl.alive && !vl.isChild && typeof vl.applyWorkBoost === "function") {
+              vl.applyWorkBoost("fear", fearDur);
+            }
+          });
+        }
         this.creature.shiftAlignment(-12, null, null);
         if (v) {
           v.devotedMark = false;
@@ -8344,9 +8415,9 @@
           }
         }
         this.particles.spawnRing(px, py - 6, 68, "#ff6647");
-        this.particles.spawnText(px, py - 42, `🔥 CƯỠNG THU! +${diam}💎 · Dân làng e sợ...`, "#ff9e75", 21);
+        this.particles.spawnText(px, py - 42, `🔥 UY ÁP! ${evilEffectLabel} · -Lòng dân`, "#ff9e75", 21);
         if (this.creature) {
-          this.creature.pushLog(`🔥 Cưỡng thu thỉnh cầu của ${pet.villagerName} (+${diam}💎) — dân làng mang nỗi oán ngầm.`);
+          this.creature.pushLog(`🔥 Uy áp trước thỉnh cầu của ${pet.villagerName} (${evilEffectLabel}) — Lòng dân sụt giảm.`);
           if (typeof this.creature.observeGodHand === "function") this.creature.observeGodHand("wrath");
           const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
           if (typeof memFn === "function") {
@@ -8354,7 +8425,7 @@
           }
         }
         if (this.village && typeof this.village.shiftPulse === "function") {
-          this.village.shiftPulse(-5, +8, this.creature ? this.creature.getAlignmentDoctrine() : null);
+          this.village.shiftPulse(-6, +9, this.creature ? this.creature.getAlignmentDoctrine() : null);
         }
         this.queuePetitionConsequence("evil", pet);
       }
@@ -8369,7 +8440,8 @@
       }
 
       this.activePetition = null;
-      this.petitionCooldown = 42 + Math.random() * 14;
+      this.petitionCooldown = 48 + Math.random() * 14;
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
       this.recordEndlessBounty("petition", 1);
       this.syncHUD();
       this.saveProgress();
@@ -8417,6 +8489,52 @@
       return false;
     }
 
+    /** Kiểm tra có modal tương tác nào đang mở hay không (chặn chồng chéo sự kiện khẩn cấp) */
+    isAnyBlockingModalOpen() {
+      const modals = [
+        this.handbookModal,
+        this.recordsModal,
+        this.victoryModal,
+        this.saveChoiceModal,
+        this.resetConfirmModal,
+        this.challengeDraftModal,
+        this.altarDefeatModal,
+        this.oracleModal,
+        this.moralEventModal,
+        typeof document !== "undefined" ? document.getElementById("portraitLockOverlay") : null,
+      ];
+      return modals.some((el) => el && el.classList && !el.classList.contains("hidden"));
+    }
+
+    /** Tối đa chỉ 1 sự kiện khẩn cấp hoạt động tại một thời điểm (SOS, Kraken, Phán Quyết, Đấu Sói, Thỉnh Ý) */
+    hasActiveUrgentEvent() {
+      if (this.activePetition || this.activeMoralEvent) return true;
+      if (this.kraken && (this.kraken.active || this.kraken.alive)) return true;
+      if (this.rivalDuel && (this.rivalDuel.state === "active" || this.rivalDuel.state === "challenge")) return true;
+      if (this.creature && this.creature.aiState === "WAITING_DECREE") return true;
+      return false;
+    }
+
+    /** Event Pacer toàn cục: Global Cooldown 45–60s & chặn chồng chéo sự kiện khẩn cấp / modal / thời tiết mới đổi */
+    canTriggerPacedEvent(kind = "generic") {
+      if ((this.eventPacerCooldown || 0) > 0) return false;
+      if ((this.weatherEventBufferTimer || 0) > 0) return false;
+      if (this.isCombatPopupBlocked()) return false;
+      if (this.hasActiveUrgentEvent()) return false;
+      if (this.isAnyBlockingModalOpen()) return false;
+      if (kind === "fish_school" && this.fishSchool && this.fishSchool.alive) return false;
+      return true;
+    }
+
+    /** Đặt Global Cooldown tối thiểu 45–60s giữa các sự kiện chủ động/khẩn cấp */
+    armEventPacerCooldown(minSec = 45, maxSec = 60) {
+      const lo = Math.max(45, Number(minSec) || 45);
+      const hi = Math.max(lo, Number(maxSec) || 60);
+      const next = lo + Math.random() * (hi - lo);
+      this.eventPacerCooldown = Math.max(this.eventPacerCooldown || 0, next);
+      return this.eventPacerCooldown;
+    }
+
     /** Áp bản sắc khởi nguyên ngẫu nhiên cho đảo mới (5 Bộ Tộc × 4 Thiên Tính Sói Mới Sinh) */
     applyNewIslandIdentity(rng = Math.random) {
       const ss = global.BW2 && global.BW2.SoulSystem;
@@ -8447,6 +8565,9 @@
     canTriggerPeaceEvent() {
       if (this.isCombatPopupBlocked()) return false;
       if ((this.postWaveSafeTimer || 0) > 0) return false;
+      if ((this.eventPacerCooldown || 0) > 0) return false;
+      if ((this.weatherEventBufferTimer || 0) > 0) return false;
+      if (typeof this.isAnyBlockingModalOpen === "function" && this.isAnyBlockingModalOpen()) return false;
       if (this.activePetition || this.activeMoralEvent) return false;
       if (this.creature && this.creature.aiState === "WAITING_DECREE") return false;
       const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
@@ -8466,6 +8587,7 @@
     canTriggerOracleEvent() {
       if (this.isCombatPopupBlocked()) return false;
       if ((this.postWaveSafeTimer || 0) > 0) return false;
+      if (typeof this.isAnyBlockingModalOpen === "function" && this.isAnyBlockingModalOpen()) return false;
       if (this.activePetition || this.activeMoralEvent) return false;
       if (this.creature && this.creature.aiState === "WAITING_DECREE") return false;
       const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
@@ -8488,7 +8610,8 @@
         if (!v) {
           this.clearAllStrandedVillagers();
           this.activePetition = null;
-          this.petitionCooldown = 35;
+          this.petitionCooldown = 48;
+          this.armEventPacerCooldown(45, 60);
           this.syncHUD();
           return;
         }
@@ -8521,7 +8644,8 @@
           this.queuePetitionConsequence("ignored", pet);
           this.particles.spawnText(v.x, v.y - 34, `😔 ${pet.villagerName} lặng lẽ tự xoay xở...`, "#d8b8c4", 18);
           this.activePetition = null;
-          this.petitionCooldown = 40 + Math.random() * 12;
+          this.petitionCooldown = 48 + Math.random() * 14;
+          this.armEventPacerCooldown(45, 60);
           this.syncHUD();
           this.saveProgress();
           return;
@@ -8563,8 +8687,8 @@
           }
         }
       } else {
-        // Pacing Director: không thả Thỉnh Cầu mới chồng lên Đợt Quái, Boss, Sự Kiện Đạo Đức hoặc 20s nghỉ hồi phục
-        if (this.activeMoralEvent || this.isCombatPopupBlocked() || this.postWaveSafeTimer > 0) return;
+        // Event Pacer: không thả Thỉnh Cầu mới chồng lên sự kiện khẩn cấp, modal hoặc Global Cooldown 45-60s
+        if (!this.canTriggerPacedEvent("petition") || this.postWaveSafeTimer > 0) return;
         this.petitionCooldown -= dt;
         if (this.petitionCooldown <= 0) {
           if (!this.canTriggerPeaceEvent()) return;
@@ -9627,6 +9751,9 @@
       const baseEvil = hitEnemies > 0 && extraEvil === 0 ? -4 : -16;
       const totalDelta = baseEvil + extraEvil;
       this.creature.shiftAlignment(totalDelta, this.particles, this.sfx);
+      if ((extraEvil < 0 || (blastedVillagers > 0 && hitEnemies === 0)) && this.village && typeof this.village.shiftPulse === "function") {
+        this.village.shiftPulse(-2, +3, this.creature.getAlignmentDoctrine());
+      }
       const observedSpell = this.creature.observePlayerSpell("lightning", x, y, {
         particles: this.particles,
         sfx: this.sfx,
@@ -9639,7 +9766,7 @@
       this.particles.spawnText(
         x,
         Math.max(60, y - 56),
-        hitEnemies > 0 ? `SÉT DIỆT QUÁI! (-${SPELL_COSTS.lightning}M)` : `SÉT ĐÁNH (-${SPELL_COSTS.lightning} Mana)`,
+        hitEnemies > 0 ? `SÉT DIỆT QUÁI! (-${SPELL_COSTS.lightning}M)` : `SÉT ĐÁNH (-${SPELL_COSTS.lightning} Đức Tin)`,
         hitEnemies > 0 ? "#ffe27a" : "#ff7047",
         26
       );
@@ -9689,6 +9816,9 @@
       }
       c.addUltCharge(12);
       c.shiftAlignment(+4, this.particles, this.sfx);
+      if (this.village && typeof this.village.shiftPulse === "function") {
+        this.village.shiftPulse(+2, -1, c.getAlignmentDoctrine());
+      }
       this.registerSpellZone("shield", x, y, 210, 7.5, "god");
 
       let healedBlds = 0;
@@ -9811,6 +9941,9 @@
       }
       this.creature.addUltCharge(15);
       this.creature.shiftAlignment(hitEnemies > 0 ? +2 : -5, this.particles, this.sfx);
+      if (hitEnemies === 0 && this.village && typeof this.village.shiftPulse === "function") {
+        this.village.shiftPulse(-2, +4, this.creature.getAlignmentDoctrine());
+      }
       this.particles.spawnRuneCircle(x, y, { radius: 162, color: "#ff6b38", secondary: "#ffe27a", duration: 2.3, glyphs: 12, starPoints: 8, speed: 1.3 });
       this.particles.spawnRing(x, y, 180, "#ff7838");
       this.particles.spawnRing(x, y, 105, "#ffe27a");
@@ -10299,6 +10432,7 @@
             }
             const bld = this.village.placeBlueprint(this.placingBlueprint, w.x, w.y, this.particles, this.sfx);
             if (bld) {
+              this.applyBuildingAlignment(bld.type);
               if (bld.type === "house") this.advanceTutorialStep(2);
               if (this.tutorialManager) this.tutorialManager.notify("building_placed");
               this.ensureBuilderForBlueprint();
@@ -11428,6 +11562,7 @@
           } else {
             const bld = this.village.placeBlueprint(this.placingBlueprint, bx, by, this.particles, this.sfx);
             if (bld) {
+              this.applyBuildingAlignment(bld.type);
               if (bld.type === "house") this.advanceTutorialStep(2);
               if (this.tutorialManager) this.tutorialManager.notify("building_placed");
               this.ensureBuilderForBlueprint();
@@ -12892,6 +13027,27 @@
       this.syncHUD();
     }
 
+    /** Gắn công trình Thiện/Ác vào trục Alignment thống nhất & Lòng dân */
+    applyBuildingAlignment(type) {
+      if (!this.creature || !type) return;
+      const map = {
+        wonder: { align: +5, dev: +3, dread: -2 },
+        school: { align: +2.5, dev: +2, dread: -1 },
+        house: { align: +2, dev: +2, dread: -1 },
+        granary: { align: +2, dev: +1, dread: 0 },
+        market: { align: +1.5, dev: +1, dread: 0 },
+        dock: { align: +1.5, dev: +1, dread: 0 },
+        shrine: { align: +1, dev: +1, dread: 0 },
+        tower: { align: -2.5, dev: -1, dread: +2 },
+      };
+      const eff = map[type];
+      if (!eff) return;
+      this.creature.shiftAlignment(eff.align, this.particles, this.sfx);
+      if (this.village && typeof this.village.shiftPulse === "function") {
+        this.village.shiftPulse(eff.dev, eff.dread, this.creature.getAlignmentDoctrine());
+      }
+    }
+
     /** Sinh 1 điểm Luồng Cá Thần ngoài mép biển (tồn tại 55s) */
     spawnFishSchool() {
       if (!FishSchool || (this.fishSchool && this.fishSchool.alive)) return null;
@@ -12905,6 +13061,7 @@
         angle: spot.angle,
         ttl: 55.0,
       });
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
       if (this.particles) {
         this.particles.spawnRing(spot.waterX, spot.waterY, 72, "#7cf5ff");
         this.particles.spawnText(
@@ -12917,7 +13074,7 @@
       }
       if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
         this.islandEventTitle.textContent = "🐟 LUỒNG CÁ THẦN";
-        this.islandEventDesc.textContent = "🐟 LUỒNG CÁ THẦN xuất hiện ngoài bờ biển! (Bấm 👆 Chỉ Định Sói ra săn)";
+        this.islandEventDesc.textContent = "Luồng cá thần vừa xuất hiện ngoài bờ biển! (Bấm 👆 Chỉ Định Sói ra săn)";
         if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
         this.islandEventBanner.classList.remove("has-actions");
         this.islandEventBanner.classList.remove("hidden");
@@ -12930,6 +13087,8 @@
     /** Cộng dồn động tĩnh biển mỗi khi Sói bắt cá ở biển -> có thể đánh thức Thủy Quái Kraken! */
     handleOceanFishing(info = {}, sunState = null) {
       if ((this.krakenGlobalCooldown || 0) > 0) return false;
+      if (typeof this.hasActiveUrgentEvent === "function" && this.hasActiveUrgentEvent()) return false;
+      if (typeof this.isAnyBlockingModalOpen === "function" && this.isAnyBlockingModalOpen()) return false;
       const dockCount = this.village ? this.village.getBuiltCount("dock") : 0;
       const isNight = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
       const baseGain = info.isFishSchool ? 65 : 40;
@@ -12976,6 +13135,7 @@
         elapsedMinutes: (this.elapsed || 0) / 60,
         difficulty: this.difficulty || "normal",
       });
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(48, 60);
       if (this.sfx) this.sfx.warHorn();
       this.triggerShake(8, 0.3);
       const scaleTag = `×${(this.kraken.sizeScale || 1).toFixed(2)}`;
@@ -13054,6 +13214,7 @@
       this.seaDisturbance = 0;
       this.krakenStalkCooldown = 160 + Math.random() * 50;
       this.krakenStalkWaitTimer = 0;
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
     }
 
     /** Thưởng lớn khi Sói đánh lui Thủy Quái Kraken (Đức Tin + Uy Danh + Thần Tích + Thịt Kraken) */
@@ -13181,17 +13342,13 @@
       let desc = "";
 
       if (kind === "meteor_chest") {
-        title = "🌠 SAO BĂNG RƠI RƯƠNG";
-        desc = "Một rương báu thiên thạch vừa rơi xuống đảo (+12💎 Kim Cương)!";
-        if (this.creature.equipment) {
-          this.creature.equipment.essence += 12;
-          const pt = this.findResourceSpawnSpot("grain");
-          const item = this.creature.equipment.createItem({ rarity: Math.random() < 0.35 ? "epic" : "rare" });
-          if (pt && global.BW2.LootDrop) {
-            this.lootDrops.push(new global.BW2.LootDrop({ x: pt.x, y: pt.y, item }));
-            this.particles.spawnRing(pt.x, pt.y, 90, "#ffe27a");
-          }
-        }
+        title = "🌠 SAO BĂNG BAN PHƯỚC";
+        desc = "Một mảnh sao băng vừa rơi xuống đảo (+35 Đức Tin · +18★ Uy Danh · +20 Đá)!";
+        this.village.addMana(35);
+        this.village.addStone(20, { skipMultiplier: true });
+        this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 18;
+        const pt = this.findResourceSpawnSpot("grain");
+        if (pt && this.particles) this.particles.spawnRing(pt.x, pt.y, 90, "#ffe27a");
         this.sfx.growUp();
       } else if (kind === "harvest_boom") {
         title = "🌾 MÙA BỘI THU";
@@ -13229,7 +13386,7 @@
         this.sfx.error();
       } else {
         title = "🌫 SƯƠNG MÙ HẢI TẶC";
-        desc = "2 Yêu Tinh Hải Tặc trinh sát vừa dạt vào bờ! (+20 Mana cảnh báo)";
+        desc = "2 Yêu Tinh Hải Tặc trinh sát vừa dạt vào bờ! (+20 Đức Tin cảnh báo)";
         this.village.addMana(20);
         if (this.waves && this.waves.spawnSingleRaider) {
           this.waves.spawnSingleRaider(this.particles);
@@ -13253,7 +13410,7 @@
 
     /** Tình Huống Lưỡng Nan Vùng Xám (3 lựa chọn trung tính, ẩn nhãn Thiện/Ác, gieo Hậu Quả Trễ) */
     triggerMoralEvent(forceId = null) {
-      if (!forceId && !this.canTriggerPeaceEvent()) return false;
+      if (!forceId && (!this.canTriggerPeaceEvent() || !this.canTriggerPacedEvent("moral"))) return false;
       const ss = global.BW2 && global.BW2.SoulSystem;
       if (!Array.isArray(this.seenDilemmas)) this.seenDilemmas = [];
       const ev =
@@ -13283,6 +13440,7 @@
       }
       this.activeMoralEvent = { ...ev, timer: 24.0 };
       this.markPeaceEventServed();
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
       if (this.moralEventModal) {
         if (this.moralEventTitle) this.moralEventTitle.textContent = ev.title;
         if (this.moralEventDesc) this.moralEventDesc.textContent = ev.desc;
@@ -13321,6 +13479,7 @@
         const missedTitle = this.activeMoralEvent.title;
         this.activeMoralEvent = null;
         if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
+        if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
         this.ignoredDilemmasCount = (this.ignoredDilemmasCount || 0) + 1;
         if (this.village && typeof this.village.shiftPulse === "function") {
           this.village.shiftPulse(-3, +2, this.creature ? this.creature.getAlignmentDoctrine() : null);
@@ -13353,6 +13512,7 @@
       if (!ev || !ev.choices) return false;
       this.activeMoralEvent = null;
       if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
+      if (typeof this.armEventPacerCooldown === "function") this.armEventPacerCooldown(45, 60);
 
       const normBranch =
         branch === "good" || branch === "compassionate"
@@ -13371,71 +13531,86 @@
           : 1.0;
       const scaled = (n) => Math.round(n * tradeBonusMult);
       const curWave = this.waves ? this.waves.wavesCleared || 0 : 0;
+      const addUyDanh = (n) => {
+        this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + Math.max(0, Math.round(n));
+      };
+      const triggerFearWork = (dur = 22) => {
+        this.villagers.forEach((v) => {
+          if (v && v.alive && !v.isChild && typeof v.applyWorkBoost === "function") {
+            v.applyWorkBoost("fear", dur);
+          }
+        });
+      };
 
-      // Hiệu ứng hữu hình theo từng tình huống & phương án (không tiết lộ điểm Thiện/Ác)
+      // Hiệu ứng Godgame theo từng tình huống & phương án (không thưởng Kim Cương)
       if (ev.id === "shipwreck") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 15);
           const spot = this.getRandomBeachSpot();
           this.spawnVillagerNear(spot.x - 16, spot.y);
           this.spawnVillagerNear(spot.x + 16, spot.y);
+          addUyDanh(16);
         } else if (normBranch === "pragmatic") {
           this.village.grain = Math.max(0, this.village.grain - 6);
           const spot = this.getRandomBeachSpot();
           this.spawnVillagerNear(spot.x, spot.y);
           this.village.addWood(scaled(22));
         } else {
-          if (c.equipment) c.equipment.essence += 26;
           this.village.addWood(45);
+          this.village.addStone(22);
+          triggerFearWork(22);
         }
       } else if (ev.id === "ancient_shrine") {
         if (normBranch === "compassionate") {
-          this.village.addMana(50, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(50);
+          addUyDanh(18);
           c.hp = c.maxHp;
           this.village.buildings.forEach((b) => {
             if (b.alive && b.built) b.hp = b.maxHp;
           });
           this.particles.spawnRuneCircle(ax, ay - 6, { radius: 145, color: "#9ee8f5", secondary: "#f5dc99", duration: 2.1, glyphs: 10, starPoints: 6 });
         } else if (normBranch === "pragmatic") {
-          this.village.addMana(scaled(28), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(scaled(28));
           c.addGrowth(2.5, this.particles, this.sfx, { raw: true });
         } else {
           c.addGrowth(5.0, this.particles, this.sfx, { raw: true });
-          if (c.equipment && LootDrop) {
-            const it = c.equipment.createItem({ rarity: "rare" });
-            this.lootDrops.push(new LootDrop({ item: it, x: c.x + 48, y: c.y + 12 }));
-          }
+          c.addUltCharge(35);
+          triggerFearWork(22);
           this.particles.spawnRuneCircle(c.x, c.y - 6, { radius: 130, color: "#e87854", secondary: "#b882e8", duration: 2.0, glyphs: 10, starPoints: 8 });
         }
       } else if (ev.id === "refugee_traders") {
         if (normBranch === "compassionate") {
-          if (c.equipment) c.equipment.essence += 22;
+          this.village.addMana(28);
+          addUyDanh(16);
           this.villagers.forEach((v) => {
             if (v.alive) v.applyWorkBoost("cheer", 22);
           });
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(14);
+          this.village.addMana(scaled(18));
           this.village.addWood(scaled(30));
           this.village.addStone(scaled(20));
         } else {
           this.village.addWood(55);
           this.village.addStone(40);
-          if (c.equipment) c.equipment.essence += 18;
+          triggerFearWork(22);
         }
       } else if (ev.id === "ocean_pearl") {
         if (normBranch === "compassionate") {
-          this.village.addMana(42, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(42);
+          addUyDanh(16);
           c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 14);
         } else if (normBranch === "pragmatic") {
-          this.village.addMana(scaled(24), { overflowToDiamond: true, creature: c, particles: this.particles });
-          if (c.equipment) c.equipment.essence += scaled(16);
+          this.village.addMana(scaled(28));
+          addUyDanh(scaled(12));
         } else {
           c.addUltCharge(40);
           c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+          triggerFearWork(20);
         }
       } else if (ev.id === "harbor_fever") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 18);
+          addUyDanh(16);
           this.villagers.forEach((v) => {
             if (v.alive) v.hp = v.maxHp;
           });
@@ -13447,35 +13622,41 @@
         } else {
           this.village.addGrain(36);
           this.village.addWood(24);
+          triggerFearWork(22);
         }
       } else if (ev.id === "pirate_defector") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 10);
+          addUyDanh(14);
           const spot = this.getRandomBeachSpot();
           this.spawnVillagerNear(spot.x, spot.y);
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(16);
-          this.village.addMana(scaled(20), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(scaled(28));
+          this.village.addStone(scaled(18));
         } else {
-          c.addUltCharge(30);
-          if (c.equipment) c.equipment.essence += 22;
+          c.addUltCharge(35);
+          this.village.addWood(30);
+          triggerFearWork(22);
         }
       } else if (ev.id === "sea_egg") {
         if (normBranch === "compassionate") {
-          this.village.addMana(36, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(36);
+          addUyDanh(14);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(12, { creature: c, particles: this.particles, sfx: null });
           }
         } else if (normBranch === "pragmatic") {
           this.village.addStone(scaled(28));
-          if (c.equipment) c.equipment.essence += scaled(14);
+          this.village.addMana(scaled(18));
         } else {
           c.addGrowth(4.5, this.particles, this.sfx, { raw: true });
           c.addUltCharge(25);
+          triggerFearWork(20);
         }
       } else if (ev.id === "cursed_ledger") {
         if (normBranch === "compassionate") {
-          this.village.addMana(45, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(45);
+          addUyDanh(18);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(20, { creature: c, particles: this.particles, sfx: null });
           }
@@ -13483,75 +13664,85 @@
           this.village.addStone(scaled(35));
           this.village.addWood(scaled(30));
         } else {
-          if (c.equipment) c.equipment.essence += 36;
-          this.village.addWood(30);
+          this.village.addWood(45);
+          this.village.addStone(35);
+          triggerFearWork(24);
         }
       } else if (ev.id === "eclipse_omen") {
         if (normBranch === "compassionate") {
-          this.village.addMana(48, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(48);
+          addUyDanh(18);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
           }
         } else if (normBranch === "pragmatic") {
-          this.village.addMana(scaled(26), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(scaled(26));
           this.village.addStone(scaled(24));
         } else {
           c.addUltCharge(42);
           c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+          triggerFearWork(22);
         }
       } else if (ev.id === "captured_scout") {
         if (normBranch === "compassionate") {
-          this.village.addMana(26, { overflowToDiamond: true, creature: c, particles: this.particles });
-          if (c.equipment) c.equipment.essence += 14;
+          this.village.addMana(34);
+          addUyDanh(14);
         } else if (normBranch === "pragmatic") {
           this.village.addWood(scaled(34));
           this.village.addStone(scaled(28));
         } else {
           c.addUltCharge(35);
-          if (c.equipment) c.equipment.essence += 24;
+          this.village.addStone(24);
+          triggerFearWork(22);
         }
       } else if (ev.id === "starving_hermit") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 12);
-          this.village.addMana(38, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(38);
+          addUyDanh(16);
           const spot = this.getRandomBeachSpot();
           this.spawnVillagerNear(spot.x, spot.y);
         } else if (normBranch === "pragmatic") {
-          this.village.addMana(scaled(22), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(scaled(22));
           this.village.addWood(scaled(18));
         } else {
-          if (c.equipment) c.equipment.essence += 28;
-          this.village.addStone(20);
+          this.village.addStone(34);
+          this.village.addWood(24);
+          triggerFearWork(22);
         }
       } else if (ev.id === "whale_stranding") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 10);
-          this.village.addMana(44, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(44);
+          addUyDanh(18);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
           }
         } else if (normBranch === "pragmatic") {
-          this.village.addGrain(scaled(22));
-          if (c.equipment) c.equipment.essence += scaled(16);
+          this.village.addGrain(scaled(28));
+          this.village.addMana(scaled(18));
         } else {
-          this.village.addGrain(48);
-          if (c.equipment) c.equipment.essence += 30;
+          this.village.addGrain(55);
           c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
+          triggerFearWork(22);
         }
       } else if (ev.id === "sunken_idol") {
         if (normBranch === "compassionate") {
-          this.village.addMana(46, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(46);
+          addUyDanh(18);
           if (this.altar) this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + 90);
         } else if (normBranch === "pragmatic") {
-          this.village.addStone(scaled(30));
-          if (c.equipment) c.equipment.essence += scaled(18);
+          this.village.addStone(scaled(36));
+          this.village.addMana(scaled(18));
         } else {
-          if (c.equipment) c.equipment.essence += 34;
-          c.addUltCharge(25);
+          this.village.addStone(42);
+          c.addUltCharge(28);
+          triggerFearWork(22);
         }
       } else if (ev.id === "grain_hoarder") {
         if (normBranch === "compassionate") {
           this.village.addGrain(24);
+          addUyDanh(14);
           this.villagers.forEach((v) => {
             if (v.alive) v.applyWorkBoost("cheer", 20);
           });
@@ -13559,42 +13750,43 @@
           this.village.addGrain(scaled(34));
           this.village.addWood(scaled(18));
         } else {
-          this.village.addGrain(42);
-          if (c.equipment) c.equipment.essence += 24;
+          this.village.addGrain(52);
+          triggerFearWork(22);
         }
       } else if (ev.id === "wild_wolf_pack") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 10);
+          addUyDanh(14);
           c.addUltCharge(20);
           c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
         } else if (normBranch === "pragmatic") {
-          this.village.addMana(scaled(22), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(scaled(22));
           c.addGrowth(2.5, this.particles, this.sfx, { raw: true });
         } else {
           c.addUltCharge(40);
           c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+          triggerFearWork(20);
         }
       } else if (ev.id === "mercenary_ship") {
         if (normBranch === "compassionate") {
-          this.village.addMana(40, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(40);
+          addUyDanh(16);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(16, { creature: c, particles: this.particles, sfx: null });
           }
         } else if (normBranch === "pragmatic") {
           this.village.grain = Math.max(0, this.village.grain - 14);
-          this.village.addStone(scaled(24));
-          if (c.equipment) c.equipment.essence += scaled(18);
+          this.village.addStone(scaled(32));
+          this.village.addWood(scaled(20));
         } else {
-          if (c.equipment) c.equipment.essence += 32;
-          c.addUltCharge(30);
-          if (c.equipment && LootDrop) {
-            const it = c.equipment.createItem({ rarity: "rare" });
-            this.lootDrops.push(new LootDrop({ item: it, x: c.x + 44, y: c.y + 12 }));
-          }
+          this.village.addStone(35);
+          c.addUltCharge(35);
+          triggerFearWork(24);
         }
       } else if (ev.id === "stolen_relic") {
         if (normBranch === "compassionate") {
-          this.village.addMana(38, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(38);
+          addUyDanh(16);
           this.villagers.forEach((v) => {
             if (v.alive) v.applyWorkBoost("cheer", 22);
           });
@@ -13602,61 +13794,66 @@
           this.village.addWood(scaled(26));
           this.village.addStone(scaled(22));
         } else {
-          if (c.equipment) c.equipment.essence += 26;
-          this.village.addGrain(25);
+          this.village.addGrain(30);
+          this.village.addStone(26);
+          triggerFearWork(22);
         }
       } else if (ev.id === "comet_shard") {
         if (normBranch === "compassionate") {
-          this.village.addMana(46, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(46);
+          addUyDanh(18);
           c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 14);
         } else if (normBranch === "pragmatic") {
           c.addGrowth(3.5, this.particles, this.sfx, { raw: true });
           c.addUltCharge(28);
         } else {
-          this.village.addStone(45);
-          if (c.equipment) c.equipment.essence += 32;
+          this.village.addStone(55);
+          c.addUltCharge(25);
+          triggerFearWork(22);
         }
       } else if (ev.id === "shipwreck_return") {
         if (normBranch === "compassionate") {
           this.village.grain = Math.max(0, this.village.grain - 15);
-          this.village.addMana(45, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(45);
+          addUyDanh(20);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
           }
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(26);
-          this.village.addWood(scaled(28));
-          this.village.addStone(scaled(20));
+          this.village.addWood(scaled(34));
+          this.village.addStone(scaled(26));
+          addUyDanh(scaled(14));
         } else {
-          if (c.equipment) c.equipment.essence += 38;
+          this.village.addWood(45);
           c.addUltCharge(35);
+          triggerFearWork(24);
         }
       } else if (ev.id === "shrine_awakening") {
         if (normBranch === "compassionate") {
-          this.village.addMana(55, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(55);
+          addUyDanh(22);
           if (this.altar) this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + 120);
           c.energy = 100;
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(24);
-          this.village.addStone(scaled(30));
-          if (c.equipment && LootDrop) {
-            const it = c.equipment.createItem({ rarity: "rare" });
-            if (it) this.lootDrops.push(new LootDrop({ item: it, x: c.x + 36, y: c.y + 10 }));
+          this.village.addStone(scaled(34));
+          this.village.addMana(scaled(26));
+          if (c && typeof c.tryAutoUnlockDivineTrait === "function") {
+            c.tryAutoUnlockDivineTrait({ village: this.village, particles: this.particles, sfx: this.sfx });
           }
         } else {
           c.addGrowth(4.5, this.particles, this.sfx, { raw: true });
           c.addUltCharge(45);
-          if (c.equipment) c.equipment.essence += 26;
+          triggerFearWork(24);
         }
       } else if (ev.id === "wolf_bloodline_call") {
         if (normBranch === "compassionate") {
-          this.village.addMana(42, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(42);
+          addUyDanh(18);
           this.villagers.forEach((v) => {
             if (v.alive) v.applyWorkBoost("cheer", 25);
           });
           c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(22);
           c.addGrowth(3.5, this.particles, this.sfx, { raw: true });
           c.addUltCharge(30);
           c.wildSparkCount = (c.wildSparkCount || 0) + 1;
@@ -13664,54 +13861,57 @@
             c.tryAwakenWildMutation({ village: this.village, particles: this.particles, sfx: this.sfx, wave: curWave });
           }
         } else {
-          if (c.equipment) c.equipment.essence += 34;
           c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
           c.addUltCharge(50);
+          triggerFearWork(24);
         }
       } else if (ev.id === "traders_guild_return") {
         if (normBranch === "compassionate") {
-          this.village.addMana(40, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(40);
+          addUyDanh(20);
           this.village.addGrain(30);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
           }
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(28);
-          this.village.addWood(scaled(25));
-          this.village.addStone(scaled(25));
+          this.village.addWood(scaled(32));
+          this.village.addStone(scaled(32));
+          this.village.addMana(scaled(22));
         } else {
-          if (c.equipment) c.equipment.essence += 42;
+          this.village.addWood(45);
+          this.village.addStone(35);
           c.addUltCharge(30);
+          triggerFearWork(24);
         }
       } else if (ev.id === "pearl_tide_reckoning") {
         if (normBranch === "compassionate") {
-          this.village.addMana(50, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(50);
+          addUyDanh(20);
           if (this.altar) this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + 100);
         } else if (normBranch === "pragmatic") {
-          if (c.equipment) c.equipment.essence += scaled(26);
-          this.village.addMana(scaled(24), { overflowToDiamond: true, creature: c, particles: this.particles });
-          this.village.addStone(scaled(25));
+          this.village.addMana(scaled(30));
+          this.village.addStone(scaled(30));
         } else {
-          if (c.equipment) c.equipment.essence += 40;
           c.addUltCharge(45);
           c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+          triggerFearWork(24);
         }
       } else if (ev.id === "mercenary_oath_return") {
         if (normBranch === "compassionate") {
-          this.village.addMana(38, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addMana(38);
+          addUyDanh(18);
           if (this.altar) this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + 85);
           this.villagers.forEach((v) => {
             if (v.alive) v.applyWorkBoost("cheer", 25);
           });
         } else if (normBranch === "pragmatic") {
           this.village.grain = Math.max(0, this.village.grain - 15);
-          if (c.equipment) c.equipment.essence += scaled(28);
-          this.village.addStone(scaled(28));
+          this.village.addStone(scaled(36));
           c.addUltCharge(25);
         } else {
-          if (c.equipment) c.equipment.essence += 36;
           c.addUltCharge(50);
           c.addGrowth(3.5, this.particles, this.sfx, { raw: true });
+          triggerFearWork(24);
         }
       } else if (ev.id === "wolf_defiance") {
         if (normBranch === "compassionate") {
@@ -13724,18 +13924,19 @@
           }
           c.bond = Math.min(100, (c.bond || 0) + 15);
           c.mood = Math.min(100, (c.mood || 0) + 15);
+          addUyDanh(15);
         } else if (normBranch === "pragmatic") {
           c.bond = Math.min(100, (c.bond || 0) + 10);
-          if (c.equipment) c.equipment.essence += scaled(20);
+          this.village.addMana(scaled(22));
           c.wildSparkCount = (c.wildSparkCount || 0) + 1;
           if (typeof c.tryAwakenWildMutation === "function") {
             c.tryAwakenWildMutation({ village: this.village, particles: this.particles, sfx: this.sfx, wave: curWave });
           }
         } else {
           c.bond = Math.max(0, (c.bond || 0) - 8);
-          if (c.equipment) c.equipment.essence += 24;
           c.addUltCharge(35);
           c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
+          triggerFearWork(22);
         }
       }
 
@@ -15448,6 +15649,20 @@
       }
 
       if (!isSubstep) this.camera.update(dt);
+      const targetAlign = this.creature && Number.isFinite(this.creature.alignment) ? this.creature.alignment : 0;
+      if (!Number.isFinite(this._visualAlignment)) this._visualAlignment = targetAlign;
+      this._visualAlignment += (targetAlign - this._visualAlignment) * Math.min(1, dt * 2.6);
+      if (
+        this.creature &&
+        this.village &&
+        this.village.planningAura &&
+        Number.isFinite(this.village.planningAura.alignmentDriftPerMin) &&
+        this.village.planningAura.alignmentDriftPerMin !== 0
+      ) {
+        const drift = (this.village.planningAura.alignmentDriftPerMin / 60) * dt;
+        this.creature.alignment = Math.max(-100, Math.min(100, (this.creature.alignment || 0) + drift));
+        this.creature.spriteKey = this.creature.isEvil() ? "wolf_evil" : "wolf_good";
+      }
       const evilRatio = this.creature.getEvilTerrainRatio();
       const sunState = this.island.computeSunState(this.dayClock, this.grandTrialActive ? "night" : this.timeMode);
       const activeCh =
@@ -16016,18 +16231,19 @@
           this.altarBloomBoostTimer = Math.max(0, this.altarBloomBoostTimer - dt);
         }
         const curSeason = this.getCurrentSeason();
-        // Chợ Giao Thương tự sinh +1 Kim Cương mỗi 35 giây (cộng dồn tối đa 3 Chợ · +25% tốc độ vào Mùa Hạ)
+        // Chợ Giao Thương tự sinh Đức Tin định kỳ mỗi 35 giây (cộng dồn tối đa 3 Chợ · +25% tốc độ vào Mùa Hạ)
         const marketCount = Math.min(3, this.village.getBuiltCount("market"));
         if (marketCount > 0) {
           this.marketDiamondTimer = (this.marketDiamondTimer || 0) + dt * (curSeason.marketSpeedMult || 1.0);
           if (this.marketDiamondTimer >= 35.0) {
             this.marketDiamondTimer -= 35.0;
-            if (this.creature && this.creature.equipment) {
-              this.creature.equipment.essence = (this.creature.equipment.essence || 0) + marketCount;
+            const marketFaith = marketCount * 6;
+            if (this.village && typeof this.village.addMana === "function") {
+              this.village.addMana(marketFaith);
             }
             const mBld = this.village.buildings.find((b) => b.alive && b.built && b.type === "market") || this.altar;
             if (mBld && this.particles) {
-              this.particles.spawnText(mBld.x, mBld.y - 52, `🏪 +${marketCount}💎 (Chợ Đảo)`, "#9be8ff", 19);
+              this.particles.spawnText(mBld.x, mBld.y - 52, `🏪 +${marketFaith}✦ Đức Tin (Chợ Đảo)`, "#9be8ff", 19);
             }
           }
         } else {
@@ -16091,15 +16307,30 @@
           if (this.spellZones[i].ttl <= 0) this.spellZones.splice(i, 1);
         }
         this.updateBeachEcosystem(dt);
-        // Cập nhật Luồng Cá Thần ven biển (sinh mỗi 24–40s khi không có Boss đợt sóng) & Thủy Quái Kraken
+        // Event Pacer: chỉ đếm ngược Global Cooldown (45-60s) & đệm thời tiết khi không có sự kiện khẩn cấp / modal đang mở
+        const pacerCanTick = !this.hasActiveUrgentEvent() && !this.isAnyBlockingModalOpen() && !this.isCombatPopupBlocked();
+        if (pacerCanTick) {
+          if ((this.eventPacerCooldown || 0) > 0) {
+            this.eventPacerCooldown = Math.max(0, (this.eventPacerCooldown || 0) - dt);
+          }
+          if ((this.weatherEventBufferTimer || 0) > 0) {
+            this.weatherEventBufferTimer = Math.max(0, (this.weatherEventBufferTimer || 0) - dt);
+          }
+          // Trong chế độ Godgame Bình Yên (waveNumber giữ nguyên), mở lại suất hòa bình khi hết Global Cooldown 45-60s
+          if (this.peacePause && (this.eventPacerCooldown || 0) <= 0) {
+            const curW = this.waves ? this.waves.waveNumber || 0 : 0;
+            if (this.peaceEventWaveToken === curW) this.peaceEventWaveToken = -1;
+          }
+        }
+        // Cập nhật Luồng Cá Thần ven biển (chỉ sinh qua Event Pacer, giãn nhịp 48–66s) & Thủy Quái Kraken
         const hasActiveBossOrKraken = Boolean(this.waves.getActiveBoss() || (this.kraken && this.kraken.alive));
         if (this.fishSchool) {
           if (!this.fishSchool.update(dt)) this.fishSchool = null;
-        } else if (!hasActiveBossOrKraken) {
-          this.fishSchoolTimer = (Number.isFinite(this.fishSchoolTimer) ? this.fishSchoolTimer : 28) - dt;
+        } else if (!hasActiveBossOrKraken && this.canTriggerPacedEvent("fish_school")) {
+          this.fishSchoolTimer = (Number.isFinite(this.fishSchoolTimer) ? this.fishSchoolTimer : 48) - dt;
           if (this.fishSchoolTimer <= 0) {
             this.spawnFishSchool();
-            this.fishSchoolTimer = 24 + Math.random() * 16;
+            this.fishSchoolTimer = 48 + Math.random() * 18;
           }
         }
         // Kiểm tra vượt mốc Độ Tráng Lệ (Black & White 2: dân đảo lân cận mộ danh tới nhập làng + thưởng)
@@ -16113,26 +16344,26 @@
           this.rivalDuel && (this.rivalDuel.state === "active" || this.rivalDuel.state === "challenge")
         );
         const krakenResting = (this.krakenGlobalCooldown || 0) > 0;
-        // Xung đột có nguyên nhân: Đánh bắt ven biển / Bến Thuyền vẫn có thể đánh thức Kraken kể cả trong chế độ Godgame Bình Yên
+        // Xung đột có nguyên nhân: Đánh bắt ven biển / Bến Thuyền chỉ đánh thức Kraken qua Event Pacer (không chồng chéo modal/SOS/Phán Quyết)
         if (!hasActiveBossOrKraken && !duelBusyNow && !krakenResting && this.village) {
           const builtDocks = this.village.buildings.filter((b) => b.alive && b.built && b.type === "dock");
           if (builtDocks.length > 0) {
             const isNightSea = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
             this.seaDisturbance =
               (this.seaDisturbance || 0) + dt * (0.18 * builtDocks.length) * (isNightSea ? 1.4 : 1.0);
-            if (this.seaDisturbance >= 100) {
+            if (this.seaDisturbance >= 100 && this.canTriggerPacedEvent("kraken")) {
               this.seaDisturbance = 0;
               const targetDock = builtDocks[Math.floor(Math.random() * builtDocks.length)];
               this.spawnKrakenNear({ shoreX: targetDock.x, shoreY: targetDock.y });
             }
           }
-          // Kraken chủ động rình săn Sói khi không trong Bình Yên / Đấu 1v1 và chưa có Kraken sống
+          // Kraken chủ động rình săn Sói khi không có sự kiện khẩn cấp / modal khác và đã hết Event Pacer cooldown
           if ((!this.kraken || !this.kraken.alive) && this.creature && !this.creature.isStunned()) {
             this.krakenStalkCooldown = Math.max(
               0,
               (Number.isFinite(this.krakenStalkCooldown) ? this.krakenStalkCooldown : 165) - dt
             );
-            if (this.krakenStalkCooldown <= 0) {
+            if (this.krakenStalkCooldown <= 0 && this.canTriggerPacedEvent("kraken")) {
               const wolfField =
                 this.island && typeof this.island.getIslandField === "function"
                   ? this.island.getIslandField(this.creature.x, this.creature.y)
@@ -16196,7 +16427,7 @@
         ) {
           this.processDueDelayedEchoes();
         }
-        if (!this.isCombatPopupBlocked() && this.postWaveSafeTimer <= 0 && !this.activePetition && !this.activeMoralEvent) {
+        if (this.canTriggerPacedEvent("island_event") && this.postWaveSafeTimer <= 0) {
           this.islandEventTimer -= dt;
           if (this.islandEventTimer <= 0) {
             const cadenceOmen = typeof this.getActiveOmen === "function" ? this.getActiveOmen() : null;
@@ -16870,7 +17101,12 @@
       );
       this.island.renderCloudShadows(ctx, this.elapsed, evilRatio, sunState, hasBuiltDock, viewBounds);
 
-      // Hậu kỳ ánh sáng cộng + Bầu không khí Ngày / Hoàng hôn / Đêm (Nhóm 3)
+      // Hậu kỳ ánh sáng cộng + Bầu không khí Ngày / Hoàng hôn / Đêm + Phản hồi Thiện/Ác (Nhóm 3 + Bước 4)
+      const visualAlign = Number.isFinite(this._visualAlignment)
+        ? this._visualAlignment
+        : this.creature && Number.isFinite(this.creature.alignment)
+          ? this.creature.alignment
+          : 0;
       this.island.renderPostLighting(
         ctx,
         this.elapsed,
@@ -16878,7 +17114,8 @@
         this.village.getInfluenceScale(),
         this.altar,
         this.village.buildings,
-        sunState
+        sunState,
+        visualAlign
       );
 
       // Ánh sáng ấm ban đêm (Warm Night Glow — 1 pass lighter duy nhất dùng sprite cache 64x64)
@@ -17058,7 +17295,7 @@
         if (this.tools.isTrainingTool()) {
           this.tools.renderToolCursor(ctx, this.hand.sx, this.hand.sy, this.elapsed);
         } else {
-          this.hand.renderScreen(ctx, alignZone, this.elapsed);
+          this.hand.renderScreen(ctx, alignZone, this.elapsed, visualAlign);
         }
       }
     }

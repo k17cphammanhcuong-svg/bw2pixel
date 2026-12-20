@@ -5274,15 +5274,10 @@
         this.worldActCooldowns.WORLD_ORE_SNIFF = 30;
         this.playActionAnim("wolf_happy_pet", 0.95);
         target.shakeTimer = 0.25;
-        if (Math.random() < 0.45 && this.equipment) {
-          this.equipment.essence = (this.equipment.essence || 0) + 4;
-          this.currentThought = "💎 Đánh hơi quặng đá (+4💎)";
-          if (particles) particles.spawnText(tx, ty - 44, "💎 +4 Kim Cương", "#7cf5ff", 19);
-        } else {
-          if (typeof village.addStone === "function") village.addStone(12);
-          this.currentThought = "🪨 Đánh hơi quặng đá (+12 Đá)";
-          if (particles) particles.spawnText(tx, ty - 44, "🪨 +12 Đá", "#d8e0eb", 19);
-        }
+        if (typeof village.addStone === "function") village.addStone(12);
+        if (typeof village.addMana === "function") village.addMana(4);
+        this.currentThought = "🪨 Đánh hơi vỉa quặng (+12 Đá · +4 Đức Tin)";
+        if (particles) particles.spawnText(tx, ty - 44, "🪨 +12 Đá · +4 Đức Tin", "#d8e0eb", 19);
         return true;
       }
 
@@ -5374,21 +5369,19 @@
           if (school) {
             school.alive = false;
             this.hunger = Math.max(0, this.hunger - 60);
-            if (village) village.addGrain(30, { skipMultiplier: true });
-            this.addGrowth(2.5, particles, sfx, { raw: true });
-            const gotDiamond = Math.random() < 0.35;
-            if (gotDiamond && this.equipment) {
-              this.equipment.essence = (this.equipment.essence || 0) + 12;
+            if (village) {
+              village.addGrain(30, { skipMultiplier: true });
+              village.addMana(18);
+              village.petitionImpressivenessBonus = (village.petitionImpressivenessBonus || 0) + 8;
             }
+            this.addGrowth(2.5, particles, sfx, { raw: true });
             if (sfx) sfx.growUp();
             if (particles) {
               particles.spawnRing(wx, wy, 76, "#ffe880");
               particles.spawnBurst(wx, wy, 16, ["#ffe880", "#7cf5ff", "#ffffff"], 95);
             }
             say(
-              gotDiamond
-                ? "🐟 SĂN LUỒNG CÁ THẦN! (-60 Đói · +30 Lúa · +2.5% Lớn · +12💎)"
-                : "🐟 SĂN LUỒNG CÁ THẦN! (-60 Đói · +30 Lúa · +2.5% Lớn)",
+              "🐟 SĂN LUỒNG CÁ THẦN! (-60 Đói · +30 Lúa · +18 Đức Tin · +8★ Uy Danh · +2.5% Lớn)",
               "#ffe880"
             );
           } else {
@@ -5488,21 +5481,23 @@
           say("🌬 Thổi gió xoay Cối Xay (+20 Lúa · tăng tốc Nông Dân)", "#ffe27a");
           break;
         case "DIG_ORE_CRYSTAL":
-          if (village) village.addStone(18, { skipMultiplier: true });
-          if (this.equipment && Math.random() < 0.6) this.equipment.essence += 5;
+          if (village) {
+            village.addStone(18, { skipMultiplier: true });
+            village.addMana(8);
+          }
           this.shiftAlignment(+1.5, particles, sfx);
           if (sfx) sfx.pickup();
           if (particles) {
             particles.spawnBurst(tx, ty - 8, 12, ["#b8d9ff", "#d4e6f7", "#8899aa"], 85);
           }
-          say("⛏ Phá vỉa đá Khu Mỏ Đông (+18 Đá · +5💎)", "#b8d9ff");
+          say("⛏ Phá vỉa đá Khu Mỏ Đông (+18 Đá · +8 Đức Tin)", "#b8d9ff");
           break;
         case "PATROL_SHORE":
           if (village) village.addMana(12);
           this.shiftAlignment(+2, particles, sfx);
           this.spawnRoarWaves(this.isEvil());
           if (sfx) sfx.creatureBless();
-          say("🗼 Tuần tra bờ biển & nạp sáng Tháp Canh (+12 Mana)", "#9be8ff");
+          say("🗼 Tuần tra bờ biển & nạp sáng Tháp Canh (+12 Đức Tin)", "#9be8ff");
           break;
         case "CHEER_VILLAGERS":
           villagers.forEach((v) => {
@@ -5520,7 +5515,7 @@
           this.shiftAlignment(+2, particles, sfx);
           this.spawnRoarWaves(this.isEvil());
           if (sfx) sfx.creatureBless();
-          say("🔔 Hú gọi dân tụ về Đền cầu nguyện (+16 Mana)", "#ffe27a");
+          say("🔔 Hú gọi dân tụ về Đền cầu nguyện (+16 Đức Tin)", "#ffe27a");
           break;
         case "SNACK_OFFERING":
           if (village) village.mana = Math.max(0, village.mana - 10);
@@ -5544,17 +5539,17 @@
           say("🔥 Gầm thúc ép dân lao động (+60% tốc độ)", "#ff7c61");
           break;
         case "SCAVENGE_BEACH":
-          if (this.equipment) this.equipment.essence += 8;
           if (village) {
             village.addWood(12, { skipMultiplier: true });
             village.addStone(8, { skipMultiplier: true });
+            village.addMana(12);
           }
           this.shiftAlignment(+1.5, particles, sfx);
           if (sfx) sfx.pickup();
           if (particles) {
             particles.spawnBurst(this.x + this.facing * 14, this.y + 4, 10, ["#f2d08b", "#ffe27a", "#d4a862"], 68);
           }
-          say("⚓ Bới kho báu bờ cát (+8💎 · +12 Gỗ · +8 Đá)", "#ffe27a");
+          say("⚓ Bới kho báu bờ cát (+12 Gỗ · +8 Đá · +12 Đức Tin)", "#ffe27a");
           break;
         case "TAUNT_RAIDERS":
           this.tauntShieldTimer = 12;
@@ -5570,10 +5565,10 @@
           this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.3));
           this.hunger = Math.max(0, this.hunger - 25);
           this.addGrowth(1.2, particles, sfx);
-          if (this.equipment) this.equipment.essence += 4;
+          this.addUltCharge(14);
           this.shiftAlignment(-6, particles, sfx);
           if (sfx) sfx.eat(true);
-          say("💀 Hấp thụ tinh hạch quái biển (+30% HP · +4💎)", "#ff7c9c");
+          say("💀 Hấp thụ tinh hạch quái biển (+30% HP · +14% Nộ)", "#ff7c9c");
           break;
         case "SUNBATHE_MEADOW":
           this.energy = Math.min(100, this.energy + 32);
@@ -10182,11 +10177,37 @@
     }
 
     renderAdditiveGlow(ctx) {
-      if (!this.workAura) return;
-      const pulse = 1 + Math.sin(this.animTime * 3.0) * 0.1;
-      const wa = this.workAura;
+      const pulse = 1 + Math.sin(this.animTime * 3.0) * 0.08;
       const cx = Math.round(this.x);
       const cy = Math.round(this.y - this.drawHeight * 0.46);
+
+      // 1. Hào quang Thiện/Ác nhẹ nhàng đồng bộ trục Alignment (-100..+100), không spam particle
+      const align = Number.isFinite(this.alignment) ? Math.max(-100, Math.min(100, this.alignment)) : 0;
+      const alignStrength = Math.abs(align) / 100;
+      if (alignStrength >= 0.08) {
+        const auraR = Math.round((this.drawHeight || 118) * (0.64 + alignStrength * 0.22) * pulse);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.12 + alignStrength * 0.22;
+        const aGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, auraR);
+        if (align > 0) {
+          aGrad.addColorStop(0, "rgba(255, 240, 176, 0.72)");
+          aGrad.addColorStop(0.52, "rgba(128, 236, 255, 0.34)");
+          aGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        } else {
+          aGrad.addColorStop(0, "rgba(255, 92, 54, 0.75)");
+          aGrad.addColorStop(0.52, "rgba(182, 34, 42, 0.36)");
+          aGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        }
+        ctx.fillStyle = aGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (!this.workAura) return;
+      const wa = this.workAura;
       const radius = Math.round(this.drawHeight * 0.88 * pulse);
 
       ctx.save();
@@ -10247,11 +10268,16 @@
         ctx.fill();
         ctx.restore();
       } else {
-        // Vòng ấn ký mảnh sát mặt đất dùng source-over (tránh lóa trắng lông Sói giữa ban ngày)
+        // Vòng ấn ký mảnh sát mặt đất dùng source-over đồng bộ mượt theo Alignment (-100..+100)
         const sigilRx = Math.round(baseR * 0.84);
         const sigilRy = Math.round(baseR * 0.34);
         const sx0 = Math.round(this.x);
         const sy0 = Math.round(this.y - 2);
+        const alignVal = Number.isFinite(this.alignment) ? Math.max(-100, Math.min(100, this.alignment)) : 0;
+        const tAlign = Math.abs(alignVal) / 100;
+        const rCol = alignVal < 0 ? Math.round(238 + 17 * tAlign) : Math.round(238 - 134 * tAlign);
+        const gCol = alignVal < 0 ? Math.round(210 - 132 * tAlign) : Math.round(210 + 22 * tAlign);
+        const bCol = alignVal < 0 ? Math.round(146 - 102 * tAlign) : Math.round(146 + 102 * tAlign);
         ctx.save();
         ctx.globalCompositeOperation = "source-over";
         ctx.strokeStyle = "rgba(10, 22, 34, 0.35)";
@@ -10260,9 +10286,9 @@
         ctx.ellipse(sx0, sy0, sigilRx, sigilRy, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.globalAlpha = 0.55;
-        ctx.strokeStyle = evil ? "#e8532a" : "#4cc9e6";
-        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.48 + tAlign * 0.24;
+        ctx.strokeStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.ellipse(sx0, sy0, sigilRx, sigilRy, 0, 0, Math.PI * 2);
         ctx.stroke();
