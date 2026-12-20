@@ -3672,16 +3672,16 @@
       return getMilestoneBossForWave(w);
     }
 
-    /** Thời gian bình yên giữa 2 đợt: chế độ Chuẩn 140-155s (kiểu B&W2); chế độ Ác Mộng giữ nhịp nhanh dồn dập */
+    /** Thời gian bình yên giữa 2 đợt: Chuẩn 140-155s (W1-10) / 90-105s (Endless W11+); Ác Mộng sàn 48s giữ mở 1v1 */
     getNextWaveCountdown(clearedWave = this.waveNumber) {
       const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
       let res;
       if (this.difficulty !== "nightmare") {
-        res = Math.min(155.0, 140.0 + (w % 4) * 5.0);
+        res = w < 10 ? Math.min(155.0, 140.0 + (w % 4) * 5.0) : Math.min(105.0, 90.0 + (w % 4) * 5.0);
       } else if (w < 4) {
         res = 80.0;
       } else {
-        res = Math.max(32.0, Math.round(64 - (w - 4) * 5));
+        res = Math.max(48.0, Math.round(64 - (w - 4) * 4));
       }
       const ch = this.getActiveChallenge();
       if (ch && ch.countdownCap) {

@@ -4199,6 +4199,7 @@
       this.bcMoodHint = document.getElementById("bcMoodHint");
       this.btnBeastDirect = document.getElementById("btnBeastDirect");
       this.btnBeastOpenMind = document.getElementById("btnBeastOpenMind");
+      this.btnBeastFeast = document.getElementById("btnBeastFeast");
       this.btnCloseBeastPopup = document.getElementById("btnCloseBeastPopup");
       this.directModeBar = document.getElementById("directModeBar");
       this.btnCancelDirect = document.getElementById("btnCancelDirect");
@@ -10527,6 +10528,31 @@
           this.sfx.pickup();
         });
       }
+      if (this.btnBeastFeast) {
+        this.btnBeastFeast.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.sfx.ensureContext();
+          const curWave = this.waves ? this.waves.waveNumber : 0;
+          const res =
+            this.creature && typeof this.creature.feedDivineFeast === "function"
+              ? this.creature.feedDivineFeast(curWave, {
+                  village: this.village,
+                  particles: this.particles,
+                  sfx: this.sfx,
+                })
+              : { ok: false, reason: "Không thể dâng Tiệc lúc này." };
+          if (!res.ok) {
+            if (this.sfx && typeof this.sfx.error === "function") this.sfx.error();
+            if (this.particles && this.creature && res.reason) {
+              this.particles.spawnText(this.creature.x, this.creature.y - 96, res.reason, "#ffcf96");
+            }
+          } else if (typeof this.saveProgress === "function") {
+            this.saveProgress();
+          }
+          this.closeBeastCommandPopup();
+          this.syncHUD();
+        });
+      }
       if (this.btnCancelDirect) {
         this.btnCancelDirect.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -12151,6 +12177,14 @@
             : bond >= 35
             ? `Gắn Kết tốt (+${bond}) · Sói sẵn lòng cân nhắc chỉ định của Thần.`
             : "Chỉ định mục tiêu cho Sói — làm hay không do Sói tự quyết.";
+      }
+      if (this.btnBeastFeast && this.creature) {
+        const curWave = this.waves ? this.waves.waveNumber : 0;
+        const prevWave = Number.isFinite(this.creature.lastFeastWave) ? this.creature.lastFeastWave : -1;
+        const usedThisWave = prevWave === curWave;
+        const hasDiamonds = this.creature.equipment ? Math.floor(Number(this.creature.equipment.essence) || 0) >= 25 : false;
+        this.btnBeastFeast.textContent = usedThisWave ? "🍖 Đã Tiệc" : "🍖 Tiệc (25💎)";
+        this.btnBeastFeast.style.opacity = usedThisWave || !hasDiamonds ? "0.65" : "1";
       }
       this.beastPopupOpen = true;
       this.beastCommandPopup.classList.remove("hidden");

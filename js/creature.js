@@ -393,6 +393,7 @@
       // Cổ Ngữ Chiến Đấu ngẫu nhiên (20 Cổ Ngữ + 3 Thẻ Siêu Việt vô hạn)
       this.blessings = {};
       this.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
+      this.lastFeastWave = -1;
       this.infinitePowerStacks = 0;
       this.soulHarvestBonusHp = 0;
       this.lv7SkillCooldown = 0;
@@ -1436,6 +1437,16 @@
       org.rolls = (org.rolls || 0) + 1;
       this.syncCombatStats(village);
 
+      const thoughtByStat = {
+        maxHp: "🛡 Thân thể ta ấm rực, vững chãi như đá tảng!",
+        atk: "⚔ Móng vuốt ta vừa sắc và nặng hơn hẳn...",
+        speed: "💨 Bước chân nhẹ bẫng tựa gió biển!",
+        damageReduce: "✨ Lông giáp ta dày lên, chẳng ngại mũi tên nữa.",
+        spellPower: "⚡ Linh khí quanh người ta đang dâng tràn!",
+      };
+      const organicThought = thoughtByStat[statKey] || "🐾 Sói khẽ biến chuyển khí chất...";
+      this.currentThought = organicThought;
+
       if (sfx && strong && typeof sfx.growUp === "function") {
         sfx.growUp();
       }
@@ -1450,10 +1461,7 @@
           particles.spawnRing(this.x, this.y - 18, 96, glowColor);
         }
         if (typeof particles.spawnText === "function") {
-          const line = strong
-            ? "✨ Bản năng Thần Thú vừa lớn thêm một bậc"
-            : "🐾 Sói khẽ biến chuyển khí chất...";
-          particles.spawnText(this.x, this.y - this.drawHeight - 16, line, glowColor, 20);
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, organicThought, glowColor, 20);
         }
       }
 
@@ -1469,6 +1477,69 @@
       }
 
       return { ok: true, statKey, alignDelta, rolls: org.rolls };
+    }
+
+    /** Danh Hiệu Trưởng Thành theo mốc organicBonuses.rolls (5 / 12 / 20) & nhánh khí chất (không lộ số) */
+    getOrganicTitle() {
+      const rolls = (this.organicBonuses && this.organicBonuses.rolls) || 0;
+      const doc = typeof this.getAlignmentDoctrine === "function" ? this.getAlignmentDoctrine().id : "neutral";
+      if (rolls >= 20) {
+        return doc === "good"
+          ? "👑 Cổ Thần Hộ Đảo"
+          : doc === "evil"
+            ? "👑 Ma Vương Biển Cả"
+            : "👑 Linh Thú Truyền Thuyết";
+      }
+      if (rolls >= 12) {
+        return doc === "good"
+          ? "☀️ Thánh Lang Vệ Quốc"
+          : doc === "evil"
+            ? "🔥 Hung Thần Hắc Triều"
+            : "⚖ Bậc Thầy Bản Năng";
+      }
+      if (rolls >= 5) {
+        return doc === "good"
+          ? "✨ Linh Lang Đang Lớn"
+          : doc === "evil"
+            ? "🩸 Dã Lang Khát Chiến"
+            : "🐾 Sói Trưởng Thành";
+      }
+      return "🌱 Sói Tập Sự";
+    }
+
+    /** Tiệc Thần Thú (25💎 · mỗi đợt 1 lần): hồi đầy sức, tăng gắn kết & kích hoạt 1 biến chuyển hữu cơ ẩn */
+    feedDivineFeast(waveNumber = 0, ctxObj = {}) {
+      const cost = 25;
+      const curWave = Number(waveNumber) || 0;
+      const prevWave = Number.isFinite(this.lastFeastWave) ? this.lastFeastWave : -1;
+      if (prevWave === curWave) {
+        return { ok: false, reason: "🍖 Sói vừa dùng Tiệc Thần Thú ở đợt này rồi, hãy đợi đợt sau!" };
+      }
+      const curDia = this.equipment ? Math.floor(Number(this.equipment.essence) || 0) : 0;
+      if (curDia < cost) {
+        return { ok: false, reason: "Thiếu Kim Cương (cần 25💎)!" };
+      }
+      this.equipment.essence = Math.max(0, curDia - cost);
+      this.lastFeastWave = curWave;
+      this.energy = 100;
+      this.hunger = 0;
+      this.mood = Math.min(100, (this.mood || 0) + 25);
+      this.bond = Math.min(100, (this.bond || 0) + 12);
+      this.hp = Math.min(this.maxHp, (this.hp || 0) + Math.round((this.maxHp || 157) * 0.35));
+      if (typeof this.playActionAnim === "function") {
+        this.playActionAnim("wolf_eat", 1.0);
+      }
+      if (ctxObj && ctxObj.sfx && typeof ctxObj.sfx.growUp === "function") {
+        ctxObj.sfx.growUp();
+      }
+      this.applyHiddenOrganicGrowth("neutral", {
+        village: ctxObj ? ctxObj.village || null : null,
+        particles: ctxObj ? ctxObj.particles || null : null,
+        sfx: ctxObj ? ctxObj.sfx || null : null,
+        wave: curWave,
+      });
+      this.pushLog("🍖 Tiệc Thần Thú: Sói no căng, phấn chấn và âm thầm trưởng thành hơn!");
+      return { ok: true, cost };
     }
 
     getLv7SkillMeta() {

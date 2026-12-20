@@ -1217,7 +1217,8 @@
         } else if (doc.id === "evil") {
           auraDesc = "🔥 Hỏa Lang Hung Dữ · Bản năng săn mồi mãnh liệt và uy áp";
         }
-        this.mindDoctrineBadge.textContent = auraDesc;
+        const orgTitle = typeof c.getOrganicTitle === "function" ? c.getOrganicTitle() : "";
+        this.mindDoctrineBadge.textContent = orgTitle ? `${orgTitle} · ${auraDesc}` : auraDesc;
         this.mindDoctrineBadge.classList.toggle("is-good", doc.id === "good");
         this.mindDoctrineBadge.classList.toggle("is-evil", doc.id === "evil");
         this.mindDoctrineBadge.classList.toggle("is-neutral", doc.id === "neutral");

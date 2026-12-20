@@ -1807,8 +1807,8 @@ test("Pincer 2-beach landings (even waves >= 6), Wave 5-10 steeper slope, tighte
   assert.equal(wm.getNextWaveCountdown(1), 80);
   assert.equal(wm.getNextWaveCountdown(3), 80);
   assert.equal(wm.getNextWaveCountdown(4), 64, "20% shorter heading into Wave 5");
-  assert.ok(wm.getNextWaveCountdown(6) < 64 && wm.getNextWaveCountdown(6) >= 32);
-  assert.equal(wm.getNextWaveCountdown(20), 32, "Never below 32s floor");
+  assert.ok(wm.getNextWaveCountdown(6) < 64 && wm.getNextWaveCountdown(6) >= 48);
+  assert.equal(wm.getNextWaveCountdown(20), 48, "Nightmare Endless floor 48s keeps 1v1 duels unlocked");
 
   // 3. Nightmare 1.35x multiplier on Wave enemies, early wave diamonds (+13), and KrakenBoss
   const wmNorm = new WaveManager(island);
@@ -1871,10 +1871,12 @@ test("Black & White 2 Peaceful Pacing: Normal 120s/140-155s timers, Peace Pause,
   const wm = new WaveManager(island);
   assert.equal(wm.countdown, 120, "Normal Wave 1 opening countdown should be 120s");
   assert.equal(wm.predatorTimer, 150, "Normal opening predatorTimer should be 150s");
-  for (const cleared of [1, 2, 3, 4, 5, 10]) {
+  for (const cleared of [1, 2, 3, 4, 5, 9]) {
     const nextCd = wm.getNextWaveCountdown(cleared);
     assert.ok(nextCd >= 140 && nextCd <= 155, `Normal post-wave ${cleared} countdown (${nextCd}s) must be in 140-155s`);
   }
+  const endlessCd10 = wm.getNextWaveCountdown(10);
+  assert.ok(endlessCd10 >= 90 && endlessCd10 <= 105, `Normal Endless post-wave 10 countdown (${endlessCd10}s) must be in 90-105s`);
 
   // Peace Pause freezes countdown and predatorTimer in Normal mode
   const activeVillagers = [
@@ -5213,7 +5215,10 @@ test("63) Endless Challenge Cards: 4 cards, pincer + 5-wave expiry, relentless_s
 
   // 3. relentless_storm caps getNextWaveCountdown(20) at <= 45s
   waves.difficulty = "normal";
-  assert.ok(waves.getNextWaveCountdown(20) >= 140, "Normal countdown without challenge is 140s+");
+  assert.ok(
+    waves.getNextWaveCountdown(20) >= 90 && waves.getNextWaveCountdown(20) <= 105,
+    "Normal Endless countdown is 90-105s"
+  );
   waves.setChallenge("relentless_storm", 5);
   assert.equal(waves.getNextWaveCountdown(20), 45, "relentless_storm caps getNextWaveCountdown(20) at 45s");
 
@@ -6101,6 +6106,110 @@ test("72) Organic Wolf Philosophy (Đợt 2): 5 reset/reroll buttons removed, au
   assert.ok(/js\/ui_hud\.js\?v=(1[1-9]|[2-9]\d)/.test(html), "index.html bumped ui_hud.js to v11+");
   assert.ok(/js\/main\.js\?v=(5[6-9]|[6-9]\d)/.test(html), "index.html bumped main.js to v56+");
   assert.ok(/bw2pixel-cache-v(5[6-9]|[6-9]\d)/.test(sw), "sw.js bumped to v56+");
+});
+
+test("73. Organic polish: zero-number stat thoughts, maturity titles, Divine Feast 1/wave, and wave cadence", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, WaveManager } = sb.BW2;
+
+  // 1. getOrganicTitle() scales across rolls 0 / 5 / 12 / 20 and doctrines good / evil / neutral
+  const wolf = new Creature(600, 600);
+  wolf.alignment = 0;
+  wolf.organicBonuses.rolls = 0;
+  assert.equal(wolf.getOrganicTitle(), "🌱 Sói Tập Sự");
+  wolf.organicBonuses.rolls = 5;
+  assert.equal(wolf.getOrganicTitle(), "🐾 Sói Trưởng Thành");
+  wolf.alignment = 40;
+  assert.equal(wolf.getOrganicTitle(), "✨ Linh Lang Đang Lớn");
+  wolf.organicBonuses.rolls = 12;
+  assert.equal(wolf.getOrganicTitle(), "☀️ Thánh Lang Vệ Quốc");
+  wolf.organicBonuses.rolls = 20;
+  assert.equal(wolf.getOrganicTitle(), "👑 Cổ Thần Hộ Đảo");
+  wolf.alignment = -40;
+  assert.equal(wolf.getOrganicTitle(), "👑 Ma Vương Biển Cả");
+  wolf.alignment = 0;
+  assert.equal(wolf.getOrganicTitle(), "👑 Linh Thú Truyền Thuyết");
+  assert.equal(/\d/.test(wolf.getOrganicTitle()), false, "Organic title must never expose numbers");
+
+  // 2. applyHiddenOrganicGrowth sets stat-specific currentThought with zero digits or percent signs
+  const statThoughtSamples = [0.05, 0.25, 0.45, 0.65, 0.85];
+  const seenThoughts = new Set();
+  for (const rVal of statThoughtSamples) {
+    const res = wolf.applyHiddenOrganicGrowth("neutral", { rng: () => rVal });
+    assert.ok(res && res.statKey, "applyHiddenOrganicGrowth returns statKey");
+    assert.ok(typeof wolf.currentThought === "string" && wolf.currentThought.length > 6, "Sets non-empty organic thought");
+    assert.equal(/\d|%/.test(wolf.currentThought), false, `Thought must contain zero numbers: ${wolf.currentThought}`);
+    seenThoughts.add(wolf.currentThought);
+  }
+  assert.equal(seenThoughts.size, 5, "Each of the 5 hidden stats produces a distinct emotional thought");
+
+  // 3. feedDivineFeast(wave): deducts 25 diamonds, increments organic rolls, limits 1/wave, allows next wave
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    getIslandField: () => 0.4,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+    clampToLand: (x, y) => ({ x, y }),
+    isInStream: () => false,
+    isInWater: () => false,
+  };
+  const feastWolf = new Creature(600, 600);
+  feastWolf.equipment.essence = 60;
+  feastWolf.hp = Math.round(feastWolf.maxHp * 0.4);
+  feastWolf.energy = 30;
+  feastWolf.hunger = 70;
+  const rollsBefore = feastWolf.organicBonuses.rolls;
+
+  const f1 = feastWolf.feedDivineFeast(3, { rng: () => 0.1 });
+  assert.equal(f1.ok, true, "First Divine Feast on Wave 3 succeeds");
+  assert.equal(feastWolf.equipment.essence, 35, "Deducts 25 diamonds from equipment.essence");
+  assert.equal(feastWolf.lastFeastWave, 3, "Records lastFeastWave = 3");
+  assert.equal(feastWolf.energy, 100, "Restores full energy");
+  assert.equal(feastWolf.hunger, 0, "Clears hunger to 0");
+  assert.equal(feastWolf.organicBonuses.rolls, rollsBefore + 1, "Triggers 1 hidden organic growth roll");
+
+  const f1Dup = feastWolf.feedDivineFeast(3);
+  assert.equal(f1Dup.ok, false, "Second Divine Feast on same Wave 3 is blocked");
+  assert.equal(feastWolf.equipment.essence, 35, "Blocked feast does not deduct diamonds");
+
+  const f2 = feastWolf.feedDivineFeast(4, { rng: () => 0.5 });
+  assert.equal(f2.ok, true, "Divine Feast unlocks again on Wave 4");
+  assert.equal(feastWolf.equipment.essence, 10, "Deducts 25 diamonds on Wave 4");
+  assert.equal(feastWolf.lastFeastWave, 4);
+
+  const f3Low = feastWolf.feedDivineFeast(5);
+  assert.equal(f3Low.ok, false, "Blocks Divine Feast when diamonds < 25");
+
+  // 4. Wave cadence rebalance: Normal W1-9 (140-155s), Normal Endless W10+ (90-105s), Nightmare floor 48s
+  const wm = new WaveManager(island);
+  wm.difficulty = "normal";
+  assert.ok(wm.getNextWaveCountdown(5) >= 140 && wm.getNextWaveCountdown(5) <= 155, "Normal W1-9 stays 140-155s");
+  assert.ok(wm.getNextWaveCountdown(11) >= 90 && wm.getNextWaveCountdown(11) <= 105, "Normal Endless W11+ is 90-105s");
+  wm.difficulty = "nightmare";
+  assert.equal(wm.getNextWaveCountdown(15), 48, "Nightmare Endless floors at 48s");
+
+  // 5. DOM button & cache bumps verified
+  assert.ok(html.includes('id="btnBeastFeast"'), "index.html includes #btnBeastFeast inside Wolf popup");
+  assert.ok(/js\/combat\.js\?v=(3[3-9]|[4-9]\d)/.test(html), "index.html bumped combat.js to v33+");
+  assert.ok(/js\/creature\.js\?v=(3[6-9]|[4-9]\d)/.test(html), "index.html bumped creature.js to v36+");
+  assert.ok(/js\/save_system\.js\?v=([89]|[1-9]\d)/.test(html), "index.html bumped save_system.js to v8+");
+  assert.ok(/js\/ui_hud\.js\?v=(1[3-9]|[2-9]\d)/.test(html), "index.html bumped ui_hud.js to v13+");
+  assert.ok(/js\/main\.js\?v=(5[89]|[6-9]\d)/.test(html), "index.html bumped main.js to v58+");
+  assert.ok(/bw2pixel-cache-v(5[89]|[6-9]\d)/.test(sw), "sw.js bumped to v58+");
 });
 
 

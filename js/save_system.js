@@ -223,6 +223,7 @@
               { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 },
               c.organicBonuses || {}
             ),
+            lastFeastWave: Number.isFinite(c.lastFeastWave) ? c.lastFeastWave : -1,
             infinitePowerStacks: Math.max(0, Math.floor(Number(c.infinitePowerStacks) || 0)),
             soulHarvestBonusHp: Math.min(1200, Math.max(0, Math.floor(Number(c.soulHarvestBonusHp) || 0))),
             hasMetKraken: Boolean(c.hasMetKraken),
@@ -623,6 +624,7 @@
           } else {
             c.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
           }
+          c.lastFeastWave = Number.isFinite(data.creature.lastFeastWave) ? Math.floor(data.creature.lastFeastWave) : -1;
           c.infinitePowerStacks = Math.max(0, Math.floor(Number(data.creature.infinitePowerStacks) || 0));
           c.soulHarvestBonusHp = Math.min(1200, Math.max(0, Math.floor(Number(data.creature.soulHarvestBonusHp) || 0)));
           c.hasMetKraken = Boolean(data.creature.hasMetKraken);
@@ -933,6 +935,7 @@
       }
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
       this.creature.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
+      this.creature.lastFeastWave = -1;
       this.waves = new WaveManager(this.island);
       this.waves.activeChallengeId = null;
       this.waves.challengeWavesLeft = 0;
