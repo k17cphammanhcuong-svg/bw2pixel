@@ -276,7 +276,7 @@
       if (this.mindBlessingsList) {
         if (entries.length === 0 && infStacks === 0) {
           this.mindBlessingsList.innerHTML =
-            '<span class="blessing-empty">Chiến thắng Đợt quái hoặc bấm Rút để chọn ngẫu nhiên 1 trong 20 Cổ Ngữ Chiến Đấu!</span>';
+            '<span class="blessing-empty">Hoàn thành Nhiệm Vụ &amp; vượt Đợt để Sói tự lĩnh ngộ Cổ Ngữ Chiến Đấu!</span>';
         } else {
           const chips = entries
             .map(([id, lv]) => {
@@ -831,7 +831,7 @@
         const ps = this.village.getPulseState();
         this.hudPulseLabel.textContent = `Lòng dân: ${ps.label}`;
         this.hudPulseLabel.style.color = ps.color;
-        this.hudPulseLabel.title = `${ps.hint} (Kính Yêu ${ps.devotion} · Khiếp Sợ ${ps.dread})`;
+        this.hudPulseLabel.title = ps.hint || `Nhịp tim dân làng: ${ps.label}`;
       }
 
       // 5. Thanh Chiến Thuật Giao Tranh (Cảnh báo Ngắt Chiêu Boss 1 chạm · Nhắc Combo gọn · Nghỉ Hồi Phục 20s)
@@ -1194,7 +1194,7 @@
         this.mindShrineTag.classList.toggle("hidden", sb.effectiveCount <= 0);
         this.mindShrineTag.textContent = `⛩ x${sb.effectiveCount}`;
       }
-      this.mindBondText.textContent = `${c.getBondLabel()} (${c.bond > 0 ? "+" : ""}${Math.round(c.bond)})`;
+      if (this.mindBondText) this.mindBondText.textContent = c.getBondLabel();
       if (this.mindCreativityText) this.mindCreativityText.textContent = `${Math.round(c.creativity)}%`;
       const rainPct = Math.round(c.spellKnowledge ? c.spellKnowledge.rain : 0);
       const lightPct = Math.round(c.spellKnowledge ? c.spellKnowledge.lightning : 0);
@@ -1211,14 +1211,13 @@
       }
       if (this.mindDoctrineBadge && typeof c.getAlignmentDoctrine === "function") {
         const doc = c.getAlignmentDoctrine();
-        let summary = "+10% thu hoạch · +15% lợi giao dịch · -25% dư âm xấu";
+        let auraDesc = "⚖ Bản Năng Cân Bằng · Hài hòa giữa bảo hộ và dã tính";
         if (doc.id === "good") {
-          summary = "Hồi 4% Dân Quân · Hồi công trình 1.2%/s · Lễ Hội -25% ST";
+          auraDesc = "☀️ Thánh Lang Hiền Hòa · Hào quang che chở làng và dân quân";
         } else if (doc.id === "evil") {
-          const stacks = Math.max(0, Math.floor(c.bloodlustStacks || 0));
-          summary = `+30% thu hoạch · +8% hút máu · -30% hồi Sét/TT · Rủi ro Khiếp Sợ cao${stacks > 0 ? ` · 🩸×${stacks}` : ""}`;
+          auraDesc = "🔥 Hỏa Lang Hung Dữ · Bản năng săn mồi mãnh liệt và uy áp";
         }
-        this.mindDoctrineBadge.textContent = `${doc.label} · ${summary}`;
+        this.mindDoctrineBadge.textContent = auraDesc;
         this.mindDoctrineBadge.classList.toggle("is-good", doc.id === "good");
         this.mindDoctrineBadge.classList.toggle("is-evil", doc.id === "evil");
         this.mindDoctrineBadge.classList.toggle("is-neutral", doc.id === "neutral");
@@ -1230,8 +1229,8 @@
       if (this.mindPulseBadge && this.village && typeof this.village.getPulseState === "function") {
         const ps = this.village.getPulseState();
         const echoCount = Array.isArray(this.pendingConsequences) ? this.pendingConsequences.length : 0;
-        const echoStr = echoCount > 0 ? ` · ${echoCount} dư âm chờ trổ` : "";
-        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label} · Kính Yêu ${ps.devotion} · Khiếp Sợ ${ps.dread}${echoStr}`;
+        const echoStr = echoCount > 0 ? " · Có dư âm đang âm ỉ" : "";
+        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label}${echoStr}`;
         this.mindPulseBadge.style.color = ps.color;
       }
       if (this.mindMemoryList) {
@@ -1258,6 +1257,13 @@
         if (this.mindArchUlt) this.mindArchUlt.textContent = `🌟 Tuyệt kỹ: ${arch.ultName} — ${arch.ultShort}`;
         if (this.mindArchHint) this.mindArchHint.textContent = arch.hint;
       }
+      const traitLevelLabel = (val) => {
+        if (val < 20) return "Rất thấp";
+        if (val < 40) return "Thấp";
+        if (val < 60) return "Cân bằng";
+        if (val < 80) return "Cao";
+        return "Rất cao";
+      };
       if (c.personality) {
         const kVal = Math.round(c.personality.kindness);
         const dVal = Math.round(c.personality.diligence);
@@ -1267,23 +1273,23 @@
         if (this.pFillDil) this.pFillDil.style.width = `${dVal}%`;
         if (this.pFillAuto) this.pFillAuto.style.width = `${aVal}%`;
         if (this.pFillSpir) this.pFillSpir.style.width = `${sVal}%`;
-        if (this.pValKind) this.pValKind.textContent = String(kVal);
-        if (this.pValDil) this.pValDil.textContent = String(dVal);
-        if (this.pValAuto) this.pValAuto.textContent = String(aVal);
-        if (this.pValSpir) this.pValSpir.textContent = String(sVal);
+        if (this.pValKind) this.pValKind.textContent = traitLevelLabel(kVal);
+        if (this.pValDil) this.pValDil.textContent = traitLevelLabel(dVal);
+        if (this.pValAuto) this.pValAuto.textContent = traitLevelLabel(aVal);
+        if (this.pValSpir) this.pValSpir.textContent = traitLevelLabel(sVal);
       }
       if (this.archPathGrid && typeof c.getArchetypeProgress === "function") {
         const list = c.getArchetypeProgress();
-        const sig = list.map((it) => `${it.id}:${it.pct}:${it.active ? 1 : 0}`).join("|");
+        const sig = list.map((it) => `${it.id}:${Math.round(it.pct / 10)}:${it.active ? 1 : 0}`).join("|");
         if (this._lastArchPathSig !== sig) {
           this._lastArchPathSig = sig;
           this.archPathGrid.innerHTML = list
             .map(
               (it) =>
-                `<div class="arch-path-tile ${it.active ? "is-active" : ""}" style="--arch-col:${it.color}" title="${it.icon} ${it.name} (${it.pct}%)">` +
+                `<div class="arch-path-tile ${it.active ? "is-active" : ""}" style="--arch-col:${it.color}" title="${it.icon} ${it.name}">` +
                 `<span class="arch-tile-ico">${it.icon}</span>` +
                 `<span class="arch-tile-name">${it.short}</span>` +
-                `<span class="arch-tile-pct">${it.active ? "★" : `${it.pct}%`}</span>` +
+                `<span class="arch-tile-pct">${it.active ? "★" : ""}</span>` +
                 `<span class="arch-tile-bar"><span style="width:${it.pct}%;background:${it.color}"></span></span>` +
                 `</div>`
             )
@@ -1505,7 +1511,10 @@
         }
       }
       if (this.upgradeTabBadge) {
-        const unlocked = typeof c.isApexUnlocked === "function" && c.isApexUnlocked();
+        const up = c.apexUpgrades || {};
+        const hasCapstone = ["hp", "atk", "speed", "magic", "defense"].some((k) => (up[k] || 0) >= 8);
+        const waveNum = this.waves ? this.waves.waveNumber || 0 : 0;
+        const unlocked = hasCapstone || waveNum >= 11 || (typeof c.isApexUnlocked === "function" && c.isApexUnlocked());
         this.upgradeTabBadge.textContent = unlocked ? "★" : "🔒";
         this.upgradeTabBadge.classList.toggle("is-unlocked", unlocked);
       }
@@ -1570,34 +1579,17 @@
       }, 2000);
     },
 
-    /** Đồng bộ Tab Nâng Cấp Thần Lực Cự Thú (Mở khóa tại Mức 10 — ≥90% Trưởng Thành) */
+    /** Đồng bộ Tab Đột Phá Đã Thức Tỉnh (tự động ở Mức 7 & Mức 10) & Lò Rèn Vô Hạn (Đợt 11+) */
     syncUpgradeUI() {
       const c = this.creature;
       if (!c) return;
-      const unlocked = typeof c.isApexUnlocked === "function" && c.isApexUnlocked();
-      if (this.apexLockedBox) this.apexLockedBox.classList.toggle("hidden", unlocked);
-      if (this.apexUnlockedBox) this.apexUnlockedBox.classList.toggle("hidden", !unlocked);
-
-      if (!unlocked) {
-        const pct = Math.min(90, Math.max(0, c.growth || 0));
-        if (this.apexUnlockPct) this.apexUnlockPct.textContent = `${pct.toFixed(1)}% / 90%`;
-        if (this.apexUnlockFill) this.apexUnlockFill.style.width = `${Math.min(100, (pct / 90) * 100)}%`;
-        return;
-      }
+      if (this.apexLockedBox) this.apexLockedBox.classList.add("hidden");
+      if (this.apexUnlockedBox) this.apexUnlockedBox.classList.remove("hidden");
 
       const curDiamond = Math.floor((c.equipment && c.equipment.essence) || 0);
-      const totalPoints = typeof c.getTotalApexPoints === "function" ? c.getTotalApexPoints() : 0;
-      const maxPoints = typeof c.getMaxApexPoints === "function" ? c.getMaxApexPoints() : 20;
-      const capReached = totalPoints >= maxPoints;
       if (this.apexDiamondVal) this.apexDiamondVal.textContent = String(curDiamond);
-      if (this.apexPointsVal) this.apexPointsVal.textContent = `${totalPoints}/${maxPoints}`;
-      if (this.btnResetApex) {
-        const canResetApex = totalPoints > 0 && curDiamond >= 80;
-        this.btnResetApex.classList.toggle("is-dim", !canResetApex);
-        this.btnResetApex.disabled = totalPoints <= 0;
-      }
 
-      // Lò Luyện Kim Cương Vô Hạn (mở khóa từ Đợt 11+)
+      // Lò Rèn Vô Hạn (mở khóa từ Đợt 11+)
       const waveNum = this.waves ? this.waves.waveNumber || 0 : 0;
       const endlessUnlocked = waveNum >= 11;
       if (this.apexEndlessBox) {
@@ -1619,58 +1611,43 @@
       }
 
       if (!this.apexUpgradeList) return;
-      const defs = c.getApexUpgradeDefs();
+      const defs = typeof c.getApexUpgradeDefs === "function" ? c.getApexUpgradeDefs() : {};
       const up = c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       const order = ["hp", "atk", "speed", "magic", "defense"];
-      const items = order.map((key) => {
-        const def = defs[key];
-        const lv = Math.max(0, Math.floor(up[key] || 0));
-        const isMax = Boolean(def.maxLevel && lv >= def.maxLevel);
-        const cost = c.getApexUpgradeCost(key);
-        const canAfford = !isMax && !capReached && curDiamond >= cost.diamond;
-        return { key, def, lv, isMax, cost, canAfford };
-      });
+      const awakenedKeys = order.filter((key) => defs[key] && Math.floor(Number(up[key]) || 0) >= 8);
+      const stageLv = typeof c.getStageLevel === "function" ? c.getStageLevel() : 1;
 
-      const sig = `${totalPoints}/${maxPoints}|${curDiamond}|` + items.map((it) => `${it.key}:${it.lv}:${it.isMax ? 1 : 0}:${it.canAfford ? 1 : 0}`).join("|");
+      const sig = `cap:${awakenedKeys.join(",")}|lv:${stageLv}|end:${endlessUnlocked ? 1 : 0}`;
       if (this._lastApexSig === sig) return;
       this._lastApexSig = sig;
 
-      const bonuses = c.getApexBonuses();
-      const bonusSummaries = {
-        hp: `Đang cộng: +${bonuses.allyDmgBonusPct}% ST Dân Quân & Tháp · -${bonuses.auraWeakenPct}% ST quái`,
-        atk: `Đang cộng: +${bonuses.bossDmgBonusPct}% ST Boss/Kraken · -${bonuses.bossDmgReducePct}% ST nhận`,
-        speed: `Đang cộng: -${bonuses.lv7CdReducePct}% Hồi Lv 7 · +${bonuses.ultPowerBonusPct}% ST & bán kính Tuyệt Kỹ`,
-        magic: `Đang cộng: -${bonuses.spellCostReducePct}% Mana 4 phép · +${bonuses.harvestBonusPct}% sản lượng đảo`,
-        defense: `Đang cộng: +${bonuses.defenseDamageReducePct}% Giảm ST · +${bonuses.defenseMaxHpPct}% MaxHP · -${bonuses.defenseCrowdReducePct}% ST khi ≥3 quái`,
-      };
+      if (awakenedKeys.length === 0) {
+        this.apexUpgradeList.innerHTML =
+          '<div class="apex-card"><p class="apex-intro">Đạt Mức 7 &amp; Mức 10 để Sói tự thức tỉnh Đột Phá ngẫu nhiên.</p></div>';
+        return;
+      }
 
-      this.apexUpgradeList.innerHTML = items
-        .map(({ key, def, lv, isMax, cost, canAfford }) => {
-          const lvLabel = def.maxLevel ? `Lv.${lv}/${def.maxLevel}` : `Lv.${lv}`;
-          const btnDisabled = isMax || capReached;
-          const btnText = isMax
-            ? `★ ĐÃ THỨC TỈNH LV.${def.maxLevel}`
-            : capReached
-              ? `🔒 Đạt trần ${maxPoints}/${maxPoints} điểm`
-              : `⬆ Nâng Cấp (${cost.diamond}💎)`;
+      const cardsHtml = awakenedKeys
+        .map((key) => {
+          const def = defs[key];
           return `
             <div class="apex-card">
               <div class="apex-card-head">
-                <span class="apex-card-name">${def.icon} ${def.name}</span>
-                <span class="apex-card-lv">${lvLabel}</span>
+                <span class="apex-card-name">${def.icon} ${def.capstoneTitle}</span>
+                <span class="apex-card-lv">★ Đã Thức Tỉnh</span>
               </div>
-              <div class="apex-card-bonus">${bonusSummaries[key]}</div>
-              <div class="apex-card-next">Mỗi cấp: ${def.perLevelText}</div>
-              <div class="apex-card-capstone${isMax ? " is-unlocked" : ""}">
-                ★ Thức Tỉnh Lv.8 (${def.capstoneTitle}): ${def.capstoneDesc}
+              <div class="apex-card-capstone is-unlocked">
+                ${def.name}: ${def.capstoneDesc}
               </div>
-              <button class="mythic-btn ${!btnDisabled && canAfford ? "btn-gold" : "is-dim"} apex-card-btn" type="button" data-apex-stat="${key}" ${btnDisabled ? "disabled" : ""}>
-                ${btnText}
-              </button>
             </div>
           `;
         })
         .join("");
+      const nextHint =
+        awakenedKeys.length < 2
+          ? '<p class="apex-intro">Đạt Mức 10 để Sói tự thức tỉnh thêm 1 Đột Phá ngẫu nhiên.</p>'
+          : "";
+      this.apexUpgradeList.innerHTML = cardsHtml + nextHint;
     },
 
     syncEquipmentUI() {

@@ -392,6 +392,7 @@
       };
       // Cổ Ngữ Chiến Đấu ngẫu nhiên (20 Cổ Ngữ + 3 Thẻ Siêu Việt vô hạn)
       this.blessings = {};
+      this.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
       this.infinitePowerStacks = 0;
       this.soulHarvestBonusHp = 0;
       this.lv7SkillCooldown = 0;
@@ -716,6 +717,17 @@
             : `Tiến hóa Mức ${stage.level}/10: ${stage.name} (${this.drawHeight}px)!`
         );
       }
+      if (announce) {
+        const apexKeys = ["hp", "atk", "speed", "magic", "defense"];
+        const countCapstones = () =>
+          apexKeys.filter((k) => Math.floor(Number((this.apexUpgrades && this.apexUpgrades[k]) || 0)) >= 8).length;
+        if (prevLv < 7 && stage.level >= 7 && countCapstones() < 1) {
+          this.unlockRandomMilestoneCapstone(particles, sfx);
+        }
+        if (prevLv < 10 && stage.level >= 10 && countCapstones() < 2) {
+          this.unlockRandomMilestoneCapstone(particles, sfx);
+        }
+      }
     }
 
     /** Alias đồng bộ kích thước/giai đoạn trưởng thành (bao gồm hiệu ứng Hóa Khổng Lồ) */
@@ -751,7 +763,7 @@
       // Mức 1: 5%, Mức 2: 15%, ..., Mức 7: 65%, Mức 10: 100%
       const nextGrowth = clampedLv >= 10 ? 100 : (clampedLv - 1) * 10 + 5;
       this.growth = nextGrowth;
-      const crossedEvolution = prevLv <= 6 && clampedLv >= 7;
+      const crossedEvolution = (prevLv <= 6 && clampedLv >= 7) || (prevLv < 10 && clampedLv >= 10);
       // Giữ nguyên hoạt ảnh hiện tại khi chuyển mốc, không ép đè nếu không vượt mốc tiến hóa
       this.updateGrowthScale(crossedEvolution, particles, sfx);
       if (crossedEvolution && particles) {
@@ -916,6 +928,52 @@
         capstoneHeavenlyDao: magLv >= 8,
         capstoneDefensePulse: defLv >= 8,
       };
+    }
+
+    /** Tự động thức tỉnh ngẫu nhiên 1 Đột Phá Đỉnh Cao (Capstone Lv.8) khi Sói đạt mốc trưởng thành (Mức 7 / Mức 10) */
+    unlockRandomMilestoneCapstone(particles = null, sfx = null, opts = {}) {
+      if (!this.apexUpgrades || typeof this.apexUpgrades !== "object") {
+        this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
+      }
+      const keys = ["hp", "atk", "speed", "magic", "defense"];
+      const candidates = keys.filter((k) => Math.floor(Number(this.apexUpgrades[k]) || 0) < 8);
+      if (candidates.length === 0) {
+        return { ok: false, reason: "Tất cả Đột Phá Đỉnh Cao đã thức tỉnh." };
+      }
+      const rng = opts && typeof opts.rng === "function" ? opts.rng : Math.random;
+      const picked = candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))];
+      this.apexUpgrades[picked] = 8;
+
+      const defs = typeof this.getApexUpgradeDefs === "function" ? this.getApexUpgradeDefs() : {};
+      const def = defs[picked] || null;
+      const capTitle = (def && def.capstoneTitle) || picked;
+
+      this.syncCombatStats(opts && opts.village ? opts.village : null);
+      this.evolveVfx = { timer: 1.1, maxTime: 1.1, isEvil: this.isEvil() };
+      this.playActionAnim(this.isEvil() ? "wolf_roar_howl" : "wolf_cast_rain", 0.95);
+      if (sfx && typeof sfx.growUp === "function") sfx.growUp();
+      if (particles) {
+        if (typeof particles.spawnRing === "function") {
+          particles.spawnRing(this.x, this.y - 24, 160, "#ffe27a");
+        }
+        if (particles.protonLightning && typeof particles.protonLightning.emitEvolutionBurst === "function") {
+          particles.protonLightning.emitEvolutionBurst(this.x, this.y - this.drawHeight * 0.48, { isEvil: this.isEvil() });
+        }
+        if (typeof particles.spawnText === "function") {
+          particles.spawnText(
+            this.x,
+            this.y - this.drawHeight - 24,
+            `🌟 SÓI THỨC TỈNH ĐỘT PHÁ: ${capTitle}`,
+            "#ffe27a",
+            25
+          );
+        }
+      }
+      if (typeof this.recordWolfMemory === "function") {
+        this.recordWolfMemory(`Tự thức tỉnh Đột Phá ${capTitle}`, this.isEvil() ? "fierce" : "warm", 0);
+      }
+      this.pushLog(`🌟 Sói tự thức tỉnh Đột Phá Đỉnh Cao: ${capTitle}!`);
+      return { ok: true, statKey: picked, capstoneTitle: capTitle };
     }
 
     upgradeApexStat(statKey, village, particles = null, sfx = null) {
@@ -1268,6 +1326,149 @@
       }
       this.pushLog(`${def.icon} Nhận Cổ Ngữ ${def.name} (Cấp ${this.blessings[blessingId]}/${def.maxStack}).`);
       return { ok: true, level: this.blessings[blessingId], def };
+    }
+
+    /** Tự động ban 1 Cổ Ngữ ngẫu nhiên khóa cứng (không mở bảng chọn 3 thẻ); nếu chạm trần Cổ Ngữ thì chuyển hóa thành trưởng thành hữu cơ mạnh */
+    grantRandomLockedUpgrade(village = null, particles = null, sfx = null) {
+      const api = global.BW2Blessings || null;
+      const rollFn =
+        (global.BW2 && typeof global.BW2.rollBlessingChoices === "function" && global.BW2.rollBlessingChoices) ||
+        (api && typeof api.rollBlessingChoices === "function" && api.rollBlessingChoices) ||
+        null;
+      const canAddNormal =
+        !api ||
+        typeof api.canAddNormalBlessing !== "function" ||
+        api.canAddNormalBlessing(this.blessings || {});
+      const rolled = rollFn && canAddNormal ? rollFn(this.blessings || {}, 1) : [];
+      const picked = Array.isArray(rolled) && rolled.length > 0 ? rolled[0] : null;
+      if (picked && !picked.isInfinite && canAddNormal) {
+        const res = this.addBlessing(picked.id, village, null, sfx);
+        if (res && res.ok) {
+          const pickedName = (picked.def && picked.def.name) || picked.name || picked.id;
+          const accent = (picked.def && picked.def.accent) || "#ffe27a";
+          if (particles) {
+            if (typeof particles.spawnRing === "function") {
+              particles.spawnRing(this.x, this.y - 18, 128, accent);
+            }
+            if (particles.protonLightning && typeof particles.protonLightning.emitEvolutionBurst === "function") {
+              particles.protonLightning.emitEvolutionBurst(this.x, this.y - this.drawHeight * 0.48, { isEvil: this.isEvil() });
+            }
+            if (typeof particles.spawnText === "function") {
+              particles.spawnText(
+                this.x,
+                this.y - this.drawHeight - 20,
+                `✨ SÓI LĨNH NGỘ: ${pickedName}`,
+                accent,
+                23
+              );
+            }
+          }
+          return { ok: true, kind: "blessing", id: picked.id, name: pickedName };
+        }
+      }
+      this.applyHiddenOrganicGrowth("neutral", { village, particles, sfx, strong: true });
+      return { ok: true, kind: "organic" };
+    }
+
+    /** Âm thầm cộng 1 gói chỉ số hữu cơ vĩnh viễn + dịch chuyển Thiện/Ác ngẫu nhiên (KHÔNG hiển thị con số trên màn hình) */
+    applyHiddenOrganicGrowth(branch = "neutral", opts = {}) {
+      const {
+        village = null,
+        particles = null,
+        sfx = null,
+        wave = 0,
+        strong = false,
+        rng = Math.random,
+      } = opts || {};
+
+      if (!this.organicBonuses || typeof this.organicBonuses !== "object") {
+        this.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
+      }
+      const org = this.organicBonuses;
+      const normBranch =
+        branch === "good" || branch === "compassionate"
+          ? "good"
+          : branch === "evil" || branch === "ruthless"
+            ? "evil"
+            : "grey";
+
+      let alignDelta = 0;
+      if (normBranch === "good") {
+        alignDelta = 3 + Math.floor(rng() * 6);
+      } else if (normBranch === "evil") {
+        alignDelta = -(3 + Math.floor(rng() * 6));
+      } else {
+        alignDelta = Math.floor(rng() * 9) - 4;
+      }
+      this.alignment = Math.max(-100, Math.min(100, (this.alignment || 0) + alignDelta));
+      this.spriteKey = this.isEvil() ? "wolf_evil" : "wolf_good";
+
+      const mult = (strong ? 1.5 : 1.0) * (1 + Math.min(2, Math.max(0, Number(wave) || 0) / 25));
+      const statKeys = ["maxHp", "atk", "speed", "damageReduce", "spellPower"];
+      let statKey = statKeys[Math.min(statKeys.length - 1, Math.floor(rng() * statKeys.length))];
+
+      if (statKey === "speed") {
+        const room = Math.max(0, 36 - (org.speed || 0));
+        const deltaSpd = Math.min(room, Math.round(2 + rng() * 2));
+        if (deltaSpd > 0) {
+          org.speed = (org.speed || 0) + deltaSpd;
+        } else {
+          statKey = "atk";
+          org.atk = (org.atk || 0) + Math.round((3 + rng() * 3) * mult);
+        }
+      } else if (statKey === "damageReduce") {
+        const room = Math.max(0, Number((12 - (org.damageReduce || 0)).toFixed(1)));
+        const deltaDr = Math.min(room, Number((0.8 + rng() * 0.7).toFixed(1)));
+        if (deltaDr > 0) {
+          org.damageReduce = Number(((org.damageReduce || 0) + deltaDr).toFixed(1));
+        } else {
+          statKey = "maxHp";
+          org.maxHp = (org.maxHp || 0) + Math.round((18 + rng() * 16) * mult);
+        }
+      } else if (statKey === "maxHp") {
+        org.maxHp = (org.maxHp || 0) + Math.round((18 + rng() * 16) * mult);
+      } else if (statKey === "atk") {
+        org.atk = (org.atk || 0) + Math.round((3 + rng() * 3) * mult);
+      } else {
+        org.spellPower = (org.spellPower || 0) + Math.round((4 + rng() * 4) * mult);
+      }
+
+      org.rolls = (org.rolls || 0) + 1;
+      this.syncCombatStats(village);
+
+      if (sfx && strong && typeof sfx.growUp === "function") {
+        sfx.growUp();
+      }
+      if (particles) {
+        const glowColor =
+          normBranch === "evil"
+            ? "#ff9b7a"
+            : normBranch === "good"
+              ? "#9ef7d4"
+              : "#e8d5a8";
+        if (typeof particles.spawnRing === "function") {
+          particles.spawnRing(this.x, this.y - 18, 96, glowColor);
+        }
+        if (typeof particles.spawnText === "function") {
+          const line = strong
+            ? "✨ Bản năng Thần Thú vừa lớn thêm một bậc"
+            : "🐾 Sói khẽ biến chuyển khí chất...";
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, line, glowColor, 20);
+        }
+      }
+
+      const memTone = normBranch === "good" ? "warm" : normBranch === "evil" ? "fierce" : "pragmatic";
+      const memText =
+        normBranch === "good"
+          ? "Khí chất ấm dịu hơn sau quyết định nhân từ của Ngài"
+          : normBranch === "evil"
+            ? "Bản năng sắc bén trỗi dậy theo lựa chọn quyết liệt của Ngài"
+            : "Âm thầm bồi đắp bản năng sau thử thách mới";
+      if (typeof this.recordWolfMemory === "function") {
+        this.recordWolfMemory(memText, memTone, Math.max(0, Math.floor(Number(wave) || 0)));
+      }
+
+      return { ok: true, statKey, alignDelta, rolls: org.rolls };
     }
 
     getLv7SkillMeta() {
@@ -1765,6 +1966,7 @@
         ? village.getShrineBuffs()
         : { hpBonus: 0, atkBonus: 0 };
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
+      const org = this.organicBonuses || {};
       const bl = this.getBlessingBonuses();
       const apex = this.getApexBonuses();
       const doctrine = typeof this.getAlignmentDoctrine === "function" ? this.getAlignmentDoctrine() : null;
@@ -1775,7 +1977,8 @@
         (rawEq.damageReduce || 0) +
         bl.damageReduceBonus +
         (apex.defenseDamageReducePct || 0) +
-        (apex.endlessDamageReducePct || 0);
+        (apex.endlessDamageReducePct || 0) +
+        (org.damageReduce || 0);
       const overflowDrPct = Math.max(0, rawDrPct - drCap);
       const infinitePowerMult = 1 + Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) * 0.04;
       const ch = this._activeChallenge || null;
@@ -1792,7 +1995,7 @@
         lifestealPct:
           (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0) + (doctrine ? doctrine.evilLifestealPct || 0 : 0),
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
-        spellPower: (rawEq.spellPower || 0) + (apex.endlessSpellPct || 0),
+        spellPower: (rawEq.spellPower || 0) + (apex.endlessSpellPct || 0) + (org.spellPower || 0),
         speedBonus: rawEq.speedBonus || 0,
         atkSpeedMult:
           (bl.atkSpeedMult || 1) *
@@ -1806,7 +2009,7 @@
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
       const apexHpMult = 1 + ((apex.defenseMaxHpPct || 0) + (apex.endlessMaxHpPct || 0) + overflowDrPct * 1.5) / 100;
       const eqMaxHpPctMult = 1 + (rawEq.maxHpPct || 0) / 100;
-      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0)) * guardianHpMult;
+      const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0) + (org.maxHp || 0)) * guardianHpMult;
       const soulBonus = Math.min(1200, Math.max(0, Math.floor(Number(this.soulHarvestBonusHp) || 0)));
       this.maxHp =
         Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1) * apexHpMult * eqMaxHpPctMult * infinitePowerMult) +
@@ -1825,7 +2028,7 @@
       const winterSpeedMult = isWinterSeason ? 1.15 : 1.0;
       const endlessAtkMult = 1 + (apex.endlessAtkPct || 0) / 100;
       const baseAtk =
-        (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0)) *
+        (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + (org.atk || 0)) *
         evilAtkMult *
         bloodlustAtkMult *
         feralAtkMult *
@@ -1834,7 +2037,7 @@
         winterAtkMult;
       const chAtkMult = ch && ch.wolfAtkMult ? ch.wolfAtkMult : 1;
       this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult * chAtkMult);
-      this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult);
+      this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult) + Math.round(org.speed || 0);
     }
 
     /** Mặc trang bị rơi trên đảo hoặc từ kho & phát hiệu ứng cổ ngữ */

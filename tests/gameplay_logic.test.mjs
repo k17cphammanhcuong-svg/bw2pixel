@@ -3113,7 +3113,7 @@ test("Patch: Static guardrails for Kraken 150s global cooldown, >=115px grain sp
   assert.ok(mainSrc.includes("wolfTowerMult = (b.wolfBoostTimer || 0) > 0 ? 0.7 : 1.0"), "Watchtower reload is reduced by 30% during wolfBoostTimer");
   assert.ok(cssSrc.includes("@media (max-width: 932px) and (max-height: 440px)"), "style.css includes iPhone 11 landscape media query");
   assert.ok(!htmlSrc.includes("bằng ✦ Niềm Tin &amp; 💎 Kim Cương"), "index.html Apex description has no Mana/Faith reference");
-  assert.ok(htmlSrc.includes("🎲 Đổi 3 thẻ <small>12💎</small>"), "Blessing reroll button shows 12💎 only");
+  assert.ok(!htmlSrc.includes('id="btnRerollBlessings"'), "Blessing reroll button removed per locked organic philosophy");
 });
 
 test("Đợt 2: Villager dodges harpy_raider (<=165px) to Watchtower/House/Altar with ⚠ & gathers at night campfire", () => {
@@ -3598,7 +3598,7 @@ test("Gói A: Villager Petition priority command, stranded cleanup on death, and
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
   assert.ok(htmlSrc.includes("btnAutoSalvage") && htmlSrc.includes("btnSalvageAll"), "Clean 2-button salvage bar (btnAutoSalvage & btnSalvageAll) in index.html");
   assert.ok(!htmlSrc.includes('id="btnSalvageCommon"') && !htmlSrc.includes('id="btnSalvageUpToRare"'), "Redundant salvage buttons removed from index.html");
-  assert.ok(htmlSrc.includes("btnEqLock") && htmlSrc.includes("btnEqReroll") && htmlSrc.includes("btnEqAscend"), "Lock/Reroll/Ascend buttons in index.html");
+  assert.ok(htmlSrc.includes("btnEqLock") && !htmlSrc.includes('id="btnEqReroll"') && htmlSrc.includes("btnEqAscend"), "Lock & Ascend buttons in index.html (btnEqReroll removed for locked organic philosophy)");
   assert.ok(htmlSrc.includes("apexEndlessBox") && htmlSrc.includes("btnEndlessArmor") && htmlSrc.includes("btnEndlessMight"), "Endless Forge UI in index.html");
   assert.ok(/bw2pixel-cache-v(2[5-9]|[3-9]\d)/.test(swSrc), "Service Worker cache bumped cleanly");
   assert.ok(mainSrc.includes("clearAllStrandedVillagers"), "main.js clears isStranded across villagers");
@@ -5845,6 +5845,262 @@ test("70) Unified peace-event coordinator (1/wave + Wolf memory) & Wonder Relic 
   assert.ok(/js\/ui_hud\.js\?v=(1\d|[2-9]\d)/.test(html), "index.html bumped ui_hud.js to v10+");
   assert.ok(/js\/main\.js\?v=(5[4-9]|[6-9]\d)/.test(html), "index.html bumped main.js to v54+");
   assert.ok(/bw2pixel-cache-v(5[4-9]|[6-9]\d)/.test(sw), "sw.js bumped to v54+");
+});
+
+test("71) Organic Wolf Growth (Đợt 1): grantRandomLockedUpgrade, applyHiddenOrganicGrowth, and save/load persistence", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { Creature } = sb.BW2;
+
+  // 1. grantRandomLockedUpgrade auto-grants 1 random blessing without picker & emits no numbers/%
+  const wolf = new Creature(600, 600);
+  const spawnedTexts = [];
+  const mockParticles = {
+    spawnRing() {},
+    spawnText(_x, _y, text) {
+      spawnedTexts.push(String(text));
+    },
+  };
+  const totalBlessingsBefore = Object.values(wolf.blessings || {}).reduce((a, b) => a + b, 0);
+  const grantRes = wolf.grantRandomLockedUpgrade(null, mockParticles, null);
+  const totalBlessingsAfter = Object.values(wolf.blessings || {}).reduce((a, b) => a + b, 0);
+  assert.equal(grantRes.ok, true, "grantRandomLockedUpgrade returns ok: true");
+  assert.equal(grantRes.kind, "blessing", "Grants a blessing when under cap");
+  assert.equal(totalBlessingsAfter, totalBlessingsBefore + 1, "Adds exactly 1 blessing point automatically");
+  assert.equal(wolf.blessings[grantRes.id], 1, "Blessing recorded directly on creature.blessings");
+  assert.ok(spawnedTexts.some((t) => t.includes("SÓI LĨNH NGỘ")), "Spawns emotional enlightenment text");
+  assert.ok(
+    spawnedTexts.every((t) => !/\d|%/.test(t)),
+    "grantRandomLockedUpgrade floating text reveals zero numbers or percentages"
+  );
+
+  // When normal blessing slots are capped (15), falls back to strong organic growth
+  const cappedWolf = new Creature(600, 600);
+  cappedWolf.blessings = { hp_up: 5, atk_up: 5, atk_speed: 5 };
+  const capRes = cappedWolf.grantRandomLockedUpgrade(null, null, null);
+  assert.equal(capRes.ok, true);
+  assert.equal(capRes.kind, "organic", "Falls back to organic growth when blessing cap is reached");
+  assert.equal(cappedWolf.organicBonuses.rolls, 1, "Capped fallback increments organicBonuses.rolls");
+
+  // 2. applyHiddenOrganicGrowth("good") shifts alignment +3..+8, increases rolls & actual combat stats
+  const gWolf = new Creature(600, 600);
+  gWolf.alignment = 10;
+  gWolf.syncCombatStats(null);
+  const hpBefore = gWolf.maxHp;
+  const atkBefore = gWolf.atk;
+  const spdBefore = gWolf.speed;
+  const drBefore = gWolf.equipStats.damageReduce;
+  const spBefore = gWolf.equipStats.spellPower;
+
+  // Deterministic rng picks maxHp (idx 0 -> 0.05) and +3..+8 alignment
+  const goodTexts = [];
+  const goodParticles = {
+    spawnRing() {},
+    spawnText(_x, _y, text) {
+      goodTexts.push(String(text));
+    },
+  };
+  let seqIdx = 0;
+  const seqGood = [0.5, 0.05, 0.5]; // alignDelta = 3 + floor(3)=6, statKey = maxHp, value roll=0.5
+  const goodRes = gWolf.applyHiddenOrganicGrowth("good", {
+    particles: goodParticles,
+    wave: 5,
+    rng: () => seqGood[seqIdx++] ?? 0.5,
+  });
+  assert.equal(goodRes.ok, true);
+  assert.ok(goodRes.alignDelta >= 3 && goodRes.alignDelta <= 8, "Good branch shifts alignment by +3..+8");
+  assert.equal(gWolf.alignment, 10 + goodRes.alignDelta, "Alignment updated silently");
+  assert.equal(gWolf.organicBonuses.rolls, 1, "organicBonuses.rolls incremented");
+  assert.ok(gWolf.maxHp > hpBefore, "Actual maxHp increased after syncCombatStats()");
+  assert.ok(
+    goodTexts.length > 0 && goodTexts.every((t) => !/\d|%/.test(t)),
+    "Hidden organic growth floating text contains no numbers or percentages"
+  );
+
+  // Verify atk, speed, damageReduce, spellPower also take effect in syncCombatStats
+  gWolf.organicBonuses.atk += 10;
+  gWolf.organicBonuses.speed += 6;
+  gWolf.organicBonuses.damageReduce += 3.5;
+  gWolf.organicBonuses.spellPower += 12;
+  gWolf.syncCombatStats(null);
+  assert.ok(gWolf.atk > atkBefore, "organicBonuses.atk raises creature.atk");
+  assert.ok(gWolf.speed >= spdBefore + 6, "organicBonuses.speed raises creature.speed");
+  assert.ok(gWolf.equipStats.damageReduce > drBefore, "organicBonuses.damageReduce raises damageReduce");
+  assert.ok(gWolf.equipStats.spellPower >= spBefore + 12, "organicBonuses.spellPower raises spellPower");
+
+  // Evil branch shifts alignment by -3..-8
+  const alignBeforeEvil = gWolf.alignment;
+  const evilRes = gWolf.applyHiddenOrganicGrowth("evil", { wave: 5, rng: () => 0.4 });
+  assert.ok(evilRes.alignDelta <= -3 && evilRes.alignDelta >= -8, "Evil branch shifts alignment by -3..-8");
+  assert.equal(gWolf.alignment, alignBeforeEvil + evilRes.alignDelta);
+
+  // 3. Save / Load round-trip via SaveSystemMixin preserves organicBonuses (and legacy saves default to 0)
+  const saveMixin = sb.BW2.SaveSystemMixin;
+  assert.ok(saveMixin && typeof saveMixin.saveProgress === "function" && typeof saveMixin.loadProgress === "function");
+  const mockStorage = new Map();
+  sb.window.localStorage = {
+    getItem: (k) => (mockStorage.has(k) ? mockStorage.get(k) : null),
+    setItem: (k, v) => mockStorage.set(k, String(v)),
+    removeItem: (k) => mockStorage.delete(k),
+  };
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    MAX_VISIBLE_VILLAGERS: 20,
+    SEASON_DURATION: 210,
+    SEASONS: [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }],
+    ParticleSystem: class {},
+    DivineHand: class {},
+  };
+  const fakeGame = Object.assign(Object.create(saveMixin), {
+    ready: true,
+    sessionState: "PLAYING",
+    elapsed: 42,
+    dayClock: 60,
+    timeMode: "auto",
+    difficulty: "normal",
+    peacePause: false,
+    seasonIndex: 0,
+    seasonTimer: 120,
+    creature: gWolf,
+    island: { centerX: 1440, centerY: 864, isOnLand: () => true },
+    altar: { x: 1440, y: 864, hp: 600, maxHp: 600, syncMaxHp() {} },
+    village: {
+      wood: 100, stone: 100, grain: 100, mana: 50, maxMana: 100,
+      buildings: [], wonderRelics: [],
+      refreshSynergies() {}, recalculateMaxMana() {}, clampResources() {},
+      getShrineBuffs() { return { hpBonus: 0, atkBonus: 0 }; },
+    },
+    waves: {
+      waveNumber: 6, wavesCleared: 5, totalKilled: 30, state: "REST", countdown: 40,
+      predatorTimer: 90, activeChallengeId: null, challengeWavesLeft: 0, enemies: [], seaPredators: [],
+    },
+    weather: { kind: "sunny", timer: 30, duration: 50, lastHarsh: null },
+    miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+    villagers: [], resources: [], trials: [{ id: "t1", goal: 5, progress: 1 }], trialIndex: 0,
+    claimedImpressMilestones: [], pendingConsequences: [],
+    clearAllStrandedVillagers() {}, getWeatherMeta: () => ({ duration: 50 }),
+    getCurrentSeason: () => ({ id: "spring" }), _readTutorialDone: () => true,
+    recordArchetypeUnlocked() {}, recordBestWave() {}, getTotalPop: () => 2,
+    updateSaveStatusUI() {}, syncHUD() {}, syncDifficultyUI() {}, syncQuestUI() {},
+    syncSpellCooldownUI() {}, setWorkforceAuto() {},
+  });
+  const savedOk = fakeGame.saveProgress({ manual: false });
+  assert.equal(savedOk, true, "saveProgress succeeds with organicBonuses");
+  const rawPayload = JSON.parse(mockStorage.get("bw2_dao_than_thoai_save_v1"));
+  assert.deepEqual(
+    rawPayload.creature.organicBonuses,
+    Object.assign({}, gWolf.organicBonuses),
+    "Saved JSON contains exact organicBonuses snapshot"
+  );
+
+  // Reload into a fresh creature and verify restoration
+  const freshWolf = new Creature(600, 600);
+  fakeGame.creature = freshWolf;
+  assert.equal(fakeGame.loadProgress(rawPayload), true, "loadProgress restores saved organicBonuses");
+  assert.equal(freshWolf.organicBonuses.maxHp, gWolf.organicBonuses.maxHp);
+  assert.equal(freshWolf.organicBonuses.atk, gWolf.organicBonuses.atk);
+  assert.equal(freshWolf.organicBonuses.speed, gWolf.organicBonuses.speed);
+  assert.equal(freshWolf.organicBonuses.damageReduce, gWolf.organicBonuses.damageReduce);
+  assert.equal(freshWolf.organicBonuses.spellPower, gWolf.organicBonuses.spellPower);
+  assert.equal(freshWolf.organicBonuses.rolls, gWolf.organicBonuses.rolls);
+
+  // Legacy save without organicBonuses defaults safely to zeros
+  delete rawPayload.creature.organicBonuses;
+  const legacyWolf = new Creature(600, 600);
+  fakeGame.creature = legacyWolf;
+  assert.equal(fakeGame.loadProgress(rawPayload), true, "loadProgress handles legacy save cleanly");
+  assert.deepEqual(
+    Object.assign({}, legacyWolf.organicBonuses),
+    { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 },
+    "Legacy save without organicBonuses safely defaults to all zeros"
+  );
+
+  // Cache bump checks
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(/js\/creature\.js\?v=(3[4-9]|[4-9]\d)/.test(html), "index.html bumped creature.js to v34+");
+  assert.ok(/js\/save_system\.js\?v=([7-9]|\d{2,})/.test(html), "index.html bumped save_system.js to v7+");
+  assert.ok(/js\/main\.js\?v=(5[5-9]|[6-9]\d)/.test(html), "index.html bumped main.js to v55+");
+  assert.ok(/bw2pixel-cache-v(5[5-9]|[6-9]\d)/.test(sw), "sw.js bumped to v55+");
+});
+
+test("72) Organic Wolf Philosophy (Đợt 2): 5 reset/reroll buttons removed, auto milestone capstones at Lv.7 & Lv.10, and hidden alignment/trait numbers", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  // 1. All 5 anti-locked-philosophy buttons removed from index.html
+  const removedBtns = [
+    "btnResetBlessings",
+    "btnDrawBlessing",
+    "btnRerollBlessings",
+    "btnEqReroll",
+    "btnResetApex",
+  ];
+  for (const id of removedBtns) {
+    assert.equal(html.includes(`id="${id}"`), false, `${id} must be removed from index.html`);
+  }
+  assert.ok(html.includes('id="btnEndlessArmor"') && html.includes('id="btnEndlessMight"'), "Endless Forge buttons remain intact");
+
+  // 2. unlockRandomMilestoneCapstone sets 1 Apex branch to Lv.8 and activates its capstone in getApexBonuses()
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature } = sb.BW2;
+  const capstoneFlagByKey = {
+    hp: "capstoneUndying",
+    atk: "capstoneDragonSlayer",
+    speed: "capstoneThunderHaste",
+    magic: "capstoneHeavenlyDao",
+    defense: "capstoneDefensePulse",
+  };
+
+  const wolf = new Creature(600, 600);
+  const res1 = wolf.unlockRandomMilestoneCapstone(null, null, { rng: () => 0.25 }); // picks "atk"
+  assert.equal(res1.ok, true, "unlockRandomMilestoneCapstone succeeds");
+  assert.ok(capstoneFlagByKey[res1.statKey], "Returns a valid Apex branch key");
+  assert.equal(wolf.apexUpgrades[res1.statKey], 8, "Sets picked Apex branch straight to Lv.8");
+  const b1 = wolf.getApexBonuses();
+  assert.equal(b1[capstoneFlagByKey[res1.statKey]], true, "Activates matching capstone flag in getApexBonuses()");
+
+  // Second unlock picks a distinct branch
+  const res2 = wolf.unlockRandomMilestoneCapstone(null, null, { rng: () => 0.5 });
+  assert.equal(res2.ok, true);
+  assert.notEqual(res2.statKey, res1.statKey, "Second capstone unlocks a different Apex branch");
+  assert.equal(wolf.apexUpgrades[res2.statKey], 8);
+  assert.equal(wolf.getApexBonuses()[capstoneFlagByKey[res2.statKey]], true);
+
+  // 3. Auto-awakens 1st capstone on reaching Lv.7 (growth >= 60) and 2nd on reaching Lv.10 (growth >= 90)
+  const growWolf = new Creature(600, 600);
+  const countAwakened = (w) =>
+    ["hp", "atk", "speed", "magic", "defense"].filter((k) => (w.apexUpgrades[k] || 0) >= 8).length;
+  assert.equal(countAwakened(growWolf), 0, "Starts with 0 awakened capstones");
+  growWolf.addGrowth(60, null, null, { raw: true }); // 5 -> 65 (Lv.7)
+  assert.equal(growWolf.getStageLevel(), 7);
+  assert.equal(countAwakened(growWolf), 1, "Reaching Lv.7 auto-awakens 1st milestone capstone");
+  growWolf.addGrowth(35, null, null, { raw: true }); // 65 -> 100 (Lv.10)
+  assert.equal(growWolf.getStageLevel(), 10);
+  assert.equal(countAwakened(growWolf), 2, "Reaching Lv.10 auto-awakens 2nd milestone capstone");
+
+  // 4. Cache bumps verified
+  assert.ok(/js\/creature\.js\?v=(3[5-9]|[4-9]\d)/.test(html), "index.html bumped creature.js to v35+");
+  assert.ok(/js\/ui_hud\.js\?v=(1[1-9]|[2-9]\d)/.test(html), "index.html bumped ui_hud.js to v11+");
+  assert.ok(/js\/main\.js\?v=(5[6-9]|[6-9]\d)/.test(html), "index.html bumped main.js to v56+");
+  assert.ok(/bw2pixel-cache-v(5[6-9]|[6-9]\d)/.test(sw), "sw.js bumped to v56+");
 });
 
 

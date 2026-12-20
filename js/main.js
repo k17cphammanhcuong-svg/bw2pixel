@@ -5082,18 +5082,9 @@
           `⛵ Mốc Tráng Lệ ${milestone}★: Dân đảo lân cận mộ danh tới nhập làng (${popRewardText}, +2.5% Lớn, +25% Lễ Hội, rớt Ấn Ký ${rarity === "epic" ? "Sử Thi" : "Hiếm"}).`
         );
 
-        // 5. Mốc >= 1000 mở luôn 1 lượt chọn Thẻ Phúc Lành!
-        if (milestone >= 1000) {
-          if (!openedDraft && !this.blessingDraftOpen) {
-            openedDraft = true;
-            this.openBlessingDraft({
-              reason: `⛵ Đạt Mốc Độ Tráng Lệ ${milestone}★! Chọn 1 trong 3 Cổ Ngữ ban thưởng cho Sói Thần:`,
-              allowClose: true,
-              pendingCost: null,
-            });
-          } else {
-            this.freeBlessingDraws = (this.freeBlessingDraws || 0) + 1;
-          }
+        // 5. Mốc >= 1000 tự động lĩnh ngộ 1 Cổ Ngữ khóa cứng (không mở bảng chọn 3 thẻ)
+        if (milestone >= 1000 && this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
+          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
         }
       }
 
@@ -5851,6 +5842,9 @@
           23
         );
         this.creature.pushLog(`♾ Hoàn thành ${b.title} (${b.rewardText})`);
+        if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
+          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+        }
         this.endlessBounty = this.createNextEndlessBounty();
         this.saveProgress();
       }
@@ -5893,6 +5887,9 @@
           24
         );
         this.creature.pushLog(`🏆 Hoàn thành ${cur.title} (${cur.rewardText})`);
+        if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
+          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+        }
         this.trialIndex += 1;
       }
       if (this.trialIndex >= this.trials.length && !this.endlessBounty) {
@@ -7965,13 +7962,13 @@
           this.village.addMana(18);
           if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 8;
           this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 12;
-          this.creature.shiftAlignment(+10, this.particles, null);
+          this.creature.shiftAlignment(+10, null, null);
           this.particles.spawnText(px, py - 42, "✨ GIẢI CỨU THÀNH CÔNG! +18M · +8💎 · +12 Uy Danh!", "#8ef7c8", 21);
         } else if (pet.kind === "cheer") {
           this.village.addMana(16);
           if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 6;
           this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 12;
-          this.creature.shiftAlignment(+10, this.particles, null);
+          this.creature.shiftAlignment(+10, null, null);
           if (typeof this.village.addFestivalBlessing === "function") {
             this.village.addFestivalBlessing(10, {
               creature: this.creature,
@@ -7986,13 +7983,13 @@
           this.village.addGrain(25);
           if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 8;
           this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 12;
-          this.creature.shiftAlignment(+10, this.particles, null);
+          this.creature.shiftAlignment(+10, null, null);
           this.particles.spawnText(px, py - 42, "🌾 MÙA MÀNG BỘI THU! +25 Lúa · +15M · +8💎!", "#8ef7c8", 21);
         } else {
           this.village.addMana(24);
           if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + 10;
           this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 15;
-          this.creature.shiftAlignment(+12, this.particles, null);
+          this.creature.shiftAlignment(+12, null, null);
           this.particles.spawnText(px, py - 42, "🪵 DÂN CẢM TẠ! +24M · +10💎 · +15 Uy Danh!", "#8ef7c8", 21);
         }
         // Nâng thưởng Thỉnh Cầu Dân Làng (lối chơi hòa bình): +1.5% Trưởng Thành, +10 Kim Cương & 25% rớt Ấn Ký Thường/Hiếm
@@ -8037,7 +8034,7 @@
         if (this.creature.equipment) this.creature.equipment.essence = (this.creature.equipment.essence || 0) + diam;
         if (pet.kind === "grain_blessing") this.village.addGrain(35);
         if (pet.kind === "supply_drop") this.village.addWood(35);
-        this.creature.shiftAlignment(-12, this.particles, null);
+        this.creature.shiftAlignment(-12, null, null);
         if (v) {
           v.showEmote("!", "#ff6647", 2.4);
           if (pet.kind === "stranded") {
@@ -8058,6 +8055,15 @@
         if (this.village && typeof this.village.shiftPulse === "function") {
           this.village.shiftPulse(-5, +8, this.creature ? this.creature.getAlignmentDoctrine() : null);
         }
+      }
+
+      if (this.creature && typeof this.creature.applyHiddenOrganicGrowth === "function") {
+        this.creature.applyHiddenOrganicGrowth(mode === "evil" ? "evil" : "good", {
+          village: this.village,
+          particles: this.particles,
+          sfx: this.sfx,
+          wave: this.waves ? this.waves.waveNumber : 0,
+        });
       }
 
       this.activePetition = null;
@@ -11232,51 +11238,7 @@
       if (this.btnTabEquip) this.btnTabEquip.addEventListener("click", () => this.setMindTab("equip"));
       if (this.btnTabUpgrade) this.btnTabUpgrade.addEventListener("click", () => this.setMindTab("upgrade"));
 
-      if (this.apexUpgradeList) {
-        this.apexUpgradeList.addEventListener("click", (e) => {
-          const btn = e.target.closest("[data-apex-stat]");
-          if (!btn || btn.disabled) return;
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          const statKey = btn.dataset.apexStat;
-          const res = this.creature.upgradeApexStat(statKey, this.village, this.particles, this.sfx);
-          if (res.ok) {
-            const warnEl = this.apexUnlockedBox && this.apexUnlockedBox.querySelector(".apex-inline-warn");
-            if (warnEl) warnEl.classList.add("hidden");
-            this.saveProgress();
-            this.syncHUD();
-            this.syncUpgradeUI();
-          } else {
-            this.sfx.error();
-            this.showApexNotice(res.reason);
-            this.particles.spawnText(
-              this.creature.x,
-              this.creature.y - this.creature.drawHeight - 16,
-              res.reason,
-              "#ff7c61",
-              20
-            );
-          }
-        });
-      }
-
-      if (this.btnResetApex) {
-        this.btnResetApex.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          const res = this.creature.resetApexUpgrades(this.village, this.particles, this.sfx);
-          if (res.ok) {
-            const warnEl = this.apexUnlockedBox && this.apexUnlockedBox.querySelector(".apex-inline-warn");
-            if (warnEl) warnEl.classList.add("hidden");
-            this.saveProgress();
-            this.syncHUD();
-            this.syncUpgradeUI();
-          } else {
-            this.sfx.error();
-            this.showApexNotice(res.reason);
-          }
-        });
-      }
+      // Đột Phá Đỉnh Cao (Capstone) tự động thức tỉnh ở Mức 7 & Mức 10; Tab Nâng Cấp chỉ hiển thị & mở Lò Rèn Vô Hạn (Đợt 11+)
 
       const bindEndlessForgeBtn = (btn, key) => {
         if (!btn) return;
@@ -12941,6 +12903,20 @@
       }
       if (typeof c.rememberEvent === "function" && choice.wolfMemory) {
         c.rememberEvent(choice.wolfMemory, choice.wolfTone || "pragmatic", curWave);
+      }
+      if (c && typeof c.applyHiddenOrganicGrowth === "function") {
+        const orgBranch =
+          normBranch === "compassionate"
+            ? "good"
+            : normBranch === "ruthless"
+              ? "evil"
+              : "grey";
+        c.applyHiddenOrganicGrowth(orgBranch, {
+          village: this.village,
+          particles: this.particles,
+          sfx: this.sfx,
+          wave: this.waves ? this.waves.waveNumber : 0,
+        });
       }
 
       // Gieo hạt Hậu Quả Trễ (1–2 đợt sau mới trổ ra)

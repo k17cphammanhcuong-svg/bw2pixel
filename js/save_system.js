@@ -219,6 +219,10 @@
             apexUpgrades: c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 },
             endlessUpgrades: c.endlessUpgrades || { armor: 0, might: 0 },
             blessings: c.blessings || {},
+            organicBonuses: Object.assign(
+              { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 },
+              c.organicBonuses || {}
+            ),
             infinitePowerStacks: Math.max(0, Math.floor(Number(c.infinitePowerStacks) || 0)),
             soulHarvestBonusHp: Math.min(1200, Math.max(0, Math.floor(Number(c.soulHarvestBonusHp) || 0))),
             hasMetKraken: Boolean(c.hasMetKraken),
@@ -605,6 +609,20 @@
           } else {
             c.blessings = {};
           }
+          if (data.creature.organicBonuses && typeof data.creature.organicBonuses === "object") {
+            const rawOrg = data.creature.organicBonuses;
+            const safeOrgNum = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0);
+            c.organicBonuses = {
+              maxHp: Math.round(safeOrgNum(rawOrg.maxHp)),
+              atk: Math.round(safeOrgNum(rawOrg.atk)),
+              speed: Math.min(36, Math.round(safeOrgNum(rawOrg.speed))),
+              damageReduce: Math.min(12, Number(safeOrgNum(rawOrg.damageReduce).toFixed(1))),
+              spellPower: Math.round(safeOrgNum(rawOrg.spellPower)),
+              rolls: Math.floor(safeOrgNum(rawOrg.rolls)),
+            };
+          } else {
+            c.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
+          }
           c.infinitePowerStacks = Math.max(0, Math.floor(Number(data.creature.infinitePowerStacks) || 0));
           c.soulHarvestBonusHp = Math.min(1200, Math.max(0, Math.floor(Number(data.creature.soulHarvestBonusHp) || 0)));
           c.hasMetKraken = Boolean(data.creature.hasMetKraken);
@@ -914,6 +932,7 @@
         this.village.mana = 60;
       }
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
+      this.creature.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
       this.waves = new WaveManager(this.island);
       this.waves.activeChallengeId = null;
       this.waves.challengeWavesLeft = 0;
