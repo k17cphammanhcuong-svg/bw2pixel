@@ -790,14 +790,14 @@ test("FishSchool grants enhanced hunting rewards and KrakenBoss handles 4-leg gr
   assert.equal(k2.defeated, true);
 });
 
-test("Village enforces MAX_TOTAL_POP (45), BUILDING_LIMITS, and demolishBuilding refund + reservePop trim", () => {
+test("Village enforces MAX_TOTAL_POP (45), BUILDING_LIMITS (Spec 3 uncapped basic + wonder:1), progressive +18% cost, and demolishBuilding refund + reservePop trim", () => {
   const sb = loadBrowserScripts(["js/village.js"]);
   const { VillageManager, Building, TownAltar, BUILDING_LIMITS, MAX_TOTAL_POP } = sb.BW2;
 
   assert.equal(MAX_TOTAL_POP, 45);
   assert.deepEqual(
     { ...BUILDING_LIMITS },
-    { house: 6, granary: 3, dock: 3, tower: 4, shrine: 3, market: 3, school: 2, wonder: 1 }
+    { house: 99, granary: 99, dock: 99, tower: 99, shrine: 99, market: 99, school: 99, wonder: 1 }
   );
 
   const sprites = { altar: { canvas: {} }, house: { canvas: {} }, scaffold: { canvas: {} }, wonder: { canvas: {} } };
@@ -807,14 +807,20 @@ test("Village enforces MAX_TOTAL_POP (45), BUILDING_LIMITS, and demolishBuilding
   village.stone = 500;
   village.mana = 250;
 
+  // Base cost of house is 40 wood; with 6 houses built, progressive +18% scaling increases cost
+  const baseHouseCost = village.getBuildingCost("house");
+  assert.equal(baseHouseCost.wood, 40);
+
   // 6 Lv3 houses would yield 6 + 6*(4+4) = 54, clamped to MAX_TOTAL_POP = 45
   for (let i = 0; i < 6; i++) {
     village.buildings.push(new Building({ type: "house", x: 300 + i * 50, y: 400, sprites, built: true, level: 3 }));
   }
   assert.equal(village.getBuildingCount("house"), 6);
-  assert.equal(village.getBuildingLimit("house"), 6);
-  assert.equal(village.canBuildMore("house"), false);
+  assert.equal(village.getBuildingLimit("house"), 99);
+  assert.equal(village.canBuildMore("house"), true);
   assert.equal(village.getMaxPop(), 45);
+  const scaledHouseCost = village.getBuildingCost("house");
+  assert.ok(scaledHouseCost.wood > baseHouseCost.wood * 2.0, "Progressive +18% cost scales up with building count");
 
   // placeBlueprint rejects when at limit (including unbuilt blueprints)
   const texts = [];
@@ -1030,13 +1036,13 @@ test("Đợt 2 balance: Miner +25% stone bonus, Dock+Market trade bonus, Early W
   dock.update(0.1, particles, { village, creature: wolf, sfx, weatherKind: "sunny", rng: () => seqStone[idxS++] ?? 0.9 });
   assert.equal(village.stone, 14, "Dock + Market trade roll grants +4 Stone");
 
-  // Roll Diamonds (+2)
+  // Roll Faith (+6 Mana, Spec 1 replaced Diamonds with Faith)
   dock.dockTimer = 0.05;
-  wolf.equipment.essence = 10;
-  const seqDia = [0.1, 0.8];
+  village.mana = 20;
+  const seqFaith = [0.1, 0.8];
   let idxD = 0;
-  dock.update(0.1, particles, { village, creature: wolf, sfx, weatherKind: "sunny", rng: () => seqDia[idxD++] ?? 0.9 });
-  assert.equal(wolf.equipment.essence, 12, "Dock + Market trade roll grants +2 Diamonds");
+  dock.update(0.1, particles, { village, creature: wolf, sfx, weatherKind: "sunny", rng: () => seqFaith[idxD++] ?? 0.9 });
+  assert.equal(village.mana, 26, "Dock + Market trade roll grants +6 Faith (Mana)");
 
   // 3. Early wave call (> 15s remaining -> +12 Diamonds, -6s CD, +10 Wood/Stone/Grain, +12M when Mana < 85%)
   const wm = new WaveManager(island);
@@ -3968,7 +3974,7 @@ test("Endless Balance Patch: Wave 40 linear cap (~71x), Overflow DR -> MaxHP/Reg
   // Cache bump checks
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes("js/blessings.js?v=20261216a"), "index.html bumped blessings.js");
+  assert.match(htmlSrc, /js\/blessings\.js\?v=202612(1[6-9]|2\d)[a-z]/, "index.html bumped blessings.js");
   assert.match(htmlSrc, /js\/village\.js\?v=(1[7-9]|[2-9]\d)/, "index.html bumped village.js");
   assert.match(htmlSrc, /js\/combat\.js\?v=(2\d|[3-9]\d)/, "index.html bumped combat.js");
   assert.match(htmlSrc, /js\/creature\.js\?v=(2[4-9]|[3-9]\d)/, "index.html bumped creature.js");
@@ -4501,7 +4507,7 @@ test("56) Final Endless Balance: polynomial Forge cost & exponential bonus, Krak
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(mainSrc.includes("krakenEndlessBonus"), "main.js adds krakenEndlessBonus diamonds on Kraken defeat");
+  assert.ok(mainSrc.includes("this.creature.tryAutoUnlockDivineTrait"), "main.js unlocks Divine Trait & Faith on Kraken defeat (Spec 1-2)");
   assert.ok(mainSrc.includes("towerEndlessMult"), "main.js multiplies towerEndlessMult (35% resonance) into Watchtower damage");
   assert.match(htmlSrc, /js\/combat\.js\?v=(2[1-9]|[3-9]\d)/, "index.html bumps js/combat.js to v=21+");
   assert.match(htmlSrc, /js\/creature\.js\?v=(2[5-9]|[3-9]\d)/, "index.html bumps js/creature.js to v=25+");
@@ -4891,7 +4897,7 @@ test("60) Sổ Tay Thần Chủ (?) modal pause/resume & 5-step TutorialManager 
   assert.ok(htmlSrc.includes("Chu kỳ 4 Mùa (Xuân – Hạ – Thu – Đông)"), "Handbook contains Section 1");
   assert.ok(htmlSrc.includes("Đánh bắt biển &amp; Kraken"), "Handbook contains Section 2");
   assert.ok(htmlSrc.includes("Đấu Sói (Mỏ Đá)"), "Handbook contains Section 3");
-  assert.ok(htmlSrc.includes("Auto-Salvage (Tự động rã đồ)"), "Handbook contains Section 4");
+  assert.ok(htmlSrc.includes("Đức Tin, Vòng Ảnh Hưởng &amp; Dạy Sói"), "Handbook contains Section 4 (Godgame Faith/Influence/Creature)");
   assert.ok(mainSrc.includes("this.handbookOpen"), "main.js wires handbookOpen pause flag");
   assert.ok(mainSrc.includes("openHandbookModal()"), "main.js defines openHandbookModal()");
   assert.ok(mainSrc.includes("closeHandbookModal()"), "main.js defines closeHandbookModal()");
@@ -7701,5 +7707,197 @@ test("83) Top-5 Balance & Logic Audit Fixes: Shaman range guard, Milestone Boss 
   assert.ok(/js\/main\.js\?v=(69|[7-9]\d)/.test(html), "index.html bumped main.js to v69+");
   assert.match(sw, /bw2pixel-cache-v(69|[7-9]\d)/, "sw.js bumped to v69+");
 });
+
+test("84) Godgame Redesign Specs 1-3: Influence Ring 4 tiers, Faith economy, Divine Traits + legacy_echo migration, 6.5s Khen/Phat, 3-spell Shield, Soft Leash, Fisher & Disciple Lock, Planning Aura & v70 cache", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/village.js",
+    "js/entities.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { VillageManager, Building, TownAltar, Villager, Creature, SaveSystemMixin } = sb.BW2;
+  const blessingsApi = sb.window.BW2Blessings;
+
+  // === SPEC 1: 4-tier Influence Ring + Faith-only Lv2->3 upgrade + Market Faith payout ===
+  const altar = new TownAltar(1000, 700, {});
+  const village = new VillageManager(altar, {});
+  assert.equal(village.getInfluenceTier().tier, 1, "Initial impressiveness starts at Influence Tier 1");
+  const r1 = village.getInfluenceRadii();
+  assert.equal(village.isInsideInfluence(altar.x + r1.rx * 0.5, altar.y), true, "Point inside Tier 1 Influence Ring is valid");
+  assert.equal(village.isInsideInfluence(altar.x + r1.rx * 1.4, altar.y), false, "Point outside Tier 1 Influence Ring is rejected");
+
+  village.petitionImpressivenessBonus = 620; // Total > 650 => Tier 4
+  assert.equal(village.getInfluenceTier().tier, 4, "Impressiveness >= 650 reaches Influence Tier 4");
+  const r4 = village.getInfluenceRadii();
+  assert.ok(r4.rx > r1.rx * 1.8, "Tier 4 Influence Ring expands dramatically across the island");
+
+  const lv2House = new Building({ type: "house", x: 1050, y: 720, built: true, level: 2 });
+  const upCost = lv2House.getUpgradeCost();
+  assert.equal(upCost.mana, 35, "Lv2->3 building upgrade costs 35 Faith (Mana)");
+  assert.equal(upCost.essence, 0, "Lv2->3 building upgrade no longer costs Diamonds");
+
+  // === SPEC 2: Divine Traits, 6.5s learningWindow, 3-spell Shield, Soft Leash, Grain/Mana Feast & legacy_echo migration ===
+  assert.equal(blessingsApi.DIVINE_TRAIT_ORDER.length, 12, "12 organic DIVINE_TRAITS defined");
+  assert.ok(blessingsApi.DIVINE_TRAITS.legacy_echo, "legacy_echo migration trait exists");
+
+  const wolf = new Creature(1000, 760);
+  wolf.growth = 50;
+  wolf.syncCombatStats(village);
+  const baseHp = wolf.maxHp;
+  const baseAtk = wolf.atk;
+  const granted = wolf.grantDivineTrait("tide_walker", null, null, village);
+  assert.equal(granted, true, "grantDivineTrait unlocks tide_walker");
+  assert.ok(wolf.divineTraits.includes("tide_walker"));
+  assert.ok(wolf.atk > baseAtk, "Divine Trait tide_walker boosts Wolf ATK");
+  assert.equal(wolf.grantDivineTrait("obsidian_hide", null, null, village), true);
+  assert.ok(wolf.maxHp > baseHp, "Divine Trait obsidian_hide boosts Wolf Max HP");
+  const autoTrait = wolf.tryAutoUnlockDivineTrait({ village, particles: null, sfx: null });
+  assert.ok(autoTrait && autoTrait.id && autoTrait.name, "tryAutoUnlockDivineTrait returns trait metadata object");
+
+  // Revived 6.5s Khen/Phat learning window
+  wolf.openLearningWindow("HELP_VILLAGE", "giúp làng");
+  assert.ok(wolf.learningWindow && wolf.learningWindow.timer === 6.5 && wolf.learningWindow.maxTime === 6.5);
+
+  // 3-spell observational learning: Shield
+  const observedShield = wolf.observePlayerSpell("shield", wolf.x + 40, wolf.y, { particles: null, sfx: null, village });
+  assert.equal(observedShield, true, "Wolf learns Shield spell when player casts nearby");
+  assert.ok(wolf.spellKnowledge.shield > 0, "spellKnowledge.shield increases on observation");
+
+  // Soft Leash mode
+  assert.equal(wolf.setLeashMode("guardian"), "guardian");
+  assert.equal(wolf.leashMode, "guardian");
+  assert.equal(wolf.setLeashMode("invalid_mode"), "free");
+
+  // Divine Feast uses 45 Grain (or 25 Mana) instead of Diamonds
+  village.grain = 80;
+  village.mana = 50;
+  wolf.hunger = 60;
+  const feastRes = wolf.feedDivineFeast(1, { village, particles: null, sfx: null });
+  assert.equal(feastRes.ok, true, "feedDivineFeast succeeds with village grain");
+  assert.equal(village.grain, 35, "feedDivineFeast deducts 45 Grain");
+
+  // Save migration: legacy ARPG save with equipped item automatically receives legacy_echo
+  const migratedWolf = new Creature(1000, 760);
+  const mockIsland = {
+    centerX: 1000,
+    centerY: 700,
+    isOnLand: () => true,
+    isWalkable: () => true,
+  };
+  const mockGame = Object.assign(
+    {
+      island: mockIsland,
+      altar,
+      village,
+      creature: migratedWolf,
+      waves: {
+        waveNumber: 3,
+        wavesCleared: 3,
+        totalKilled: 20,
+        countdown: 60,
+        state: "COUNTDOWN",
+        enemies: [],
+        pendingSpawns: [],
+        secondaryBeach: null,
+        activeModifier: null,
+      },
+      villagers: [],
+      militia: [],
+      resources: [],
+      lootDrops: [],
+      trials: [],
+      trialIndex: 0,
+      weather: { kind: "sunny", timer: 60, duration: 60, lastHarsh: null },
+      miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+      getCurrentSeason: () => ({ id: "spring" }),
+      getWeatherMeta: () => ({ duration: 60 }),
+      getTotalPop: () => 4,
+      syncActiveOmenToSubsystems() {},
+      syncEndingBuffsToSubsystems() {},
+      syncIslandBoonsToSubsystems() {},
+      syncDifficultyUI() {},
+      syncSaveTimeMeta() {},
+      recordArchetypeUnlocked() {},
+      recordBestWave() {},
+      _readTutorialDone: () => true,
+      createNextEndlessBounty: () => null,
+      clearAllStrandedVillagers() {},
+    },
+    SaveSystemMixin
+  );
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    SEASON_DURATION: 120,
+    SEASONS: [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }],
+    MAX_VISIBLE_VILLAGERS: 20,
+  };
+  mockGame.loadProgress({
+    v: 3,
+    savedAt: Date.now(),
+    difficulty: "normal",
+    village: { grain: 60, wood: 60, stone: 40, mana: 80, altarHp: altar.maxHp, buildings: [] },
+    creature: {
+      x: 1000,
+      y: 760,
+      growth: 45,
+      hp: 200,
+      equipment: {
+        equipped: { armor: { uid: 1, slot: "armor", rarity: "rare", level: 2 }, crest: null, claw: null, collar: null },
+        inventory: [],
+        essence: 40,
+      },
+    },
+    waves: { waveNumber: 3, wavesCleared: 3, totalKilled: 20, countdown: 45 },
+  });
+  assert.ok(
+    migratedWolf.divineTraits.includes("legacy_echo"),
+    "Legacy ARPG save automatically grants legacy_echo Divine Trait on load"
+  );
+  assert.equal(mockGame.peacePause, true, "Legacy normal save without peacePause defaults to peaceful Godgame mode");
+  assert.equal(mockGame.workforceAuto, true, "Legacy save without workforceAuto defaults to autonomous workforce");
+
+  // === SPEC 3: Fisher profession, Disciple Lock 90s, Planning Aura & martial_garrison ===
+  const fisher = new Villager({ name: "Lộc", x: 980, y: 740 });
+  fisher.setProfession("fisher", null, null, { lockDuration: 90 });
+  assert.equal(fisher.profession, "fisher");
+  assert.equal(fisher.discipleLockTimer, 90, "Disciple drop locks villager profession for 90s");
+
+  const planningBlds = [
+    new Building({ type: "tower", x: 900, y: 700, built: true }),
+    new Building({ type: "tower", x: 960, y: 700, built: true }),
+    new Building({ type: "tower", x: 1020, y: 700, built: true }),
+    new Building({ type: "house", x: 1080, y: 700, built: true }),
+  ];
+  const aura = blessingsApi.computePlanningAura(planningBlds);
+  assert.equal(aura.mode, "martial", "3 towers + 1 house yields martial Planning Aura");
+  assert.ok(aura.towerDmgMult > 1.0 && aura.alignmentDriftPerMin < 0, "Martial Planning Aura boosts tower damage and drifts alignment toward Dread/Evil");
+  const synResult = blessingsApi.computeBuildingSynergies(planningBlds);
+  assert.ok(synResult.martialGarrisonCount >= 1, "Adjacent towers activate martial_garrison synergy");
+  assert.ok(
+    synResult.links.some((l) => l.kind === "martial_garrison"),
+    "Adjacent towers + house activate martial_garrison synergy link"
+  );
+
+  // Static guardrails across main.js, ui_hud.js, index.html, sw.js
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  assert.ok(mainSrc.includes("resolveDiscipleDropTarget("), "main.js implements 7-target resolveDiscipleDropTarget");
+  assert.ok(mainSrc.includes("renderInfluenceRingWorld("), "main.js renders live Influence Ring on Canvas");
+  assert.ok(mainSrc.includes('this._touchState.mode = "pendingPickOrPan"'), "main.js implements iOS Safari touch pick/pan disambiguation");
+  assert.ok(mainSrc.includes("const bldPad = 150;"), "main.js applies AABB viewport culling to village buildings");
+  assert.ok(uiSrc.includes("this.wolfFeedbackPill") && uiSrc.includes("this.mindTraitsList"), "ui_hud.js syncs Khen/Phat pill & Divine Traits");
+  assert.ok(html.includes('id="wolfFeedbackPill"') && html.includes('id="wolfLeashRow"') && html.includes('id="cntFisher"'), "index.html renders Specs 1-3 UI elements");
+  assert.ok(/js\/main\.js\?v=(7\d|[89]\d)/.test(html), "index.html bumped main.js to v70+");
+  assert.match(sw, /bw2pixel-cache-v(7\d|[89]\d)/, "sw.js bumped to v70+");
+});
+
 
 

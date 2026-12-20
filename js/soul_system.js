@@ -2014,7 +2014,7 @@
       id: "blood_tide",
       icon: "🩸",
       name: "Thủy Triều Đỏ",
-      shortDesc: "Quái hung hãn hơn (+12% ATK) nhưng rơi 💎 & Ấn Ký đậm hơn, Sói tích Nộ nhanh hơn.",
+      shortDesc: "Quái hung hãn hơn (+12% ATK) nhưng hồi Đức Tin & Uy Danh đậm hơn, Sói tích Nộ nhanh hơn.",
       enemyAtkMult: 1.12,
       rareLuckBonus: 0.35,
       diamondMult: 1.25,

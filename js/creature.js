@@ -22,6 +22,7 @@
     DEFEND_VILLAGE: "Bảo vệ làng chống quái",
     CAST_RAIN: "Niệm phép Mưa",
     CAST_LIGHTNING: "Niệm phép Sét",
+    CAST_SHIELD: "Niệm Khiên Thánh",
     EAT_VILLAGER: "Ăn Dân làng",
     SMASH_BUILDING: "Phá phách nhà/cây",
     TERRORIZE_VILLAGERS: "Gầm rú hù dọa dân",
@@ -247,6 +248,7 @@
   const SPELL_NAMES = {
     rain: "Mưa",
     lightning: "Sét",
+    shield: "Khiên Thánh",
   };
 
   const GROWTH_STAGES = [
@@ -480,10 +482,16 @@
       this.holyFervorTimer = 0;
       this.syncCombatStats(null);
 
-      // Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — 0% đến 100%, bỏ mở khóa tự động!)
+      // Bước 2: 12 Thần Tích (Divine Traits) nhận hữu cơ qua cách nuôi dạy & trưởng thành (thay đồ ARPG/Gacha)
+      this.divineTraits = [];
+      // Bước 2: Dây Xích Mềm (Soft Leash): "free" | "guardian" | "diligent" | "feral"
+      this.leashMode = "free";
+
+      // Học phép bằng cách nhìn Thần làm mẫu (Observational Learning — Mưa, Sét, Khiên Thánh: 0% -> 100%)
       this.spellKnowledge = {
         rain: 0,
         lightning: 0,
+        shield: 0,
       };
       this.spellCooldown = 15.0; // Hồi chiêu riêng ~15 giây sau khi học thuộc phép
       this.spellLearnBubble = null; // { spellKey, timer, maxTime, gained, pct, mastered }
@@ -502,6 +510,7 @@
         DEFEND_VILLAGE: 1.1,
         CAST_RAIN: 1.0,
         CAST_LIGHTNING: 1.0,
+        CAST_SHIELD: 1.0,
         EAT_VILLAGER: 0.75,
         SMASH_BUILDING: 0.65,
         TERRORIZE_VILLAGERS: 0.7,
@@ -1593,19 +1602,41 @@
       return "🌱 Sói Tập Sự";
     }
 
-    /** Tiệc Thần Thú (25💎 · mỗi đợt 1 lần): hồi đầy sức, tăng gắn kết & kích hoạt 1 biến chuyển hữu cơ ẩn */
+    /** Tiệc Thần Thú (45 Lúa hoặc 25 Niềm Tin · mỗi chu kỳ 1 lần): hồi đầy sức, tăng gắn kết & kích hoạt 1 biến chuyển hữu cơ */
     feedDivineFeast(waveNumber = 0, ctxObj = {}) {
-      const cost = 25;
+      const grainCost = 45;
+      const manaCost = 25;
+      const legacyCost = 25;
       const curWave = Number(waveNumber) || 0;
       const prevWave = Number.isFinite(this.lastFeastWave) ? this.lastFeastWave : -1;
       if (prevWave === curWave) {
-        return { ok: false, reason: "🍖 Sói vừa dùng Tiệc Thần Thú ở đợt này rồi, hãy đợi đợt sau!" };
+        return { ok: false, reason: "🍖 Sói vừa dùng Tiệc Thần Thú gần đây rồi!" };
       }
-      const curDia = this.equipment ? Math.floor(Number(this.equipment.essence) || 0) : 0;
-      if (curDia < cost) {
-        return { ok: false, reason: "Thiếu Kim Cương (cần 25💎)!" };
+      const village = ctxObj && ctxObj.village ? ctxObj.village : null;
+      let paidWith = "grain";
+      let cost = grainCost;
+      if (village) {
+        if ((village.grain || 0) >= grainCost) {
+          village.grain = Math.max(0, village.grain - grainCost);
+          paidWith = "grain";
+          cost = grainCost;
+        } else if ((village.mana || 0) >= manaCost) {
+          village.mana = Math.max(0, village.mana - manaCost);
+          paidWith = "mana";
+          cost = manaCost;
+        } else {
+          return { ok: false, reason: `Cần ${grainCost} Lúa hoặc ${manaCost} Niềm Tin để mở Tiệc Thần Thú!` };
+        }
+      } else {
+        // Giữ tương thích ngược với unit test cũ không truyền village
+        const curDia = this.equipment ? Math.floor(Number(this.equipment.essence) || 0) : 0;
+        if (curDia < legacyCost) {
+          return { ok: false, reason: "Thiếu tài nguyên cho Tiệc Thần Thú!" };
+        }
+        this.equipment.essence = Math.max(0, curDia - legacyCost);
+        paidWith = "legacy";
+        cost = legacyCost;
       }
-      this.equipment.essence = Math.max(0, curDia - cost);
       this.lastFeastWave = curWave;
       this.energy = 100;
       this.hunger = 0;
@@ -1619,15 +1650,20 @@
         ctxObj.sfx.growUp();
       }
       this.applyHiddenOrganicGrowth("neutral", {
-        village: ctxObj ? ctxObj.village || null : null,
+        village,
         particles: ctxObj ? ctxObj.particles || null : null,
         sfx: ctxObj ? ctxObj.sfx || null : null,
         wave: curWave,
         preserveAlignment: true,
         rng: ctxObj && typeof ctxObj.rng === "function" ? ctxObj.rng : Math.random,
       });
+      this.tryAutoUnlockDivineTrait({
+        village,
+        particles: ctxObj ? ctxObj.particles || null : null,
+        sfx: ctxObj ? ctxObj.sfx || null : null,
+      });
       this.pushLog("🍖 Tiệc Thần Thú: Sói no căng, phấn chấn và âm thầm trưởng thành hơn!");
-      return { ok: true, cost };
+      return { ok: true, cost, paidWith };
     }
 
     getLv7SkillMeta() {
@@ -2159,7 +2195,125 @@
       return { ok: true, mutation: mut };
     }
 
-    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Cổ Ngữ + Thẻ Siêu Việt */
+    /** Bước 2: Lấy tổng chỉ số cộng thêm từ các Thần Tích (Divine Traits) Sói đã thức tỉnh */
+    getDivineTraitBonuses() {
+      const api = global.BW2Blessings;
+      if (api && typeof api.computeDivineTraitBonuses === "function") {
+        return api.computeDivineTraitBonuses(this.divineTraits || []);
+      }
+      return {
+        count: 0,
+        ids: [],
+        hpPct: 0,
+        atkPct: 0,
+        speedPct: 0,
+        atkSpeedPct: 0,
+        damageReduce: 0,
+        critChance: 0,
+        lifestealPct: 0,
+        reflectPct: 0,
+        spellPower: 0,
+        regenPerSec: 0,
+        faithGainPct: 0,
+        learnSpeedPct: 0,
+        impressBonus: 0,
+        hpPctMult: 1,
+        atkPctMult: 1,
+        atkSpeedMult: 1,
+      };
+    }
+
+    /** Bước 2: Trao 1 Thần Tích (Divine Trait) hữu cơ cho Sói Thần */
+    grantDivineTrait(traitId, particles = null, sfx = null, village = null) {
+      const api = global.BW2Blessings;
+      const def = api && api.DIVINE_TRAITS ? api.DIVINE_TRAITS[traitId] : null;
+      if (!def) return false;
+      if (!Array.isArray(this.divineTraits)) this.divineTraits = [];
+      if (this.divineTraits.includes(traitId)) return false;
+      this.divineTraits.push(traitId);
+      this.syncCombatStats(village || this._lastVillage || null);
+      if (sfx && typeof sfx.growUp === "function") sfx.growUp();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 24, Math.round((this.drawHeight || 110) * 0.8), def.accent || "#ffe27a");
+        particles.spawnText(
+          this.x,
+          this.y - (this.drawHeight || 110) - 24,
+          `${def.icon} Thức tỉnh Thần Tích: ${def.name}!`,
+          def.accent || "#ffe27a",
+          24
+        );
+      }
+      this.pushLog(`${def.icon} Thức tỉnh Thần Tích "${def.name}" — ${def.desc}`);
+      return true;
+    }
+
+    /** Tự động thức tỉnh Thần Tích phù hợp với Thiên hướng Thiện / Tâm Linh / Ác theo mốc Trưởng Thành & Phép */
+    tryAutoUnlockDivineTrait(ctxObj = {}, particlesArg = null, sfxArg = null) {
+      const api = global.BW2Blessings;
+      if (!api || !api.DIVINE_TRAITS || !Array.isArray(api.DIVINE_TRAIT_ORDER)) return null;
+      const isPlainOpts =
+        ctxObj &&
+        typeof ctxObj === "object" &&
+        ("village" in ctxObj || "particles" in ctxObj || "sfx" in ctxObj || "force" in ctxObj);
+      const village = isPlainOpts ? ctxObj.village || null : ctxObj || null;
+      const particles = isPlainOpts ? ctxObj.particles || null : particlesArg;
+      const sfx = isPlainOpts ? ctxObj.sfx || null : sfxArg;
+      const force = Boolean(isPlainOpts && ctxObj.force);
+
+      if (!Array.isArray(this.divineTraits)) this.divineTraits = [];
+      const nonLegacyCount = this.divineTraits.filter((id) => id !== "legacy_echo").length;
+      if (!force) {
+        const stageLv = typeof this.getStageLevel === "function" ? this.getStageLevel() : 1;
+        const learnedCount =
+          (this.spellKnowledge && this.spellKnowledge.rain >= 100 ? 1 : 0) +
+          (this.spellKnowledge && this.spellKnowledge.lightning >= 100 ? 1 : 0) +
+          (this.spellKnowledge && this.spellKnowledge.shield >= 100 ? 1 : 0);
+        const earnedSlots = Math.min(6, Math.floor(stageLv / 2) + Math.floor(learnedCount / 2));
+        if (nonLegacyCount >= earnedSlots) return null;
+      }
+
+      const branch = this.alignment >= 18 ? "good" : this.alignment <= -18 ? "evil" : "mystic";
+      const candidates = api.DIVINE_TRAIT_ORDER.filter(
+        (id) => !this.divineTraits.includes(id) && api.DIVINE_TRAITS[id].branch === branch
+      );
+      const fallback = api.DIVINE_TRAIT_ORDER.filter((id) => !this.divineTraits.includes(id));
+      const pool = candidates.length > 0 ? candidates : fallback;
+      if (pool.length === 0) return null;
+      const pick = pool[0];
+      const ok = this.grantDivineTrait(pick, particles, sfx, village);
+      return ok ? api.DIVINE_TRAITS[pick] : null;
+    }
+
+    /** Bước 2: Đặt chế độ Dây Xích Mềm (Soft Leash) định hướng nhẹ thói quen của Sói Thần */
+    setLeashMode(mode, particles = null, sfx = null) {
+      const valid = ["free", "guardian", "diligent", "feral"];
+      const next = valid.includes(mode) ? mode : "free";
+      this.leashMode = next;
+      const labels = {
+        free: "🌀 Tự Do — Sói tự quyết theo bản tính",
+        guardian: "🕊 Bảo Hộ — Ưu tiên che chở dân & Đền Thờ",
+        diligent: "🌾 Kiến Tạo — Ưu tiên phụ giúp xây & gom tài nguyên",
+        feral: "🔥 Săn Mồi — Ưu tiên tuần tra & tấn công hiểm họa",
+      };
+      if (next === "guardian") {
+        this.weights.DEFEND_VILLAGE = Math.max(this.weights.DEFEND_VILLAGE || 1, 1.5);
+        this.weights.ENTERTAIN_VILLAGERS = Math.max(this.weights.ENTERTAIN_VILLAGERS || 0.8, 1.25);
+      } else if (next === "diligent") {
+        this.weights.HELP_VILLAGE = Math.max(this.weights.HELP_VILLAGE || 0.9, 1.6);
+      } else if (next === "feral") {
+        this.weights.DEFEND_VILLAGE = Math.max(this.weights.DEFEND_VILLAGE || 1, 1.5);
+        this.weights.CAST_LIGHTNING = Math.max(this.weights.CAST_LIGHTNING || 1, 1.45);
+      }
+      if (sfx && typeof sfx.pickup === "function") sfx.pickup();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 20, 62, next === "feral" ? "#ff8854" : next === "guardian" ? "#9ef5c8" : "#ffe27a");
+        particles.spawnText(this.x, this.y - (this.drawHeight || 110) - 18, labels[next], "#ffe8a0", 20);
+      }
+      this.pushLog(`🪢 Dây Xích Mềm: ${labels[next]}`);
+      return next;
+    }
+
+    /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Thần Tích + Cổ Ngữ */
     syncCombatStats(village) {
       if (village) this._lastVillage = village;
       const effVillage = village || this._lastVillage || null;
@@ -2169,6 +2323,7 @@
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
       const org = this.organicBonuses || {};
       const bl = this.getBlessingBonuses();
+      const dtb = this.getDivineTraitBonuses();
       const apex = this.getApexBonuses();
       const doctrine = typeof this.getAlignmentDoctrine === "function" ? this.getAlignmentDoctrine() : null;
       const bloodlustStacks =
@@ -2177,6 +2332,7 @@
       const rawDrPct =
         (rawEq.damageReduce || 0) +
         bl.damageReduceBonus +
+        (dtb.damageReduce || 0) +
         (apex.defenseDamageReducePct || 0) +
         (apex.endlessDamageReducePct || 0) +
         (org.damageReduce || 0);
@@ -2184,26 +2340,31 @@
       const infinitePowerMult = 1 + Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) * 0.04;
       const ch = this._activeChallenge || null;
       const eq = Object.assign({}, rawEq, {
-        hpRegen: rawEq.hpRegen || 0,
+        hpRegen: (rawEq.hpRegen || 0) + (dtb.regenPerSec || 0),
         maxHpRegenPct: (rawEq.maxHpRegenPct || 0) + overflowDrPct * 0.15,
         cleaveBonusPct: rawEq.cleaveBonusPct || 0,
-        combatRegenPerSec: bl.combatRegenPerSec || 0,
-        critChance: Math.min(90, (rawEq.critChance || 0) + bl.critChanceBonus),
+        combatRegenPerSec: (bl.combatRegenPerSec || 0) + (dtb.regenPerSec || 0),
+        critChance: Math.min(90, (rawEq.critChance || 0) + bl.critChanceBonus + (dtb.critChance || 0)),
         critDmgMultBonus: bl.critDmgMultBonus || 0,
         damageReduce: Math.min(drCap, rawDrPct),
         overflowDrPct,
-        reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus,
+        reflectPct: (rawEq.reflectPct || 0) + bl.reflectBonus + (dtb.reflectPct || 0),
         lifestealPct:
-          (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0) + (doctrine ? doctrine.evilLifestealPct || 0 : 0),
+          (rawEq.lifestealPct || 0) +
+          (bl.lifestealPct || 0) +
+          (dtb.lifestealPct || 0) +
+          (doctrine ? doctrine.evilLifestealPct || 0 : 0),
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
         spellPower:
           (rawEq.spellPower || 0) +
+          (dtb.spellPower || 0) +
           (apex.endlessSpellPct || 0) +
           (apex.magicSpellPowerPct || 0) +
           (org.spellPower || 0),
-        speedBonus: rawEq.speedBonus || 0,
+        speedBonus: (rawEq.speedBonus || 0) + (dtb.speedPct || 0),
         atkSpeedMult:
           (bl.atkSpeedMult || 1) *
+          (dtb.atkSpeedMult || 1) *
           (bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.06 : 1) *
           (ch && ch.wolfAtkSpeedMult ? ch.wolfAtkSpeedMult : 1),
       });
@@ -2220,13 +2381,19 @@
       const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0) + (org.maxHp || 0)) * guardianHpMult;
       const soulBonus = Math.min(1200, Math.max(0, Math.floor(Number(this.soulHarvestBonusHp) || 0)));
       this.maxHp =
-        Math.round(baseHp * (eq.hpPctMult || 1) * (bl.hpPctMult || 1) * apexHpMult * eqMaxHpPctMult * infinitePowerMult) +
-        soulBonus;
+        Math.round(
+          baseHp *
+            (eq.hpPctMult || 1) *
+            (bl.hpPctMult || 1) *
+            (dtb.hpPctMult || 1) *
+            apexHpMult *
+            eqMaxHpPctMult *
+            infinitePowerMult
+        ) + soulBonus;
       if (this.maxHp > prevMax) {
         this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
       }
       this.hp = Math.min(this.maxHp, Math.max(0, this.hp));
-      // Chỉ hưởng trọn +25% ATK khi theo Học thuyết Hắc Đảo (<= -25); vùng âm nhẹ (-24..-1) hưởng +8% chuyển tiếp để tránh ăn ké 2 nhánh
       const evilAtkMult = doctrine && doctrine.id === "evil" ? 1.25 : this.isEvil() ? 1.08 : 1.0;
       const bloodlustAtkMult = bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.04 : 1.0;
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
@@ -2258,6 +2425,7 @@
         baseAtk *
           (eq.atkPctMult || 1) *
           (bl.atkPctMult || 1) *
+          (dtb.atkPctMult || 1) *
           endlessAtkMult *
           infinitePowerMult *
           chAtkMult *
@@ -2682,11 +2850,21 @@
       return true;
     }
 
-    /** Đã loại bỏ hoàn toàn cơ chế chờ Khen/Phạt sau hành động (thay bằng Thỉnh Ý 1 lần) */
-    openLearningWindow(action) {
-      this.learningWindow = null;
+    /** Bước 2: Hồi sinh Cửa Sổ Học Hỏi Khen / Phạt (6.5s) kiểu Black & White 2 ngay sau hành động nổi bật của Sói */
+    openLearningWindow(action, customLabel = null) {
+      if (!action) {
+        this.learningWindow = null;
+        return;
+      }
+      this.learningWindow = {
+        action,
+        label: customLabel || ACTION_LABELS[action] || action,
+        timer: 6.5,
+        maxTime: 6.5,
+        feedbackCount: 0,
+      };
       this.decisionCooldown = Math.min(this.decisionCooldown || 2.5, 3.5);
-      if (action && ["HELP_VILLAGE", "DEFEND_VILLAGE", "ENTERTAIN_VILLAGERS", "CAST_RAIN"].includes(action)) {
+      if (["HELP_VILLAGE", "DEFEND_VILLAGE", "ENTERTAIN_VILLAGERS", "CAST_RAIN", "CAST_SHIELD"].includes(action)) {
         this.recordHelpfulAction(action);
       }
     }
@@ -3312,14 +3490,18 @@
 
     observePlayerSpell(spellKey, sx, sy, ctxObj = {}) {
       if (this.isStunned()) return false;
-      if (spellKey !== "rain" && spellKey !== "lightning") return false;
-      const { particles, sfx, isLeashed = false, village = null, hittingEnemy = false } = ctxObj;
+      if (spellKey !== "rain" && spellKey !== "lightning" && spellKey !== "shield") return false;
+      const { particles, sfx, isLeashed = false, hittingEnemy = false, village = null } = ctxObj || {};
       const omenLearnMult =
         this._activeOmen && Number.isFinite(this._activeOmen.spellLearnMult) ? this._activeOmen.spellLearnMult : 1;
+      const dtb = this.getDivineTraitBonuses();
+      const traitLearnMult = 1 + (dtb.learnSpeedPct || 0) / 100;
       const learnMult =
         (village && typeof village.getSchoolSpellLearnMult === "function"
           ? village.getSchoolSpellLearnMult()
-          : 1) * omenLearnMult;
+          : 1) *
+        omenLearnMult *
+        traitLearnMult;
 
       const dist = Math.hypot(sx - this.x, sy - this.y);
       const maxObserveDist = learnMult > 1.05 ? 360 : 290;
@@ -3351,6 +3533,7 @@
         this.updateDirection(sx - this.x, sy - this.y);
       }
 
+      if (!this.spellKnowledge) this.spellKnowledge = { rain: 0, lightning: 0, shield: 0 };
       const prev = this.spellKnowledge[spellKey] || 0;
       const stepGain = Math.max(12, Math.round(34 * learnMult));
       const next = Math.min(100, prev + stepGain);
@@ -3358,6 +3541,9 @@
       this.spellKnowledge[spellKey] = next;
       const justMastered = prev < 100 && next >= 100;
       const spellName = SPELL_NAMES[spellKey] || spellKey;
+      if (justMastered) {
+        this.tryAutoUnlockDivineTrait({ village, particles, sfx });
+      }
 
       if (!inCombatLock) {
         this.spellLearnBubble = {
@@ -3410,6 +3596,10 @@
 
       if (spellKey === "rain") {
         this.weights.EAT_GRAIN = Math.min(3.0, Number((this.weights.EAT_GRAIN + 0.08).toFixed(2)));
+        this.weights.HELP_VILLAGE = Math.min(3.0, Number((this.weights.HELP_VILLAGE + 0.08).toFixed(2)));
+      } else if (spellKey === "shield") {
+        this.weights.CAST_SHIELD = Math.min(3.0, Number(((this.weights.CAST_SHIELD || 1.0) + 0.14).toFixed(2)));
+        this.weights.DEFEND_VILLAGE = Math.min(3.0, Number((this.weights.DEFEND_VILLAGE + 0.1).toFixed(2)));
         this.weights.HELP_VILLAGE = Math.min(3.0, Number((this.weights.HELP_VILLAGE + 0.08).toFixed(2)));
       } else if (hittingEnemy) {
         this.weights.DEFEND_VILLAGE = Math.min(3.0, Number((this.weights.DEFEND_VILLAGE + 0.1).toFixed(2)));
@@ -6423,9 +6613,39 @@
         }
       }
 
-      // 0. Sói tự niệm phép cá nhân đã học thuộc (Mưa, Sét = 100%, cooldown ~15s) hoàn toàn TỰ CHỦ không cần hỏi!
+      // 0. Sói tự niệm phép cá nhân đã học thuộc (Mưa, Sét, Khiên Thánh = 100%, cooldown ~15s) hoàn toàn TỰ CHỦ!
       if (this.spellCooldown <= 0 && this.energy >= 24) {
         const crestBoost = hasCrest ? 1.45 : 1.0;
+        const leashSpellBoost = this.leashMode === "guardian" ? 1.35 : 1.0;
+        // 0b. Khiên Thánh (Bước 2): tự hồi máu & che chở khi Sói < 65% HP hoặc Đền/Công trình hư hại
+        if ((this.spellKnowledge.shield || 0) >= 100 && !this.isActionForbidden("CAST_SHIELD")) {
+          const altarHurt = village && village.altar && village.altar.hp < village.altar.maxHp * 0.85;
+          const bldHurt = buildings.some((b) => b && b.alive && b.built && b.hp < b.maxHp * 0.85);
+          const wolfHurt = this.hp < this.maxHp * 0.65;
+          if ((wolfHurt || altarHurt || bldHurt) && Math.random() < 0.62 * leashSpellBoost) {
+            const healAmt = Math.round(this.maxHp * 0.18);
+            this.heal(healAmt, particles);
+            if (village && village.altar && altarHurt) {
+              village.altar.hp = Math.min(village.altar.maxHp, village.altar.hp + 45);
+            }
+            for (const b of buildings) {
+              if (b && b.alive && b.built && b.hp < b.maxHp) {
+                b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.18));
+              }
+            }
+            this.spellCooldown = 16.0;
+            this.energy = Math.max(10, this.energy - 12);
+            this.playActionAnim("wolf_cast_rain", 0.9);
+            if (sfx && typeof sfx.growUp === "function") sfx.growUp();
+            if (particles) {
+              particles.spawnRing(this.x, this.y - 22, 118, "#8ef7c8");
+              particles.spawnText(this.x, this.y - this.drawHeight - 18, "🛡 Sói tự niệm Khiên Thánh!", "#9ef5c8", 22);
+            }
+            this.openLearningWindow("CAST_SHIELD", "Tự niệm Khiên Thánh bảo hộ");
+            this.pushLog("🛡 Sói Thần tự niệm Khiên Thánh hồi máu & gia cố công trình!");
+            return;
+          }
+        }
         if (!this.isEvil() && this.spellKnowledge.rain >= 100 && !this.isActionForbidden("CAST_RAIN")) {
           const flora = [...grains, ...trees];
           if (flora.length > 0 && Math.random() < 0.48 * crestBoost * Math.min(1.6, this.weights.CAST_RAIN)) {
@@ -10726,6 +10946,11 @@
      * Màu sắc hoàn toàn theo phẩm chất (Thường / Hiếm / Sử Thi / Thần Thoại).
      */
     renderOrbitingSigils(ctx, pass, anchorX, anchorY, visW, visH, biped, baseKey) {
+      // Bước 2: Đã gỡ bỏ hệ thống Ấn Ký trang bị xoay 3D ARPG để giữ hình ảnh Sói Thần thuần khiết kiểu Black & White 2
+      return;
+    }
+
+    _legacyRenderOrbitingSigilsUnused(ctx, pass, anchorX, anchorY, visW, visH, biped, baseKey) {
       if (!this.equipment || !this.equipment.equipped) return;
       const eq = this.equipment.equipped;
       const slots = ["armor", "crest", "claw", "collar"];

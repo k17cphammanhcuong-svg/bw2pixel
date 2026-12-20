@@ -610,7 +610,7 @@
       this.btnPeacePause.classList.toggle("is-active", active);
       this.btnPeacePause.setAttribute("aria-pressed", active ? "true" : "false");
       const sm = this.btnPeacePause.querySelector("small");
-      if (sm) sm.textContent = active ? "ĐANG BẬT" : "TẮT";
+      if (sm) sm.textContent = active ? "BẬT" : "TẮT";
     },
 
     syncQuestUI() {
@@ -635,7 +635,13 @@
       if (cur.id === "spell_master" && this.creature && this.creature.spellKnowledge) {
         const bestSpellPct = Math.min(
           100,
-          Math.round(Math.max(this.creature.spellKnowledge.rain || 0, this.creature.spellKnowledge.lightning || 0))
+          Math.round(
+            Math.max(
+              this.creature.spellKnowledge.rain || 0,
+              this.creature.spellKnowledge.lightning || 0,
+              this.creature.spellKnowledge.shield || 0
+            )
+          )
         );
         progText = `${bestSpellPct}%`;
         barPct = bestSpellPct;
@@ -714,26 +720,27 @@
       if (this.btnMilitiaMinus) this.btnMilitiaMinus.disabled = this.militiaDesired <= 0;
       if (this.btnMilitiaPlus) this.btnMilitiaPlus.disabled = maxM <= 0 || this.militiaDesired >= maxM;
 
-      // 3. Đại Lễ Kì Tích Đền Thờ
-      const syncMiracleBtn = (btn, metaEl, reqPop, cost, cdKey, baseMeta) => {
+      // 3. Đại Lễ Kì Tích Đền Thờ (Spec 1: mở khóa bằng Uy Danh ★ 180 / 380 / 650)
+      const curImp = this.village ? this.village.getImpressiveness() : 0;
+      const syncMiracleBtn = (btn, metaEl, reqImp, cost, cdKey, baseMeta) => {
         if (!btn) return;
         const cd = this.miracleCooldowns ? this.miracleCooldowns[cdKey] || 0 : 0;
-        const locked = totalPop < reqPop;
+        const locked = curImp < reqImp;
         const noMana = mana < cost;
         btn.classList.toggle("is-locked", locked);
         btn.classList.toggle("is-dim", locked || cd > 0 || noMana);
         if (metaEl) {
-          if (locked) metaEl.textContent = `🔒 ${reqPop} Dân (${totalPop}/${reqPop})`;
+          if (locked) metaEl.textContent = `🔒 ${reqImp}★ (${curImp}/${reqImp})`;
           else if (cd > 0) metaEl.textContent = `⏳ ${Math.ceil(cd)}s`;
           else metaEl.textContent = baseMeta;
         }
       };
-      syncMiracleBtn(this.btnMiracleStorm, this.miracleStormMeta, 15, 75, "storm", "75M");
-      syncMiracleBtn(this.btnMiracleGoldRain, this.miracleGoldMeta, 25, 95, "goldRain", "95M");
+      syncMiracleBtn(this.btnMiracleStorm, this.miracleStormMeta, 180, 75, "storm", "75M");
+      syncMiracleBtn(this.btnMiracleGoldRain, this.miracleGoldMeta, 380, 95, "goldRain", "95M");
       syncMiracleBtn(
         this.btnMiracleTitan,
         this.miracleTitanMeta,
-        35,
+        650,
         115,
         "titan",
         this.creature && this.creature.titanTimer > 0 ? `🔥 ${Math.ceil(this.creature.titanTimer)}s` : "115M"
@@ -907,27 +914,30 @@
       this.statManaEl.textContent = `${Math.floor(this.village.mana)}/${this.village.maxMana}`;
       if (this.chipMana && typeof this.village.getMaxManaBreakdown === "function") {
         const mb = this.village.getMaxManaBreakdown(c);
-        this.chipMana.title = `Tinh Thần Lực / Niềm Tin (${Math.floor(this.village.mana)}/${mb.total}, trần tối đa 600) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus} · Đột Phá: +${mb.apexBonus}`;
+        this.chipMana.title = `Đức Tin (${Math.floor(this.village.mana)}/${mb.total}, trần tối đa 600) · Đền: ${mb.base} · Đài Thần: +${mb.shrineBonus} · Kỳ Quan: +${mb.wonderBonus} · Cấp Sói: +${mb.stageBonus}`;
       }
       if (this.statDiamondEl && c.equipment) {
         const diaVal = Math.floor(c.equipment.essence || 0);
         this.statDiamondEl.textContent = this.formatCompactStat(diaVal);
-        if (this.statDiamondEl.parentElement) {
-          this.statDiamondEl.parentElement.title = `Kim Cương: ${diaVal} (Nhận từ Hiến Tế, Nhiệm Vụ, Sự Kiện Đảo & Phân Giải Trang Bị · dùng Cường Hóa và Nâng Cấp Sói Mức 10)`;
-        }
       }
+      const curImpVal = this.village.getImpressiveness();
       if (this.tagPop) {
         this.tagPop.textContent = `${alivePop}/${maxPop}`;
         if (this.tagPop.parentElement) this.tagPop.parentElement.title = popTooltip;
       }
       if (this.tagMana) this.tagMana.textContent = String(Math.floor(this.village.mana));
+      if (this.tagImp) this.tagImp.textContent = String(curImpVal);
       if (this.tagDiamond && c.equipment) {
         this.tagDiamond.textContent = this.formatCompactStat(c.equipment.essence || 0);
       }
-      this.statImpEl.textContent = String(this.village.getImpressiveness());
+      this.statImpEl.textContent = String(curImpVal);
+      if (this.statImpEl && this.statImpEl.parentElement && typeof this.village.getInfluenceTier === "function") {
+        const infTier = this.village.getInfluenceTier();
+        this.statImpEl.parentElement.title = `Uy Danh: ${curImpVal}★ · ${infTier.label} (Mở rộng Vòng Ảnh Hưởng & Đại Kì Tích: 180★ / 380★ / 650★)`;
+      }
 
       // Đếm nhân lực theo từng nghề + Rảnh + Em bé + Cảnh báo thiếu tài nguyên / thiếu thợ!
-      const roleCounts = { lumberjack: 0, miner: 0, farmer: 0, builder: 0, worshipper: 0, idle: 0, children: 0 };
+      const roleCounts = { lumberjack: 0, miner: 0, farmer: 0, fisher: 0, builder: 0, worshipper: 0, idle: 0, children: 0 };
       let totalAdults = 0;
       for (const v of this.villagers) {
         if (!v.alive) continue;
@@ -942,14 +952,24 @@
       if (this.cntLumberjack) this.cntLumberjack.textContent = String(roleCounts.lumberjack);
       if (this.cntMiner) this.cntMiner.textContent = String(roleCounts.miner);
       if (this.cntFarmer) this.cntFarmer.textContent = String(roleCounts.farmer);
+      if (this.cntFisher) this.cntFisher.textContent = String(roleCounts.fisher);
       if (this.cntBuilder) this.cntBuilder.textContent = String(roleCounts.builder);
       if (this.cntWorshipper) this.cntWorshipper.textContent = String(roleCounts.worshipper);
       if (this.cntIdle) this.cntIdle.textContent = String(roleCounts.idle);
       if (this.cntChildren) this.cntChildren.textContent = String(roleCounts.children);
+      if (this.btnToggleWorkforce) {
+        const wfTxt = this.btnToggleWorkforce.querySelector(".wf-toggle-txt");
+        if (wfTxt) {
+          const nextWfTxt = this.workforceAuto ? "Nhân lực: Tự động" : "Nhân lực: Thủ công";
+          if (wfTxt.textContent !== nextWfTxt) wfTxt.textContent = nextWfTxt;
+        }
+      }
 
       const needWood = this.village.wood < 55 || roleCounts.lumberjack === 0;
       const needStone = this.village.stone < 35 || roleCounts.miner === 0;
-      const needGrain = this.village.grain < 35 || roleCounts.farmer === 0;
+      const needGrain = this.village.grain < 35 || (roleCounts.farmer === 0 && roleCounts.fisher === 0);
+      const hasDockBuilt = this.village.buildings.some((b) => b.alive && b.built && b.type === "dock");
+      const needFisher = hasDockBuilt && roleCounts.fisher === 0 && (this.village.seasonId === "winter" || this.village.grain < 60);
       const needBuildWork = this.village.buildings.some((b) => b.alive && (!b.built || b.hp < b.maxHp)) && roleCounts.builder === 0;
       const needMana = this.village.mana < 30 && roleCounts.worshipper === 0;
 
@@ -962,6 +982,7 @@
         lumberjack: needWood,
         miner: needStone,
         farmer: needGrain,
+        fisher: needFisher,
         builder: needBuildWork,
         worshipper: needMana,
       };
@@ -1037,22 +1058,7 @@
         this.wolfTagGroup.classList.toggle("is-ult-ready", ultPct >= 100);
         this.wolfTagGroup.classList.toggle("is-alert", hpPct < 40 || hungerPct >= 62);
         if (this.wolfTagAlertDot) {
-          let hasWolfAlert = false;
-          if (c && c.equipment && Array.isArray(c.equipment.inventory) && c.equipment.inventory.length > 0) {
-            hasWolfAlert = true;
-          } else if (
-            c &&
-            this.waves &&
-            (this.waves.waveNumber || 0) >= 11 &&
-            typeof c.getEndlessUpgradeCost === "function"
-          ) {
-            const curDia = c.equipment ? Math.floor(Number(c.equipment.essence) || 0) : 0;
-            const armorCost = c.getEndlessUpgradeCost("armor");
-            const mightCost = c.getEndlessUpgradeCost("might");
-            if ((armorCost && curDia >= armorCost.diamond) || (mightCost && curDia >= mightCost.diamond)) {
-              hasWolfAlert = true;
-            }
-          }
+          const hasWolfAlert = Boolean(c && c.learningWindow && c.learningWindow.timer > 0);
           this.wolfTagAlertDot.classList.toggle("hidden", !hasWolfAlert);
         }
         if (this.btnMind) {
@@ -1083,9 +1089,19 @@
         const canMore = cur < max;
         const capEl = btn.querySelector(".bld-cap");
         if (capEl) {
-          const capText = `${cur}/${max}`;
+          const capText = max <= 1 ? `${cur}/${max}` : String(cur);
           if (capEl.textContent !== capText) capEl.textContent = capText;
           capEl.classList.toggle("is-max", !canMore);
+        }
+        const cost = typeof this.village.getBuildingCost === "function" ? this.village.getBuildingCost(bType) : null;
+        const costEl = btn.querySelector("small");
+        if (cost && costEl) {
+          const parts = [];
+          if (cost.wood) parts.push(`${cost.wood}G`);
+          if (cost.stone) parts.push(`${cost.stone}Đ`);
+          if (cost.mana) parts.push(`${cost.mana}M`);
+          const nextCostTxt = parts.join("·");
+          if (costEl.textContent !== nextCostTxt) costEl.textContent = nextCostTxt;
         }
         btn.classList.toggle("is-dim", !canMore || !this.village.canAffordBuilding(bType));
         const nextTitle = canMore
@@ -1161,11 +1177,76 @@
       if (this.mindCreativityText) this.mindCreativityText.textContent = `${Math.round(c.creativity)}%`;
       const rainPct = Math.round(c.spellKnowledge ? c.spellKnowledge.rain : 0);
       const lightPct = Math.round(c.spellKnowledge ? c.spellKnowledge.lightning : 0);
+      const shieldPct = Math.round(c.spellKnowledge ? c.spellKnowledge.shield || 0 : 0);
       if (this.mindSpellRainPct) this.mindSpellRainPct.textContent = `${rainPct}%`;
       if (this.mindSpellRainFill) this.mindSpellRainFill.style.width = `${rainPct}%`;
       if (this.mindSpellLightPct) this.mindSpellLightPct.textContent = `${lightPct}%`;
       if (this.mindSpellLightFill) this.mindSpellLightFill.style.width = `${lightPct}%`;
+      if (this.mindSpellShieldPct) this.mindSpellShieldPct.textContent = `${shieldPct}%`;
+      if (this.mindSpellShieldFill) this.mindSpellShieldFill.style.width = `${shieldPct}%`;
       this.mindThoughtEl.textContent = c.currentThought;
+
+      // Spec 2: Đồng bộ Thần Tích (Divine Traits) trong Bảng Tâm Trí
+      if (this.mindTraitsList && window.BW2Blessings && window.BW2Blessings.DIVINE_TRAITS) {
+        const traitIds = Array.isArray(c.divineTraits) ? c.divineTraits : [];
+        const traitSig = traitIds.join(",");
+        if (this.mindTraitCount) {
+          const totalPool = Array.isArray(window.BW2Blessings.DIVINE_TRAIT_ORDER)
+            ? window.BW2Blessings.DIVINE_TRAIT_ORDER.length
+            : 12;
+          const nonLegacyCount = traitIds.filter((id) => id !== "legacy_echo").length;
+          this.mindTraitCount.textContent = `${nonLegacyCount}/${totalPool}`;
+        }
+        if (this._lastDivineTraitSig !== traitSig) {
+          this._lastDivineTraitSig = traitSig;
+          if (traitIds.length === 0) {
+            this.mindTraitsList.innerHTML =
+              '<span class="blessing-empty">Khen/Phạt Sói, đánh bại Kraken hoặc thắng Đấu Sói để khắc Thần Tích!</span>';
+          } else {
+            this.mindTraitsList.innerHTML = traitIds
+              .map((id) => {
+                const def = window.BW2Blessings.DIVINE_TRAITS[id];
+                if (!def) return "";
+                return `<span class="trait-chip" style="border-color:${def.accent || "#f0ca6b"}" title="${def.name}: ${def.desc}">${def.icon} ${def.name}</span>`;
+              })
+              .filter(Boolean)
+              .join("");
+          }
+        }
+      }
+
+      // Spec 2: Đồng bộ Dây Xích Mềm (Soft Leash)
+      if (this.wolfLeashButtons && this.wolfLeashButtons.length > 0) {
+        const curLeash = c.leashMode || "free";
+        this.wolfLeashButtons.forEach((btn) => {
+          const isAct = btn.dataset.leashMode === curLeash;
+          btn.classList.toggle("is-active", isAct);
+          btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+        });
+      }
+
+      // Spec 2: Đồng bộ #wolfFeedbackPill (Cửa sổ Khen/Phạt 6.5s)
+      if (this.wolfFeedbackPill) {
+        const lw = c.learningWindow;
+        const showFb = Boolean(
+          !this.hudHidden &&
+            this.sessionState === "PLAYING" &&
+            lw &&
+            lw.timer > 0 &&
+            !this.isCombatPopupBlocked()
+        );
+        this.wolfFeedbackPill.classList.toggle("hidden", !showFb);
+        if (showFb) {
+          if (this.wolfFeedbackLabel) {
+            const nextTxt = `Sói vừa ${lw.label || "hành động"}`;
+            if (this.wolfFeedbackLabel.textContent !== nextTxt) this.wolfFeedbackLabel.textContent = nextTxt;
+          }
+          if (this.wolfFeedbackFill) {
+            const pct = Math.max(0, Math.min(100, (lw.timer / Math.max(0.5, lw.maxTimer || 6.5)) * 100));
+            this.wolfFeedbackFill.style.width = `${pct.toFixed(1)}%`;
+          }
+        }
+      }
 
       const arch = typeof c.getArchetype === "function" ? c.getArchetype() : null;
       if (this.mindPersonalityTitle && c.getPersonalityTitle) {
@@ -1397,12 +1478,14 @@
 
       const miracleReady = c.canUseMiracle();
       this.btnCreatureMiracle.classList.toggle("is-dim", !miracleReady);
-      if (rainPct < 100 && lightPct < 100) {
-        this.btnCreatureMiracle.textContent = `Học Phép (Mưa ${rainPct}% · Sét ${lightPct}%)`;
+      if (rainPct < 100 && lightPct < 100 && shieldPct < 100) {
+        this.btnCreatureMiracle.textContent = `Học Phép (Mưa ${rainPct}% · Sét ${lightPct}% · Khiên ${shieldPct}%)`;
       } else if (c.isEvil() && lightPct >= 100) {
         this.btnCreatureMiracle.textContent = "⚡ Sói Niệm Sét";
       } else if (rainPct >= 100) {
         this.btnCreatureMiracle.textContent = "☁ Sói Niệm Mưa";
+      } else if (shieldPct >= 100) {
+        this.btnCreatureMiracle.textContent = "🛡 Sói Niệm Khiên";
       } else {
         this.btnCreatureMiracle.textContent = "⚡ Sói Niệm Sét";
       }
@@ -1426,10 +1509,13 @@
       if (this.equipBadgeCount && c.equipment) {
         this.equipBadgeCount.textContent = String(c.equipment.inventory.length);
       }
-      if (rainPct >= 100 || lightPct >= 100) {
+      if (rainPct >= 100 || lightPct >= 100 || shieldPct >= 100) {
         this.recordTrialProgress("spell_master", 1);
       }
-      if (c.equipment && SLOT_ORDER.some((s) => Boolean(c.equipment.equipped[s]))) {
+      if (
+        (c.observedActs && (c.observedActs.pet || 0) + (c.observedActs.slap || 0) > 0) ||
+        (c.equipment && SLOT_ORDER.some((s) => Boolean(c.equipment.equipped[s])))
+      ) {
         this.recordTrialProgress("equip_item", 1);
       }
       this.syncDifficultyUI();
@@ -1880,14 +1966,14 @@
         this.buTitle.textContent = `${bld.name.toUpperCase()} · CẤP ${bld.level || 1}/${bld.maxLevel || 3}`;
       }
       const benefitMap = {
-        house: "+2 Dân tối đa · +45% HP · +Tráng lệ",
+        house: "+2 Dân tối đa · +45% HP · +Uy Danh",
         granary: "+35% sản lượng Lúa · +45% HP",
         dock: "+55% sản lượng Cá đánh bắt · Tăng tỷ lệ Rương Kho Báu · +45% HP",
-        market: "+75% Kim Cương giao thương mỗi kỳ · +45% HP",
+        market: "+75% Đức Tin & sản lượng giao thương mỗi kỳ · +45% HP",
         school: "+18% tốc độ dân & lớn nhanh · +45% tốc độ Sói học phép",
         tower: bld.level === 2 ? "Bắn 2 mục tiêu cùng lúc! · +Sát thương" : "+25% tốc bắn & sát thương · +45% HP",
         shrine: "+40% buff HP & ATK cho Sói Thần",
-        wonder: "+45% Tráng lệ & tốc độ hồi Mana Đền",
+        wonder: "+45% Uy Danh & tốc độ hồi Đức Tin Đền",
       };
       if (this.buInfo) {
         const baseText = cost
@@ -1908,7 +1994,8 @@
           this.btnConfirmBuildUpgrade.textContent = "★ ĐÃ TỐI ĐA";
         } else {
           this.btnConfirmBuildUpgrade.disabled = false;
-          this.btnConfirmBuildUpgrade.textContent = `⬆ Nâng Cấp (${cost.wood}G·${cost.stone}Đ${cost.essence ? `·${cost.essence}💎` : ""})`;
+          const extraPart = cost.mana ? `·${cost.mana}M` : cost.essence ? `·${cost.essence}💎` : "";
+          this.btnConfirmBuildUpgrade.textContent = `⬆ Nâng Cấp (${cost.wood}G·${cost.stone}Đ${extraPart})`;
         }
       }
       if (this.buWonderRelics) {

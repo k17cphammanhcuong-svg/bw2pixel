@@ -558,9 +558,10 @@
       this.workBoostTimer = 0;
       this.workBoostKind = null; // "cheer" (Thiện 1.35x) | "fear" (Ác 1.5x)
 
-      // Nghề nghiệp (Disciples): null | "lumberjack" | "miner" | "farmer" | "worshipper" | "builder"
+      // Nghề nghiệp (Disciples): null | "lumberjack" | "miner" | "farmer" | "fisher" | "worshipper" | "builder"
       this.profession = isChild ? null : (opts.profession || null);
-      this.carrying = null; // null | "wood" | "grain" | "stone"
+      this.discipleLockTimer = Number.isFinite(opts.discipleLockTimer) ? Math.max(0, opts.discipleLockTimer) : 0;
+      this.carrying = null; // null | "wood" | "grain" | "stone" | "fish"
 
       this.state = "IDLE";
       this.stateTimer = 0.6 + Math.random() * 1.8;
@@ -676,6 +677,7 @@
       if (!job || job === "idle") {
         if (!this.profession) return;
         this.profession = null;
+        this.discipleLockTimer = 0;
         this.carrying = null;
         this.workTarget = null;
         this.target = null;
@@ -691,6 +693,11 @@
       }
       if (!PROFESSION_INFO[job]) return;
       this.profession = job;
+      if (opts && Number.isFinite(opts.lockDuration) && opts.lockDuration > 0) {
+        this.discipleLockTimer = opts.lockDuration;
+      } else if (opts && opts.clearLock) {
+        this.discipleLockTimer = 0;
+      }
       this.carrying = null;
       this.workTarget = null;
       this.target = null;
@@ -803,6 +810,9 @@
         village && typeof village.getPulseState === "function" ? village.getPulseState().workRateMult : 1;
       if ((this._resentSlowTimer || 0) > 0) {
         this._resentSlowTimer = Math.max(0, this._resentSlowTimer - dt);
+      }
+      if ((this.discipleLockTimer || 0) > 0) {
+        this.discipleLockTimer = Math.max(0, this.discipleLockTimer - dt);
       }
       const vOmen = village && typeof village.getActiveOmen === "function" ? village.getActiveOmen() : null;
       const vEndBuff = village && typeof village.getEndingBuffs === "function" ? village.getEndingBuffs() : null;
@@ -1428,6 +1438,66 @@
         }
       }
 
+      /* -------------------- NGHỀ 2B: NGƯ DÂN (FISHER — ĐÁNH CÁ BẾN THUYỀN / BỜ BIỂN) -------------------- */
+      if (this.profession === "fisher") {
+        if (this.carrying === "fish") {
+          const granaries = village.buildings.filter((b) => b.alive && b.built && b.type === "granary");
+          const depot = granaries.length > 0 ? this.findNearest(granaries) : village.altar;
+          const dropX = depot.x + (this.x < depot.x ? -44 : 44);
+          const dropY = depot.y + 12;
+          if (this.moveStep(dropX, dropY, this.speed * 1.12, dt, island)) {
+            this.carrying = null;
+            const isWinter = village && village.seasonId === "winter";
+            const isSummer = village && village.seasonId === "summer";
+            const baseFish = isWinter ? 15 : isSummer ? 22 : 18;
+            const gained = village.addGrain(baseFish, { skipMultiplier: true });
+            if (sfx) sfx.pickup();
+            if (particles) particles.spawnText(depot.x, depot.y - 76, `🐟 +${gained || baseFish} Cá`, "#68e8d8", 19);
+            if (onResourceDeposited) onResourceDeposited("grain");
+          }
+          return;
+        }
+
+        // Tìm Bến Thuyền gần nhất, nếu chưa có thì ra bãi cát ven biển gần nhất
+        const docks = village.buildings.filter((b) => b.alive && b.built && b.type === "dock");
+        let spotX = this.x;
+        let spotY = this.y;
+        if (docks.length > 0) {
+          const dock = this.findNearest(docks);
+          spotX = dock.x + (this.id % 2 === 0 ? -24 : 24);
+          spotY = dock.y + 14;
+        } else {
+          const ang = Math.atan2(this.y - island.centerY, this.x - island.centerX);
+          const shoreAng = Number.isFinite(ang) ? ang : Math.PI * 0.35;
+          spotX = island.centerX + Math.cos(shoreAng) * island.radiusX * 0.82;
+          spotY = island.centerY + Math.sin(shoreAng) * island.radiusY * 0.82;
+        }
+
+        const distSpot = Math.hypot(spotX - this.x, spotY - this.y);
+        if (distSpot > 24) {
+          this.moveStep(spotX, spotY, this.speed * 1.05, dt, island);
+        } else {
+          this.isMoving = false;
+          this.workTick += workDt;
+          if (this.workTick >= 3.2) {
+            this.workTick = 0;
+            this.carrying = "fish";
+            if (particles) {
+              for (let i = 0; i < 5; i++) {
+                particles.spawn(this.x + (Math.random() - 0.5) * 18, this.y - 6, {
+                  vx: (Math.random() - 0.5) * 44,
+                  vy: -26 - Math.random() * 24,
+                  size: 3,
+                  color: i % 2 === 0 ? "#68e8d8" : "#d8fbff",
+                  life: 0.45,
+                });
+              }
+            }
+          }
+        }
+        return;
+      }
+
       /* -------------------- NGHỀ 3: TÍN ĐỒ CẦU NGUYỆN (WORSHIPPER) -------------------- */
       if (this.profession === "worshipper") {
         const altar = village.altar;
@@ -1728,8 +1798,8 @@
           ctx.imageSmoothingQuality = "high";
           ctx.fillStyle = "rgba(10, 18, 22, 0.85)";
           ctx.fillRect(ix - 7, iy - 7, 14, 14);
-          ctx.strokeStyle = info.color;
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = this.discipleLockTimer > 0 ? "#ffe27a" : info.color;
+          ctx.lineWidth = this.discipleLockTimer > 0 ? 1.8 : 1;
           ctx.strokeRect(ix - 7, iy - 7, 14, 14);
           ctx.drawImage(icon.canvas, ix - 6, iy - 6, 12, 12);
           ctx.restore();

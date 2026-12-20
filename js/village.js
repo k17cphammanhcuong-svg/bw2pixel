@@ -22,14 +22,15 @@
   };
 
   const MAX_TOTAL_POP = 45;
+  // Bước 3: Gỡ giới hạn cứng cho 7 công trình cơ bản (giới hạn tự nhiên bằng Vòng Ảnh Hưởng & chi phí lũy tiến +18%), chỉ giữ Tượng Thần duy nhất (1)
   const BUILDING_LIMITS = {
-    house: 6,
-    granary: 3,
-    dock: 3,
-    tower: 4,
-    shrine: 3,
-    market: 3,
-    school: 2,
+    house: 99,
+    granary: 99,
+    dock: 99,
+    tower: 99,
+    shrine: 99,
+    market: 99,
+    school: 99,
     wonder: 1,
   };
 
@@ -159,6 +160,7 @@
     lumberjack: { label: "Thợ Chặt Gỗ", color: "#d9a466" },
     miner: { label: "Thợ Mỏ", color: "#b8dcf5" },
     farmer: { label: "Nông Dân", color: "#ffe27a" },
+    fisher: { label: "Ngư Dân", color: "#68e8d8" },
     worshipper: { label: "Tín Đồ Cầu Nguyện", color: "#7cf5ff" },
     builder: { label: "Thợ Xây", color: "#9ef5c8" },
   };
@@ -615,6 +617,20 @@
       ctx.fillRect(3, 1, 4, 1);
     });
 
+    // 6) Cá biển bạc - Ngư Dân (Đánh bắt ven bờ & Bến Thuyền)
+    s.icon_fisher = makeSprite(10, 10, (ctx) => {
+      ctx.fillStyle = "#5ee3f5";
+      ctx.fillRect(2, 3, 5, 4);
+      ctx.fillRect(7, 4, 2, 2);
+      ctx.fillStyle = "#a8f7ff";
+      ctx.fillRect(3, 4, 3, 2);
+      ctx.fillStyle = "#0e3b4e";
+      ctx.fillRect(3, 4, 1, 1);
+      ctx.fillStyle = "#3bb8d6";
+      ctx.fillRect(1, 3, 1, 1);
+      ctx.fillRect(1, 6, 1, 1);
+    });
+
     return s;
   }
 
@@ -856,25 +872,26 @@
       return {
         wood: Math.round((this.def.woodCost || 35) * (0.75 * mult)),
         stone: Math.round(Math.max(15, this.def.stoneCost || 20) * (0.8 * mult)),
-        essence: this.level >= 2 ? 10 : 0,
+        mana: this.level >= 2 ? 35 : 0,
+        essence: 0,
       };
     }
 
     upgrade(village, creature, particles, sfx) {
       if (!this.alive || !this.built || this.level >= this.maxLevel) return { ok: false, reason: "Đã đạt cấp tối đa!" };
       const cost = this.getUpgradeCost();
-      const ess = creature && creature.equipment ? creature.equipment.essence : 0;
-      if (village.wood < cost.wood || village.stone < cost.stone || ess < cost.essence) {
+      const manaNeed = cost.mana || 0;
+      if (village.wood < cost.wood || village.stone < cost.stone || (village.mana || 0) < manaNeed) {
         if (sfx) sfx.error();
         return {
           ok: false,
-          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${cost.essence ? ` · ${cost.essence}💎` : ""}!`,
+          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${manaNeed ? ` · ${manaNeed} Niềm Tin` : ""}!`,
         };
       }
       village.wood -= cost.wood;
       village.stone -= cost.stone;
-      if (cost.essence > 0 && creature && creature.equipment) {
-        creature.equipment.essence -= cost.essence;
+      if (manaNeed > 0) {
+        village.mana = Math.max(0, (village.mana || 0) - manaNeed);
       }
       this.level += 1;
       this.maxHp = Math.round(this.maxHp * 1.45);
@@ -1107,9 +1124,9 @@
         }
       }
 
-      // Chợ Giao Thương định kỳ tạo Kim Cương cho Đế chế (tăng mạnh theo Cấp 1-3, dân số & Cộng hưởng Nhà Dân)
+      // Chợ Giao Thương định kỳ tạo Niềm Tin, Tài Nguyên & Phúc Lành Lễ Hội cho Đế chế (Bước 1: bỏ Kim Cương)
       if (this.built && this.type === "market") {
-        const { creature, villagers = [], sfx, village } = ctxObj;
+        const { villagers = [], sfx, village } = ctxObj;
         const seasonMarketMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
         this.marketTimer -= dt * seasonMarketMult;
         if (this.marketTimer <= 0) {
@@ -1124,12 +1141,14 @@
           const popBonus = Math.min(10, Math.floor(alivePop / 5));
           const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
           const synBonus = syn ? syn.marketHouseBonus || 0 : 0;
-          const diamonds = (lv === 1 ? 4 : lv === 2 ? 7 : 11) + popBonus + synBonus;
-          if (creature && creature.equipment) {
-            creature.equipment.essence = (creature.equipment.essence || 0) + diamonds;
-          }
+          const faithGain = (lv === 1 ? 6 : lv === 2 ? 10 : 15) + popBonus + synBonus * 2;
           if (village) {
-            village.addWood(4 + lv * 2);
+            village.addMana(faithGain);
+            village.addWood(5 + lv * 3);
+            village.addStone(2 + lv);
+            if (typeof village.addFestivalBlessing === "function") {
+              village.addFestivalBlessing(3 + (synBonus > 0 ? 2 : 0), ctxObj);
+            }
           }
           if (sfx) sfx.pickup();
           if (particles) {
@@ -1137,8 +1156,8 @@
             particles.spawnText(
               this.x,
               this.y - this.h - 6,
-              synBonus > 0 ? `+${diamonds}💎 Phố Thương Mại (+${synBonus})` : `+${diamonds}💎 Chợ Giao Thương`,
-              "#9be8ff",
+              synBonus > 0 ? `+${faithGain}✦ Phố Thương Mại` : `+${faithGain}✦ Chợ Giao Thương`,
+              "#ffe27a",
               20
             );
           }
@@ -1182,7 +1201,7 @@
                 19
               );
             }
-            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +2 Kim Cương
+            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +6 Niềm Tin
             const hasMarket =
               village &&
               Array.isArray(village.buildings) &&
@@ -1190,16 +1209,16 @@
             if (hasMarket) {
               const rand = typeof ctxObj.rng === "function" ? ctxObj.rng : Math.random;
               if (rand() < 0.3) {
-                const tradeStone = rand() < 0.5 || !(ctxObj.creature && ctxObj.creature.equipment);
+                const tradeStone = rand() < 0.5;
                 if (tradeStone) {
                   village.addStone(4);
                   if (particles) {
                     particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +4 Đá", "#c5e4ff", 16);
                   }
                 } else {
-                  ctxObj.creature.equipment.essence = (ctxObj.creature.equipment.essence || 0) + 2;
+                  village.addMana(6);
                   if (particles) {
-                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +2💎", "#9be8ff", 16);
+                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +6✦ Niềm Tin", "#9be8ff", 16);
                   }
                 }
               }
@@ -2068,14 +2087,31 @@
       return visibleAlive + reserve;
     }
 
-    /** Tính & đồng bộ toàn bộ Cộng Hưởng Quy Hoạch Làng */
+    /** Tính & đồng bộ toàn bộ Cộng Hưởng Quy Hoạch Làng + Hào Quang Quy Hoạch (Bước 3) */
     refreshSynergies() {
       if (global.BW2Blessings && typeof global.BW2Blessings.computeBuildingSynergies === "function") {
         this.synergies = global.BW2Blessings.computeBuildingSynergies(this.buildings, this.altar);
       } else {
-        this.synergies = { byId: {}, links: [], academyManaRegen: 0, academyLearnBonus: 0, portGranaryBonus: 0 };
+        this.synergies = { byId: {}, links: [], academyManaRegen: 0, academyLearnBonus: 0, portGranaryBonus: 0, martialGarrisonCount: 0 };
+      }
+      if (global.BW2Blessings && typeof global.BW2Blessings.computePlanningAura === "function") {
+        this.planningAura = global.BW2Blessings.computePlanningAura(this.buildings, this.altar);
+      } else {
+        this.planningAura = {
+          mode: "balanced",
+          label: "Quy hoạch Hài Hòa",
+          faithRegenMult: 1.0,
+          impressBonus: 0,
+          towerDmgMult: 1.0,
+          alignmentDriftPerMin: 0,
+        };
       }
       return this.synergies;
+    }
+
+    getPlanningAura() {
+      if (!this.planningAura) this.refreshSynergies();
+      return this.planningAura;
     }
 
     getBuildingSynergy(bld) {
@@ -2122,7 +2158,7 @@
       return Math.min(2.75, 1 + bonus + acadBonus);
     }
 
-    /** Tổng Độ tráng lệ (Impressiveness) của đế chế */
+    /** Tổng Độ tráng lệ / Uy Danh ★ (Impressiveness) của đế chế */
     getImpressiveness() {
       let score = this.baseImpressiveness + Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0));
       for (const b of this.buildings) {
@@ -2130,6 +2166,9 @@
           const lvl = b.level || 1;
           score += Math.round(b.def.impressiveness * (1 + (lvl - 1) * 0.45));
         }
+      }
+      if (this.planningAura && Number.isFinite(this.planningAura.impressBonus)) {
+        score += Math.max(0, Math.round(this.planningAura.impressBonus));
       }
       return score;
     }
@@ -2141,18 +2180,82 @@
       return IMPRESSIVENESS_MILESTONES.filter((m) => imp >= m && !claimed.has(m));
     }
 
+    /** Bước 1: 4 Tầng Vòng Ảnh Hưởng theo Uy Danh ★ (0 / 180 / 380 / 650) */
+    getInfluenceTier() {
+      const imp = this.getImpressiveness();
+      let tier = 1;
+      let label = "Làng Khởi Nguyên";
+      let nextReq = 180;
+      if (imp >= 650) {
+        tier = 4;
+        label = "Chủ Quyền Toàn Đảo";
+        nextReq = null;
+      } else if (imp >= 380) {
+        tier = 3;
+        label = "Thánh Địa Phồn Vinh";
+        nextReq = 650;
+      } else if (imp >= 180) {
+        tier = 2;
+        label = "Lãnh Địa Mở Rộng";
+        nextReq = 380;
+      }
+      return { tier, label, nextReq, impressiveness: imp };
+    }
+
+    /** Bán kính Vòng Ảnh Hưởng thực tế trên bản đồ (mở rộng mượt theo Uy Danh ★ qua 4 tầng) */
+    getInfluenceRadii() {
+      const tierInfo = this.getInfluenceTier();
+      const imp = tierInfo.impressiveness;
+      // Tầng 1: 580x360 -> Tầng 2 (180★): 780x480 -> Tầng 3 (380★): 980x590 -> Tầng 4 (650★): 1160x685
+      const frac = Math.max(0, Math.min(1, imp / 650));
+      const rx = Math.round(560 + frac * 600);
+      const ry = Math.round(350 + frac * 335);
+      return {
+        tier: tierInfo.tier,
+        tierName: tierInfo.label,
+        nextThreshold: tierInfo.nextReq,
+        impressiveness: imp,
+        rx,
+        ry,
+      };
+    }
+
+    /** Kiểm tra tọa độ (x, y) có nằm trong Vòng Ảnh Hưởng hiện tại quanh Đền Thờ không */
+    isInsideInfluence(x, y, centerX = null, centerY = null) {
+      const cx = Number.isFinite(centerX) ? centerX : this.altar ? this.altar.x : 1440;
+      const cy = Number.isFinite(centerY) ? centerY : this.altar ? this.altar.y : 881;
+      const { rx, ry } = this.getInfluenceRadii();
+      if (rx <= 0 || ry <= 0) return true;
+      const dx = (x - cx) / rx;
+      const dy = (y - cy) / ry;
+      return dx * dx + dy * dy <= 1.0;
+    }
+
     /** Hệ số mở rộng Vòng ảnh hưởng theo Độ tráng lệ (tăng rõ rệt khi có Kỳ quan!) */
     getInfluenceScale() {
       const imp = this.getImpressiveness();
-      // Từ 0.94 (cơ bản) mở rộng dần lên tới 1.18 khi xây nhiều công trình & Kỳ quan
-      return Math.min(1.18, 0.92 + (imp / 600) * 0.24);
+      return Math.min(1.35, 0.92 + (imp / 650) * 0.43);
+    }
+
+    /** Bước 3: Chi phí xây dựng lũy tiến (+18% mỗi công trình cùng loại đã có; riêng Kỳ Quan giữ giá gốc) */
+    getBuildingCost(type) {
+      const def = BUILDING_DEFS[type];
+      if (!def) return null;
+      const count = this.getBuildingCount(type);
+      const mult = type === "wonder" ? 1 : Math.pow(1.18, Math.max(0, count));
+      return {
+        wood: Math.round((def.woodCost || 0) * mult),
+        stone: Math.round((def.stoneCost || 0) * mult),
+        mana: Math.round((def.manaCost || 0) * mult),
+        count,
+        scalePct: Math.round((mult - 1) * 100),
+      };
     }
 
     canAffordBuilding(type) {
-      const def = BUILDING_DEFS[type];
-      if (!def) return false;
-      const stoneNeed = def.stoneCost || 0;
-      return this.wood >= def.woodCost && this.stone >= stoneNeed && this.mana >= def.manaCost;
+      const cost = this.getBuildingCost(type);
+      if (!cost) return false;
+      return this.wood >= cost.wood && this.stone >= cost.stone && this.mana >= cost.mana;
     }
 
     placeBlueprint(type, x, y, particles, sfx) {
@@ -2166,22 +2269,22 @@
         }
         return false;
       }
-      const stoneNeed = def.stoneCost || 0;
+      const cost = this.getBuildingCost(type);
       if (!this.canAffordBuilding(type)) {
         if (sfx) sfx.error();
         if (particles) {
           const parts = [];
-          if (def.woodCost > 0) parts.push(`${def.woodCost} Gỗ`);
-          if (stoneNeed > 0) parts.push(`${stoneNeed} Đá`);
-          if (def.manaCost > 0) parts.push(`${def.manaCost} Mana`);
+          if (cost.wood > 0) parts.push(`${cost.wood} Gỗ`);
+          if (cost.stone > 0) parts.push(`${cost.stone} Đá`);
+          if (cost.mana > 0) parts.push(`${cost.mana} Niềm Tin`);
           particles.spawnText(x, y - 28, `Cần ${parts.join(" + ")}!`, "#ff7c61", 20);
         }
         return null;
       }
 
-      this.wood -= def.woodCost;
-      this.stone -= stoneNeed;
-      this.mana -= def.manaCost;
+      this.wood -= cost.wood;
+      this.stone -= cost.stone;
+      this.mana -= cost.mana;
 
       const bld = new Building({
         type,

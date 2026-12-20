@@ -206,6 +206,7 @@
             breedCooldown: Number((v.breedCooldown || 12).toFixed(1)),
             devotedMark: Boolean(v.devotedMark),
             resentfulMark: Boolean(v.resentfulMark),
+            discipleLockTimer: Number((v.discipleLockTimer || 0).toFixed(1)),
           }));
         const now = Date.now();
         const payload = {
@@ -244,6 +245,8 @@
               : [],
             endlessUpgrades: c.endlessUpgrades || { armor: 0, might: 0 },
             blessings: c.blessings || {},
+            divineTraits: Array.isArray(c.divineTraits) ? c.divineTraits.slice() : [],
+            leashMode: c.leashMode || "free",
             organicBonuses: Object.assign(
               { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 },
               c.organicBonuses || {}
@@ -577,6 +580,7 @@
                 breedCooldown: sv.breedCooldown,
                 devotedMark: Boolean(sv.devotedMark),
                 resentfulMark: Boolean(sv.resentfulMark),
+                discipleLockTimer: Number.isFinite(sv.discipleLockTimer) ? Math.max(0, Number(sv.discipleLockTimer)) : 0,
                 villageSprites: this.villageSprites,
               })
             );
@@ -633,7 +637,9 @@
           if (typeof data.creature.activeArchetypeId === "string") {
             c.activeArchetypeId = data.creature.activeArchetypeId;
           }
-          if (data.creature.spellKnowledge) Object.assign(c.spellKnowledge, data.creature.spellKnowledge);
+          if (data.creature.spellKnowledge) {
+            c.spellKnowledge = Object.assign({ rain: 0, lightning: 0, shield: 0 }, data.creature.spellKnowledge);
+          }
           if (data.creature.apexUpgrades && typeof data.creature.apexUpgrades === "object") {
             const rawApex = data.creature.apexUpgrades;
             const safeApexLv = (v) => Math.min(8, Math.max(0, Math.floor(Number(v) || 0)));
@@ -676,6 +682,17 @@
           } else {
             c.blessings = {};
           }
+          if (Array.isArray(data.creature.divineTraits)) {
+            c.divineTraits =
+              window.BW2Blessings && typeof window.BW2Blessings.sanitizeDivineTraits === "function"
+                ? window.BW2Blessings.sanitizeDivineTraits(data.creature.divineTraits)
+                : data.creature.divineTraits.filter((id) => typeof id === "string");
+          } else {
+            c.divineTraits = [];
+          }
+          c.leashMode = ["free", "guardian", "diligent", "feral"].includes(data.creature.leashMode)
+            ? data.creature.leashMode
+            : "free";
           if (data.creature.organicBonuses && typeof data.creature.organicBonuses === "object") {
             const rawOrg = data.creature.organicBonuses;
             const safeOrgNum = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0);
@@ -733,6 +750,18 @@
                   ? 1.2
                   : 1.0
               );
+            }
+          }
+          // Spec 2 Migration: Save cũ từng có trang bị ARPG hoặc Cổ Ngữ -> tự động chuyển hóa thành Thần Tích "Dư Âm Cổ Xưa"
+          {
+            const hadLegacyEquip = Boolean(
+              c.equipment &&
+                ((c.equipment.equipped && Object.values(c.equipment.equipped).some(Boolean)) ||
+                  (Array.isArray(c.equipment.inventory) && c.equipment.inventory.length > 0))
+            );
+            const hadLegacyBlessings = Boolean(c.blessings && Object.keys(c.blessings).length > 0);
+            if ((hadLegacyEquip || hadLegacyBlessings) && !c.divineTraits.includes("legacy_echo")) {
+              c.divineTraits.push("legacy_echo");
             }
           }
           c.spriteKey = c.isEvil() ? "wolf_evil" : "wolf_good";
@@ -996,7 +1025,8 @@
           }
         }
         this.difficulty = data.difficulty === "nightmare" ? "nightmare" : "normal";
-        this.peacePause = this.difficulty !== "nightmare" && Boolean(data.peacePause);
+        this.peacePause =
+          this.difficulty !== "nightmare" && (data.peacePause !== undefined ? Boolean(data.peacePause) : true);
         this.seasonIndex = Number.isFinite(data.seasonIndex)
           ? ((Math.floor(data.seasonIndex) % SEASONS.length) + SEASONS.length) % SEASONS.length
           : 0;
@@ -1033,9 +1063,9 @@
         if (Number.isFinite(data.krakenKilled)) {
           this.krakenKilled = Math.max(0, Math.floor(data.krakenKilled));
         }
-        const savedAuto = Boolean(data.workforceAuto);
+        const savedAuto = data.workforceAuto !== undefined ? Boolean(data.workforceAuto) : true;
         this.workforceAuto = savedAuto;
-        this.workforceAutoTimer = 5.0;
+        this.workforceAutoTimer = 1.5;
         if (this.btnWorkforceAuto) {
           this.btnWorkforceAuto.textContent = savedAuto ? "⚡ Tự động: BẬT" : "⚡ Tự động: TẮT";
           this.btnWorkforceAuto.classList.toggle("is-active", savedAuto);
@@ -1157,13 +1187,15 @@
       this.creature.lastFeastWave = -1;
       this.creature.wildSparkCount = 0;
       this.creature.wildMutations = [];
+      this.creature.divineTraits = [];
+      this.creature.leashMode = "free";
       this.creature.forbidDecreeCount = 0;
       this.waves = new WaveManager(this.island);
       this.waves.activeChallengeId = null;
       this.waves.challengeWavesLeft = 0;
       this.waves.difficulty = this.difficulty;
-      this.peacePause = false;
-      this.waves.peacePause = false;
+      this.peacePause = this.difficulty !== "nightmare";
+      this.waves.peacePause = this.peacePause;
       this.claimedImpressMilestones = [];
       if (this.difficulty === "nightmare") {
         this.waves.countdown = 60.0;
@@ -1200,7 +1232,7 @@
       this.krakenStalkWaitTimer = 0;
       this.rivalDuel = null;
       this.rivalDuelCooldown = 220 + Math.random() * 60;
-      this.setWorkforceAuto(false, true);
+      this.setWorkforceAuto(true, true);
       this.activeMoralEvent = null;
       this.pendingConsequences = [];
       this.lastEchoResolvedWave = -1;
@@ -1307,10 +1339,6 @@
       }
 
       this.spawnInitialWorldEntities();
-      if (this.creature && this.creature.equipment && this.creature.equipment.inventory.length === 0) {
-        const starterArmor = this.creature.equipment.createItem({ slot: "armor", rarity: "rare", element: "light" });
-        this.creature.equipment.addToInventory(starterArmor);
-      }
 
       this.camera.resetOverview();
       this.camera.zoom = this.camera.targetZoom;
@@ -1335,7 +1363,7 @@
           this.altar.x,
           this.altar.y - 84,
           this.difficulty === "nightmare"
-            ? "🔥 ĐẢO ÁC MỘNG KHỞI TẠO! (+35% Quái · +25% 💎)"
+            ? "🔥 ĐẢO ÁC MỘNG KHỞI TẠO! (+35% Quái · +25% Đức Tin)"
             : "✦ Đảo Thần Thoại đã khởi tạo mới từ đầu!",
           this.difficulty === "nightmare" ? "#ff927a" : "#ffe27a",
           22

@@ -547,15 +547,216 @@
   }
 
   /**
+   * 12 Thần Tích (Divine Traits — Bước 2: thay thế trang bị ARPG/Gacha bằng dấu ấn hữu cơ từ cách nuôi dạy Sói):
+   * - 4 Thần Tích Thiện / Bảo Hộ (Good)
+   * - 4 Thần Tích Trung Lập / Tâm Linh (Mystic)
+   * - 4 Thần Tích Ác / Hoang Dã (Feral)
+   * - +1 Thần Tích Kế Thừa (`legacy_echo`) tự cấp cho bản lưu cũ có Ấn Ký / Cổ Ngữ
+   */
+  const DIVINE_TRAITS = {
+    dawn_shepherd: {
+      id: "dawn_shepherd",
+      name: "Mục Đồng Bình Minh",
+      icon: "🕊",
+      branch: "good",
+      accent: "#9ef5c8",
+      desc: "Sói chăm giúp dân & bảo vệ làng: +12% Max HP, +8% tốc độ hỗ trợ làng.",
+      bonuses: { hpPct: 12, helpSpeedPct: 8, faithGainPct: 6 },
+    },
+    radiant_pelt: {
+      id: "radiant_pelt",
+      name: "Bộ Lông Ánh Dương",
+      icon: "☀",
+      branch: "good",
+      accent: "#ffe27a",
+      desc: "Ánh sáng thánh thiện bao bọc Sói: +8% Giảm ST, +1.8 HP/giây hồi phục.",
+      bonuses: { damageReduce: 8, regenPerSec: 1.8 },
+    },
+    sacred_vow: {
+      id: "sacred_vow",
+      name: "Lời Thề Thánh Điện",
+      icon: "🛡",
+      branch: "good",
+      accent: "#7cf5ff",
+      desc: "Gắn kết sâu sắc cùng Đền Thờ: +10% Max HP, Khiên Sói tăng +18% hiệu lực.",
+      bonuses: { hpPct: 10, spellPower: 18, reflectPct: 10 },
+    },
+    gentle_giant: {
+      id: "gentle_giant",
+      name: "Cự Thú Hiền Hòa",
+      icon: "🌿",
+      branch: "good",
+      accent: "#88f0a4",
+      desc: "Dân làng mến yêu Sói Thần: +10% Uy Danh ★, +10% ATK khi bảo vệ Đền.",
+      bonuses: { atkPct: 10, impressBonus: 18, hpPct: 8 },
+    },
+    rain_whisperer: {
+      id: "rain_whisperer",
+      name: "Người Gọi Mưa Rừng",
+      icon: "☁",
+      branch: "mystic",
+      accent: "#7cd8ff",
+      desc: "Thấu hiểu gió mây: +15% hiệu lực phép Mưa & Khiên, +10% tốc học phép.",
+      bonuses: { spellPower: 15, learnSpeedPct: 10, faithGainPct: 8 },
+    },
+    astral_mind: {
+      id: "astral_mind",
+      name: "Tâm Trí Tinh Tú",
+      icon: "✦",
+      branch: "mystic",
+      accent: "#c99eff",
+      desc: "Trí tuệ siêu phàm: +12% tốc di chuyển, +12% sức mạnh phép thuật.",
+      bonuses: { speedPct: 12, spellPower: 12, critChance: 6 },
+    },
+    tide_walker: {
+      id: "tide_walker",
+      name: "Bước Chân Thủy Triều",
+      icon: "🌊",
+      branch: "mystic",
+      accent: "#66e8d4",
+      desc: "Quen thuộc biển cả & bão tố: +10% Max HP, +10% ATK trước Hải Quái.",
+      bonuses: { hpPct: 10, atkPct: 10, damageReduce: 5 },
+    },
+    free_spirit_heart: {
+      id: "free_spirit_heart",
+      name: "Trái Tim Tự Do",
+      icon: "🌀",
+      branch: "mystic",
+      accent: "#a8e6ff",
+      desc: "Cảm hứng sáng tạo dồi dào: +12% tốc đánh, +8% tỷ lệ chí mạng.",
+      bonuses: { atkSpeedPct: 12, critChance: 8, speedPct: 6 },
+    },
+    ember_fang: {
+      id: "ember_fang",
+      name: "Nanh Lửa Địa Ngục",
+      icon: "🔥",
+      branch: "evil",
+      accent: "#ff7a45",
+      desc: "Cơn thịnh nộ đốt cháy chiến trường: +14% ATK, +8% tỷ lệ chí mạng.",
+      bonuses: { atkPct: 14, critChance: 8 },
+    },
+    blood_hunter: {
+      id: "blood_hunter",
+      name: "Thợ Săn Huyết Nguyệt",
+      icon: "🩸",
+      branch: "evil",
+      accent: "#ff5c7c",
+      desc: "Hút sinh khí kẻ thù: +6% hút máu mỗi đòn, +10% tốc đánh.",
+      bonuses: { lifestealPct: 6, atkSpeedPct: 10, atkPct: 6 },
+    },
+    dread_howl: {
+      id: "dread_howl",
+      name: "Tiếng Hú Uy Nghi",
+      icon: "⚡",
+      branch: "evil",
+      accent: "#ffb454",
+      desc: "Áp chế kẻ địch bằng khí thế: +12% ATK, +10% phản sát thương.",
+      bonuses: { atkPct: 12, reflectPct: 10, damageReduce: 4 },
+    },
+    obsidian_hide: {
+      id: "obsidian_hide",
+      name: "Lớp Da Hắc Diện Thạch",
+      icon: "🪨",
+      branch: "evil",
+      accent: "#e07860",
+      desc: "Cứng cáp trước mọi đòn đánh: +14% Max HP, +7% Giảm ST.",
+      bonuses: { hpPct: 14, damageReduce: 7 },
+    },
+    legacy_echo: {
+      id: "legacy_echo",
+      name: "Dư Âm Cổ Thần",
+      icon: "🏛",
+      branch: "mystic",
+      accent: "#ffd86b",
+      desc: "Di sản chuyển hóa từ Ấn Ký & Cổ Ngữ của bản lưu cũ: +15% Max HP, +15% ATK, +8% Giảm ST.",
+      bonuses: { hpPct: 15, atkPct: 15, damageReduce: 8, spellPower: 12 },
+    },
+  };
+
+  const DIVINE_TRAIT_ORDER = [
+    "dawn_shepherd",
+    "radiant_pelt",
+    "sacred_vow",
+    "gentle_giant",
+    "rain_whisperer",
+    "astral_mind",
+    "tide_walker",
+    "free_spirit_heart",
+    "ember_fang",
+    "blood_hunter",
+    "dread_howl",
+    "obsidian_hide",
+  ];
+
+  function sanitizeDivineTraits(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const id of raw) {
+      if (typeof id === "string" && DIVINE_TRAITS[id] && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+
+  function computeDivineTraitBonuses(traitIds = []) {
+    const clean = sanitizeDivineTraits(traitIds);
+    const agg = {
+      count: clean.length,
+      ids: clean,
+      hpPct: 0,
+      atkPct: 0,
+      speedPct: 0,
+      atkSpeedPct: 0,
+      damageReduce: 0,
+      critChance: 0,
+      lifestealPct: 0,
+      reflectPct: 0,
+      spellPower: 0,
+      regenPerSec: 0,
+      faithGainPct: 0,
+      learnSpeedPct: 0,
+      impressBonus: 0,
+    };
+    for (const id of clean) {
+      const def = DIVINE_TRAITS[id];
+      const b = def && def.bonuses ? def.bonuses : null;
+      if (!b) continue;
+      if (b.hpPct) agg.hpPct += b.hpPct;
+      if (b.atkPct) agg.atkPct += b.atkPct;
+      if (b.speedPct) agg.speedPct += b.speedPct;
+      if (b.atkSpeedPct) agg.atkSpeedPct += b.atkSpeedPct;
+      if (b.damageReduce) agg.damageReduce += b.damageReduce;
+      if (b.critChance) agg.critChance += b.critChance;
+      if (b.lifestealPct) agg.lifestealPct += b.lifestealPct;
+      if (b.reflectPct) agg.reflectPct += b.reflectPct;
+      if (b.spellPower) agg.spellPower += b.spellPower;
+      if (b.regenPerSec) agg.regenPerSec += b.regenPerSec;
+      if (b.faithGainPct) agg.faithGainPct += b.faithGainPct;
+      if (b.learnSpeedPct) agg.learnSpeedPct += b.learnSpeedPct;
+      if (b.impressBonus) agg.impressBonus += b.impressBonus;
+    }
+    agg.damageReduce = Math.min(30, agg.damageReduce);
+    agg.hpPctMult = 1 + agg.hpPct / 100;
+    agg.atkPctMult = 1 + agg.atkPct / 100;
+    agg.atkSpeedMult = 1 + agg.atkSpeedPct / 100;
+    return agg;
+  }
+
+  /**
    * Tính Cộng Hưởng Quy Hoạch Làng (Building Adjacency Synergies):
-   * - Chợ gần Nhà Dân (<= 230px): +2💎/nhà (tối đa +8💎 mỗi chu kỳ Chợ) — Phố Thương Mại
+   * - Chợ gần Nhà Dân (<= 230px): +4 Niềm Tin & +4 Uy Danh ★/nhà (tối đa 4 nhà) — Phố Thương Mại
    * - Tháp Canh gần Đài Chiến Thần (<= 260px): Bắn tia sét lan thêm 1 quái & +20% tốc bắn — Pháo Đài Thần Lực
+   * - Tháp Canh gần Nhà Dân / Đền Thờ (<= 250px): +15% tầm & sát thương Tháp, tăng Uy Nghi — Đồn Trú Thiết Giáp
    * - Bến Thuyền gần Kho Lương Thực (<= 280px): +25% sản lượng cá & lúa — Cảng Trù Phú
-   * - Trường Học gần Đền Thờ (<= 260px): +1.2 Mana/giây & +15% tốc học phép — Học Viện Thánh Điện
+   * - Trường Học gần Đền Thờ (<= 260px): +1.2 Đức Tin/giây & +15% tốc học phép — Học Viện Thánh Điện
    */
   const SYNERGY_RULES = [
     { kind: "trade_district", from: "market", to: "house", range: 230, color: "#ffe27a", label: "Phố Thương Mại" },
     { kind: "arcane_tower", from: "tower", to: "shrine", range: 260, color: "#7cf5ff", label: "Pháo Đài Thần Lực" },
+    { kind: "martial_garrison", from: "tower", to: "house", range: 250, color: "#ff9666", label: "Đồn Trú Thiết Giáp" },
     { kind: "prosperous_port", from: "dock", to: "granary", range: 280, color: "#8ef7c8", label: "Cảng Trù Phú" },
     { kind: "sacred_academy", from: "school", to: "altar", range: 260, color: "#c99eff", label: "Học Viện Thánh Điện" },
   ];
@@ -568,6 +769,7 @@
         byId[id] = {
           marketHouseBonus: 0,
           towerArcane: false,
+          martialGarrison: false,
           portBonus: false,
           sacredAcademy: false,
           labels: [],
@@ -580,6 +782,7 @@
     let academyManaRegen = 0;
     let academyLearnBonus = 0;
     let portGranaryBonus = 0;
+    let martialGarrisonCount = 0;
 
     for (const b of built) {
       if (b.type === "market") {
@@ -592,7 +795,7 @@
                 fromId: b.id,
                 toId: h.id,
                 kind: "trade_district",
-                label: "Phố Thương Mại (+2💎)",
+                label: "Phố Thương Mại (+Niềm Tin & Uy Danh)",
                 x1: b.x,
                 y1: b.y,
                 x2: h.x,
@@ -606,7 +809,7 @@
           const bonus = Math.min(8, nearHouses * 2);
           const rec = ensure(b.id);
           rec.marketHouseBonus = bonus;
-          rec.labels.push(`✨ Phố Thương Mại: +${bonus}💎/kỳ (${Math.min(4, nearHouses)} Nhà gần)`);
+          rec.labels.push(`✨ Phố Thương Mại: +${bonus * 2} Niềm Tin & +${bonus * 2}★ (${Math.min(4, nearHouses)} Nhà gần)`);
         }
       } else if (b.type === "tower") {
         let linkedShrine = null;
@@ -630,6 +833,34 @@
             x2: linkedShrine.x,
             y2: linkedShrine.y,
             color: "#7cf5ff",
+          });
+        }
+        // Bước 3: Cộng hưởng Đồn Trú Thiết Giáp (Tháp Canh đặt cạnh Nhà Dân hoặc Đền Thờ <= 250px)
+        let garrisonAnchor = null;
+        for (const h of built) {
+          if (h.type === "house" && Math.hypot(h.x - b.x, h.y - b.y) <= 250) {
+            garrisonAnchor = h;
+            break;
+          }
+        }
+        if (!garrisonAnchor && altar && Math.hypot(altar.x - b.x, altar.y - b.y) <= 250) {
+          garrisonAnchor = altar;
+        }
+        if (garrisonAnchor) {
+          const rec = ensure(b.id);
+          rec.martialGarrison = true;
+          rec.labels.push("🛡 Đồn Trú Thiết Giáp: +15% tầm & sát thương Tháp (Quy hoạch Uy Nghi)");
+          martialGarrisonCount += 1;
+          links.push({
+            fromId: b.id,
+            toId: garrisonAnchor.id || "altar",
+            kind: "martial_garrison",
+            label: "Đồn Trú Thiết Giáp (+15%)",
+            x1: b.x,
+            y1: b.y,
+            x2: garrisonAnchor.x,
+            y2: garrisonAnchor.y,
+            color: "#ff9666",
           });
         }
       } else if (b.type === "dock") {
@@ -666,7 +897,7 @@
         if (Math.hypot(altar.x - b.x, altar.y - b.y) <= 260) {
           const rec = ensure(b.id);
           rec.sacredAcademy = true;
-          rec.labels.push("📚 Học Viện Thánh Điện: +1.2 Mana/s & +15% tốc học phép");
+          rec.labels.push("📚 Học Viện Thánh Điện: +1.2 Niềm Tin/s & +15% tốc học phép");
           academyManaRegen += 1.2;
           academyLearnBonus += 0.15;
           links.push({
@@ -690,6 +921,84 @@
       academyManaRegen: Math.min(3.6, academyManaRegen),
       academyLearnBonus: Math.min(0.45, academyLearnBonus),
       portGranaryBonus: Math.min(0.5, portGranaryBonus),
+      martialGarrisonCount,
+    };
+  }
+
+  /**
+   * Bước 3: Tính Hào Quang Quy Hoạch Làng (Planning Alignment):
+   * - Nhiều công trình dân sinh & tâm linh (Nhà, Kho, Chợ, Trường, Đài, Tượng) -> Quy Hoạch Nhân Hòa (+Uy Danh ★, +Niềm Tin, thiên Thiện)
+   * - Dày đặc Tháp Canh & Đồn Trú Thiết Giáp -> Quy Hoạch Thiết Giáp (+ST Tháp, tăng Uy Nghi, thiên Ác)
+   */
+  function computePlanningAura(buildings = [], altar = null) {
+    const built = (Array.isArray(buildings) ? buildings : []).filter((b) => b && b.alive && b.built);
+    const syn = computeBuildingSynergies(built, altar);
+    let civicScore = 0;
+    let martialScore = 0;
+    let towerCount = 0;
+    for (const b of built) {
+      const lv = Math.max(1, Math.floor(b.level || 1));
+      if (b.type === "tower") {
+        towerCount += 1;
+        martialScore += 2.2 * lv;
+      } else if (b.type === "shrine" || b.type === "wonder" || b.type === "school") {
+        civicScore += 1.6 * lv;
+      } else {
+        civicScore += 1.0 * lv;
+      }
+    }
+    martialScore += (syn.martialGarrisonCount || 0) * 1.4;
+    const total = civicScore + martialScore;
+    if (total <= 0) {
+      return {
+        mode: "balanced",
+        label: "Quy hoạch Hài Hòa",
+        civicScore: 0,
+        martialScore: 0,
+        martialGarrisonCount: 0,
+        faithRegenMult: 1.0,
+        impressBonus: 0,
+        towerDmgMult: 1.0,
+        alignmentDriftPerMin: 0,
+      };
+    }
+    const martialRatio = martialScore / total;
+    if (towerCount >= 2 && martialRatio >= 0.42) {
+      return {
+        mode: "martial",
+        label: "Quy hoạch Thiết Giáp (Uy Nghi)",
+        civicScore: Math.round(civicScore * 10) / 10,
+        martialScore: Math.round(martialScore * 10) / 10,
+        martialGarrisonCount: syn.martialGarrisonCount || 0,
+        faithRegenMult: 0.94,
+        impressBonus: Math.min(40, towerCount * 6),
+        towerDmgMult: 1.15 + Math.min(0.15, (syn.martialGarrisonCount || 0) * 0.05),
+        alignmentDriftPerMin: -1.2,
+      };
+    }
+    if (civicScore >= 4 && martialRatio <= 0.25) {
+      return {
+        mode: "benevolent",
+        label: "Quy hoạch Nhân Hòa (Uy Danh)",
+        civicScore: Math.round(civicScore * 10) / 10,
+        martialScore: Math.round(martialScore * 10) / 10,
+        martialGarrisonCount: syn.martialGarrisonCount || 0,
+        faithRegenMult: 1.12,
+        impressBonus: Math.min(55, Math.round(civicScore * 3.5)),
+        towerDmgMult: 1.0,
+        alignmentDriftPerMin: 1.0,
+      };
+    }
+    return {
+      mode: "balanced",
+      label: "Quy hoạch Hài Hòa",
+      civicScore: Math.round(civicScore * 10) / 10,
+      martialScore: Math.round(martialScore * 10) / 10,
+      martialGarrisonCount: syn.martialGarrisonCount || 0,
+      faithRegenMult: 1.04,
+      impressBonus: Math.min(20, Math.round(civicScore * 1.5)),
+      towerDmgMult: syn.martialGarrisonCount > 0 ? 1.08 : 1.0,
+      alignmentDriftPerMin: 0,
     };
   }
 
@@ -700,15 +1009,20 @@
     for (const b of built) {
       const d = Math.hypot(b.x - x, b.y - y);
       if ((type === "market" && b.type === "house" && d <= 230) || (type === "house" && b.type === "market" && d <= 230)) {
-        previews.push({ x: b.x, y: b.y, color: "#ffe27a", label: "Phố Thương Mại (+2💎)" });
+        previews.push({ x: b.x, y: b.y, color: "#ffe27a", label: "Phố Thương Mại (+Niềm Tin & Uy Danh)" });
       } else if ((type === "tower" && b.type === "shrine" && d <= 260) || (type === "shrine" && b.type === "tower" && d <= 260)) {
         previews.push({ x: b.x, y: b.y, color: "#7cf5ff", label: "Pháo Đài Thần Lực (+20% bắn · Sét lan)" });
+      } else if ((type === "tower" && b.type === "house" && d <= 250) || (type === "house" && b.type === "tower" && d <= 250)) {
+        previews.push({ x: b.x, y: b.y, color: "#ff9666", label: "Đồn Trú Thiết Giáp (+15% Tháp · Uy Nghi)" });
       } else if ((type === "dock" && b.type === "granary" && d <= 280) || (type === "granary" && b.type === "dock" && d <= 280)) {
         previews.push({ x: b.x, y: b.y, color: "#8ef7c8", label: "Cảng Trù Phú (+25% Cá & Lúa)" });
       }
     }
     if (type === "school" && altar && Math.hypot(altar.x - x, altar.y - y) <= 260) {
       previews.push({ x: altar.x, y: altar.y, color: "#c99eff", label: "Học Viện Thánh Điện (+1.2M/s)" });
+    }
+    if (type === "tower" && altar && Math.hypot(altar.x - x, altar.y - y) <= 250) {
+      previews.push({ x: altar.x, y: altar.y, color: "#ff9666", label: "Đồn Trú Thiết Giáp (+15% Tháp)" });
     }
     return previews;
   }
@@ -719,13 +1033,18 @@
     BLESSING_ORDER,
     TRANSCENDENT_DEFS,
     TRANSCENDENT_ORDER,
+    DIVINE_TRAITS,
+    DIVINE_TRAIT_ORDER,
     SYNERGY_RULES,
     sanitizeBlessings,
+    sanitizeDivineTraits,
+    computeDivineTraitBonuses,
     getTotalBlessingPoints,
     canAddNormalBlessing,
     computeBlessingBonuses,
     rollBlessingChoices,
     computeBuildingSynergies,
+    computePlanningAura,
     previewBlueprintSynergies,
   };
 

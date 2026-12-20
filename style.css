@@ -1075,6 +1075,10 @@ button:focus-visible {
   transform: rotate(180deg);
 }
 
+.workforce-rail:not(.is-collapsed) {
+  z-index: 86;
+}
+
 .workforce-rail.is-collapsed {
   padding: 3px 5px;
   gap: 0;
@@ -7008,6 +7012,172 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     display: none !important;
   }
 }
+
+/* ==================== GODGAME SPECS 1-3 UI COMPONENTS ==================== */
+.workforce-rail.is-collapsed .workforce-label {
+  display: none;
+}
+
+.spells-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fill-spell-shield {
+  background: linear-gradient(90deg, #43d69c 0%, #9fffe0 100%);
+}
+
+/* Soft Leash (Dây Xích Mềm) in Mind Drawer */
+.leash-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.leash-btn {
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  justify-content: center;
+  background: rgba(18, 28, 36, 0.92);
+  border: 1px solid rgba(227, 193, 122, 0.28);
+  color: #d6e4ec;
+}
+
+.leash-btn.is-active {
+  background: linear-gradient(180deg, #5d4621 0%, #3a2b14 100%);
+  border-color: var(--imperial-gold);
+  color: #fff5d4;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 196, 0.25);
+}
+
+/* Divine Traits (Thần Tích) Chips */
+.traits-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trait-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #f6efe0;
+  background: rgba(16, 25, 32, 0.94);
+  border: 1px solid rgba(240, 202, 107, 0.55);
+  border-radius: 5px;
+  line-height: 1.2;
+}
+
+/* Wolf Feedback Pill (Khen / Phạt 6.5s — zero backdrop-filter, >= 44x44 touch targets) */
+.wolf-feedback-pill {
+  position: absolute;
+  bottom: calc(var(--hud-bottom-h) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px 6px 12px;
+  background: linear-gradient(180deg, #272017 0%, #15110c 100%);
+  border: 1.5px solid var(--imperial-gold);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.2), 0 8px 24px rgba(0, 0, 0, 0.72);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.wolf-fb-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 118px;
+  max-width: 220px;
+}
+
+.wolf-fb-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wolf-fb-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.wolf-fb-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffe27a 0%, #7cf5ff 100%);
+  transition: width 90ms linear;
+}
+
+.wolf-fb-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wolf-fb-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.wolf-fb-praise {
+  background: linear-gradient(180deg, #266a54 0%, #164436 100%);
+  border-color: #7df5b8;
+  color: #ebfff5;
+}
+
+.wolf-fb-punish {
+  background: linear-gradient(180deg, #7a2922 0%, #4b1713 100%);
+  border-color: #ff9c8a;
+  color: #fff0ec;
+}
+
+@media (pointer: coarse) {
+  .leash-btn {
+    min-height: 44px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 920px), (max-height: 540px) {
+  .wolf-feedback-pill {
+    bottom: calc(var(--hud-bottom-h) + 10px);
+    padding: 5px 6px 5px 10px;
+    gap: 8px;
+  }
+  .wolf-fb-info {
+    min-width: 96px;
+    max-width: 156px;
+  }
+  .wolf-fb-btn {
+    padding: 6px 10px;
+    font-size: 0.76rem;
+  }
+}
+
 
 
 
