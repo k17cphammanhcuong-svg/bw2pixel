@@ -224,54 +224,16 @@
       if (!c || !api) return;
       const owned = api.sanitizeBlessings(c.blessings);
       const entries = Object.entries(owned);
-      const maxSlots = api.MAX_BLESSING_SLOTS || 15;
       const totalNormal = typeof api.getTotalBlessingPoints === "function"
         ? api.getTotalBlessingPoints(owned)
         : entries.reduce((sum, [, lv]) => sum + lv, 0);
       const infStacks = Math.max(0, Math.floor(Number(c.infinitePowerStacks) || 0));
-      const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
-      const essence = Math.floor(c.equipment ? c.equipment.essence : 0);
-      const cost = this.getManualBlessingCost();
-      const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
-      const waveCap = 2;
-      const waveLocked = usedWave >= waveCap;
-      const capLocked = totalNormal >= maxSlots;
-      const canPay = freeDraws > 0 || (!capLocked && !waveLocked && essence >= cost.essence);
-      const canReset = totalNormal > 0 && essence >= 60;
-      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|inf:${infStacks}|${freeDraws}|${cost.essence}|w:${usedWave}|cap:${capLocked ? 1 : 0}|p:${canPay ? 1 : 0}|r:${canReset ? 1 : 0}`;
+      const sig = `${entries.map(([k, v]) => `${k}:${v}`).join(",")}|inf:${infStacks}`;
       if (this._lastBlessingSig === sig) return;
       this._lastBlessingSig = sig;
 
       if (this.mindBlessingCount) {
         this.mindBlessingCount.textContent = String(totalNormal);
-      }
-      if (this.btnResetBlessings) {
-        this.btnResetBlessings.classList.toggle("is-dim", !canReset);
-        this.btnResetBlessings.disabled = totalNormal <= 0;
-        this.btnResetBlessings.title =
-          totalNormal <= 0
-            ? "Chưa có Cổ Ngữ thường nào để tẩy"
-            : `Tẩy ${totalNormal} điểm Cổ Ngữ thường để chọn lại hướng build (tốn 60💎, hoàn lại ${totalNormal} lượt rút miễn phí)`;
-      }
-      if (this.btnDrawBlessing) {
-        if (freeDraws > 0) {
-          this.btnDrawBlessing.textContent = freeDraws > 1 ? `🎲 Rút (Miễn phí ×${freeDraws})` : "🎲 Rút (Miễn phí)";
-          this.btnDrawBlessing.title = "Lượt rút Cổ Ngữ miễn phí (không tốn tài nguyên và không tính giới hạn đợt)";
-          this.btnDrawBlessing.classList.remove("is-dim");
-        } else if (capLocked) {
-          this.btnDrawBlessing.textContent = `🔒 Trần (${totalNormal}/${maxSlots})`;
-          this.btnDrawBlessing.title = `Đã đạt trần ${maxSlots}/${maxSlots} Cổ Ngữ thường — dùng ♻ Tẩy (60💎) để đổi hướng build, hoặc vượt Đợt để nhận Thẻ Siêu Việt!`;
-          this.btnDrawBlessing.classList.add("is-dim");
-        } else if (waveLocked) {
-          this.btnDrawBlessing.textContent = `🔒 Rút (${usedWave}/${waveCap} Đợt)`;
-          this.btnDrawBlessing.title = "Đã dùng hết 2 lượt rút Cổ Ngữ thủ công trong đợt này — vượt qua Đợt quái để mở lại!";
-          this.btnDrawBlessing.classList.add("is-dim");
-        } else {
-          const left = waveCap - usedWave;
-          this.btnDrawBlessing.textContent = `🎲 Rút (${cost.essence}💎 · ${left}/${waveCap})`;
-          this.btnDrawBlessing.title = `Rút Cổ Ngữ thủ công (tối đa 2 lần/đợt, tối đa ${maxSlots} Cổ Ngữ thường): ${cost.essence} Kim Cương`;
-          this.btnDrawBlessing.classList.toggle("is-dim", !canPay);
-        }
       }
       if (this.mindBlessingsList) {
         if (entries.length === 0 && infStacks === 0) {
@@ -296,8 +258,9 @@
     },
 
     openBlessingDraft(opts = {}) {
+      if (!this.blessingDraftModal) return false;
       const api = window.BW2Blessings;
-      if (!api || !this.blessingDraftModal || !this.blessingCardsGrid) return false;
+      if (!api || !this.blessingCardsGrid) return false;
       const choices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
       if (!choices.length) return false;
 
@@ -305,13 +268,6 @@
       this.blessingDraftOpen = true;
       this.blessingDraftAllowClose = Boolean(opts.allowClose);
       this.blessingPendingCost = opts.pendingCost || null;
-      if (this.blessingDraftSub) {
-        this.blessingDraftSub.textContent =
-          opts.reason || "Chọn 1 trong 3 Cổ Ngữ ngẫu nhiên để cường hóa Sói Thần vĩnh viễn (trò chơi tạm dừng an toàn).";
-      }
-      if (this.btnCloseBlessingDraft) {
-        this.btnCloseBlessingDraft.classList.toggle("hidden", !this.blessingDraftAllowClose);
-      }
       this.renderBlessingDraftCards();
       this.blessingDraftModal.classList.remove("hidden");
       if (this.sfx && typeof this.sfx.levelUp === "function") this.sfx.levelUp();
@@ -357,11 +313,6 @@
           this.selectBlessingChoice(ch.id);
         });
         this.blessingCardsGrid.appendChild(btn);
-      }
-      if (this.btnRerollBlessings) {
-        const curDiamond = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
-        const canReroll = curDiamond >= 12;
-        this.btnRerollBlessings.classList.toggle("is-dim", !canReroll);
       }
     },
 
@@ -495,9 +446,6 @@
       const curDiamond = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
       if (curDiamond < 12) {
         this.sfx.error();
-        if (this.blessingDraftSub) {
-          this.blessingDraftSub.textContent = "Cần 12💎 Kim Cương để đổi ngẫu nhiên 3 Cổ Ngữ mới!";
-        }
         return false;
       }
       this.creature.equipment.essence = Math.max(0, curDiamond - 12);
@@ -1503,15 +1451,6 @@
         const sm = this.btnOffering.querySelector("small");
         if (sm) sm.textContent = cd > 0 ? `Hồi ${cd}s` : "40G·25Đ·25L";
       }
-      if (this.btnTradeSurplus) {
-        const hasMarket = this.village.getBuiltCount("market") > 0;
-        const wNeed = 72;
-        const gNeed = 64;
-        const canTrade = hasMarket && this.village.wood >= wNeed && this.village.grain >= gNeed;
-        this.btnTradeSurplus.classList.toggle("is-dim", !canTrade);
-        const sm = this.btnTradeSurplus.querySelector("small");
-        if (sm) sm.textContent = hasMarket ? `${wNeed}G·${gNeed}L` : "🔒 Cần Chợ";
-      }
       if (this.btnAltarEconomyMenu) {
         const econReady = [this.btnAltarBloom, this.btnOffering].some(
           (btn) => Boolean(btn && !btn.disabled && !btn.classList.contains("is-dim"))
@@ -1838,11 +1777,6 @@
 
           if (this.btnEqLock) {
             this.btnEqLock.textContent = sel.locked ? "🔓 Mở khóa" : "🔒 Khóa";
-          }
-          if (this.btnEqReroll) {
-            const rrCost = eqMgr.getRerollCost().diamond;
-            this.btnEqReroll.textContent = `🎲 Tẩy (${rrCost}💎)`;
-            this.btnEqReroll.classList.toggle("is-dim", eqMgr.essence < rrCost);
           }
           if (this.btnEqAscend) {
             const asc = eqMgr.getAscendCost(sel);

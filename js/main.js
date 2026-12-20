@@ -4159,13 +4159,6 @@
       this.btnPeacePause = document.getElementById("btnPeacePause");
       this.mindBlessingsList = document.getElementById("mindBlessingsList");
       this.mindBlessingCount = document.getElementById("mindBlessingCount");
-      this.btnDrawBlessing = document.getElementById("btnDrawBlessing");
-      this.btnResetBlessings = document.getElementById("btnResetBlessings");
-      this.blessingDraftModal = document.getElementById("blessingDraftModal");
-      this.blessingCardsGrid = document.getElementById("blessingCardsGrid");
-      this.blessingDraftSub = document.getElementById("blessingDraftSub");
-      this.btnRerollBlessings = document.getElementById("btnRerollBlessings");
-      this.btnCloseBlessingDraft = document.getElementById("btnCloseBlessingDraft");
       this.challengeDraftModal = document.getElementById("challengeDraftModal");
       this.challengeDraftCards = document.getElementById("challengeDraftCards");
       this.btnSkipChallengeDraft = document.getElementById("btnSkipChallengeDraft");
@@ -4238,7 +4231,6 @@
       this.hudRestoreBar = document.getElementById("hudRestoreBar");
       this.btnRestoreHud = document.getElementById("btnRestoreHud");
       this.btnHudFitClean = document.getElementById("btnHudFitClean");
-      this.btnOverviewMenu = document.getElementById("btnOverviewMenu");
       this.hudHidden = false;
       this.btnSettingsMenu = document.getElementById("btnSettingsMenu");
       this.settingsPopover = document.getElementById("settingsPopover");
@@ -4289,7 +4281,6 @@
       this.altarEconomyPopover = document.getElementById("altarEconomyPopover");
       this.btnAltarBloom = document.getElementById("btnAltarBloom");
       this.btnOffering = document.getElementById("btnOffering");
-      this.btnTradeSurplus = document.getElementById("btnTradeSurplus");
       this.btnFestival = document.getElementById("btnFestival");
       this.festivalPctText = document.getElementById("festivalPctText");
       this.combatTacticsBar = document.getElementById("combatTacticsBar");
@@ -4400,15 +4391,12 @@
       this.apexUnlockFill = document.getElementById("apexUnlockFill");
       this.apexDiamondVal = document.getElementById("apexDiamondVal");
       this.apexPointsVal = document.getElementById("apexPointsVal");
-      this.btnResetApex = document.getElementById("btnResetApex");
       this.apexUpgradeList = document.getElementById("apexUpgradeList");
       this.apexEndlessBox = document.getElementById("apexEndlessBox");
       this.btnEndlessArmor = document.getElementById("btnEndlessArmor");
       this.btnEndlessMight = document.getElementById("btnEndlessMight");
       this.equipBadgeCount = document.getElementById("equipBadgeCount");
       this.equipEssenceText = document.getElementById("equipEssenceText");
-      this.btnSalvageCommon = document.getElementById("btnSalvageCommon");
-      this.btnSalvageUpToRare = document.getElementById("btnSalvageUpToRare");
       this.btnSalvageAll = document.getElementById("btnSalvageAll");
       this.btnAutoSalvage = document.getElementById("btnAutoSalvage");
       this.equipSlotsGrid = document.getElementById("equipSlotsGrid");
@@ -4426,7 +4414,6 @@
       this.btnEqEnchant = document.getElementById("btnEqEnchant");
       this.btnEqSalvage = document.getElementById("btnEqSalvage");
       this.btnEqLock = document.getElementById("btnEqLock");
-      this.btnEqReroll = document.getElementById("btnEqReroll");
       this.btnEqAscend = document.getElementById("btnEqAscend");
       this.questCard = document.getElementById("questCard");
       this.questTitle = document.getElementById("questTitle");
@@ -10307,33 +10294,6 @@
           this.triggerLv7Skill();
         });
       }
-      if (this.btnDrawBlessing) {
-        this.btnDrawBlessing.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          this.triggerManualBlessingDraw();
-        });
-      }
-      if (this.btnResetBlessings) {
-        this.btnResetBlessings.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          this.resetBlessings();
-        });
-      }
-      if (this.btnRerollBlessings) {
-        this.btnRerollBlessings.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.sfx.ensureContext();
-          this.rerollBlessingDraft();
-        });
-      }
-      if (this.btnCloseBlessingDraft) {
-        this.btnCloseBlessingDraft.addEventListener("click", (e) => {
-          e.stopPropagation();
-          if (this.blessingDraftAllowClose) this.closeBlessingDraft();
-        });
-      }
       if (this.btnSkipChallengeDraft) {
         this.btnSkipChallengeDraft.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -10975,13 +10935,6 @@
         this.syncHudLayoutMetrics();
         this.camera.resetOverview();
       });
-      if (this.btnOverviewMenu) {
-        this.btnOverviewMenu.addEventListener("click", () => {
-          this.setSettingsOpen(false);
-          this.syncHudLayoutMetrics();
-          this.camera.resetOverview();
-        });
-      }
       if (this.btnToggleHud) {
         this.btnToggleHud.addEventListener("click", () => {
           this.sfx.ensureContext();
@@ -11351,38 +11304,6 @@
         });
       }
 
-      if (this.btnSalvageCommon) {
-        this.btnSalvageCommon.addEventListener("click", () => {
-          if (!this.creature.equipment) return;
-          const res = this.creature.equipment.salvageAllCommon();
-          if (res.count > 0) {
-            this.sfx.pickup();
-            this.particles.spawnText(this.creature.x, this.creature.y - 45, `💎 Rã ${res.count} đồ Thường -> +${res.essence}💎`, "#9be8ff", 20);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
-      if (this.btnSalvageUpToRare) {
-        this.btnSalvageUpToRare.addEventListener("click", () => {
-          if (!this.creature.equipment) return;
-          const res = this.creature.equipment.salvageUpToRare();
-          if (res.count > 0) {
-            this.sfx.pickup();
-            this.particles.spawnText(this.creature.x, this.creature.y - 45, `💎 Rã ${res.count} đồ ≤ Hiếm -> +${res.essence}💎`, "#9be8ff", 20);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
       if (this.btnSalvageAll) {
         this.btnSalvageAll.addEventListener("click", () => {
           if (!this.creature.equipment) return;
@@ -11508,26 +11429,6 @@
         });
       }
 
-      if (this.btnEqReroll) {
-        this.btnEqReroll.addEventListener("click", () => {
-          const eqMgr = this.creature.equipment;
-          if (!eqMgr || !eqMgr.selectedItemId) return;
-          const res = eqMgr.rerollItemStats(eqMgr.selectedItemId);
-          if (res.ok) {
-            this.creature.syncCombatStats(this.village);
-            this.sfx.growUp();
-            const name = eqMgr.getItemDisplayName(res.item, this.creature.isEvil());
-            this.particles.spawnText(this.creature.x, this.creature.y - 48, `🎲 Tẩy Dòng ${name} (-${res.cost}💎)!`, "#9be8ff", 20);
-            this.saveProgress();
-          } else {
-            this.sfx.error();
-            this.particles.spawnText(this.creature.x, this.creature.y - 48, res.reason, "#ff7c61", 19);
-          }
-          this.syncHUD();
-          this.syncEquipmentUI();
-        });
-      }
-
       if (this.btnEqAscend) {
         this.btnEqAscend.addEventListener("click", () => {
           const eqMgr = this.creature.equipment;
@@ -11649,13 +11550,6 @@
         this.btnOffering.addEventListener("click", () => {
           this.sfx.ensureContext();
           this.performAltarOffering();
-        });
-      }
-
-      if (this.btnTradeSurplus) {
-        this.btnTradeSurplus.addEventListener("click", () => {
-          this.sfx.ensureContext();
-          this.performSurplusTrade();
         });
       }
 
