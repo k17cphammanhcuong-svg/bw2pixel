@@ -924,7 +924,7 @@
       this._pendingChallengeDraft = false;
       if (typeof this.closeChallengeDraft === "function") this.closeChallengeDraft();
       this.altarDefeatOpen = false;
-      this.freeBlessingDraws = 1;
+      this.freeBlessingDraws = 0;
       this.manualBlessingDraws = 0;
       this.manualBlessingDrawsThisWave = 0;
       this._pendingPostVictoryDraft = false;

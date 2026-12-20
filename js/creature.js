@@ -771,11 +771,12 @@
         const apexKeys = ["hp", "atk", "speed", "magic", "defense"];
         const countCapstones = () =>
           apexKeys.filter((k) => Math.floor(Number((this.apexUpgrades && this.apexUpgrades[k]) || 0)) >= 8).length;
+        const capVillage = this._lastVillage || null;
         if (prevLv < 7 && stage.level >= 7 && countCapstones() < 1) {
-          this.unlockRandomMilestoneCapstone(particles, sfx);
+          this.unlockRandomMilestoneCapstone(particles, sfx, { village: capVillage });
         }
         if (prevLv < 10 && stage.level >= 10 && countCapstones() < 2) {
-          this.unlockRandomMilestoneCapstone(particles, sfx);
+          this.unlockRandomMilestoneCapstone(particles, sfx, { village: capVillage });
         }
       }
     }
@@ -887,9 +888,9 @@
           key: "magic",
           icon: "🏛",
           name: "Phước Lành Thần Đảo",
-          perLevelText: "-4% Mana 4 phép của Thần · +8% sản lượng Gỗ / Lúa / Đá toàn đảo",
+          perLevelText: "-4% Mana 4 phép · +8% sản lượng · +3% MaxHP & ATK · +4% Uy lực Phép",
           capstoneTitle: "Thiên Đạo",
-          capstoneDesc: "Thần niệm phép giúp Sói hồi +8% Thể Lực & +6% Nộ",
+          capstoneDesc: "Thần niệm phép giúp Sói hồi +8% Thể Lực & +6% Nộ (kèm +24% HP/ATK & +32% Uy lực Phép)",
           baseMana: 0,
           stepMana: 0,
           baseDiamond: 40,
@@ -960,6 +961,9 @@
         ultPowerBonusPct: spdLv * 12,
         spellCostReducePct: Math.min(32, magLv * 4),
         harvestBonusPct: magLv * 8,
+        magicMaxHpPct: magLv * 3,
+        magicAtkPct: magLv * 3,
+        magicSpellPowerPct: magLv * 4,
         defenseDamageReducePct: defLv * 6,
         defenseMaxHpPct: defLv * 8,
         defenseCrowdReducePct: defLv * 5,
@@ -998,7 +1002,11 @@
       const def = defs[picked] || null;
       const capTitle = (def && def.capstoneTitle) || picked;
 
-      this.syncCombatStats(opts && opts.village ? opts.village : null);
+      const targetVillage = (opts && opts.village) || this._lastVillage || null;
+      if (targetVillage && typeof targetVillage.recalculateMaxMana === "function") {
+        targetVillage.recalculateMaxMana(this);
+      }
+      this.syncCombatStats(targetVillage);
       this.evolveVfx = { timer: 1.1, maxTime: 1.1, isEvil: this.isEvil() };
       this.playActionAnim(this.isEvil() ? "wolf_roar_howl" : "wolf_cast_rain", 0.95);
       if (sfx && typeof sfx.growUp === "function") sfx.growUp();
@@ -1040,7 +1048,7 @@
       const totalPts = this.getTotalApexPoints();
       const maxPts = this.getMaxApexPoints();
       if (totalPts >= maxPts) {
-        return { ok: false, reason: `Đã đạt trần ${maxPts}/${maxPts} điểm Đột Phá! Dùng ♻ Tẩy Apex để đổi nhánh.` };
+        return { ok: false, reason: `Đã đạt trần ${maxPts}/${maxPts} điểm Đột Phá!` };
       }
       const cost = this.getApexUpgradeCost(statKey);
       const curDiamond = this.equipment ? this.equipment.essence : 0;
@@ -1340,7 +1348,7 @@
         return {
           ok: false,
           capped: true,
-          reason: `Đã đạt trần ${api.MAX_BLESSING_SLOTS || 12} Cổ Ngữ thường! Dùng ♻ Tẩy Cổ Ngữ để đổi hướng build.`,
+          reason: `Đã đạt trần ${api.MAX_BLESSING_SLOTS || 15} Cổ Ngữ thường!`,
         };
       }
       const cur = Math.floor(Number(this.blessings[blessingId]) || 0);
@@ -1378,8 +1386,8 @@
       return { ok: true, level: this.blessings[blessingId], def };
     }
 
-    /** Tự động ban 1 Cổ Ngữ ngẫu nhiên khóa cứng (không mở bảng chọn 3 thẻ); nếu chạm trần Cổ Ngữ thì chuyển hóa thành trưởng thành hữu cơ mạnh */
-    grantRandomLockedUpgrade(village = null, particles = null, sfx = null) {
+    /** Tự động ban 1 Cổ Ngữ ngẫu nhiên khóa cứng; khi chạm trần 15 Cổ Ngữ thường thì tích +1 Huyết Ấn Vô Cực (+4% ATK/HP) + trưởng thành hữu cơ mạnh theo đợt */
+    grantRandomLockedUpgrade(village = null, particles = null, sfx = null, opts = {}) {
       const api = global.BW2Blessings || null;
       const rollFn =
         (global.BW2 && typeof global.BW2.rollBlessingChoices === "function" && global.BW2.rollBlessingChoices) ||
@@ -1416,8 +1424,18 @@
           return { ok: true, kind: "blessing", id: picked.id, name: pickedName };
         }
       }
-      this.applyHiddenOrganicGrowth("neutral", { village, particles, sfx, strong: true });
-      return { ok: true, kind: "organic" };
+      // Chạm trần Cổ Ngữ thường: tự động tích lũy Huyết Ấn Vô Cực (+4% ATK & HP nhân dồn cho Endless) kèm tăng trưởng hữu cơ mạnh theo Đợt
+      const waveNum = Math.max(0, Math.floor(Number(opts && opts.wave) || 0));
+      this.infinitePowerStacks = Math.max(0, Math.floor(Number(this.infinitePowerStacks) || 0)) + 1;
+      this.applyHiddenOrganicGrowth("neutral", {
+        village: village || this._lastVillage || null,
+        particles,
+        sfx,
+        wave: waveNum,
+        strong: true,
+        preserveAlignment: true,
+      });
+      return { ok: true, kind: "organic", infinitePowerStacks: this.infinitePowerStacks };
     }
 
     /** Âm thầm cộng 1 gói chỉ số hữu cơ vĩnh viễn + dịch chuyển Thiện/Ác ngẫu nhiên (KHÔNG hiển thị con số trên màn hình) */
@@ -1428,6 +1446,7 @@
         sfx = null,
         wave = 0,
         strong = false,
+        preserveAlignment = false,
         rng = Math.random,
       } = opts || {};
 
@@ -1443,15 +1462,17 @@
             : "grey";
 
       let alignDelta = 0;
-      if (normBranch === "good") {
-        alignDelta = 3 + Math.floor(rng() * 6);
-      } else if (normBranch === "evil") {
-        alignDelta = -(3 + Math.floor(rng() * 6));
-      } else {
-        alignDelta = Math.floor(rng() * 9) - 4;
+      if (!preserveAlignment) {
+        if (normBranch === "good") {
+          alignDelta = 3 + Math.floor(rng() * 6);
+        } else if (normBranch === "evil") {
+          alignDelta = -(3 + Math.floor(rng() * 6));
+        } else {
+          alignDelta = Math.floor(rng() * 9) - 4;
+        }
+        this.alignment = Math.max(-100, Math.min(100, (this.alignment || 0) + alignDelta));
+        this.spriteKey = this.isEvil() ? "wolf_evil" : "wolf_good";
       }
-      this.alignment = Math.max(-100, Math.min(100, (this.alignment || 0) + alignDelta));
-      this.spriteKey = this.isEvil() ? "wolf_evil" : "wolf_good";
 
       const mult = (strong ? 1.5 : 1.0) * (1 + Math.min(2, Math.max(0, Number(wave) || 0) / 25));
       const statKeys = ["maxHp", "atk", "speed", "damageReduce", "spellPower"];
@@ -1494,7 +1515,7 @@
       } else if (normBranch === "grey") {
         this.shiftPersonality({ diligence: +5, autonomy: +4 }, particles, null);
       }
-      this.syncCombatStats(village);
+      this.syncCombatStats(village || this._lastVillage || null);
 
       const thoughtByStat = {
         maxHp: "🛡 Thân thể ta ấm rực, vững chãi như đá tảng!",
@@ -1596,6 +1617,8 @@
         particles: ctxObj ? ctxObj.particles || null : null,
         sfx: ctxObj ? ctxObj.sfx || null : null,
         wave: curWave,
+        preserveAlignment: true,
+        rng: ctxObj && typeof ctxObj.rng === "function" ? ctxObj.rng : Math.random,
       });
       this.pushLog("🍖 Tiệc Thần Thú: Sói no căng, phấn chấn và âm thầm trưởng thành hơn!");
       return { ok: true, cost };
@@ -2092,8 +2115,10 @@
 
     /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Cổ Ngữ + Thẻ Siêu Việt */
     syncCombatStats(village) {
-      const buffs = village && typeof village.getShrineBuffs === "function"
-        ? village.getShrineBuffs()
+      if (village) this._lastVillage = village;
+      const effVillage = village || this._lastVillage || null;
+      const buffs = effVillage && typeof effVillage.getShrineBuffs === "function"
+        ? effVillage.getShrineBuffs()
         : { hpBonus: 0, atkBonus: 0 };
       const rawEq = this.equipment ? this.equipment.computeStats(this.isEvil()) : this.equipStats;
       const org = this.organicBonuses || {};
@@ -2125,7 +2150,11 @@
         lifestealPct:
           (rawEq.lifestealPct || 0) + (bl.lifestealPct || 0) + (doctrine ? doctrine.evilLifestealPct || 0 : 0),
         cooldownReduce: Math.min(60, rawEq.cooldownReduce || 0),
-        spellPower: (rawEq.spellPower || 0) + (apex.endlessSpellPct || 0) + (org.spellPower || 0),
+        spellPower:
+          (rawEq.spellPower || 0) +
+          (apex.endlessSpellPct || 0) +
+          (apex.magicSpellPowerPct || 0) +
+          (org.spellPower || 0),
         speedBonus: rawEq.speedBonus || 0,
         atkSpeedMult:
           (bl.atkSpeedMult || 1) *
@@ -2137,7 +2166,10 @@
 
       const prevMax = this.maxHp || 157;
       const guardianHpMult = arch.id === "guardian" ? 1.15 : 1.0;
-      const apexHpMult = 1 + ((apex.defenseMaxHpPct || 0) + (apex.endlessMaxHpPct || 0) + overflowDrPct * 1.5) / 100;
+      const apexHpMult =
+        1 +
+        ((apex.defenseMaxHpPct || 0) + (apex.magicMaxHpPct || 0) + (apex.endlessMaxHpPct || 0) + overflowDrPct * 1.5) /
+          100;
       const eqMaxHpPctMult = 1 + (rawEq.maxHpPct || 0) / 100;
       const baseHp = (140 + this.growth * 3.4 + buffs.hpBonus + (eq.maxHp || 0) + (org.maxHp || 0)) * guardianHpMult;
       const soulBonus = Math.min(1200, Math.max(0, Math.floor(Number(this.soulHarvestBonusHp) || 0)));
@@ -2148,15 +2180,16 @@
         this.hp = Math.min(this.maxHp, this.hp + (this.maxHp - prevMax));
       }
       this.hp = Math.min(this.maxHp, Math.max(0, this.hp));
-      const evilAtkMult = this.isEvil() ? 1.25 : 1.0;
+      // Chỉ hưởng trọn +25% ATK khi theo Học thuyết Hắc Đảo (<= -25); vùng âm nhẹ (-24..-1) hưởng +8% chuyển tiếp để tránh ăn ké 2 nhánh
+      const evilAtkMult = doctrine && doctrine.id === "evil" ? 1.25 : this.isEvil() ? 1.08 : 1.0;
       const bloodlustAtkMult = bloodlustStacks > 0 ? 1 + bloodlustStacks * 0.04 : 1.0;
       const feralAtkMult = arch.id === "feral" ? 1.22 : arch.id === "tyrant" ? 1.12 : 1.0;
       const nightBuffMult = this.nightAtkBuffTimer > 0 ? 1.15 : 1.0;
       const titanAtkMult = this.titanTimer > 0 ? 1.8 : 1.0;
-      const isWinterSeason = ((village && village.seasonId) || this._seasonId) === "winter";
+      const isWinterSeason = ((effVillage && effVillage.seasonId) || this._seasonId) === "winter";
       const winterAtkMult = isWinterSeason ? 1.15 : 1.0;
       const winterSpeedMult = isWinterSeason ? 1.15 : 1.0;
-      const endlessAtkMult = 1 + (apex.endlessAtkPct || 0) / 100;
+      const endlessAtkMult = 1 + ((apex.endlessAtkPct || 0) + (apex.magicAtkPct || 0)) / 100;
       const baseAtk =
         (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + (org.atk || 0)) *
         evilAtkMult *

@@ -1123,8 +1123,8 @@
       this.bossCastState = null;
       this.bossCastTimer = 0;
       this.bossSkillCooldown = 9.5;
-      if (prevCast === "fleet_barrage") {
-        this.milestoneSkillCd = Math.max(this.milestoneSkillCd || 0, 12.0);
+      if (prevCast === "fleet_barrage" || prevCast === "void_portal") {
+        this.milestoneSkillCd = Math.max(this.milestoneSkillCd || 0, prevCast === "void_portal" ? 14.0 : 12.0);
         this.stunTimer = Math.max(this.stunTimer, 3.0);
       } else {
         this.stunTimer = Math.max(this.stunTimer, 2.2);
@@ -2222,6 +2222,34 @@
                 }
               }
               this.speedBoostTimer = Math.max(this.speedBoostTimer || 0, 4.0);
+            } else if (castKind === "void_portal") {
+              // 🔥 Pháp Sư Hư Không — Cổng Hư Không: mở cổng triệu hồi Yêu Điểu & Pháp Sư (trần 9 quái phụ) + làm chậm Dân Quân
+              this.milestoneSkillCd = 14.0;
+              const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
+              const activeAllies = allyPool.filter((a) => a && a.alive && a !== this).length;
+              if (activeAllies < 9) {
+                this.pendingMilestoneSummons = true;
+              }
+              if (sfx) sfx.warHorn();
+              if (particles) {
+                particles.spawnRing(this.x, this.y - 12, 220, "#c084fc");
+                particles.spawnText(
+                  this.x,
+                  this.y - this.drawHeight - 28,
+                  activeAllies < 9
+                    ? "🔥 CỔNG HƯ KHÔNG! TRIỆU HỒI YÊU ĐIỂU & PHÁP SƯ!"
+                    : "🔥 SÓNG HƯ KHÔNG! LÀM CHẬM DÂN QUÂN!",
+                  "#c084fc",
+                  24
+                );
+              }
+              if (Array.isArray(ctxObj.militia)) {
+                for (const m of ctxObj.militia) {
+                  if (m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= 280) {
+                    m.voidSlowTimer = Math.max(m.voidSlowTimer || 0, 3.5);
+                  }
+                }
+              }
             } else {
               if (this.kind === "boss") this.pendingSummons += 2;
               this.bossShieldTimer = 5.4;
@@ -2276,25 +2304,21 @@
           this.milestoneSkillCd -= dt;
           if (this.milestoneSkillCd <= 0) {
             this.milestoneSkillCd = 14.0;
-            this.pendingMilestoneSummons = true;
+            this.bossCastState = "void_portal";
+            this.bossCastDuration = 2.2;
+            this.bossCastTimer = 2.2;
+            this.isMoving = false;
             if (sfx) sfx.warHorn();
             if (particles) {
-              particles.spawnRing(this.x, this.y - 12, 220, "#c084fc");
               particles.spawnText(
                 this.x,
                 this.y - this.drawHeight - 28,
-                "🔥 CỔNG HƯ KHÔNG! TRIỆU HỒI YÊU ĐIỂU & PHÁP SƯ!",
+                "🔥 PHÁP SƯ HƯ KHÔNG MỞ CỔNG! (Sét/Thiên Thạch để ngắt)",
                 "#c084fc",
-                24
+                22
               );
             }
-            if (Array.isArray(ctxObj.militia)) {
-              for (const m of ctxObj.militia) {
-                if (m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= 280) {
-                  m.voidSlowTimer = Math.max(m.voidSlowTimer || 0, 3.5);
-                }
-              }
-            }
+            return;
           }
         }
 
@@ -2395,7 +2419,8 @@
             this.shamanBeamTargets = candidates;
             this.shamanBeamTimer = 1.3;
             for (const ally of candidates) {
-              const healAmt = Math.max(6, Math.round(ally.maxHp * 0.14));
+              const healPct = typeof ally.isBossLike === "function" && ally.isBossLike() ? 0.045 : 0.14;
+              const healAmt = Math.max(6, Math.round(ally.maxHp * healPct));
               ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
               ally.shamanShieldTimer = Math.max(ally.shamanShieldTimer || 0, 3.5);
               if (particles) {
@@ -3288,6 +3313,7 @@
           tidal_slam: "THỦY TRIỀU",
           tide_call: "TRIỆU HỒI",
           fleet_barrage: "ĐẠI BÁC HẮC TRIỀU",
+          void_portal: "CỔNG HƯ KHÔNG",
         };
         const castName = castMap[this.bossCastState] || "KỸ NĂNG";
         const castLbl = this.isDuelBoss
@@ -4385,7 +4411,7 @@
         if (this.enemies.length === 0) {
           this.wavesCleared += 1;
           const w = this.waveNumber;
-          const isBossWave = w % 3 === 0 || w === 10;
+          const isBossWave = w % 3 === 0 || w === 10 || Boolean(this.getMilestoneBossForWave(w));
           const bonusWood = (isBossWave ? 40 : 20) + w * 4;
           const bonusStone = (isBossWave ? 30 : 15) + w * 3;
           const bonusMana = (isBossWave ? 30 : 18) + w * 2;

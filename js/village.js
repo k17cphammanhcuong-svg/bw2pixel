@@ -1706,7 +1706,8 @@
             Math.max(0, Math.floor(creature.apexUpgrades.hp || 0)) +
             Math.max(0, Math.floor(creature.apexUpgrades.atk || 0)) +
             Math.max(0, Math.floor(creature.apexUpgrades.speed || 0)) +
-            Math.max(0, Math.floor(creature.apexUpgrades.magic || 0));
+            Math.max(0, Math.floor(creature.apexUpgrades.magic || 0)) +
+            Math.max(0, Math.floor(creature.apexUpgrades.defense || 0));
           apexBonus = totalApex * 20;
         }
       }
@@ -2329,10 +2330,26 @@
         this._doctrine && Number.isFinite(this._doctrine.manaRegenMult) ? this._doctrine.manaRegenMult : 1.0;
       const pulseState = this.getPulseState();
       const pulseFaithMult = pulseState && Number.isFinite(pulseState.faithRateMult) ? pulseState.faithRateMult : 1.0;
+      const devotionDoctrineMult =
+        this._doctrine &&
+        Number.isFinite(this._doctrine.devotionFaithBonusPct) &&
+        this._doctrine.devotionFaithBonusPct > 0 &&
+        pulseState &&
+        pulseState.devotion >= 60
+          ? 1 + this._doctrine.devotionFaithBonusPct / 100
+          : 1.0;
       if (this.festivalTimer > 0 && this.villagePulse && this.villagePulse.dread > 10) {
         this.villagePulse.dread = Math.max(10, this.villagePulse.dread - 0.65 * dt);
       }
-      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * 0.55 * festMult * docManaMult * pulseFaithMult * dt);
+      this.addMana(
+        (1.2 + wonderRate + shrineRate + academyRegen + apexRegen) *
+          0.55 *
+          festMult *
+          docManaMult *
+          pulseFaithMult *
+          devotionDoctrineMult *
+          dt
+      );
 
       // Tiêu thụ Lúa nuôi dân định kỳ mỗi 15 giây (Mùa Đông tốn hơn; cạn Lúa -> đói lương thực, làm chậm -25%)
       const totalPopUpkeep = this.getTotalPop(villagers);

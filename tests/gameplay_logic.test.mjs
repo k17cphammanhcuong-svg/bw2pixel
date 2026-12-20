@@ -6326,6 +6326,156 @@ test("74. Island Destiny: 5 Tribe Traits, 4 Wolf Temperaments, 18 anti-repeat Gr
   assert.ok(/bw2pixel-cache-v(59|[6-9]\d)/.test(sw), "sw.js bumped to v59+");
 });
 
+test("75) Balance & Gameplay Audit Fixes (P0+P1+P2): Endless infinitePower, Mythic +5 no double-scale, Boss rareLuck, Apex/Doctrine parity, Shaman/VoidArchmage & Feast", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, EquipmentManager, TownAltar, VillageManager, Enemy, WaveManager } = sb.BW2;
+
+  // 1. P0: Capped grantRandomLockedUpgrade grants infinitePowerStacks (+4% ATK/HP), scales with wave, and preserves alignment
+  const wolf = new Creature(600, 600);
+  wolf.alignment = 42;
+  wolf.blessings = { hp_up: 5, atk_up: 5, atk_speed: 5 };
+  wolf.syncCombatStats(null);
+  const atkBefore = wolf.atk;
+  const resCap = wolf.grantRandomLockedUpgrade(null, null, null, { wave: 25 });
+  assert.equal(resCap.ok, true);
+  assert.equal(resCap.kind, "organic");
+  assert.equal(wolf.infinitePowerStacks, 1, "Capped upgrade grants +1 infinitePowerStacks for Endless scaling");
+  assert.equal(wolf.alignment, 42, "Capped upgrade preserves cultivated Good/Evil alignment");
+  assert.ok(wolf.atk > atkBefore, "infinitePowerStacks + organic growth boosts Wolf ATK");
+
+  // 2. P0: createEnchantedMythic(5) does not double-scale base item.stats
+  const eq = new EquipmentManager();
+  const m5 = eq.createEnchantedMythic(5);
+  assert.equal(m5.level, 5);
+  assert.ok(m5.hiddenStat, "Mythic +5 unlocks +5 milestone hiddenStat");
+  // Normal base mythic stat bounds (single-scaled in computeStats, not pre-multiplied by 1.5x)
+  const rawBaseClawMaxAtk = 32; // base (8..13)*2.1 ≈ 17..28; double-scaled would hit 35..42+
+  let maxObservedAtk = 0;
+  for (let i = 0; i < 40; i++) {
+    const it = eq.createEnchantedMythic(5);
+    if (it.slot === "claw" && it.stats.atk > maxObservedAtk) maxObservedAtk = it.stats.atk;
+  }
+  assert.ok(maxObservedAtk <= rawBaseClawMaxAtk, `Mythic +5 claw base stats not pre-multiplied (max=${maxObservedAtk})`);
+
+  // 3. P1: rollDropForEnemy applies rareLuckBonus on Bosses (higher mythic + 2nd drop rate)
+  let mythicBase = 0;
+  let mythicLucky = 0;
+  for (let i = 0; i < 400; i++) {
+    const eqA = new EquipmentManager();
+    eqA.firstBossDropped = true;
+    const eqB = new EquipmentManager();
+    eqB.firstBossDropped = true;
+    const dA = eqA.rollDropForEnemy({ kind: "boss" }, 20, { rareLuckBonus: 0 });
+    const dB = eqB.rollDropForEnemy({ kind: "boss" }, 20, { rareLuckBonus: 0.85 });
+    if (dA.some((x) => x.rarity === "mythic")) mythicBase++;
+    if (dB.some((x) => x.rarity === "mythic")) mythicLucky++;
+  }
+  assert.ok(
+    mythicLucky > mythicBase,
+    `Boss mythic drops increase with rareLuckBonus (lucky=${mythicLucky} > base=${mythicBase})`
+  );
+
+  // 4. P1: magic Apex branch adds combat stats & defense Apex branch contributes to Max Mana
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  const apexWolf = new Creature(600, 560);
+  apexWolf.syncCombatStats(village);
+  const baseMaxHp = apexWolf.maxHp;
+  const baseAtk = apexWolf.atk;
+  apexWolf.apexUpgrades.magic = 8;
+  apexWolf.syncCombatStats(village);
+  assert.ok(apexWolf.maxHp > baseMaxHp, "magic Lv.8 grants MaxHP bonus");
+  assert.ok(apexWolf.atk > baseAtk, "magic Lv.8 grants ATK bonus");
+  assert.ok(apexWolf.equipStats.spellPower >= 32, "magic Lv.8 grants +32% spellPower");
+
+  const defWolf = new Creature(600, 560);
+  const manaNoDef = village.getMaxManaBreakdown(defWolf).apexBonus;
+  defWolf.apexUpgrades.defense = 8;
+  const manaWithDef = village.getMaxManaBreakdown(defWolf).apexBonus;
+  assert.equal(manaWithDef - manaNoDef, 160, "defense Lv.8 adds +160 apexBonus to Max Mana breakdown");
+
+  // 5. P1: pirate_shaman caps Boss heal to 4.5% MaxHP & void_archmage uses interruptible void_portal cast
+  const island = {
+    centerX: 1200,
+    centerY: 900,
+    radiusX: 700,
+    radiusY: 500,
+    isOnLand: () => true,
+    clampToLand: (x, y) => ({ x, y }),
+    getIslandField: () => 0.4,
+  };
+  const shaman = new Enemy({ kind: "pirate_shaman", x: 600, y: 650, sprites: {} });
+  shaman.hasLanded = true;
+  shaman.shamanHealCd = 0.05;
+  const boss = new Enemy({ kind: "boss", x: 620, y: 650, maxHp: 10000, sprites: {} });
+  boss.hasLanded = true;
+  boss.hp = 5000;
+  shaman.update(0.1, { island, creature: wolf, villagers: [], village, resources: [], militia: [], allies: [shaman, boss] });
+  assert.equal(boss.hp, 5450, "Pirate Shaman heals Boss by capped 4.5% MaxHP (+450), not 14% (+1400)");
+
+  const archmage = new Enemy({ kind: "boss", milestoneBossId: "void_archmage", x: 650, y: 650, maxHp: 5000, sprites: {} });
+  archmage.hasLanded = true;
+  archmage.milestoneSkillCd = 0.05;
+  archmage.bossSkillCooldown = 99;
+  archmage.update(0.1, { island, creature: wolf, villagers: [], village, resources: [], militia: [], allies: [archmage] });
+  assert.equal(archmage.bossCastState, "void_portal", "void_archmage starts interruptible void_portal windup");
+  assert.equal(archmage.pendingMilestoneSummons, false, "void_archmage does not instantly summon before cast finishes");
+  const interrupted = archmage.interruptBossCast({ village });
+  assert.equal(interrupted, true, "void_portal can be interrupted by Lightning/Meteor");
+  assert.equal(archmage.bossCastState, null);
+
+  // 6. P1: devotionFaithBonusPct boosts passive faith when devoted, and alignment -10 does not get full +25% Evil ATK
+  const goodV = new VillageManager(new TownAltar(600, 500, {}), {});
+  const goodW = new Creature(600, 560);
+  goodW.alignment = 45;
+  goodV.villagePulse = { devotion: 75, dread: 10 };
+  goodV.mana = 0;
+  goodV.update(1.0, null, goodW, [], null, null, "sunny", "spring");
+  const devotedGoodMana = goodV.mana;
+
+  const lowDevV = new VillageManager(new TownAltar(600, 500, {}), {});
+  lowDevV.villagePulse = { devotion: 50, dread: 10 };
+  lowDevV.mana = 0;
+  lowDevV.update(1.0, null, goodW, [], null, null, "sunny", "spring");
+  assert.ok(devotedGoodMana > lowDevV.mana * 1.25, "Devoted Good village benefits from both pulse and devotionFaithBonusPct");
+
+  const neuWolf = new Creature(600, 560);
+  neuWolf.alignment = 0;
+  neuWolf.syncCombatStats(null);
+  const atkZero = neuWolf.atk;
+  neuWolf.alignment = -10;
+  neuWolf.syncCombatStats(null);
+  const atkLightEvil = neuWolf.atk;
+  neuWolf.alignment = -35;
+  neuWolf.syncCombatStats(null);
+  const atkFullEvil = neuWolf.atk;
+  assert.ok(atkLightEvil > atkZero && atkLightEvil < atkFullEvil, "Alignment -10 gets transition ATK (< full Evil doctrine +25%)");
+
+  // 7. P2: Divine Feast preserves alignment, zero waves.waveActive in main.js, wolfTagAlertDot uses Endless Forge, sw v61
+  const feastWolf = new Creature(600, 560);
+  feastWolf.alignment = 35;
+  feastWolf.equipment.essence = 50;
+  const fRes = feastWolf.feedDivineFeast(2, { rng: () => 0.1 });
+  assert.equal(fRes.ok, true);
+  assert.equal(feastWolf.alignment, 35, "Divine Feast preserves cultivated alignment");
+
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiHudSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.equal(mainSrc.includes("this.waves.waveActive"), false, "main.js no longer reads nonexistent waves.waveActive");
+  assert.ok(uiHudSrc.includes('c.getEndlessUpgradeCost("armor")'), "wolfTagAlertDot checks Endless Forge instead of removed manual Apex");
+  assert.match(swSrc, /bw2pixel-cache-v(6[1-9]|[7-9]\d)/, "sw.js cache bumped to v61+");
+});
+
+
 
 
 

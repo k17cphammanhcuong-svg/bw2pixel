@@ -4627,7 +4627,7 @@
       this.blessingDraftAllowClose = false;
       this.blessingPendingCost = null; // null | "free" | "paid"
       this.currentBlessingChoices = [];
-      this.freeBlessingDraws = 1;
+      this.freeBlessingDraws = 0;
       this.manualBlessingDraws = 0;
       this.manualBlessingDrawsThisWave = 0;
       this.altarDefeatOpen = false;
@@ -5077,7 +5077,9 @@
 
         // 5. Mốc >= 1000 tự động lĩnh ngộ 1 Cổ Ngữ khóa cứng (không mở bảng chọn 3 thẻ)
         if (milestone >= 1000 && this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, {
+            wave: this.waves ? this.waves.waveNumber : 0,
+          });
         }
       }
 
@@ -5836,7 +5838,9 @@
         );
         this.creature.pushLog(`♾ Hoàn thành ${b.title} (${b.rewardText})`);
         if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, {
+            wave: this.waves ? this.waves.waveNumber : 0,
+          });
         }
         this.endlessBounty = this.createNextEndlessBounty();
         this.saveProgress();
@@ -5881,7 +5885,9 @@
         );
         this.creature.pushLog(`🏆 Hoàn thành ${cur.title} (${cur.rewardText})`);
         if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, {
+            wave: this.waves ? this.waves.waveNumber : 0,
+          });
         }
         this.trialIndex += 1;
       }
@@ -10472,7 +10478,9 @@
           if (this._pendingPostVictoryDraft) {
             this._pendingPostVictoryDraft = false;
             if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-              this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+              this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, {
+                wave: this.waves ? this.waves.waveNumber : 10,
+              });
             }
             this.syncHUD();
           }
@@ -10546,7 +10554,11 @@
         this.btnBeastFeast.addEventListener("click", (e) => {
           e.stopPropagation();
           this.sfx.ensureContext();
-          const curWave = this.waves ? this.waves.waveNumber : 0;
+          const curWave = this.waves
+            ? this.waves.state === "COUNTDOWN"
+              ? (this.waves.wavesCleared || 0) + 1
+              : Math.max(1, this.waves.waveNumber || 1)
+            : 1;
           const res =
             this.creature && typeof this.creature.feedDivineFeast === "function"
               ? this.creature.feedDivineFeast(curWave, {
@@ -12127,7 +12139,11 @@
             : "Chỉ định mục tiêu cho Sói — làm hay không do Sói tự quyết.";
       }
       if (this.btnBeastFeast && this.creature) {
-        const curWave = this.waves ? this.waves.waveNumber : 0;
+        const curWave = this.waves
+          ? this.waves.state === "COUNTDOWN"
+            ? (this.waves.wavesCleared || 0) + 1
+            : Math.max(1, this.waves.waveNumber || 1)
+          : 1;
         const prevWave = Number.isFinite(this.creature.lastFeastWave) ? this.creature.lastFeastWave : -1;
         const usedThisWave = prevWave === curWave;
         const hasDiamonds = this.creature.equipment ? Math.floor(Number(this.creature.equipment.essence) || 0) >= 25 : false;
@@ -13173,7 +13189,7 @@
       const pulseState = this.village && typeof this.village.getPulseState === "function" ? this.village.getPulseState() : null;
       const wolfQuirk = this.creature && typeof this.creature.getLivingQuirk === "function" ? this.creature.getLivingQuirk() : null;
       const pacingPhase = ss.getPacingPhase({
-        waveActive: Boolean(this.waves && this.waves.waveActive),
+        waveActive: Boolean(this.waves && this.waves.state === "ACTIVE"),
         hasEnemies: Boolean(this.waves && this.waves.getAliveEnemies().length > 0),
         waveCountdown: this.waves ? this.waves.countdown : 99,
         postWaveSafeTimer: this.postWaveSafeTimer || 0,
@@ -14412,7 +14428,14 @@
       const sunState = this.island.computeSunState(this.dayClock, this.grandTrialActive ? "night" : this.timeMode);
       const activeCh =
         this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
-      if (this.creature) this.creature._activeChallenge = activeCh;
+      if (this.creature) {
+        const prevChId = this.creature._activeChallenge ? this.creature._activeChallenge.id : null;
+        const nextChId = activeCh ? activeCh.id : null;
+        this.creature._activeChallenge = activeCh;
+        if (prevChId !== nextChId && typeof this.creature.syncCombatStats === "function") {
+          this.creature.syncCombatStats(this.village);
+        }
+      }
       if (this.village) this.village._activeChallenge = activeCh;
       this.island.update(dt, this.creature.alignment, this.particles, sunState, this.village);
       this.village.update(
@@ -14626,7 +14649,7 @@
                 this._pendingPostVictoryDraft = true;
               } else {
                 if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-                  this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx);
+                  this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, { wave: clearedNum });
                 }
                 this.syncHUD();
               }
@@ -15166,7 +15189,7 @@
         const isNightNow = Boolean(sunState && (sunState.nightFactor > 0.45 || sunState.nightRatio > 0.35));
         const hasKrakenNow = Boolean(this.kraken && this.kraken.alive);
         const hasAliveEnemies = Boolean(this.waves && this.waves.getAliveEnemies().length > 0);
-        const isCombatNow = Boolean((this.waves && this.waves.waveActive) || hasAliveEnemies);
+        const isCombatNow = Boolean((this.waves && this.waves.state === "ACTIVE") || hasAliveEnemies);
         this.sfx.updateAmbience(dt, {
           isNight: isNightNow,
           isCombat: isCombatNow,

@@ -1026,16 +1026,17 @@
           let hasWolfAlert = false;
           if (c && c.equipment && Array.isArray(c.equipment.inventory) && c.equipment.inventory.length > 0) {
             hasWolfAlert = true;
-          } else if (c && typeof c.isApexUnlocked === "function" && c.isApexUnlocked()) {
-            const curMana = this.village ? Math.floor(this.village.mana) : 0;
-            const curDia = c.equipment ? c.equipment.essence : 0;
-            const keys = ["hp", "atk", "speed", "magic"];
-            for (const k of keys) {
-              const cost = typeof c.getApexUpgradeCost === "function" ? c.getApexUpgradeCost(k) : null;
-              if (cost && curMana >= cost.mana && curDia >= cost.diamond) {
-                hasWolfAlert = true;
-                break;
-              }
+          } else if (
+            c &&
+            this.waves &&
+            (this.waves.waveNumber || 0) >= 11 &&
+            typeof c.getEndlessUpgradeCost === "function"
+          ) {
+            const curDia = c.equipment ? Math.floor(Number(c.equipment.essence) || 0) : 0;
+            const armorCost = c.getEndlessUpgradeCost("armor");
+            const mightCost = c.getEndlessUpgradeCost("might");
+            if ((armorCost && curDia >= armorCost.diamond) || (mightCost && curDia >= mightCost.diamond)) {
+              hasWolfAlert = true;
             }
           }
           this.wolfTagAlertDot.classList.toggle("hidden", !hasWolfAlert);

@@ -534,18 +534,8 @@
     createEnchantedMythic(level = 5) {
       const item = this.createItem({ rarity: "mythic" });
       const targetLv = Math.min(item.maxLevel || 15, Math.max(0, Math.floor(Number(level) || 0)));
+      // Không nhân trực tiếp vào item.stats vì computeStats() đã nhân (1 + item.level * 0.15) giống enchantItem()
       item.level = targetLv;
-      if (targetLv > 0 && item.stats) {
-        const statMult = 1 + targetLv * 0.1;
-        const decimalKeys = new Set(["damageReduce", "hpRegen", "energyRegen"]);
-        for (const k of Object.keys(item.stats)) {
-          const v = item.stats[k];
-          if (!Number.isFinite(v)) continue;
-          item.stats[k] = decimalKeys.has(k)
-            ? Math.round(v * statMult * 10) / 10
-            : Math.round(v * statMult);
-        }
-      }
       if (item.level >= 5 && !item.hiddenStat) {
         item.hiddenStat = this.getMilestoneStat(item.slot, 5);
       }
@@ -559,9 +549,10 @@
     }
 
     /** Tạo Ấn Ký Độc Quyền từ Thần Thú Địch (Hổ Lửa Vô Diện / Gấu Băng Bắc Cực) */
-    createRivalArtifact(rivalKind = "rival_tiger") {
+    createRivalArtifact(rivalKind = "rival_tiger", rareLuck = 0) {
       const isTiger = rivalKind === "rival_tiger";
-      const isMythic = Math.random() < 0.42;
+      const mythicChance = Math.min(0.85, 0.42 * (1 + Math.max(0, Number(rareLuck) || 0) * 1.1));
+      const isMythic = Math.random() < mythicChance;
       const rarity = isMythic ? "mythic" : "epic";
       const slot = isTiger ? "claw" : "armor";
       const item = this.createItem({
@@ -596,7 +587,7 @@
      * Bảng tỷ lệ rơi hiếm hơn từ Quái Vật Biển & Thần Thú Địch:
      * - raider: 4.5% (75% Thường, 22% Hiếm, 3% Sử Thi, 0% Thần Thoại)
      * - brute:  16%   (40% Thường, 44% Hiếm, 14.5% Sử Thi, 1.5% Thần Thoại)
-     * - boss:   100% món 1 + 25% món 2
+     * - boss:   100% món 1 + 25% món 2 (hưởng trọn rareLuckBonus từ Khát Máu Đại Dương / Lò Rèn / Tầm Bảo)
      * - rival_tiger / rival_bear: 100% Ấn Ký Độc Quyền Sử Thi/Thần Thoại + 35% món 2
      * - bloodMoon: +50% tỷ lệ rơi đồ
      */
@@ -604,6 +595,7 @@
       if (!enemy) return [];
       const kind = enemy.kind || "raider";
       const bloodMoonMult = opts && opts.bloodMoon ? 1.5 : 1.0;
+      const rareLuck = Math.max(0, Number(opts && opts.rareLuckBonus) || 0);
       const waveBonus = Math.min(0.1, Math.max(0, (waveNumber - 1) * 0.006));
       const dropped = [];
 
@@ -618,9 +610,11 @@
       };
 
       if (kind === "rival_tiger" || kind === "rival_bear") {
-        dropped.push(this.createRivalArtifact(kind));
-        if (Math.random() < 0.35 * bloodMoonMult) {
-          dropped.push(this.createItem({ rarity: Math.random() < 0.4 ? "epic" : "rare" }));
+        dropped.push(this.createRivalArtifact(kind, rareLuck));
+        const bonusDropChance = Math.min(0.85, 0.35 * bloodMoonMult * (1 + rareLuck * 0.7));
+        if (Math.random() < bonusDropChance) {
+          const epicRate = Math.min(0.85, 0.4 * (1 + rareLuck * 0.8));
+          dropped.push(this.createItem({ rarity: Math.random() < epicRate ? "epic" : "rare" }));
         }
         return dropped;
       }
@@ -629,13 +623,13 @@
         let r1;
         if (!this.firstBossDropped) {
           this.firstBossDropped = true;
-          r1 = Math.random() < 0.14 ? "mythic" : "epic";
+          r1 = Math.random() < Math.min(0.45, 0.14 * (1 + rareLuck * 1.4)) ? "mythic" : "epic";
         } else if (this.bossDryMythic >= 5) {
           r1 = "mythic";
         } else {
-          const mythicW = Math.min(0.22, (0.1 + waveBonus * 0.5) * bloodMoonMult);
-          const epicW = 0.38 + waveBonus * 0.5;
-          const rareW = Math.max(0.25, 1 - mythicW - epicW);
+          const mythicW = Math.min(0.48, (0.1 + waveBonus * 0.5) * bloodMoonMult * (1 + rareLuck * 1.6));
+          const epicW = Math.min(0.62, (0.38 + waveBonus * 0.5) * (1 + rareLuck * 0.45));
+          const rareW = Math.max(0.05, 1 - mythicW - epicW);
           r1 = rollRarity([
             ["mythic", mythicW],
             ["epic", epicW],
@@ -647,25 +641,25 @@
 
         dropped.push(this.createItem({ rarity: r1 }));
 
-        // 25% cơ hội rơi món thứ 2 từ Boss (tăng khi Huyết Nguyệt)
-        if (Math.random() < 0.25 * bloodMoonMult) {
-          const r2 = Math.random() < 0.32 ? "epic" : "rare";
+        // 25% cơ hội rơi món thứ 2 từ Boss (tăng khi Huyết Nguyệt & rareLuck)
+        const secondChance = Math.min(0.75, 0.25 * bloodMoonMult * (1 + rareLuck * 0.8));
+        if (Math.random() < secondChance) {
+          const r2 = Math.random() < Math.min(0.75, 0.32 * (1 + rareLuck * 0.9)) ? "epic" : "rare";
           dropped.push(this.createItem({ rarity: r2 }));
         }
         return dropped;
       }
 
-      const rareLuck = Math.max(0, Number(opts && opts.rareLuckBonus) || 0);
-      const baseDropChance = (kind === "brute" ? 0.16 : 0.045) * bloodMoonMult * (1 + rareLuck * 2.0);
+      const baseDropChance = (kind === "brute" ? 0.16 : 0.045) * bloodMoonMult * (1 + rareLuck * 1.6);
       const pityTriggered = this.nonBossDryKills >= 22;
       if (pityTriggered || Math.random() < baseDropChance + waveBonus * 0.25) {
         this.nonBossDryKills = 0;
         let rarity;
         if (kind === "brute") {
-          const mythicW = 0.015 + waveBonus * 0.15 + rareLuck * 0.15;
-          const epicW = 0.145 + waveBonus * 0.45 + rareLuck * 0.6;
-          const rareW = 0.44 + waveBonus * 0.4 + rareLuck * 0.4;
-          const commonW = Math.max(0.1, 1 - mythicW - epicW - rareW);
+          const mythicW = Math.min(0.16, (0.015 + waveBonus * 0.15) * (1 + rareLuck * 1.8));
+          const epicW = Math.min(0.48, (0.145 + waveBonus * 0.45) * (1 + rareLuck * 1.3));
+          const rareW = Math.min(0.5, 0.44 + waveBonus * 0.4);
+          const commonW = Math.max(0.05, 1 - mythicW - epicW - rareW);
           rarity = rollRarity([
             ["mythic", mythicW],
             ["epic", epicW],
@@ -673,9 +667,9 @@
             ["common", commonW],
           ]);
         } else {
-          const epicW = 0.03 + waveBonus * 0.3 + rareLuck * 0.4;
-          const rareW = 0.22 + waveBonus * 0.7 + rareLuck * 0.65;
-          const commonW = Math.max(0.3, 1 - epicW - rareW);
+          const epicW = Math.min(0.28, 0.03 + waveBonus * 0.3 + rareLuck * 0.3);
+          const rareW = Math.min(0.55, 0.22 + waveBonus * 0.7 + rareLuck * 0.45);
+          const commonW = Math.max(0.2, 1 - epicW - rareW);
           rarity = rollRarity([
             ["epic", epicW],
             ["rare", rareW],
