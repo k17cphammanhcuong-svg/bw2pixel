@@ -4412,7 +4412,7 @@ test("55) Altar economy popover groups 3 secondary buttons while preserving all 
   assert.ok(popStart > 0, "altarEconomyPopover container exists");
   assert.ok(bloomIdx > popStart && offerIdx > bloomIdx && festIdx > offerIdx, "2 economy buttons (btnAltarBloom, btnOffering) live verbatim inside altarEconomyPopover before btnFestival");
   assert.ok(!altarHtml.includes('id="btnTradeSurplus"'), "Redundant btnTradeSurplus removed from altarEconomyPopover");
-  for (const primaryId of ["btnFestival", "btnMilitaryTech", "btnMiracleStorm", "btnMiracleGoldRain", "btnMiracleTitan"]) {
+  for (const primaryId of ["btnFestival", "btnMilitaryTech"]) {
     assert.ok(altarHtml.includes(`id="${primaryId}"`), `Primary Altar button ${primaryId} remains directly visible`);
   }
 
@@ -4602,8 +4602,8 @@ test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder
   village.buildings.push(wonder);
   assert.equal(village.getUnlockedWonderRelicSlots(10), 0, "Wave 10 => 0 slots");
   assert.equal(village.getUnlockedWonderRelicSlots(15), 1, "Wave 15 => 1 slot");
-  assert.equal(village.getUnlockedWonderRelicSlots(20), 2, "Wave 20 => 2 slots");
-  assert.equal(village.getUnlockedWonderRelicSlots(25), 3, "Wave 25 => 3 slots");
+  assert.equal(village.getUnlockedWonderRelicSlots(20), 1, "Wave 20 => 1 slot");
+  assert.equal(village.getUnlockedWonderRelicSlots(25), 2, "Wave 25 => 2 slots (max 2/3)");
 
   village.wood = 2000;
   village.stone = 2000;
@@ -4618,10 +4618,12 @@ test("57) Alignment Doctrines (Thánh Đảo vs Hắc Đảo) & 3 Endless Wonder
   assert.equal(village.stone, 2000 - cost0.stone, "Stone deducted accurately");
   assert.equal(village.grain, 2000 - cost0.grain, "Grain deducted accurately");
 
-  // Cannot unlock 2nd relic at Wave 15 (only 1 slot) or duplicate relic at Wave 20
+  // Cannot unlock 2nd relic at Wave 15 or Wave 20 (only 1 slot) or duplicate relic at Wave 25
   assert.equal(village.unlockWonderRelic("ancient_forge", 15, null, null).ok, false, "Blocked when slots full at Wave 15");
-  assert.equal(village.unlockWonderRelic("eternal_frost", 20, null, null).ok, false, "Duplicate relic rejected");
-  assert.equal(village.unlockWonderRelic("ancient_forge", 20, null, null).ok, true, "2nd relic unlocks at Wave 20");
+  assert.equal(village.unlockWonderRelic("ancient_forge", 20, null, null).ok, false, "Still 1 slot at Wave 20");
+  assert.equal(village.unlockWonderRelic("eternal_frost", 25, null, null).ok, false, "Duplicate relic rejected");
+  assert.equal(village.unlockWonderRelic("ancient_forge", 25, null, null).ok, true, "2nd relic unlocks at Wave 25");
+  assert.equal(village.unlockWonderRelic("celestial_beacon", 30, null, null).ok, false, "3rd relic blocked by max 2/3 cap");
 
   // 3) Ancient Forge +20% salvage diamond bonus
   const eq = new EquipmentManager();
@@ -5672,6 +5674,180 @@ test("68) Combat animation polish: Enemy lunge/recoil, zero ctx.filter in Militi
   assert.ok(/js\/combat\.js\?v=(3[2-9]|[4-9]\d)/.test(html), "index.html bumped combat.js to v32+");
   assert.ok(/bw2pixel-cache-v(5[1-9]|[6-9]\d)/.test(sw), "sw.js bumped to v51+");
 });
+
+test("69) Combat dock unification: 3 Miracles inside #dockPanelSpell & Wolf AI smart auto-cast for Aegis Coat and Quake Roar", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const css = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  // 1. All 3 Miracle buttons live inside #dockPanelSpell (not #dockPanelAltar)
+  const spellStart = html.indexOf('id="dockPanelSpell"');
+  const altarStart = html.indexOf('id="dockPanelAltar"');
+  const altarEnd = html.indexOf("<!-- Luôn hiện: Chiến đấu", altarStart);
+  assert.ok(spellStart > 0 && altarStart > spellStart && altarEnd > altarStart, "dockPanelSpell & dockPanelAltar exist");
+  const spellHtml = html.slice(spellStart, altarStart);
+  const altarHtml = html.slice(altarStart, altarEnd);
+  assert.ok(spellHtml.includes('class="dock-sep"'), "dockPanelSpell separates base spells and Miracles with .dock-sep");
+  for (const miracleId of ["btnMiracleStorm", "btnMiracleGoldRain", "btnMiracleTitan"]) {
+    assert.ok(spellHtml.includes(`id="${miracleId}"`), `${miracleId} is inside #dockPanelSpell`);
+    assert.ok(!altarHtml.includes(`id="${miracleId}"`), `${miracleId} is no longer inside #dockPanelAltar`);
+  }
+  assert.ok(css.includes(".dock-sep") && css.includes(".wolf-mini-skills-row"), "style.css styles .dock-sep and mobile .wolf-mini-skills-row");
+  assert.ok(/style\.css\?v=(2[6-9]|[3-9]\d)/.test(html), "index.html bumped style.css to v26+");
+  assert.ok(/js\/creature\.js\?v=(3[2-9]|[4-9]\d)/.test(html), "index.html bumped creature.js to v32+");
+  assert.ok(/bw2pixel-cache-v(5[3-9]|[6-9]\d)/.test(sw), "sw.js bumped to v53+");
+
+  // 2 & 3. Wolf AI smart auto-cast in Creature.update
+  const sb = loadBrowserScripts([
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { Creature, Enemy } = sb.BW2;
+  const mockIsland = {
+    centerX: 1440,
+    centerY: 864,
+    radiusX: 900,
+    radiusY: 540,
+    isOnLand: () => true,
+    getSafeLandPoint: (x, y) => ({ x, y }),
+  };
+
+  // 2. Lv.8+ Wolf in COMBAT with HP < 55% MaxHP & nearby enemy auto-casts Aegis Coat
+  const wolfAegis = new Creature(600, 600);
+  wolfAegis.growth = 80; // Lv.8+
+  wolfAegis.syncCombatStats(null);
+  wolfAegis.aiState = "COMBAT";
+  wolfAegis.hp = Math.floor(wolfAegis.maxHp * 0.45);
+  wolfAegis.aegisCoatCooldown = 0;
+  wolfAegis.aegisCoatTimer = 0;
+  wolfAegis._autoSkillCheckCd = 0;
+  const nearFoe = new Enemy({ kind: "raider", x: 720, y: 600, sprites: {} });
+  nearFoe.hasLanded = true;
+  wolfAegis.update(0.05, { island: mockIsland, enemies: [nearFoe], villagers: [], resources: [] });
+  assert.ok(wolfAegis.aegisCoatTimer > 0, "Lv.8+ Wolf in COMBAT with <55% HP auto-casts Aegis Coat (aegisCoatTimer > 0)");
+  assert.ok(wolfAegis.aegisCoatCooldown > 0, "Auto-cast Aegis Coat triggers normal cooldown");
+
+  // 3. Lv.5+ Wolf in COMBAT surrounded by 4 enemies within 155px auto-casts Quake Roar
+  const wolfQuake = new Creature(600, 600);
+  wolfQuake.growth = 50; // Lv.5+
+  wolfQuake.syncCombatStats(null);
+  wolfQuake.aiState = "COMBAT";
+  wolfQuake.hp = wolfQuake.maxHp;
+  wolfQuake.quakeRoarCooldown = 0;
+  wolfQuake._autoSkillCheckCd = 0;
+  const swarm = [
+    new Enemy({ kind: "raider", x: 740, y: 600, sprites: {} }), // 140px <= 155px
+    new Enemy({ kind: "raider", x: 460, y: 600, sprites: {} }), // 140px <= 155px
+    new Enemy({ kind: "raider", x: 600, y: 745, sprites: {} }), // 145px <= 155px
+    new Enemy({ kind: "raider", x: 600, y: 455, sprites: {} }), // 145px <= 155px
+  ];
+  swarm.forEach((e) => {
+    e.hasLanded = true;
+  });
+  wolfQuake.update(0.05, { island: mockIsland, enemies: swarm, villagers: [], resources: [] });
+  assert.ok(wolfQuake.quakeRoarCooldown > 0, "Lv.5+ Wolf surrounded by 4 enemies within 155px auto-casts Quake Roar");
+});
+
+test("70) Unified peace-event coordinator (1/wave + Wolf memory) & Wonder Relic 2/3 cap with swapWonderRelic", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { VillageManager, Building, Creature } = sb.BW2;
+
+  // 1. Wonder Relic swapWonderRelic("eternal_frost", "celestial_beacon") deducts cost, swaps in-place, keeps length === 2
+  const altar = { x: 1440, y: 864, hp: 600, maxHp: 600, syncMaxHp() {} };
+  const village = new VillageManager(altar, null);
+  village.buildings.push(new Building({ type: "wonder", x: 1520, y: 864, sprites: {}, built: true, level: 1 }));
+  village.wood = 2400;
+  village.stone = 2400;
+  village.grain = 2400;
+  assert.equal(village.unlockWonderRelic("eternal_frost", 15).ok, true);
+  assert.equal(village.unlockWonderRelic("ancient_forge", 25).ok, true);
+  assert.equal(village.wonderRelics.length, 2);
+
+  const swapCost = village.getSwapWonderRelicCost();
+  const wBefore = village.wood;
+  const sBefore = village.stone;
+  const gBefore = village.grain;
+  const swapRes = village.swapWonderRelic("eternal_frost", "celestial_beacon", null, null);
+  assert.equal(swapRes.ok, true, "swapWonderRelic succeeds with sufficient resources");
+  assert.equal(village.wonderRelics.length, 2, "Total wonderRelics stays capped at 2");
+  assert.deepEqual(Array.from(village.wonderRelics), ["celestial_beacon", "ancient_forge"], "Replaces oldId in-place with newId");
+  assert.equal(village.wood, wBefore - swapCost.wood, "Wood deducted by swapCost.wood");
+  assert.equal(village.stone, sBefore - swapCost.stone, "Stone deducted by swapCost.stone");
+  assert.equal(village.grain, gBefore - swapCost.grain, "Grain deducted by swapCost.grain");
+  assert.equal(village.swapWonderRelic("eternal_frost", "celestial_beacon").ok, false, "Cannot swap relic no longer equipped");
+
+  // 2. Shared peace-event coordinator extracted from js/main.js
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const canMatch = mainSrc.match(/canTriggerPeaceEvent\(\)\s*\{[\s\S]*?\n    \}/);
+  const markMatch = mainSrc.match(/markPeaceEventServed\(\)\s*\{[\s\S]*?\n    \}/);
+  assert.ok(canMatch && markMatch, "canTriggerPeaceEvent and markPeaceEventServed exist in js/main.js");
+  const canTriggerPeaceEvent = new Function(`return function ${canMatch[0]}`)();
+  const markPeaceEventServed = new Function(`return function ${markMatch[0]}`)();
+
+  const mockGame = {
+    peaceEventWaveToken: -1,
+    postWaveSafeTimer: 0,
+    activePetition: null,
+    activeMoralEvent: null,
+    creature: { aiState: "IDLE" },
+    waves: { waveNumber: 4 },
+    isCombatPopupBlocked: () => false,
+  };
+  assert.equal(canTriggerPeaceEvent.call(mockGame), true, "Peace event allowed when wave token not yet served");
+  markPeaceEventServed.call(mockGame);
+  assert.equal(mockGame.peaceEventWaveToken, 4, "markPeaceEventServed stores current waveNumber");
+  assert.equal(canTriggerPeaceEvent.call(mockGame), false, "Blocks second peace event during the same wave interval");
+
+  // Clearing wave resets peaceEventWaveToken = -1 -> allows next peace event once postWaveSafeTimer finishes
+  mockGame.waves.waveNumber = 5;
+  mockGame.peaceEventWaveToken = -1;
+  assert.equal(canTriggerPeaceEvent.call(mockGame), true, "Peace event re-enabled after wave clear reset");
+
+  // Blocked while Oracle WAITING_DECREE is active
+  mockGame.creature.aiState = "WAITING_DECREE";
+  assert.equal(canTriggerPeaceEvent.call(mockGame), false, "Blocked while creature is WAITING_DECREE");
+
+  // Creature.enterThinking respects _canTriggerOracle === false and calls _onOracleTriggered when allowed
+  const wolf = new Creature(600, 600);
+  wolf.oracleCooldown = 0;
+  wolf._canTriggerOracle = false;
+  wolf.enterThinking({ action: "EAT_GRAIN", targetPoint: { x: 650, y: 600 } });
+  assert.notEqual(wolf.aiState, "WAITING_DECREE", "enterThinking skips WAITING_DECREE when _canTriggerOracle === false");
+
+  let oracleMarked = 0;
+  wolf._canTriggerOracle = true;
+  wolf._onOracleTriggered = () => { oracleMarked++; };
+  wolf.enterThinking({ action: "EAT_GRAIN", targetPoint: { x: 650, y: 600 } });
+  assert.equal(wolf.aiState, "WAITING_DECREE", "enterThinking enters WAITING_DECREE when allowed");
+  assert.equal(oracleMarked, 1, "onOracleTriggered callback invoked once");
+
+  // Creature.recordWolfMemory logs to SoulSystem
+  const mems = wolf.recordWolfMemory("Thánh Chỉ thử nghiệm", "warm", 4);
+  assert.ok(Array.isArray(mems) && mems.length >= 1, "Creature.recordWolfMemory stores unified memory entry");
+
+  // Cache bump checks
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(/js\/village\.js\?v=(2[2-9]|[3-9]\d)/.test(html), "index.html bumped village.js to v22+");
+  assert.ok(/js\/creature\.js\?v=(3[3-9]|[4-9]\d)/.test(html), "index.html bumped creature.js to v33+");
+  assert.ok(/js\/ui_hud\.js\?v=(1\d|[2-9]\d)/.test(html), "index.html bumped ui_hud.js to v10+");
+  assert.ok(/js\/main\.js\?v=(5[4-9]|[6-9]\d)/.test(html), "index.html bumped main.js to v54+");
+  assert.ok(/bw2pixel-cache-v(5[4-9]|[6-9]\d)/.test(sw), "sw.js bumped to v54+");
+});
+
+
 
 
 

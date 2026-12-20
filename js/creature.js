@@ -1674,6 +1674,10 @@
       return [];
     }
 
+    recordWolfMemory(text, tone = "pragmatic", wave = 0) {
+      return this.rememberEvent(text, tone, wave);
+    }
+
     observeGodHand(category) {
       if (global.BW2 && global.BW2.SoulSystem && typeof global.BW2.SoulSystem.recordObservedAct === "function") {
         return global.BW2.SoulSystem.recordObservedAct(this, category);
@@ -3631,9 +3635,9 @@
       const isAutonomousFishSchool = Boolean(act === "FISH_AT_BEACH" && plan.targetPoint && plan.targetPoint.fishSchool);
       const isAutonomousWorld = Boolean(plan.isAutonomousWorld);
 
-      // Lần đầu tiên thực hiện hành vi này -> chỉ dừng Thỉnh Ý khi hết thời gian nghỉ (tránh hỏi liên tục!)
+      // Lần đầu tiên thực hiện hành vi này -> chỉ dừng Thỉnh Ý khi hết thời gian nghỉ & bộ điều phối hòa bình cho phép
       if (act && !this.habitDecrees[act] && !isAutonomousPersonalSpell && !isAutonomousFishSchool && !isAutonomousWorld) {
-        if ((this.oracleCooldown || 0) > 0) {
+        if ((this.oracleCooldown || 0) > 0 || this._canTriggerOracle === false) {
           this.aiState = "IDLE";
           this.decisionCooldown = 1.6;
           return;
@@ -3652,6 +3656,9 @@
         const ty = plan.targetEntity ? plan.targetEntity.y : plan.targetPoint ? plan.targetPoint.y : this.y;
         this.updateDirection(tx - this.x, ty - this.y);
         this.currentThought = this.pendingQuestion.questionText;
+        if (typeof this._onOracleTriggered === "function") {
+          this._onOracleTriggered();
+        }
         return;
       }
 
@@ -6202,9 +6209,11 @@
       this.openLearningWindow(action);
     }
 
-    update(dt, ctxObj) {
+    update(dt, ctxObj = {}) {
       const _aiStartX = this.x;
       const _aiStartY = this.y;
+      this._canTriggerOracle = ctxObj.canTriggerOracle;
+      this._onOracleTriggered = ctxObj.onOracleTriggered;
       const {
         island,
         resources,
@@ -6478,25 +6487,46 @@
         }
       }
 
-      // AI tự dùng kỹ năng khẩn cấp (Gầm Địa Chấn khi >=4 quái <=120px; Khiên Nguyên Tố khi HP < 55% trong giao tranh)
-      if (!this.isStunned() && !this.isHeld && ctxEnemies.length > 0) {
-        if (this.canCastQuakeRoar()) {
-          let crowd120 = 0;
-          for (const en of ctxEnemies) {
-            if (en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= 120) {
-              crowd120++;
-            }
-          }
-          if (crowd120 >= 4) {
-            this.castQuakeRoar(ctxObj);
-          }
-        }
-        if (this.canCastAegisCoat() && this.hp > 0 && this.hp < this.maxHp * 0.55) {
+      // AI Sói tự động thi triển thông minh: Khiên Nguyên Tố (HP < 55% khi giao tranh) & Gầm Địa Chấn (>=4 địch <=155px)
+      if ((this._autoSkillCheckCd || 0) > 0) {
+        this._autoSkillCheckCd = Math.max(0, this._autoSkillCheckCd - dt);
+      }
+      const krakenInCombat = Boolean(
+        ctxObj.kraken && ctxObj.kraken.alive && ctxObj.kraken.phase === "active"
+      );
+      const fightingBossOrKraken = Boolean(
+        krakenInCombat ||
+          (this.targetEntity && this.targetEntity.alive && (this.targetEntity.isRivalBeast || this.targetEntity.isDuelBoss)) ||
+          ctxEnemies.some((en) => en && en.alive && !en.isHeld && (en.isRivalBeast || en.isDuelBoss))
+      );
+      const inWolfCombat = Boolean(this.aiState === "COMBAT" || this.waveCombatLock || fightingBossOrKraken);
+      if (inWolfCombat && !this.isHeld && !this.isStunned() && (this._autoSkillCheckCd || 0) <= 0) {
+        this._autoSkillCheckCd = 0.35;
+        if (
+          this.canCastAegisCoat() &&
+          (this.aegisCoatTimer || 0) <= 0 &&
+          this.maxHp > 0 &&
+          this.hp > 0 &&
+          this.hp / this.maxHp < 0.55
+        ) {
           const threatNear = ctxEnemies.some(
             (en) => en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= 220
           );
-          if (threatNear || this.aiState === "COMBAT") {
+          if (threatNear || fightingBossOrKraken) {
             this.castAegisCoat(ctxObj);
+            this._autoSkillCheckCd = 0.6;
+          }
+        }
+        if (this.canCastQuakeRoar()) {
+          let nearbyCount = 0;
+          for (const en of ctxEnemies) {
+            if (en && en.alive && !en.isHeld && Math.hypot(en.x - this.x, en.y - this.y) <= 155) {
+              nearbyCount++;
+            }
+          }
+          if (nearbyCount >= 4) {
+            this.castQuakeRoar(ctxObj);
+            this._autoSkillCheckCd = 0.6;
           }
         }
       }
@@ -6786,11 +6816,16 @@
               : "Quái vật tấn công làng! Xông lên bảo vệ người dân!";
         }
       } else if (this._pausedQuestion && !this.pendingQuestion && !this.isStunned()) {
-        // Khôi phục lại câu hỏi Thỉnh Ý đã tạm ẩn trong lúc đánh quái
-        this.pendingQuestion = this._pausedQuestion;
-        this._pausedQuestion = null;
-        this.aiState = "WAITING_DECREE";
-        this.currentThought = this.pendingQuestion.questionText || this.currentThought;
+        if (ctxObj.canTriggerOracle !== false) {
+          // Khôi phục lại câu hỏi Thỉnh Ý đã tạm ẩn trong lúc đánh quái
+          this.pendingQuestion = this._pausedQuestion;
+          this._pausedQuestion = null;
+          this.aiState = "WAITING_DECREE";
+          this.currentThought = this.pendingQuestion.questionText || this.currentThought;
+          if (typeof ctxObj.onOracleTriggered === "function") {
+            ctxObj.onOracleTriggered();
+          }
+        }
       }
 
       // TRẠNG THÁI NGỦ (SLEEPING -> chỉ hoạt động khi KHÔNG trong đợt chiến đấu)

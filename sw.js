@@ -1,5 +1,5 @@
 /* Đảo Thần Thoại (bw2pixel) — PWA Service Worker */
-const CACHE_NAME = "bw2pixel-cache-v52";
+const CACHE_NAME = "bw2pixel-cache-v54";
 const CORE_SHELL = ["./index.html", "./style.css", "./manifest.json"];
 
 self.addEventListener("install", (event) => {

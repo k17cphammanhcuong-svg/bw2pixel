@@ -1915,13 +1915,22 @@
               ? this.village.getNextWonderRelicCost()
               : null;
           const relicList = Object.values(global.BW2.WONDER_RELICS);
-          const unlockWaves = [15, 20, 25];
-          const nextReqWave = unlockWaves[Math.min(unlockWaves.length - 1, unlocked.length)] || 25;
+          const nextReqWave = unlocked.length === 0 ? 15 : 25;
           const canAfford = Boolean(
             nextCost &&
               this.village.wood >= nextCost.wood &&
               this.village.stone >= nextCost.stone &&
               this.village.grain >= nextCost.grain
+          );
+          const swapCost =
+            typeof this.village.getSwapWonderRelicCost === "function"
+              ? this.village.getSwapWonderRelicCost()
+              : null;
+          const canAffordSwap = Boolean(
+            swapCost &&
+              this.village.wood >= swapCost.wood &&
+              this.village.stone >= swapCost.stone &&
+              this.village.grain >= swapCost.grain
           );
           const rowsHtml = relicList
             .map((relic) => {
@@ -1931,6 +1940,8 @@
                 actionHtml = `<span class="bu-relic-tag is-owned">✓ Đã khắc</span>`;
               } else if (unlocked.length < slots && nextCost) {
                 actionHtml = `<button class="mythic-btn btn-gold bu-relic-btn ${canAfford ? "" : "is-dim"}" type="button" data-wonder-relic="${relic.id}" title="${relic.desc}">Khắc (${nextCost.wood}G·${nextCost.stone}Đ·${nextCost.grain}L)</button>`;
+              } else if (unlocked.length >= 2 && swapCost) {
+                actionHtml = `<button class="mythic-btn btn-cyan bu-relic-btn ${canAffordSwap ? "" : "is-dim"}" type="button" data-wonder-swap="${relic.id}" title="Đổi Thánh Tích ô 2 sang ${relic.name || relic.id}">🔄 Đổi vào ô 2 (${swapCost.wood}G·${swapCost.stone}Đ·${swapCost.grain}L)</button>`;
               } else {
                 actionHtml = `<span class="bu-relic-tag is-locked">🔒 Mở ở Đợt ${nextReqWave}</span>`;
               }
@@ -1944,12 +1955,34 @@
             })
             .join("");
           this.buWonderRelics.innerHTML =
-            `<div class="bu-relic-header"><span>✦ THÁNH TÍCH KỲ QUAN</span><small>${unlocked.length}/${slots} ô (Đợt ${waveNum})</small></div>` +
+            `<div class="bu-relic-header"><span>✦ Thánh Tích Kỳ Quan (${unlocked.length}/${slots} ô · Chọn tối đa 2/3)</span><small>Đợt ${waveNum}</small></div>` +
             rowsHtml;
           this.buWonderRelics.classList.remove("hidden");
           if (!this._buWonderRelicsBound) {
             this._buWonderRelicsBound = true;
             this.buWonderRelics.addEventListener("click", (ev) => {
+              const swapBtn = ev.target && ev.target.closest ? ev.target.closest("[data-wonder-swap]") : null;
+              if (swapBtn) {
+                const newRelicId = swapBtn.getAttribute("data-wonder-swap");
+                const curList = this.village && Array.isArray(this.village.wonderRelics) ? this.village.wonderRelics : [];
+                if (!newRelicId || curList.length < 2 || typeof this.village.swapWonderRelic !== "function") return;
+                const oldRelicId = curList[curList.length - 1];
+                const swapRes = this.village.swapWonderRelic(oldRelicId, newRelicId, this.particles, this.sfx);
+                if (swapRes && swapRes.ok) {
+                  if (this.creature && this.creature.equipment && typeof this.creature.equipment.setSalvageBonusMult === "function") {
+                    this.creature.equipment.setSalvageBonusMult(this.village.hasWonderRelic("ancient_forge") ? 1.2 : 1.0);
+                  }
+                  if (typeof this.saveProgress === "function") this.saveProgress();
+                  if (this.selectedBuilding) this.openBuildingUpgradePopup(this.selectedBuilding);
+                  if (typeof this.syncHUD === "function") this.syncHUD();
+                } else {
+                  if (this.sfx && typeof this.sfx.error === "function") this.sfx.error();
+                  if (this.particles && this.selectedBuilding && swapRes && swapRes.reason) {
+                    this.particles.spawnText(this.selectedBuilding.x, this.selectedBuilding.y - (this.selectedBuilding.h || 72) - 18, swapRes.reason, "#ff8a75", 17);
+                  }
+                }
+                return;
+              }
               const btn = ev.target && ev.target.closest ? ev.target.closest("[data-wonder-relic]") : null;
               if (!btn) return;
               const relicId = btn.getAttribute("data-wonder-relic");

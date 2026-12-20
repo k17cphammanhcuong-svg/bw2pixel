@@ -1019,6 +1019,7 @@
       this.trialIndex = 0;
       this.trials = this.createInitialTrials();
       this.postWaveSafeTimer = 0;
+      this.peaceEventWaveToken = -1;
       this.endlessBounty = null;
       this.bountiesCompleted = 0;
       this._firstArtifactGuaranteed = false;

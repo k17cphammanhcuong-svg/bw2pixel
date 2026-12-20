@@ -4591,6 +4591,7 @@
       this.activePetition = null;
       this.petitionCooldown = 28;
       this.postWaveSafeTimer = 0; // Khoảng nghỉ 20s an toàn sau khi thắng đợt quái
+      this.peaceEventWaveToken = -1; // Số đợt đã phục vụ 1 sự kiện hòa bình (Oracle / Petition / Moral)
       this.pendingConsequences = []; // Hàng đợi Hậu Quả Trễ (Delayed Echoes) trổ ra sau 1-2 đợt
       this.lastMoralEventId = null;
       this.ambientChatter = []; // Bong bóng thoại cảm xúc dân làng & Sói Thần trên đảo
@@ -8021,8 +8022,9 @@
         if (this.creature) {
           this.creature.pushLog(`📜 Đáp ứng thỉnh cầu của ${pet.villagerName} (+1.5% Lớn, +10💎)!`);
           if (typeof this.creature.observeGodHand === "function") this.creature.observeGodHand("nurture");
-          if (typeof this.creature.rememberEvent === "function") {
-            this.creature.rememberEvent(`Thấy Ngài giúp ${pet.villagerName} vượt khó`, "warm", this.waves ? this.waves.wavesCleared : 0);
+          const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
+          if (typeof memFn === "function") {
+            memFn.call(this.creature, `Thấy Ngài giúp ${pet.villagerName} vượt khó`, "warm", this.waves ? this.waves.wavesCleared : 0);
           }
         }
         if (this.village && typeof this.village.shiftPulse === "function") {
@@ -8048,8 +8050,9 @@
         if (this.creature) {
           this.creature.pushLog(`🔥 Cưỡng thu thỉnh cầu của ${pet.villagerName} (+${diam}💎) — dân làng thì thầm lo sợ.`);
           if (typeof this.creature.observeGodHand === "function") this.creature.observeGodHand("wrath");
-          if (typeof this.creature.rememberEvent === "function") {
-            this.creature.rememberEvent(`Thấy Ngài cưỡng thu thẳng tay với ${pet.villagerName}`, "fierce", this.waves ? this.waves.wavesCleared : 0);
+          const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
+          if (typeof memFn === "function") {
+            memFn.call(this.creature, `Thấy Ngài cưỡng thu thẳng tay với ${pet.villagerName}`, "fierce", this.waves ? this.waves.wavesCleared : 0);
           }
         }
         if (this.village && typeof this.village.shiftPulse === "function") {
@@ -8078,6 +8081,21 @@
       if (this.kraken && (this.kraken.active || this.kraken.alive)) return true;
       if (this.rivalDuel && (this.rivalDuel.state === "active" || this.rivalDuel.state === "challenge")) return true;
       return false;
+    }
+
+    /** Bộ điều phối nhịp sự kiện hòa bình chung (tối đa 1 sự kiện tương tác / khoảng nghỉ giữa 2 đợt quái) */
+    canTriggerPeaceEvent() {
+      if (this.isCombatPopupBlocked()) return false;
+      if ((this.postWaveSafeTimer || 0) > 0) return false;
+      if (this.activePetition || this.activeMoralEvent) return false;
+      if (this.creature && this.creature.aiState === "WAITING_DECREE") return false;
+      const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
+      if (this.peaceEventWaveToken === curWave) return false;
+      return true;
+    }
+
+    markPeaceEventServed() {
+      this.peaceEventWaveToken = this.waves ? this.waves.waveNumber || 0 : 0;
     }
 
     updateVillagerPetitions(dt) {
@@ -8145,8 +8163,13 @@
         if (this.activeMoralEvent || this.isCombatPopupBlocked() || this.postWaveSafeTimer > 0) return;
         this.petitionCooldown -= dt;
         if (this.petitionCooldown <= 0) {
+          if (!this.canTriggerPeaceEvent()) return;
           this.spawnVillagerPetition();
-          if (!this.activePetition) this.petitionCooldown = 25;
+          if (this.activePetition) {
+            this.markPeaceEventServed();
+          } else {
+            this.petitionCooldown = 25;
+          }
         }
       }
     }
@@ -12706,6 +12729,7 @@
 
     /** Tình Huống Lưỡng Nan Vùng Xám (3 lựa chọn trung tính, ẩn nhãn Thiện/Ác, gieo Hậu Quả Trễ) */
     triggerMoralEvent(forceId = null) {
+      if (!forceId && !this.canTriggerPeaceEvent()) return false;
       const ss = global.BW2 && global.BW2.SoulSystem;
       const ev =
         ss && typeof ss.pickGreyDilemma === "function"
@@ -12715,6 +12739,7 @@
 
       this.lastMoralEventId = ev.id;
       this.activeMoralEvent = { ...ev, timer: 24.0 };
+      this.markPeaceEventServed();
       if (this.moralEventModal) {
         if (this.moralEventTitle) this.moralEventTitle.textContent = ev.title;
         if (this.moralEventDesc) this.moralEventDesc.textContent = ev.desc;
@@ -13807,6 +13832,7 @@
     /** Xử lý câu trả lời Thỉnh Ý Thần Linh (1 lần duy nhất cho mỗi hành động) */
     handleOracleChoice(choice) {
       try {
+        const pendingQ = this.creature ? this.creature.pendingQuestion : null;
         const ok = this.creature.answerDecree(choice, {
           particles: this.particles,
           sfx: this.sfx,
@@ -13817,6 +13843,19 @@
         if (!ok) {
           if (this.oracleModal) this.oracleModal.classList.add("hidden");
           return false;
+        }
+        const curWave = this.waves ? this.waves.wavesCleared || 0 : 0;
+        const memFn = this.creature && (this.creature.recordWolfMemory || this.creature.rememberEvent);
+        if (typeof memFn === "function") {
+          const actLabel = pendingQ && pendingQ.questionText ? pendingQ.questionText.replace(/\s+/g, " ").slice(0, 44) : "lời thỉnh ý";
+          const tone = choice === "allow" ? "warm" : choice === "forbid" ? "fierce" : "pragmatic";
+          const summary =
+            choice === "allow"
+              ? `Thánh Chỉ cho phép: ${actLabel}`
+              : choice === "forbid"
+                ? `Thánh Chỉ nghiêm cấm: ${actLabel}`
+                : `Ngài để Sói tự quyết: ${actLabel}`;
+          memFn.call(this.creature, summary, tone, curWave);
         }
         this.creature.addUltCharge(12);
         this.recordTrialProgress("decree_1", 1);
@@ -14414,6 +14453,7 @@
               this._lastBlessingSig = "";
               // Pacing Director: mở khoảng nghỉ an toàn 20 giây sau mỗi đợt quái để hậu chiến, dư âm & đời sống làng!
               this.postWaveSafeTimer = 20.0;
+              this.peaceEventWaveToken = -1;
               if (this.village && typeof this.village.shiftPulse === "function") {
                 this.village.shiftPulse(+3, -2, this.creature ? this.creature.getAlignmentDoctrine() : null);
               }
@@ -14702,6 +14742,8 @@
           seasonId: this.getCurrentSeason().id,
           waveState: this.waves.state,
           waveNumber: this.waves.waveNumber,
+          canTriggerOracle: this.canTriggerPeaceEvent(),
+          onOracleTriggered: () => this.markPeaceEventServed(),
           fishSchool: this.fishSchool,
           kraken: this.kraken,
           triggerShake: (m, d) => this.triggerShake(m, d),

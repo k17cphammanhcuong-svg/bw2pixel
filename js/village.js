@@ -1754,18 +1754,16 @@
     getUnlockedWonderRelicSlots(waveNumber = 0) {
       const w = Math.max(0, Math.floor(Number(waveNumber) || 0));
       if (w < 15 || this.getBuiltCount("wonder") <= 0) return 0;
-      if (w >= 25) return 3;
-      if (w >= 20) return 2;
+      if (w >= 25) return 2;
       return 1;
     }
 
     getNextWonderRelicCost() {
       const count = Array.isArray(this.wonderRelics) ? this.wonderRelics.length : 0;
-      if (count >= 3) return null;
+      if (count >= 2) return null;
       const table = [
         { wood: 600, stone: 450, grain: 800 },
         { wood: 1100, stone: 850, grain: 1400 },
-        { wood: 1800, stone: 1400, grain: 2200 },
       ];
       const raw = table[count];
       const maxAllowed = Math.floor(this.getResourceCap() * 0.92);
@@ -1773,6 +1771,15 @@
         wood: Math.min(maxAllowed, raw.wood),
         stone: Math.min(maxAllowed, raw.stone),
         grain: Math.min(maxAllowed, raw.grain),
+      };
+    }
+
+    getSwapWonderRelicCost() {
+      const cap = Math.floor(this.getResourceCap() * 0.92);
+      return {
+        wood: Math.min(cap, 350),
+        stone: Math.min(cap, 250),
+        grain: Math.min(cap, 450),
       };
     }
 
@@ -1785,11 +1792,14 @@
       }
       const slots = this.getUnlockedWonderRelicSlots(waveNumber);
       if (this.wonderRelics.length >= slots) {
-        const nextWave = this.wonderRelics.length === 0 ? 15 : this.wonderRelics.length === 1 ? 20 : 25;
+        if (this.wonderRelics.length >= 2) {
+          return { ok: false, reason: "Đã khắc tối đa 2/3 Thánh Tích! Hãy dùng nút Đổi Thánh Tích để thay đổi build." };
+        }
+        const nextWave = this.wonderRelics.length === 0 ? 15 : 25;
         return { ok: false, reason: `Cần Kỳ Quan và đạt Đợt ${nextWave} để mở thêm slot Thánh Tích!` };
       }
       const cost = this.getNextWonderRelicCost();
-      if (!cost) return { ok: false, reason: "Đã khắc đủ 3/3 Thánh Tích Kỳ Quan!" };
+      if (!cost) return { ok: false, reason: "Đã khắc tối đa 2/3 Thánh Tích Kỳ Quan!" };
       if (this.wood < cost.wood || this.stone < cost.stone || this.grain < cost.grain) {
         return {
           ok: false,
@@ -1810,6 +1820,38 @@
         particles.spawnText(wonder.x, wonder.y - (wonder.h || 78) - 22, `✨ KHẮC THÁNH TÍCH: ${def.name}!`, "#ffe880", 23);
       }
       return { ok: true, relicId, total: this.wonderRelics.length, cost };
+    }
+
+    swapWonderRelic(oldId, newId, particles = null, sfx = null) {
+      const def = WONDER_RELICS[newId];
+      if (!def) return { ok: false, reason: "Thánh Tích mới không hợp lệ." };
+      if (!Array.isArray(this.wonderRelics)) this.wonderRelics = [];
+      const idx = this.wonderRelics.indexOf(oldId);
+      if (idx === -1) return { ok: false, reason: "Không tìm thấy Thánh Tích cần thay thế." };
+      if (this.wonderRelics.includes(newId)) {
+        return { ok: false, reason: "Thánh Tích này đã được kích hoạt!" };
+      }
+      const cost = this.getSwapWonderRelicCost();
+      if (this.wood < cost.wood || this.stone < cost.stone || this.grain < cost.grain) {
+        return {
+          ok: false,
+          reason: `Thiếu tài nguyên để đổi (${Math.floor(this.wood)}/${cost.wood}G · ${Math.floor(this.stone)}/${cost.stone}Đ · ${Math.floor(this.grain)}/${cost.grain}L)`,
+        };
+      }
+      this.wood -= cost.wood;
+      this.stone -= cost.stone;
+      this.grain -= cost.grain;
+      this.wonderRelics[idx] = newId;
+      const wonder = this.buildings.find((b) => b && b.alive && b.built && b.type === "wonder") || this.altar;
+      if (sfx) {
+        if (typeof sfx.victory === "function") sfx.victory();
+        else if (typeof sfx.buildComplete === "function") sfx.buildComplete();
+      }
+      if (particles && wonder) {
+        particles.spawnRing(wonder.x, wonder.y - 16, 135, "#7cf5ff");
+        particles.spawnText(wonder.x, wonder.y - (wonder.h || 78) - 22, `🔄 ĐỔI THÁNH TÍCH: ${def.name}!`, "#7cf5ff", 23);
+      }
+      return { ok: true, oldId, newId, cost };
     }
 
     clampResources() {

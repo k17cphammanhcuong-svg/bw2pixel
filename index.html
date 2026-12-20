@@ -26,7 +26,7 @@
   />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c2b3f'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%231b6b84'/%3E%3Cpath d='M9 19c1-5 5-8 7-11 2 3 6 6 7 11-3 3-11 3-14 0z' fill='%2378d97c'/%3E%3Cpath d='M13 13l3-4 3 4-1.5 2h-3z' fill='%23f5e6c4'/%3E%3Ccircle cx='14.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3Ccircle cx='17.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=25" />
+  <link rel="stylesheet" href="style.css?v=26" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -942,10 +942,10 @@
             <button class="dock-tab-btn is-active" type="button" role="tab" aria-selected="true" data-dock-tab="build" data-hotkey="B" title="Mở nhóm lệnh Xây Dựng công trình [Phím B]">
               <span class="lbl-full">Xây Dựng</span><span class="lbl-short">Xây</span>
             </button>
-            <button class="dock-tab-btn" type="button" role="tab" aria-selected="false" data-dock-tab="spell" data-hotkey="E" title="Mở nhóm lệnh Phép Thuật Thần linh [Phím E]">
+            <button class="dock-tab-btn" type="button" role="tab" aria-selected="false" data-dock-tab="spell" data-hotkey="E" title="Mở nhóm lệnh Phép Thuật &amp; Đại Lễ Kì Tích [Phím E]">
               <span class="lbl-full">Phép Thuật</span><span class="lbl-short">Phép</span>
             </button>
-            <button class="dock-tab-btn" type="button" role="tab" aria-selected="false" data-dock-tab="altar" data-hotkey="F" title="Mở nhóm lệnh Đền Thờ &amp; Đại Lễ Kì Tích [Phím F]">
+            <button class="dock-tab-btn" type="button" role="tab" aria-selected="false" data-dock-tab="altar" data-hotkey="F" title="Mở nhóm lệnh Kinh Tế, Lễ Hội &amp; Rèn Quân Đền Thờ [Phím F]">
               <span class="lbl-full">Đền Thờ</span><span class="lbl-short">Đền</span>
             </button>
           </div>
@@ -993,6 +993,16 @@
               <button id="btnSpellMeteor" class="mythic-btn btn-meteor" type="button" data-hotkey="4" title="Thiên Thạch (35M · Hồi 10s): 160 ST diện rộng &amp; Ngắt Chiêu Boss [Phím 4]">
                 <kbd class="keycap">4</kbd> ☄ Thiên Thạch <small>35M</small>
               </button>
+              <span class="dock-sep" aria-hidden="true"></span>
+              <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 15 Dân · 75M): Giáng 7 tia sét thần phạt toàn đảo lên Hải Quái &amp; Thần Thú Địch!">
+                ⚡ Bão Sét <small id="miracleStormMeta">🔒15D</small>
+              </button>
+              <button id="btnMiracleGoldRain" class="mythic-btn btn-miracle-gold is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 25 Dân · 95M): Mưa Vàng toàn đảo hồi đầy HP công trình, dân &amp; Sói, xóa Mùa Hạn, +15💎!">
+                🌧 Mưa Vàng <small id="miracleGoldMeta">🔒25D</small>
+              </button>
+              <button id="btnMiracleTitan" class="mythic-btn btn-miracle-titan is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 35 Dân · 115M): Hóa Khổng Lồ Sói Thần 18 giây (1.42x lớn, +80% ATK, +50% tốc đánh, miễn kiệt sức)!">
+                🐺 Khổng Lồ <small id="miracleTitanMeta">🔒35D</small>
+              </button>
             </div>
 
             <!-- Tab 3: Đền Thờ -->
@@ -1015,15 +1025,6 @@
               </button>
               <button id="btnMilitaryTech" class="mythic-btn btn-defense is-dim" type="button" title="Rèn Quân Đảo: Tiêu thụ Gỗ · Đá · Lúa để tăng vĩnh viễn +15% HP &amp; Sát thương cho toàn bộ Dân Quân &amp; Tháp Canh mỗi cấp!">
                 ⚔ Rèn Quân <small id="militaryTechMeta">Lv.0 · 250G·250Đ·400L</small>
-              </button>
-              <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 15 Dân · 75M): Giáng 7 tia sét thần phạt toàn đảo lên Hải Quái &amp; Thần Thú Địch!">
-                ⚡ Bão Sét <small id="miracleStormMeta">🔒15D</small>
-              </button>
-              <button id="btnMiracleGoldRain" class="mythic-btn btn-miracle-gold is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 25 Dân · 95M): Mưa Vàng toàn đảo hồi đầy HP công trình, dân &amp; Sói, xóa Mùa Hạn, +15💎!">
-                🌧 Mưa Vàng <small id="miracleGoldMeta">🔒25D</small>
-              </button>
-              <button id="btnMiracleTitan" class="mythic-btn btn-miracle-titan is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 35 Dân · 115M): Hóa Khổng Lồ Sói Thần 18 giây (1.42x lớn, +80% ATK, +50% tốc đánh, miễn kiệt sức)!">
-                🐺 Khổng Lồ <small id="miracleTitanMeta">🔒35D</small>
               </button>
               <button id="btnMakeHungry" class="mythic-btn btn-accent debug-only hidden" type="button" title="Chỉ hiện khi bật Debug: tăng độ đói để test AI">
                 Sói Đói (Debug)
@@ -1251,17 +1252,17 @@
   </script>
   <script src="js/assets.js?v=13"></script>
   <script src="js/soul_system.js?v=1"></script>
-  <script src="js/village.js?v=21"></script>
+  <script src="js/village.js?v=22"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=17"></script>
   <script src="js/equipment.js?v=20261216c"></script>
   <script src="js/combat.js?v=32"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=31"></script>
-  <script src="js/save_system.js?v=5"></script>
-  <script src="js/ui_hud.js?v=9"></script>
+  <script src="js/creature.js?v=33"></script>
+  <script src="js/save_system.js?v=6"></script>
+  <script src="js/ui_hud.js?v=10"></script>
   <script src="js/tutorial.js?v=1"></script>
-  <script src="js/main.js?v=53"></script>
+  <script src="js/main.js?v=54"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

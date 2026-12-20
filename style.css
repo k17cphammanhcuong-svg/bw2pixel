@@ -6982,6 +6982,22 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   }
 }
 
+.dock-sep {
+  width: 1px;
+  height: 24px;
+  background: rgba(255, 224, 130, 0.28);
+  align-self: center;
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+@media (pointer: coarse) and (max-height: 460px) {
+  .wolf-mini-skills-row {
+    display: none !important;
+  }
+}
+
+
 
 
 
