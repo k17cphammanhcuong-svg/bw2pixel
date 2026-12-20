@@ -662,19 +662,23 @@
         this.weatherChip.title = meta.tip;
       }
 
-      // 1b. Nhãn Chu kỳ 4 Mùa (#seasonBadge)
+      // 1b. Nhãn Chu kỳ 4 Mùa + Điềm Báo Thiên Thời (#seasonBadge)
       if (this.seasonBadge) {
         const season = this.getCurrentSeason();
+        const omen = typeof this.getActiveOmen === "function" ? this.getActiveOmen() : null;
         const remSec = Math.ceil(Math.max(0, Number.isFinite(this.seasonTimer) ? this.seasonTimer : SEASON_DURATION));
-        const label = `${season.icon} ${season.shortName}`;
+        const label = omen ? `${season.icon} ${season.shortName} · ${omen.icon}` : `${season.icon} ${season.shortName}`;
         if (this.seasonBadge.textContent !== label) this.seasonBadge.textContent = label;
         this.seasonBadge.classList.toggle("is-spring", season.id === "spring");
         this.seasonBadge.classList.toggle("is-summer", season.id === "summer");
         this.seasonBadge.classList.toggle("is-autumn", season.id === "autumn");
         this.seasonBadge.classList.toggle("is-winter", season.id === "winter");
-        this.seasonBadge.title = `${season.tip} · Còn ${remSec}s`;
-        if (this.tagSeason && this.tagSeason.textContent !== season.icon) {
-          this.tagSeason.textContent = season.icon;
+        this.seasonBadge.title = omen
+          ? `${season.tip} · Còn ${remSec}s | Thiên Thời: ${omen.icon} ${omen.name} — ${omen.shortDesc}`
+          : `${season.tip} · Còn ${remSec}s`;
+        const tagIcon = omen ? `${season.icon}${omen.icon}` : season.icon;
+        if (this.tagSeason && this.tagSeason.textContent !== tagIcon) {
+          this.tagSeason.textContent = tagIcon;
         }
       }
 
@@ -1182,13 +1186,23 @@
       }
       if (this.mindQuirkBadge && typeof c.getLivingQuirk === "function") {
         const q = c.getLivingQuirk();
-        this.mindQuirkBadge.textContent = `${q.icon} Bản sắc: ${q.name} — ${q.desc}`;
+        const ss = global.BW2 && global.BW2.SoulSystem;
+        const muts = Array.isArray(c.wildMutations) ? c.wildMutations : [];
+        const mutNames = muts
+          .map((id) => (ss && ss.WOLF_WILD_MUTATIONS && ss.WOLF_WILD_MUTATIONS[id] ? `${ss.WOLF_WILD_MUTATIONS[id].icon} ${ss.WOLF_WILD_MUTATIONS[id].name}` : id))
+          .filter(Boolean);
+        const mutSuffix = mutNames.length > 0 ? ` · Thiên Ý: ${mutNames.join(", ")}` : "";
+        this.mindQuirkBadge.textContent = `${q.icon} Bản sắc: ${q.name} — ${q.desc}${mutSuffix}`;
       }
       if (this.mindPulseBadge && this.village && typeof this.village.getPulseState === "function") {
         const ps = this.village.getPulseState();
         const echoCount = Array.isArray(this.pendingConsequences) ? this.pendingConsequences.length : 0;
         const echoStr = echoCount > 0 ? " · Có dư âm đang âm ỉ" : "";
-        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label}${echoStr}`;
+        const ssPulse = global.BW2 && global.BW2.SoulSystem;
+        const endMeta =
+          this.islandEndingId && ssPulse && ssPulse.ISLAND_ENDINGS ? ssPulse.ISLAND_ENDINGS[this.islandEndingId] : null;
+        const endStr = endMeta ? ` · ${endMeta.icon} ${endMeta.title}` : "";
+        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label}${echoStr}${endStr}`;
         this.mindPulseBadge.style.color = ps.color;
       }
       if (this.mindMemoryList) {
@@ -1269,7 +1283,7 @@
         const dec = c.habitDecrees ? c.habitDecrees[key] : null;
         const habitLabel = describeHabitWeight(wVal, dec === "forbid");
         els.val.textContent = habitLabel;
-        els.val.title = `Thói quen: ${habitLabel} · Nhấp để đổi Thánh Chỉ`;
+        els.val.title = dec ? `🔒 Thánh Chỉ đã khắc (${habitLabel})` : `Thói quen: ${habitLabel} (chờ Sói thỉnh ý)`;
         if (els.val.parentElement && els.val.parentElement.style) {
           els.val.parentElement.style.gridTemplateColumns = "74px 1fr auto";
         }
@@ -1278,7 +1292,7 @@
         els.val.classList.toggle("is-free", dec === "free");
       }
 
-      // Đồng bộ danh sách 20 Tương Tác Đảo trong Bảng Tâm Trí (nhấp để đổi nhanh ✅ / ❌ / ⚖)
+      // Đồng bộ danh sách 20 Tương Tác Đảo trong Bảng Tâm Trí (Thánh Chỉ khóa cứng theo Thiên Ý)
       const islandKeys = (global.BW2 && global.BW2.ISLAND_INTERACTION_KEYS) || [];
       const islandMeta = (global.BW2 && global.BW2.ISLAND_INTERACTIONS) || {};
       if (this.islandDecreeList && islandKeys.length > 0) {
@@ -1290,10 +1304,17 @@
             e.stopPropagation();
             this.sfx.ensureContext();
             const act = btn.dataset.islandDecree;
-            this.creature.cycleHabitDecree(act);
-            this.sfx.pickup();
-            this.saveProgress();
-            this.syncHUD();
+            const res = this.creature.cycleHabitDecree(act);
+            if (res && res.locked) {
+              this.sfx.error();
+              if (this.particles && this.creature) {
+                this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 16, "🔒 Thánh Chỉ đã khắc vào Thiên Ý!", "#ffe27a", 18);
+              }
+            } else {
+              this.sfx.pickup();
+              this.saveProgress();
+              this.syncHUD();
+            }
           });
         }
         const sig = islandKeys.map((k) => `${k}:${c.habitDecrees[k] || "?"}`).join("|");
@@ -1308,7 +1329,8 @@
               const label = ACTION_LABELS[k] || k;
               const badge = dec === "allow" ? "✅" : dec === "forbid" ? "❌" : dec === "free" ? "⚖" : "?";
               const cls = dec === "allow" ? "is-allow" : dec === "forbid" ? "is-forbid" : dec === "free" ? "is-free" : "";
-              return `<div class="island-decree-row"><span>${icon} ${label}</span><button class="mw-decree-btn ${cls}" type="button" data-island-decree="${k}" title="Nhấp để đổi Thánh Chỉ">${badge}</button></div>`;
+              const tip = dec ? "🔒 Thánh Chỉ đã khắc theo Thiên Ý" : "Chờ Sói tự Thỉnh Ý hành động này";
+              return `<div class="island-decree-row"><span>${icon} ${label}</span><button class="mw-decree-btn ${cls}" type="button" data-island-decree="${k}" title="${tip}">${badge}</button></div>`;
             })
             .join("");
         }
@@ -2074,6 +2096,28 @@
           recMilestoneBadgesEl.textContent = `${conquered.join(" · ")}${waveSuffix}`;
         }
       }
+
+      // Đợt 3: Bộ sưu tập 6 Kết Cục Thiên Ý đã mở khóa
+      const ssRec = window.BW2 && window.BW2.SoulSystem;
+      const endingDefs = (ssRec && ssRec.ISLAND_ENDINGS) || {};
+      const endingKeys = Object.keys(endingDefs);
+      const unlockedEndingsSet = new Set(Array.isArray(this.records.unlockedEndings) ? this.records.unlockedEndings : []);
+      const recEndingCountEl = this.recEndingCount || document.getElementById("recEndingCount");
+      const recEndingsGridEl = this.recEndingsGrid || document.getElementById("recEndingsGrid");
+      if (recEndingCountEl) recEndingCountEl.textContent = `${unlockedEndingsSet.size}/${endingKeys.length || 6}`;
+      if (recEndingsGridEl && endingKeys.length > 0) {
+        recEndingsGridEl.innerHTML = endingKeys
+          .map((eid) => {
+            const em = endingDefs[eid];
+            const unlocked = unlockedEndingsSet.has(eid);
+            return `<div class="record-arch-badge ${unlocked ? "is-unlocked" : "is-locked"}" style="--arch-color:${em.color || "#ffe27a"}" title="${em.endlessBuffText || em.title}">
+              <span class="record-arch-ico" aria-hidden="true">${em.icon}</span>
+              <span class="record-arch-name">${em.title}</span>
+              <span class="record-arch-state">${unlocked ? "✦ Đã mở" : "🔒 Chưa"}</span>
+            </div>`;
+          })
+          .join("");
+      }
       this.recordsModal.classList.remove("hidden");
     },
 
@@ -2081,7 +2125,7 @@
       if (this.recordsModal) this.recordsModal.classList.add("hidden");
     },
 
-    /** Gói 2: Bảng Vinh Danh Thần Thú khi vượt qua Đợt 10 -> Mở Chế độ Vô Tận */
+    /** Gói 2 + Đợt 3: Bảng Vinh Danh Thần Thú & Kết Cục Đảo Độc Bản khi vượt qua Đợt 10 -> Mở Chế độ Vô Tận */
     showVictoryModal() {
       if (this.victoryShown || !this.victoryModal) return;
       this.victoryShown = true;
@@ -2090,17 +2134,62 @@
       const lvl = this.creature.getStageInfo().level;
       const score = pop * 15 + imp + lvl * 35;
       const rank = score >= 520 ? "HẠNG S" : score >= 360 ? "HẠNG A" : "HẠNG B";
-      if (this.victoryRank) this.victoryRank.textContent = rank;
+
+      // Xác định Kết Cục Đảo Độc Bản dựa trên toàn bộ hành trình Thiên Ý
+      const ss = window.BW2 && window.BW2.SoulSystem;
+      const doc = this.creature && typeof this.creature.getAlignmentDoctrine === "function" ? this.creature.getAlignmentDoctrine() : null;
+      const pulse = this.village && typeof this.village.getPulseState === "function" ? this.village.getPulseState() : { devotion: 55, dread: 15 };
+      let ending = null;
+      if (ss && typeof ss.resolveIslandEnding === "function") {
+        ending =
+          this.islandEndingId && ss.ISLAND_ENDINGS && ss.ISLAND_ENDINGS[this.islandEndingId]
+            ? ss.ISLAND_ENDINGS[this.islandEndingId]
+            : ss.resolveIslandEnding({
+                doctrineId: doc ? doc.id : "neutral",
+                devotion: pulse.devotion,
+                dread: pulse.dread,
+                wildMutationsCount: Array.isArray(this.creature.wildMutations) ? this.creature.wildMutations.length : 0,
+                wildSparkCount: this.creature.wildSparkCount || 0,
+                totalIgnored: (this.ignoredPetitionsCount || 0) + (this.ignoredDilemmasCount || 0),
+              });
+      }
+      if (ending) {
+        this.islandEndingId = ending.id;
+        if (typeof this.syncEndingBuffsToSubsystems === "function") {
+          this.syncEndingBuffsToSubsystems();
+        }
+        if (typeof this.recordEndingUnlocked === "function") {
+          this.recordEndingUnlocked(ending.id);
+        }
+        if (typeof this.recordChronicle === "function") {
+          this.recordChronicle(ending.icon, `Kết cục Đợt 10: ${ending.title}`, "destiny");
+        }
+      }
+
+      if (this.victoryRank) {
+        this.victoryRank.textContent = ending ? `${rank} · ${ending.icon} ${ending.title.toUpperCase()}` : rank;
+      }
       if (this.victorySummary) {
-        this.victorySummary.textContent = `Bạn và ${this.creature.getPersonalityTitle()} đã bảo vệ Đảo Thần Thoại qua 10 đợt Hải Quái!`;
+        this.victorySummary.textContent = ending
+          ? `${ending.epilogue} (${ending.endlessBuffText})`
+          : `Bạn và ${this.creature.getPersonalityTitle()} đã bảo vệ Đảo Thần Thoại qua 10 đợt Hải Quái!`;
       }
       if (this.victoryStats) {
-        this.victoryStats.innerHTML = [
+        const baseStats = [
           `<span>👥 Dân số: <b>${pop}</b></span>`,
           `<span>★ Tráng lệ: <b>${imp}</b></span>`,
           `<span>🐺 Mức Sói: <b>${lvl}/10</b></span>`,
           `<span>⚔ Quái hạ gục: <b>${this.waves.totalKilled}</b></span>`,
-        ].join("");
+        ];
+        const recentChronicle = Array.isArray(this.chronicle) ? this.chronicle.slice(-3) : [];
+        if (recentChronicle.length > 0) {
+          baseStats.push(
+            `<span style="grid-column:1/-1;text-align:left;line-height:1.4">📜 <b>Biên Niên Sử Đảo:</b><br>${recentChronicle
+              .map((ch) => `• ${ch.icon} Đợt ${ch.wave}: ${ch.text}`)
+              .join("<br>")}</span>`
+          );
+        }
+        this.victoryStats.innerHTML = baseStats.join("");
       }
       this.victoryModal.classList.remove("hidden");
       this.sfx.growUp();

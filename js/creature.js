@@ -519,6 +519,10 @@
       this.wolfMemories = [];
       this.observedActs = { nurture: 0, wrath: 0, pet: 0, slap: 0 };
       this.birthTemperamentId = null;
+      this.wildSparkCount = 0; // Số lần chọn "Tùy Thần Thú" -> mỗi 3 lần tự thức tỉnh 1 Biến Dị Thiên Ý ngẫu nhiên
+      this.wildMutations = []; // Tối đa 3 Biến Dị Thiên Ý độc bản/ván (tide_scent / pack_sentinel / storm_born / night_prowler)
+      this.forbidDecreeCount = 0;
+      this._isNightNow = false;
       this.activeArchetypeId = "origin";
       this.archetypeAuraTimer = 0;
       this.lastStepHalf = 0;
@@ -2113,6 +2117,46 @@
       }
     }
 
+    hasWildMutation(id) {
+      return Array.isArray(this.wildMutations) && this.wildMutations.includes(id);
+    }
+
+    /** Mỗi 3 lần giao quyền tự quyết ("Tùy Thần Thú"), Sói tự thức tỉnh 1 Biến Dị Thiên Ý ngẫu nhiên (tối đa 3/ván) */
+    tryAwakenWildMutation(ctxObj = {}) {
+      if (!Array.isArray(this.wildMutations)) this.wildMutations = [];
+      const sparks = Math.max(0, Math.floor(Number(this.wildSparkCount) || 0));
+      if (sparks < 3 || sparks % 3 !== 0 || this.wildMutations.length >= 3) {
+        return { ok: false };
+      }
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!ss || typeof ss.rollWildMutation !== "function") return { ok: false };
+      const rng = ctxObj && typeof ctxObj.rng === "function" ? ctxObj.rng : Math.random;
+      const mut = ss.rollWildMutation(this.wildMutations, rng);
+      if (!mut) return { ok: false };
+      this.wildMutations.push(mut.id);
+      const village = (ctxObj && ctxObj.village) || this._lastVillage || null;
+      const particles = ctxObj ? ctxObj.particles : null;
+      const sfx = ctxObj ? ctxObj.sfx : null;
+      const wave = Math.max(0, Math.floor(Number(ctxObj && ctxObj.wave) || 0));
+      this.syncCombatStats(village);
+      this.evolveVfx = { timer: 1.0, maxTime: 1.0, isEvil: this.isEvil() };
+      this.currentThought = `✦ Bản năng ta vừa tự khai mở: ${mut.name}!`;
+      if (sfx && typeof sfx.growUp === "function") sfx.growUp();
+      if (particles) {
+        if (typeof particles.spawnRing === "function") {
+          particles.spawnRing(this.x, this.y - 20, 148, "#ffe27a");
+        }
+        if (typeof particles.spawnText === "function") {
+          particles.spawnText(this.x, this.y - this.drawHeight - 26, `✨ THIÊN Ý ĐỘT BIẾN: ${mut.name}`, "#ffe27a", 24);
+        }
+      }
+      if (typeof this.recordWolfMemory === "function") {
+        this.recordWolfMemory(`Tự giác ngộ Biến Dị Thiên Ý: ${mut.name}`, "warm", wave);
+      }
+      this.pushLog(`✨ Thiên Cơ Tự Do khai mở Biến Dị Thiên Ý: ${mut.icon} ${mut.name} — ${mut.desc}`);
+      return { ok: true, mutation: mut };
+    }
+
     /** Đồng bộ HP tối đa, ATK & Tốc độ theo Thanh Trưởng Thành + Đài Chiến Thần + Hình Thái + Thiện/Ác + Trang Bị + Cổ Ngữ + Thẻ Siêu Việt */
     syncCombatStats(village) {
       if (village) this._lastVillage = village;
@@ -2189,6 +2233,10 @@
       const isWinterSeason = ((effVillage && effVillage.seasonId) || this._seasonId) === "winter";
       const winterAtkMult = isWinterSeason ? 1.15 : 1.0;
       const winterSpeedMult = isWinterSeason ? 1.15 : 1.0;
+      const nightProwlerActive =
+        this.hasWildMutation("night_prowler") && (Boolean(this._isNightNow) || (this.hp > 0 && this.hp < this.maxHp * 0.65));
+      const prowlerAtkMult = nightProwlerActive ? 1.16 : 1.0;
+      const prowlerSpdMult = nightProwlerActive ? 1.14 : 1.0;
       const endlessAtkMult = 1 + ((apex.endlessAtkPct || 0) + (apex.magicAtkPct || 0)) / 100;
       const baseAtk =
         (18 + this.growth * 0.55 + buffs.atkBonus + (eq.atk || 0) + (org.atk || 0)) *
@@ -2197,10 +2245,17 @@
         feralAtkMult *
         nightBuffMult *
         titanAtkMult *
-        winterAtkMult;
+        winterAtkMult *
+        prowlerAtkMult;
       const chAtkMult = ch && ch.wolfAtkMult ? ch.wolfAtkMult : 1;
-      this.atk = Math.round(baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult * chAtkMult);
-      this.speed = Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult) + Math.round(org.speed || 0);
+      const endAtkMult =
+        this._endingBuff && Number.isFinite(this._endingBuff.wolfAtkMult) ? this._endingBuff.wolfAtkMult : 1;
+      this.atk = Math.round(
+        baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult * chAtkMult * endAtkMult
+      );
+      this.speed =
+        Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult * prowlerSpdMult) +
+        Math.round(org.speed || 0);
     }
 
     /** Mặc trang bị rơi trên đảo hoặc từ kho & phát hiệu ứng cổ ngữ */
@@ -2863,6 +2918,12 @@
       if (eff > 0 && this._activeChallenge && this._activeChallenge.cooldownMult > 0 && this._activeChallenge.cooldownMult < 1) {
         eff /= this._activeChallenge.cooldownMult;
       }
+      if (eff > 0 && this._activeOmen && Number.isFinite(this._activeOmen.ultGainMult)) {
+        eff *= this._activeOmen.ultGainMult;
+      }
+      if (eff > 0 && this._endingBuff && Number.isFinite(this._endingBuff.ultGainMult)) {
+        eff *= this._endingBuff.ultGainMult;
+      }
       this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + eff));
     }
 
@@ -3233,10 +3294,12 @@
       if (this.isStunned()) return false;
       if (spellKey !== "rain" && spellKey !== "lightning") return false;
       const { particles, sfx, isLeashed = false, village = null, hittingEnemy = false } = ctxObj;
+      const omenLearnMult =
+        this._activeOmen && Number.isFinite(this._activeOmen.spellLearnMult) ? this._activeOmen.spellLearnMult : 1;
       const learnMult =
-        village && typeof village.getSchoolSpellLearnMult === "function"
+        (village && typeof village.getSchoolSpellLearnMult === "function"
           ? village.getSchoolSpellLearnMult()
-          : 1;
+          : 1) * omenLearnMult;
 
       const dist = Math.hypot(sx - this.x, sy - this.y);
       const maxObserveDist = learnMult > 1.05 ? 360 : 290;
@@ -3535,25 +3598,88 @@
           this.onWolfKillEnemy(target, { enemies: activeEnemies, village, particles, sfx, onEnemyKilled });
         }
 
-        // Nhánh Thánh Đảo: đòn đánh cận chiến phát vòng Thánh Quang hồi 4% MaxHP cho Dân Quân trong 180px (hồi chiêu 1.5s)
+        // Đột biến Thiên Ý: Cốt Cách Lôi Thần (18% giật sét nhỏ kèm choáng nhẹ, cộng hưởng mạnh với địch Ướt)
+        if (target.alive && this.hasWildMutation("storm_born") && Math.random() < 0.18) {
+          const shockDmg = Math.max(8, Math.round(this.atk * 0.45));
+          target.takeDamage(shockDmg, {
+            particles,
+            sfx,
+            stunDuration: 0.35,
+            source: "lightning",
+            isLightning: true,
+            village,
+            creature: this,
+            attacker: this,
+            island,
+            onKilled: onEnemyKilled,
+          });
+          if (particles) {
+            if (typeof particles.spawnRing === "function") {
+              particles.spawnRing(target.x, target.y - 16, 62, "#7ef2ff");
+            }
+            if (typeof particles.spawnText === "function") {
+              particles.spawnText(target.x, target.y - 34, "⚡ LÔI CỐT!", "#7ef2ff", 18);
+            }
+          }
+        }
+
+        // Thiên Thời: Dấu Ấn Sao Băng — 12% gọi tia sao rơi gây sát thương diện hẹp quanh mục tiêu (tối đa 3 địch)
+        if (
+          this._activeOmen &&
+          this._activeOmen.id === "starfall_omen" &&
+          Math.random() < (this._activeOmen.starfallChance || 0.12)
+        ) {
+          const starRad = this._activeOmen.starfallRadius || 95;
+          const starDmg = Math.max(8, Math.round(this.atk * (this._activeOmen.starfallDmgRatio || 0.38)));
+          const splashTargets = activeEnemies
+            .filter((e) => e && e.alive && Math.hypot(e.x - target.x, e.y - target.y) <= starRad)
+            .slice(0, 3);
+          for (const stEn of splashTargets) {
+            stEn.takeDamage(starDmg, {
+              particles,
+              sfx,
+              source: "wolf",
+              village,
+              creature: this,
+              attacker: this,
+              island,
+              onKilled: onEnemyKilled,
+            });
+          }
+          if (particles) {
+            if (typeof particles.spawnRing === "function") {
+              particles.spawnRing(target.x, target.y - 14, starRad, "#ffe27a");
+            }
+            if (typeof particles.spawnText === "function") {
+              particles.spawnText(target.x, target.y - 44, "🌠 SAO RƠI!", "#ffe27a", 18);
+            }
+          }
+        }
+
+        // Nhánh Thánh Đảo & Đột biến Bản Năng Hộ Đàn: đòn cận chiến phát hào quang hồi sức cho Dân Quân quanh Sói (hồi chiêu 1.5s)
         const hitDoctrine = this.getAlignmentDoctrine();
-        if (hitDoctrine.id === "good" && (this.holyAuraHealCd || 0) <= 0) {
+        const hasPackSentinel = this.hasWildMutation("pack_sentinel");
+        if ((hitDoctrine.id === "good" || hasPackSentinel) && (this.holyAuraHealCd || 0) <= 0) {
           const militiaPool = Array.isArray(ctxObj.militia)
             ? ctxObj.militia
             : Array.isArray(this._activeMilitia)
               ? this._activeMilitia
               : [];
+          const auraRadius = hasPackSentinel ? 220 : 180;
+          const auraHealPct =
+            (hitDoctrine.id === "good" ? hitDoctrine.allyHealPct || 4 : 0) +
+            (hasPackSentinel ? (hitDoctrine.id === "good" ? 2 : 3.5) : 0);
           const nearMilitia = militiaPool.filter(
-            (m) => m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= 180
+            (m) => m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= auraRadius
           );
           if (nearMilitia.length > 0) {
             for (const m of nearMilitia) {
-              const healAmt = Math.max(1, Math.round((m.maxHp || 100) * ((hitDoctrine.allyHealPct || 4) / 100)));
+              const healAmt = Math.max(1, Math.round((m.maxHp || 100) * (auraHealPct / 100)));
               m.hp = Math.min(m.maxHp, (m.hp || 0) + healAmt);
             }
             this.holyAuraHealCd = 1.5;
             if (particles && typeof particles.spawnRing === "function") {
-              particles.spawnRing(this.x, this.y - 10, 180, "#fff2a6");
+              particles.spawnRing(this.x, this.y - 10, auraRadius, hitDoctrine.id === "good" ? "#fff2a6" : "#8ef7c8");
             }
           }
         }
@@ -4054,7 +4180,7 @@
     answerDecree(choice, ctxObj = {}) {
       const q = this.pendingQuestion;
       if (!q) return false;
-      const { particles, sfx } = ctxObj;
+      const { particles, sfx, village } = ctxObj;
       const act = q.action;
       const plan = q.plan || {};
       this.pendingQuestion = null;
@@ -4074,6 +4200,10 @@
         this.bond = Math.min(100, this.bond + 10);
         this.addGrowth(1.2, particles, sfx, { raw: true });
         this.shiftAlignment(isGoodAct ? +6 : -6, particles, sfx);
+        if (village && typeof village.shiftPulse === "function") {
+          if (isGoodAct) village.shiftPulse(+4, -2);
+          else village.shiftPulse(-3, +5);
+        }
         const allowShift = { autonomy: -6, kindness: isGoodAct ? +8 : -10 };
         if (meta && meta.traits) {
           for (const [tk, tv] of Object.entries(meta.traits)) {
@@ -4110,6 +4240,14 @@
 
       if (choice === "forbid") {
         if (typeof this.weights[act] === "number") this.weights[act] = 0.05;
+        this.forbidDecreeCount = (this.forbidDecreeCount || 0) + 1;
+        if (isGoodAct) {
+          this.bond = Math.max(0, this.bond - 4);
+        }
+        if (village && typeof village.shiftPulse === "function") {
+          if (isGoodAct) village.shiftPulse(-3, +4);
+          else village.shiftPulse(+2, +3);
+        }
         this.aiState = "IDLE";
         this.decisionCooldown = 2.8;
         this.playActionAnim("wolf_hurt_shame", 0.75);
@@ -4124,12 +4262,18 @@
         return true;
       }
 
-      // choice === "free" (Tùy Thần Thú — Tự do ý chí!)
-      const freeGain = this.getArchetype().id === "free_spirit" ? 26 : 16;
+      // choice === "free" (Tùy Thần Thú — Tự do ý chí & tích tụ Mầm Dã Tính!)
+      const freeGainBase = this.getArchetype().id === "free_spirit" ? 26 : 16;
+      const freeGain = (this.forbidDecreeCount || 0) >= 3 ? Math.max(8, Math.round(freeGainBase * 0.8)) : freeGainBase;
       this.creativity = Math.min(100, this.creativity + freeGain);
+      this.wildSparkCount = (this.wildSparkCount || 0) + 1;
       this.addGrowth(0.7, particles, sfx, { raw: true });
       this.shiftPersonality({ autonomy: +14, diligence: -5 }, particles, sfx);
       const wantsToDo = isGoodAct ? (!this.isEvil() || Math.random() < 0.5) : (this.isEvil() || Math.random() < 0.4);
+      if (village && typeof village.shiftPulse === "function") {
+        if (wantsToDo && !isGoodAct) village.shiftPulse(-2, +3);
+        else village.shiftPulse(+2, 0);
+      }
       if (sfx) sfx.pet();
       if (particles) {
         particles.spawnText(
@@ -4141,6 +4285,7 @@
         );
       }
       this.pushLog(`⚖ Giao quyền tự do cho "${ACTION_LABELS[act] || act}" — bản năng tự chủ của Sói trỗi dậy!`);
+      this.tryAwakenWildMutation(ctxObj);
       if (wantsToDo) {
         if (meta && meta.traits) this.shiftPersonality(meta.traits, particles, sfx);
         this.thinking = {
@@ -4163,8 +4308,15 @@
       return true;
     }
 
-    /** Cho phép Thần đổi lại phán quyết trong Bảng Tâm Trí Sói nếu muốn */
-    cycleHabitDecree(act) {
+    /** Khóa Thánh Chỉ theo Thiên Ý: không cho đổi tự do từ Bảng Tâm Trí trừ khi gọi rõ { force: true } */
+    cycleHabitDecree(act, opts = {}) {
+      if (!opts || !opts.force) {
+        return {
+          ok: false,
+          locked: true,
+          reason: "Thánh Chỉ đã khắc vào Thiên Ý, không thể đổi tự do!",
+        };
+      }
       const order = ["allow", "forbid", "free"];
       const cur = this.habitDecrees[act] || "free";
       const next = order[(order.indexOf(cur) + 1) % order.length];

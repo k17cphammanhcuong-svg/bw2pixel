@@ -583,6 +583,8 @@
       this._schoolEmoteTimer = 6 + Math.random() * 8;
       this.creatureReactCooldown = 0;
       this.isStranded = false;
+      this.devotedMark = Boolean(opts.devotedMark); // Tín Đồ Hữu Duyên (+15% tốc độ lao động vĩnh viễn)
+      this.resentfulMark = Boolean(opts.resentfulMark); // Oán Ngầm (-10% tốc độ lao động)
     }
 
     cancelBreeding() {
@@ -630,8 +632,10 @@
       const schoolMult = this._schoolSpeedMult || 1;
       const starvingMult = this._starving ? 0.75 : 1;
       const pulseMult = Number.isFinite(this._pulseWorkMult) ? this._pulseWorkMult : 1;
-      if (this.workBoostTimer <= 0) return schoolMult * starvingMult * pulseMult;
-      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult * pulseMult;
+      const omenMult = Number.isFinite(this._omenWorkMult) ? this._omenWorkMult : 1;
+      const fateMult = this.devotedMark ? 1.15 : this.resentfulMark ? 0.9 : 1;
+      if (this.workBoostTimer <= 0) return schoolMult * starvingMult * pulseMult * omenMult * fateMult;
+      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult * pulseMult * omenMult * fateMult;
     }
 
     takeDamage(amount, particles, sfx) {
@@ -794,6 +798,11 @@
       this._starving = Boolean(village && village.starving);
       this._pulseWorkMult =
         village && typeof village.getPulseState === "function" ? village.getPulseState().workRateMult : 1;
+      const vOmen = village && typeof village.getActiveOmen === "function" ? village.getActiveOmen() : null;
+      const vEndBuff = village && typeof village.getEndingBuffs === "function" ? village.getEndingBuffs() : null;
+      const omenWork = vOmen && Number.isFinite(vOmen.workSpeedMult) ? vOmen.workSpeedMult : 1;
+      const endWork = vEndBuff && Number.isFinite(vEndBuff.workSpeedMult) ? vEndBuff.workSpeedMult : 1;
+      this._omenWorkMult = omenWork * endWork;
       const workDt = dt * this.getWorkSpeedMult();
       if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
         const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);
@@ -1592,6 +1601,17 @@
 
     render(ctx, assets, showDebug = false) {
       if (!this.alive || this.inHouse) return;
+
+      // Dấu ấn Nhân Quả (Tín Đồ Hữu Duyên: vòng vàng dịu; Oán Ngầm: vòng tím tro mờ)
+      if ((this.devotedMark || this.resentfulMark) && !this.isHeld && this.workBoostTimer <= 0) {
+        ctx.save();
+        ctx.strokeStyle = this.devotedMark ? "rgba(255, 226, 122, 0.55)" : "rgba(180, 110, 130, 0.42)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y), 10, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Vòng tăng tốc lao động khi được Sói Thiện cổ vũ hoặc Sói Ác thúc giục
       if (this.workBoostTimer > 0 && !this.isHeld) {

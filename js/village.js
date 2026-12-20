@@ -1579,6 +1579,21 @@
       this.starving = false;
       this.villagePulse = { devotion: 55, dread: 15 };
       this.tribeTraitId = null;
+      this.activeOmenId = null;
+      this.islandEndingId = null;
+    }
+
+    getActiveOmen() {
+      if (!this.activeOmenId) return null;
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      return ss && ss.SEASONAL_OMENS && ss.SEASONAL_OMENS[this.activeOmenId] ? ss.SEASONAL_OMENS[this.activeOmenId] : null;
+    }
+
+    getEndingBuffs() {
+      if (!this.islandEndingId) return null;
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      const ending = ss && ss.ISLAND_ENDINGS ? ss.ISLAND_ENDINGS[this.islandEndingId] : null;
+      return ending && ending.buffs ? ending.buffs : null;
     }
 
     getPulseState() {
@@ -1602,12 +1617,22 @@
     shiftPulse(devDelta, dreadDelta, doctrine = null) {
       const ss = global.BW2 && global.BW2.SoulSystem;
       const doc = doctrine || this._doctrine || null;
+      const omen = this.getActiveOmen();
+      const pMult = omen && Number.isFinite(omen.pulseImpactMult) ? omen.pulseImpactMult : 1.0;
+      const scaleDelta = (d) => {
+        const n = Number(d) || 0;
+        if (n === 0 || pMult === 1) return n;
+        const scaled = Math.round(n * pMult);
+        return scaled === 0 ? (n > 0 ? 1 : -1) : scaled;
+      };
+      const effDev = scaleDelta(devDelta);
+      const effDread = scaleDelta(dreadDelta);
       if (ss && typeof ss.shiftVillagePulse === "function") {
-        this.villagePulse = ss.shiftVillagePulse(this.villagePulse, devDelta, dreadDelta, doc);
+        this.villagePulse = ss.shiftVillagePulse(this.villagePulse, effDev, effDread, doc);
       } else {
         const p = this.villagePulse || { devotion: 55, dread: 15 };
-        p.devotion = Math.max(0, Math.min(100, Math.round(p.devotion + (devDelta || 0))));
-        p.dread = Math.max(0, Math.min(100, Math.round(p.dread + (dreadDelta || 0))));
+        p.devotion = Math.max(0, Math.min(100, Math.round(p.devotion + effDev)));
+        p.dread = Math.max(0, Math.min(100, Math.round(p.dread + effDread)));
         this.villagePulse = p;
       }
       return this.getPulseState();
@@ -2224,7 +2249,12 @@
     getSpellCost(spellKey) {
       const base = SPELL_COSTS[spellKey] ?? 0;
       if (base <= 0) return 0;
-      const reducePct = Math.min(40, Math.max(0, Number(this._apexSpellCostReducePct) || 0));
+      const omen = this.getActiveOmen();
+      const omenSpellReduce =
+        omen && Number.isFinite(omen.spellCostReducePct) && (spellKey === "rain" || spellKey === "lightning")
+          ? omen.spellCostReducePct
+          : 0;
+      const reducePct = Math.min(50, Math.max(0, (Number(this._apexSpellCostReducePct) || 0) + omenSpellReduce));
       return Math.max(1, Math.round(base * (1 - reducePct / 100)));
     }
 
@@ -2304,13 +2334,15 @@
       if (seasonId) this.seasonId = seasonId;
       if (creature) this.recalculateMaxMana(creature);
       const syn = this.refreshSynergies();
+      const endingBuff = this.getEndingBuffs();
       if (this.altar) {
         this.altar.syncMaxHp(this.buildings);
         if (this.altar.hitFlash > 0) this.altar.hitFlash = Math.max(0, this.altar.hitFlash - dt);
         if (this.altar.shakeTimer > 0) this.altar.shakeTimer = Math.max(0, this.altar.shakeTimer - dt);
         const blockBuildingRegen = Boolean(this._activeChallenge && this._activeChallenge.disableBuildingRegen);
         if (!blockBuildingRegen && this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
-          const altarRegen = this.festivalTimer > 0 ? 14 : 3.2;
+          const endAltarMult = endingBuff && Number.isFinite(endingBuff.altarRegenMult) ? endingBuff.altarRegenMult : 1.0;
+          const altarRegen = (this.festivalTimer > 0 ? 14 : 3.2) * endAltarMult;
           this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + altarRegen * dt);
         }
       }
@@ -2338,16 +2370,27 @@
         pulseState.devotion >= 60
           ? 1 + this._doctrine.devotionFaithBonusPct / 100
           : 1.0;
+      const activeOmen = this.getActiveOmen();
+      const omenFaithMult = activeOmen && Number.isFinite(activeOmen.faithRegenMult) ? activeOmen.faithRegenMult : 1.0;
+      const endFaithMult = endingBuff && Number.isFinite(endingBuff.faithRegenMult) ? endingBuff.faithRegenMult : 1.0;
+      let devotedOmenRegen = 0;
+      if (activeOmen && Number.isFinite(activeOmen.devotedFaithBonus) && Array.isArray(villagers)) {
+        const devotedCnt = villagers.filter((v) => v && v.alive && v.devotedMark).length;
+        devotedOmenRegen = Math.min(2.1, devotedCnt * activeOmen.devotedFaithBonus);
+      }
       if (this.festivalTimer > 0 && this.villagePulse && this.villagePulse.dread > 10) {
         this.villagePulse.dread = Math.max(10, this.villagePulse.dread - 0.65 * dt);
       }
       this.addMana(
-        (1.2 + wonderRate + shrineRate + academyRegen + apexRegen) *
+        ((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) *
           0.55 *
           festMult *
           docManaMult *
           pulseFaithMult *
           devotionDoctrineMult *
+          omenFaithMult *
+          endFaithMult +
+          devotedOmenRegen) *
           dt
       );
 

@@ -4183,6 +4183,7 @@ test("53. SaveSystemMixin extracted cleanly into js/save_system.js with 15 metho
     clearedNightmare: false,
     milestoneWaves: [],
     milestoneBadges: [],
+    unlockedEndings: [],
   });
   const formattedNow = fakeGame.formatSavedAt(Date.now());
   assert.ok(typeof formattedNow === "string" && formattedNow.length > 0, "formatSavedAt(Date.now()) returns non-empty string");
@@ -6474,6 +6475,355 @@ test("75) Balance & Gameplay Audit Fixes (P0+P1+P2): Endless infinitePower, Myth
   assert.ok(uiHudSrc.includes('c.getEndlessUpgradeCost("armor")'), "wolfTagAlertDot checks Endless Forge instead of removed manual Apex");
   assert.match(swSrc, /bw2pixel-cache-v(6[1-9]|[7-9]\d)/, "sw.js cache bumped to v61+");
 });
+
+test("76. Random Providence Phase 1: Petition echoes & marks, Decree lock, Wild Spark mutations, and persistence", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { SoulSystem, WOLF_WILD_MUTATIONS, Villager, TownAltar, VillageManager, Creature, Enemy } = sb.BW2;
+
+  // 1. SoulSystem dynamic echoes & 4 wild mutations
+  assert.equal(Object.keys(WOLF_WILD_MUTATIONS).length, 4, "4 WOLF_WILD_MUTATIONS exported");
+  const goodEcho = SoulSystem.buildPetitionEcho("good", { villagerName: "An", kind: "feed" });
+  const evilEcho = SoulSystem.buildPetitionEcho("evil", { villagerName: "Bình", kind: "rain" });
+  const ign1Echo = SoulSystem.buildPetitionEcho("ignored", { villagerName: "Cúc", ignoredCount: 1 });
+  const ign2Echo = SoulSystem.buildPetitionEcho("ignored", { villagerName: "Cúc", ignoredCount: 2 });
+  assert.ok(goodEcho && goodEcho.title && goodEcho.effect.devotion > 0, "Good petition echo grants devotion");
+  assert.ok(evilEcho && evilEcho.effect.dread > 0, "Evil petition echo raises dread");
+  assert.ok(ign1Echo && ign1Echo.effect.devotion < 0 && !ign1Echo.effect.spawnRaiders, "1st ignored petition shifts pulse without raiders");
+  assert.ok(ign2Echo && ign2Echo.effect.spawnRaiders === 1, "2nd+ ignored petition spawns sea raiders");
+
+  const queue = [];
+  const queued = SoulSystem.queueDynamicEcho(queue, ign2Echo, 3);
+  assert.ok(queued && queued.isDynamic && queued.triggerWave >= 4, "queueDynamicEcho schedules future wave");
+  assert.equal(SoulSystem.popDueDelayedEcho(queue, 3), null, "Not due on same wave");
+  const popped = SoulSystem.popDueDelayedEcho(queue, queued.triggerWave);
+  assert.ok(popped && popped.effect && popped.effect.spawnRaiders === 1, "popDueDelayedEcho resolves customEcho when due");
+
+  // 2. Villager devotedMark (+15%) and resentfulMark (-10%) work speed
+  const baseV = new Villager({ name: "Base", x: 600, y: 600 });
+  const devV = new Villager({ name: "Devoted", x: 600, y: 600, devotedMark: true });
+  const resV = new Villager({ name: "Resentful", x: 600, y: 600, resentfulMark: true });
+  assert.equal(baseV.getWorkSpeedMult(), 1.0);
+  assert.ok(Math.abs(devV.getWorkSpeedMult() - 1.15) < 0.001, "devotedMark gives +15% work speed");
+  assert.ok(Math.abs(resV.getWorkSpeedMult() - 0.9) < 0.001, "resentfulMark gives -10% work speed");
+
+  // 3. answerDecree Pulse shifts, forbidDecreeCount, Sacred Decree lock, and Wild Spark mutations (every 3 'free', cap 3)
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  village.villagePulse = { devotion: 50, dread: 20 };
+  const wolf = new Creature(600, 560);
+  wolf.bond = 50;
+
+  wolf.pendingQuestion = { action: "HELP_VILLAGE", plan: { nextState: "IDLE", action: "HELP_VILLAGE" } };
+  assert.equal(wolf.answerDecree("allow", { village }), true);
+  assert.equal(village.villagePulse.devotion, 54, "Allowing good act increases village devotion");
+
+  wolf.pendingQuestion = { action: "ENTERTAIN_VILLAGERS", plan: { nextState: "IDLE", action: "ENTERTAIN_VILLAGERS" } };
+  const bondBeforeForbid = wolf.bond;
+  assert.equal(wolf.answerDecree("forbid", { village }), true);
+  assert.equal(wolf.forbidDecreeCount, 1, "forbidDecreeCount increments on forbid");
+  assert.equal(wolf.bond, bondBeforeForbid - 4, "Forbidding a good act reduces Wolf bond by 4");
+
+  const lockRes = wolf.cycleHabitDecree("HELP_VILLAGE");
+  assert.equal(lockRes.ok, false, "cycleHabitDecree is locked by default");
+  assert.equal(lockRes.locked, true, "cycleHabitDecree signals locked: true");
+  assert.equal(wolf.habitDecrees.HELP_VILLAGE, "allow", "Locked decree stays unchanged");
+  const forcedNext = wolf.cycleHabitDecree("HELP_VILLAGE", { force: true });
+  assert.equal(forcedNext, "forbid", "Explicit { force: true } still cycles decree");
+
+  // 12 'free' decrees awaken 3 distinct mutations (at 3, 6, 9) and cap at 3
+  const rngVals = [0.05, 0.35, 0.65, 0.95];
+  let rngIdx = 0;
+  for (let i = 1; i <= 12; i++) {
+    wolf.pendingQuestion = { action: "EXPLORE_BEACH", plan: { nextState: "IDLE", action: "EXPLORE_BEACH" } };
+    wolf.answerDecree("free", { village, wave: i, rng: () => rngVals[rngIdx++ % rngVals.length] });
+    if (i === 3) assert.equal(wolf.wildMutations.length, 1, "3rd 'free' decree awakens 1st wild mutation");
+    if (i === 6) assert.equal(wolf.wildMutations.length, 2, "6th 'free' decree awakens 2nd wild mutation");
+    if (i === 9) assert.equal(wolf.wildMutations.length, 3, "9th 'free' decree awakens 3rd wild mutation");
+  }
+  assert.equal(wolf.wildSparkCount, 12);
+  assert.equal(wolf.wildMutations.length, 3, "Wild mutations are capped at 3 per run");
+  assert.equal(new Set(wolf.wildMutations).size, 3, "All awakened wild mutations are unique");
+
+  // 4. night_prowler, pack_sentinel, and storm_born combat effects
+  const npWolf = new Creature(600, 560);
+  npWolf.wildMutations = ["night_prowler"];
+  npWolf._isNightNow = false;
+  npWolf.hp = npWolf.maxHp;
+  npWolf.syncCombatStats(null);
+  const dayAtk = npWolf.atk;
+  const daySpd = npWolf.speed;
+  npWolf._isNightNow = true;
+  npWolf.syncCombatStats(null);
+  assert.ok(npWolf.atk > dayAtk * 1.12, "night_prowler boosts ATK at night");
+  assert.ok(npWolf.speed > daySpd * 1.1, "night_prowler boosts speed at night");
+  npWolf._isNightNow = false;
+  npWolf.hp = Math.round(npWolf.maxHp * 0.5);
+  npWolf.syncCombatStats(null);
+  assert.ok(npWolf.atk > dayAtk * 1.12, "night_prowler also triggers below 65% HP during daytime");
+
+  const psWolf = new Creature(600, 560);
+  psWolf.alignment = 0;
+  psWolf.wildMutations = ["pack_sentinel", "storm_born"];
+  psWolf.holyAuraHealCd = 0;
+  const militia = { alive: true, x: 650, y: 560, hp: 50, maxHp: 100 };
+  const dummyEnemy = new Enemy({ kind: "raider", x: 620, y: 560, maxHp: 2000, sprites: {} });
+  dummyEnemy.hasLanded = true;
+  const origRandom = Math.random;
+  Math.random = () => 0.05; // triggers storm_born (< 0.18)
+  try {
+    psWolf.pendingStrike = { kind: "combat", target: dummyEnemy, reach: 90 };
+    psWolf.resolvePendingStrike({
+      island: { centerX: 600, centerY: 560, radiusX: 600, radiusY: 400, isOnLand: () => true, clampToLand: (x, y) => ({ x, y }) },
+      enemies: [dummyEnemy],
+      militia: [militia],
+      village,
+      villagers: [],
+      resources: [],
+    });
+  } finally {
+    Math.random = origRandom;
+  }
+  assert.ok(militia.hp > 50, "pack_sentinel heals nearby militia on melee hit even for Neutral wolf");
+  assert.ok(dummyEnemy.stunTimer > 0, "storm_born procs lightning shock stun on melee hit");
+
+  // 5. Persistence & cache bump verification
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(saveSrc.includes("devotedMark") && saveSrc.includes("resentfulMark"), "save_system persists villager fate marks");
+  assert.ok(saveSrc.includes("wildSparkCount") && saveSrc.includes("wildMutations") && saveSrc.includes("forbidDecreeCount"), "save_system persists wild mutations and forbid counter");
+  assert.ok(saveSrc.includes("ignoredPetitionsCount"), "save_system persists ignoredPetitionsCount");
+  assert.ok(/js\/soul_system\.js\?v=([3-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v3+");
+  assert.ok(/js\/main\.js\?v=(6[2-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v62+");
+  assert.match(sw, /bw2pixel-cache-v(6[2-9]|[7-9]\d)/, "sw.js bumped to v62+");
+});
+
+test("77. Random Providence Phase 2: 6 Seasonal Omens, Silence Echoes, Pulse Threshold Covenants, and v63 persistence", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { SoulSystem, SEASONAL_OMENS, Villager, TownAltar, VillageManager, Creature, Enemy } = sb.BW2;
+
+  // 1. 6 Seasonal Omens & non-repeating rollSeasonalOmen
+  const omenIds = Object.keys(SEASONAL_OMENS);
+  assert.equal(omenIds.length, 6, "Exactly 6 SEASONAL_OMENS exported");
+  for (const prevId of omenIds) {
+    const next = SoulSystem.rollSeasonalOmen(prevId, () => 0.42);
+    assert.ok(next && next.id && next.id !== prevId, `rollSeasonalOmen(${prevId}) never repeats immediately`);
+  }
+
+  // 2. Silence Echoes on Grey Dilemma timeout (1st vs 2nd+)
+  const sil1 = SoulSystem.buildSilenceEcho({ dilemmaTitle: "Thuyền Đắm", wave: 2, ignoredCount: 1, rng: () => 0.2 });
+  const sil2 = SoulSystem.buildSilenceEcho({ dilemmaTitle: "Thuyền Đắm", wave: 3, ignoredCount: 2, rng: () => 0.2 });
+  assert.ok(sil1 && sil1.effect.devotion < 0 && !sil1.effect.spawnRaiders, "1st silence echo penalizes devotion without raiders");
+  assert.ok(sil2 && sil2.effect.spawnRaiders === 1, "2nd+ silence echo summons 1 raider");
+
+  // 3. Village Pulse Threshold Covenants (once per season token)
+  const evDev = SoulSystem.evaluatePulseThresholdEvent({ devotion: 86, dread: 14 }, -1, 1);
+  assert.equal(evDev.kind, "devoted_lantern", "High devotion triggers Devoted Lantern covenant");
+  assert.equal(evDev.effect.grantDevotedMark, true);
+  assert.equal(
+    SoulSystem.evaluatePulseThresholdEvent({ devotion: 86, dread: 14 }, 1, 1),
+    null,
+    "Same seasonCount token prevents repeat firing"
+  );
+  const evDread = SoulSystem.evaluatePulseThresholdEvent({ devotion: 45, dread: 78 }, 1, 2);
+  assert.equal(evDread.kind, "dread_tribute", "High dread triggers Dread Tribute covenant");
+  assert.equal(evDread.effect.spawnRaiders, 1);
+  const evCold = SoulSystem.evaluatePulseThresholdEvent({ devotion: 24, dread: 35 }, 2, 3);
+  assert.equal(evCold.kind, "cold_faith", "Low devotion triggers Cold Faith covenant");
+
+  // 4. Seasonal Omen gameplay effects across Village, Villager, and Creature
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  village.villagePulse = { devotion: 50, dread: 20 };
+
+  // ancestral_whisper scales Village Pulse shifts by 1.35x
+  village.activeOmenId = "ancestral_whisper";
+  village.shiftPulse(+4, -2);
+  assert.equal(village.villagePulse.devotion, 55, "ancestral_whisper scales +4 devotion to +5");
+  assert.equal(village.villagePulse.dread, 17, "ancestral_whisper scales -2 dread to -3");
+
+  // spirit_mist discounts rain/lightning spell cost & boosts passive faith regen
+  village.activeOmenId = null;
+  const baseRainCost = village.getSpellCost("rain");
+  village.mana = 0;
+  village.update(1.0, null, null, [], null, null, "sunny", "spring");
+  const baseFaithPerSec = village.mana;
+
+  village.activeOmenId = "spirit_mist";
+  assert.ok(village.getSpellCost("rain") < baseRainCost, "spirit_mist reduces rain spell cost");
+  village.mana = 0;
+  village.update(1.0, null, null, [], null, null, "sunny", "spring");
+  assert.ok(village.mana > baseFaithPerSec * 1.2, "spirit_mist boosts passive faith regen by +28%");
+
+  // golden_monsoon boosts Villager work speed & devotedMark passive faith
+  village.activeOmenId = "golden_monsoon";
+  const devVillager = new Villager({ name: "Lan", x: 600, y: 600, devotedMark: true });
+  devVillager._omenWorkMult = SEASONAL_OMENS.golden_monsoon.workSpeedMult;
+  assert.ok(Math.abs(devVillager.getWorkSpeedMult() - 1.15 * 1.2) < 0.001, "golden_monsoon stacks 1.2x with devotedMark 1.15x");
+  village.mana = 0;
+  village.update(1.0, null, null, [devVillager], null, null, "sunny", "spring");
+  assert.ok(village.mana > baseFaithPerSec + 0.3, "golden_monsoon grants extra passive faith from devoted villagers");
+
+  // blood_tide boosts Wolf ultCharge gain by 1.2x
+  const wolf = new Creature(600, 560);
+  wolf.ultCharge = 0;
+  wolf._activeOmen = SEASONAL_OMENS.blood_tide;
+  wolf.addUltCharge(10);
+  assert.equal(wolf.ultCharge, 12, "blood_tide amplifies ultCharge gain by 1.2x");
+
+  // starfall_omen splashes nearby enemies on melee strike
+  const starWolf = new Creature(600, 560);
+  starWolf._activeOmen = SEASONAL_OMENS.starfall_omen;
+  const e1 = new Enemy({ kind: "raider", x: 620, y: 560, maxHp: 2000, sprites: {} });
+  const e2 = new Enemy({ kind: "raider", x: 660, y: 560, maxHp: 2000, sprites: {} });
+  e1.hasLanded = true;
+  e2.hasLanded = true;
+  const origRandom = Math.random;
+  Math.random = () => 0.05; // triggers starfall_omen (< 0.12)
+  try {
+    starWolf.pendingStrike = { kind: "combat", target: e1, reach: 90 };
+    starWolf.resolvePendingStrike({
+      island: { centerX: 600, centerY: 560, radiusX: 600, radiusY: 400, isOnLand: () => true, clampToLand: (x, y) => ({ x, y }) },
+      enemies: [e1, e2],
+      militia: [],
+      village,
+      villagers: [],
+      resources: [],
+    });
+  } finally {
+    Math.random = origRandom;
+  }
+  assert.ok(e2.hp < e2.maxHp, "starfall_omen splashes AoE star damage to nearby secondary enemy");
+
+  // 5. Persistence, HUD badge, and v63 cache checks
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(
+    saveSrc.includes("activeOmenId") && saveSrc.includes("ignoredDilemmasCount") && saveSrc.includes("pulseOmenSeasonToken"),
+    "save_system persists Phase 2 fields"
+  );
+  assert.ok(uiSrc.includes("this.getActiveOmen"), "ui_hud renders active Seasonal Omen on seasonBadge");
+  assert.ok(/js\/soul_system\.js\?v=([4-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v4+");
+  assert.ok(/js\/main\.js\?v=(6[3-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v63+");
+  assert.match(sw, /bw2pixel-cache-v(6[3-9]|[7-9]\d)/, "sw.js bumped to v63+");
+});
+
+test("78. Random Providence Phase 3: Fate Follow-up chains, 6 Island Endings, Endless buffs, Chronicle, and v64 records", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { SoulSystem, FATE_FOLLOWUP_DILEMMAS, ISLAND_ENDINGS, Villager, TownAltar, VillageManager, Creature } = sb.BW2;
+
+  // 1. 3 Fate Follow-up chains personalized by past choices + delayed echo compatibility
+  assert.equal(FATE_FOLLOWUP_DILEMMAS.length, 3, "3 FATE_FOLLOWUP_DILEMMAS exported");
+  const shipReturnGood = SoulSystem.pickGreyDilemma(null, null, {
+    seenIds: ["shipwreck"],
+    fateChoices: { shipwreck: "compassionate" },
+    wave: 4,
+    preferFollowup: true,
+    rng: () => 0.1,
+  });
+  assert.equal(shipReturnGood.id, "shipwreck_return", "Unlocks shipwreck_return follow-up at wave >= 3");
+  assert.equal(shipReturnGood.pastBranch, "compassionate");
+  assert.ok(shipReturnGood.desc.includes("cờ lễ trắng"), "Follow-up desc reflects compassionate shipwreck past");
+
+  const shipReturnEvil = SoulSystem.buildFateFollowupDilemma("shipwreck_return", { shipwreck: "ruthless" });
+  assert.ok(shipReturnEvil.desc.includes("tịch thu"), "Follow-up desc reflects ruthless shipwreck past");
+
+  const fQueue = [];
+  const fQueued = SoulSystem.queueDelayedEcho(fQueue, "shipwreck_return", "compassionate", 4);
+  assert.ok(fQueued && fQueued.triggerWave === 5, "queueDelayedEcho supports FATE_FOLLOWUP_DILEMMAS");
+  const fPopped = SoulSystem.popDueDelayedEcho(fQueue, 5);
+  assert.ok(fPopped && fPopped.effect.lootRarity === "epic", "popDueDelayedEcho resolves follow-up echo");
+
+  // 2. All 6 Island Endings resolve distinctly based on run history
+  assert.equal(Object.keys(ISLAND_ENDINGS).length, 6, "Exactly 6 ISLAND_ENDINGS exported");
+  assert.equal(SoulSystem.resolveIslandEnding({ totalIgnored: 4 }).id, "silent_veil");
+  assert.equal(SoulSystem.resolveIslandEnding({ wildMutationsCount: 2 }).id, "wild_providence");
+  assert.equal(SoulSystem.resolveIslandEnding({ doctrineId: "good", devotion: 80, dread: 15 }).id, "sanctuary_of_dawn");
+  assert.equal(SoulSystem.resolveIslandEnding({ doctrineId: "evil", devotion: 35, dread: 65 }).id, "obsidian_dominion");
+  assert.equal(SoulSystem.resolveIslandEnding({ doctrineId: "neutral", devotion: 55, dread: 25 }).id, "iron_republic");
+  assert.equal(SoulSystem.resolveIslandEnding({ doctrineId: "good", devotion: 55, dread: 40 }).id, "mythic_harmony");
+
+  // 3. Chronicle append deduplicates and caps at 16 entries
+  const chron = [];
+  for (let i = 1; i <= 20; i++) {
+    SoulSystem.appendChronicleEntry(chron, { wave: i, icon: "📜", text: `Mốc ${i}` });
+  }
+  SoulSystem.appendChronicleEntry(chron, { wave: 20, icon: "📜", text: "Mốc 20" });
+  assert.equal(chron.length, 16, "Chronicle caps cleanly at 16 entries without duplicate tail");
+
+  // 4. Endless Ending buffs apply across Village, Villager, and Creature
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  village.mana = 0;
+  village.update(1.0, null, null, [], null, null, "sunny", "spring");
+  const baseFaith = village.mana;
+  village.islandEndingId = "sanctuary_of_dawn";
+  village.mana = 0;
+  village.update(1.0, null, null, [], null, null, "sunny", "spring");
+  assert.ok(village.mana > baseFaith * 1.12, "sanctuary_of_dawn boosts Endless passive faith regen (+15%)");
+
+  const wolf = new Creature(600, 560);
+  wolf.growth = 60;
+  wolf.syncCombatStats(null);
+  const baseAtk = wolf.atk;
+  wolf._endingBuff = ISLAND_ENDINGS.obsidian_dominion.buffs;
+  wolf.syncCombatStats(null);
+  assert.ok(wolf.atk > baseAtk * 1.1, "obsidian_dominion boosts Endless Wolf ATK (+12%)");
+  wolf.ultCharge = 0;
+  wolf.addUltCharge(20);
+  assert.equal(wolf.ultCharge, 23, "obsidian_dominion boosts Endless ultCharge gain (+15%)");
+
+  const v = new Villager({ name: "Minh", x: 600, y: 600 });
+  village.islandEndingId = "iron_republic";
+  v._omenWorkMult = village.getEndingBuffs().workSpeedMult;
+  assert.ok(Math.abs(v.getWorkSpeedMult() - 1.15) < 0.001, "iron_republic boosts Endless villager work speed (+15%)");
+
+  // 5. Persistence, Records UI, Victory UI, and v64 cache bump checks
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(
+    saveSrc.includes("unlockedEndings") && saveSrc.includes("islandEndingId") && saveSrc.includes("fateChoices"),
+    "save_system persists endings, fateChoices, chronicle, and unlockedEndings records"
+  );
+  assert.ok(mainSrc.includes("recordEndingUnlocked("), "main.js records unlocked Island Endings");
+  assert.ok(uiSrc.includes("resolveIslandEnding") && uiSrc.includes("recEndingsGrid"), "ui_hud renders endings in victory and records modals");
+  assert.ok(html.includes('id="recEndingsGrid"') && html.includes('id="recEndingCount"'), "index.html includes 6 Island Endings gallery");
+  assert.ok(/js\/soul_system\.js\?v=([5-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v5+");
+  assert.ok(/js\/main\.js\?v=(6[4-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v64+");
+  assert.match(sw, /bw2pixel-cache-v(6[4-9]|[7-9]\d)/, "sw.js bumped to v64+");
+});
+
+
+
 
 
 

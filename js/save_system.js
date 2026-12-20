@@ -21,6 +21,14 @@
     loadRecords() {
       const validIds = ["guardian", "feral", "free_spirit", "tyrant", "mystic"];
       const validBadgeIds = ["milestone_admiral", "milestone_leviathan", "milestone_archmage"];
+      const validEndingIds = [
+        "sanctuary_of_dawn",
+        "obsidian_dominion",
+        "wild_providence",
+        "iron_republic",
+        "silent_veil",
+        "mythic_harmony",
+      ];
       const fallback = {
         bestWave: 0,
         totalKrakenDefeated: 0,
@@ -30,6 +38,7 @@
         clearedNightmare: false,
         milestoneWaves: [],
         milestoneBadges: [],
+        unlockedEndings: [],
       };
       try {
         const raw = window.localStorage.getItem("bw2_records_v1");
@@ -51,6 +60,9 @@
         const milestoneBadges = Array.isArray(parsed.milestoneBadges)
           ? Array.from(new Set(parsed.milestoneBadges.filter((id) => validBadgeIds.includes(id))))
           : [];
+        const unlockedEndings = Array.isArray(parsed.unlockedEndings)
+          ? Array.from(new Set(parsed.unlockedEndings.filter((id) => validEndingIds.includes(id))))
+          : [];
         return {
           bestWave: Math.max(0, Math.floor(Number(parsed.bestWave) || 0)),
           totalKrakenDefeated: Math.max(0, Math.floor(Number(parsed.totalKrakenDefeated) || 0)),
@@ -60,6 +72,7 @@
           clearedNightmare: Boolean(parsed.clearedNightmare),
           milestoneWaves,
           milestoneBadges,
+          unlockedEndings,
         };
       } catch {
         return fallback;
@@ -191,6 +204,8 @@
             childAgeTimer: Number((v.childAgeTimer || 0).toFixed(2)),
             hp: Math.round(v.hp || 38),
             breedCooldown: Number((v.breedCooldown || 12).toFixed(1)),
+            devotedMark: Boolean(v.devotedMark),
+            resentfulMark: Boolean(v.resentfulMark),
           }));
         const now = Date.now();
         const payload = {
@@ -225,6 +240,9 @@
             ),
             lastFeastWave: Number.isFinite(c.lastFeastWave) ? c.lastFeastWave : -1,
             birthTemperamentId: c.birthTemperamentId || null,
+            wildSparkCount: Math.max(0, Math.floor(Number(c.wildSparkCount) || 0)),
+            wildMutations: Array.isArray(c.wildMutations) ? c.wildMutations.slice(0, 3) : [],
+            forbidDecreeCount: Math.max(0, Math.floor(Number(c.forbidDecreeCount) || 0)),
             infinitePowerStacks: Math.max(0, Math.floor(Number(c.infinitePowerStacks) || 0)),
             soulHarvestBonusHp: Math.min(1200, Math.max(0, Math.floor(Number(c.soulHarvestBonusHp) || 0))),
             hasMetKraken: Boolean(c.hasMetKraken),
@@ -308,6 +326,14 @@
                 }
               : null,
             pendingConsequences: Array.isArray(this.pendingConsequences) ? this.pendingConsequences.slice(0, 12) : [],
+            ignoredPetitionsCount: Math.max(0, Math.floor(Number(this.ignoredPetitionsCount) || 0)),
+            ignoredDilemmasCount: Math.max(0, Math.floor(Number(this.ignoredDilemmasCount) || 0)),
+            activeOmenId: this.activeOmenId || null,
+            seasonCount: Math.max(0, Math.floor(Number(this.seasonCount) || 0)),
+            pulseOmenSeasonToken: Number.isFinite(Number(this.pulseOmenSeasonToken)) ? Math.floor(Number(this.pulseOmenSeasonToken)) : -1,
+            fateChoices: this.fateChoices && typeof this.fateChoices === "object" ? Object.assign({}, this.fateChoices) : {},
+            chronicle: Array.isArray(this.chronicle) ? this.chronicle.slice(-16) : [],
+            islandEndingId: this.islandEndingId || null,
             lastMoralEventId: this.lastMoralEventId || null,
             seenDilemmas: Array.isArray(this.seenDilemmas) ? this.seenDilemmas.slice(0, 32) : [],
           },
@@ -526,6 +552,8 @@
                 childAgeTimer: sv.childAgeTimer,
                 hp: sv.hp,
                 breedCooldown: sv.breedCooldown,
+                devotedMark: Boolean(sv.devotedMark),
+                resentfulMark: Boolean(sv.resentfulMark),
                 villageSprites: this.villageSprites,
               })
             );
@@ -634,6 +662,18 @@
             typeof data.creature.birthTemperamentId === "string" && (!validTemps || validTemps[data.creature.birthTemperamentId])
               ? data.creature.birthTemperamentId
               : null;
+          const validMuts = ssLoad && ssLoad.WOLF_WILD_MUTATIONS ? ssLoad.WOLF_WILD_MUTATIONS : null;
+          c.wildSparkCount = Math.max(0, Math.floor(Number(data.creature.wildSparkCount) || 0));
+          c.wildMutations = Array.isArray(data.creature.wildMutations)
+            ? Array.from(
+                new Set(
+                  data.creature.wildMutations.filter(
+                    (id) => typeof id === "string" && (!validMuts || Boolean(validMuts[id]))
+                  )
+                )
+              ).slice(0, 3)
+            : [];
+          c.forbidDecreeCount = Math.max(0, Math.floor(Number(data.creature.forbidDecreeCount) || 0));
           c.infinitePowerStacks = Math.max(0, Math.floor(Number(data.creature.infinitePowerStacks) || 0));
           c.soulHarvestBonusHp = Math.min(1200, Math.max(0, Math.floor(Number(data.creature.soulHarvestBonusHp) || 0)));
           c.hasMetKraken = Boolean(data.creature.hasMetKraken);
@@ -714,8 +754,61 @@
         }
         this.pendingConsequences =
           data.meta && Array.isArray(data.meta.pendingConsequences)
-            ? data.meta.pendingConsequences.filter((e) => e && !e.resolved && typeof e.sourceDilemmaId === "string")
+            ? data.meta.pendingConsequences.filter(
+                (e) =>
+                  e &&
+                  !e.resolved &&
+                  (typeof e.sourceDilemmaId === "string" || (e.isDynamic && e.customEcho && typeof e.customEcho === "object"))
+              )
             : [];
+        this.ignoredPetitionsCount =
+          data.meta && Number.isFinite(Number(data.meta.ignoredPetitionsCount))
+            ? Math.max(0, Math.floor(Number(data.meta.ignoredPetitionsCount)))
+            : 0;
+        this.ignoredDilemmasCount =
+          data.meta && Number.isFinite(Number(data.meta.ignoredDilemmasCount))
+            ? Math.max(0, Math.floor(Number(data.meta.ignoredDilemmasCount)))
+            : 0;
+        this.seasonCount =
+          data.meta && Number.isFinite(Number(data.meta.seasonCount))
+            ? Math.max(0, Math.floor(Number(data.meta.seasonCount)))
+            : 0;
+        this.pulseOmenSeasonToken =
+          data.meta && Number.isFinite(Number(data.meta.pulseOmenSeasonToken))
+            ? Math.floor(Number(data.meta.pulseOmenSeasonToken))
+            : -1;
+        {
+          const ssOmen = global.BW2 && global.BW2.SoulSystem;
+          const validOmens = ssOmen && ssOmen.SEASONAL_OMENS ? ssOmen.SEASONAL_OMENS : null;
+          const rawOmen = data.meta && typeof data.meta.activeOmenId === "string" ? data.meta.activeOmenId : null;
+          if (rawOmen && (!validOmens || validOmens[rawOmen])) {
+            this.activeOmenId = rawOmen;
+          } else if (ssOmen && typeof ssOmen.rollSeasonalOmen === "function") {
+            const rolledOmen = ssOmen.rollSeasonalOmen(null);
+            this.activeOmenId = rolledOmen ? rolledOmen.id : null;
+          } else {
+            this.activeOmenId = null;
+          }
+          if (typeof this.syncActiveOmenToSubsystems === "function") {
+            this.syncActiveOmenToSubsystems();
+          }
+          this.fateChoices =
+            data.meta && data.meta.fateChoices && typeof data.meta.fateChoices === "object"
+              ? Object.assign({}, data.meta.fateChoices)
+              : {};
+          this.chronicle =
+            data.meta && Array.isArray(data.meta.chronicle)
+              ? data.meta.chronicle
+                  .filter((ch) => ch && typeof ch.text === "string" && ch.text.trim())
+                  .slice(-16)
+              : [];
+          const validEndings = ssOmen && ssOmen.ISLAND_ENDINGS ? ssOmen.ISLAND_ENDINGS : null;
+          const rawEnd = data.meta && typeof data.meta.islandEndingId === "string" ? data.meta.islandEndingId : null;
+          this.islandEndingId = rawEnd && (!validEndings || validEndings[rawEnd]) ? rawEnd : null;
+          if (typeof this.syncEndingBuffsToSubsystems === "function") {
+            this.syncEndingBuffsToSubsystems();
+          }
+        }
         this.lastMoralEventId = data.meta && typeof data.meta.lastMoralEventId === "string" ? data.meta.lastMoralEventId : null;
         this.seenDilemmas =
           data.meta && Array.isArray(data.meta.seenDilemmas)
@@ -970,6 +1063,9 @@
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
       this.creature.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
       this.creature.lastFeastWave = -1;
+      this.creature.wildSparkCount = 0;
+      this.creature.wildMutations = [];
+      this.creature.forbidDecreeCount = 0;
       this.waves = new WaveManager(this.island);
       this.waves.activeChallengeId = null;
       this.waves.challengeWavesLeft = 0;
@@ -1015,6 +1111,20 @@
       this.setWorkforceAuto(false, true);
       this.activeMoralEvent = null;
       this.pendingConsequences = [];
+      this.ignoredPetitionsCount = 0;
+      this.ignoredDilemmasCount = 0;
+      this.seasonCount = 0;
+      this.pulseOmenSeasonToken = -1;
+      if (typeof this.rollNewSeasonalOmen === "function") {
+        this.activeOmenId = null;
+        this.rollNewSeasonalOmen(false);
+      }
+      this.fateChoices = {};
+      this.chronicle = [];
+      this.islandEndingId = null;
+      if (typeof this.syncEndingBuffsToSubsystems === "function") {
+        this.syncEndingBuffsToSubsystems();
+      }
       this.lastMoralEventId = null;
       this.ambientChatter = [];
       this._chatterCooldown = 7.0;

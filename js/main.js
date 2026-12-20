@@ -4557,9 +4557,12 @@
       this.militiaRespawnTimer = 0;
       this._autoMilitiaAnnounced = false;
 
-      // Mục 3: Chuỗi Thời Tiết & Chu kỳ 4 Mùa (Xuân – Hạ – Thu – Đông)
+      // Mục 3: Chuỗi Thời Tiết & Chu kỳ 4 Mùa (Xuân – Hạ – Thu – Đông) + Điềm Báo Thiên Thời
       this.seasonIndex = 0;
+      this.seasonCount = 0;
       this.seasonTimer = SEASON_DURATION;
+      this.activeOmenId = null;
+      this.pulseOmenSeasonToken = -1;
       this._seasonParticles = this.createSeasonParticles();
       this.weather = {
         kind: "sunny",
@@ -4584,8 +4587,14 @@
       this.peaceEventGapTimer = 0; // Khoảng đệm tối thiểu 28s giữa suất Dân và suất Sói
       this._peaceGapWave = -1;
       this.pendingConsequences = []; // Hàng đợi Hậu Quả Trễ (Delayed Echoes) trổ ra sau 1-2 đợt
+      this.ignoredPetitionsCount = 0; // Số lần phớt lờ Thỉnh Cầu của dân để kích hoạt Hậu Quả Thiên Ý
+      this.ignoredDilemmasCount = 0; // Số lần im lặng trước Lựa Chọn Xám để kích hoạt Dư Âm Im Lặng
       this.lastMoralEventId = null;
       this.seenDilemmas = []; // Bộ nhớ chống lặp Lựa Chọn Xám trong cùng 1 ván
+      this.fateChoices = {}; // Ghi nhận lựa chọn quá khứ để mở Chuỗi Duyên Nghiệp Liên Hoàn
+      this.chronicle = []; // Sổ Biên Niên Sử Thiên Ý (tối đa 16 mốc lớn của hòn đảo)
+      this.islandEndingId = null; // Kết Cục Đảo Độc Bản mở khóa khi vượt Đợt 10
+      this.rollNewSeasonalOmen(false);
       this.ambientChatter = []; // Bong bóng thoại cảm xúc dân làng & Sói Thần trên đảo
       this._chatterCooldown = 7.0;
       this._wolfSoulMomentCd = 18.0;
@@ -7282,6 +7291,63 @@
       return SEASONS[idx] || SEASONS[0];
     }
 
+    getActiveOmen() {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!ss || !ss.SEASONAL_OMENS) return null;
+      return this.activeOmenId && ss.SEASONAL_OMENS[this.activeOmenId] ? ss.SEASONAL_OMENS[this.activeOmenId] : null;
+    }
+
+    syncActiveOmenToSubsystems() {
+      const omen = this.getActiveOmen();
+      if (this.village) this.village.activeOmenId = omen ? omen.id : null;
+      if (this.creature) this.creature._activeOmen = omen;
+      if (this.waves) this.waves.activeOmenId = omen ? omen.id : null;
+      return omen;
+    }
+
+    getActiveEndingBuffs() {
+      if (!this.islandEndingId) return null;
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      const endObj = ss && ss.ISLAND_ENDINGS ? ss.ISLAND_ENDINGS[this.islandEndingId] : null;
+      return endObj && endObj.buffs ? endObj.buffs : null;
+    }
+
+    syncEndingBuffsToSubsystems() {
+      const buffs = this.getActiveEndingBuffs();
+      if (this.village) this.village.islandEndingId = this.islandEndingId || null;
+      if (this.creature) {
+        this.creature._endingBuff = buffs;
+        if (typeof this.creature.syncCombatStats === "function") {
+          this.creature.syncCombatStats(this.village);
+        }
+      }
+      return buffs;
+    }
+
+    recordChronicle(icon, text, tag = "destiny") {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!Array.isArray(this.chronicle)) this.chronicle = [];
+      const curW = this.waves ? this.waves.wavesCleared || this.waves.waveNumber || 0 : 0;
+      if (ss && typeof ss.appendChronicleEntry === "function") {
+        ss.appendChronicleEntry(this.chronicle, { wave: curW, icon, text, tag });
+      } else if (text) {
+        this.chronicle.push({ wave: curW, icon: icon || "📜", tag, text });
+        if (this.chronicle.length > 16) this.chronicle.shift();
+      }
+    }
+
+    rollNewSeasonalOmen(announce = false, rng = Math.random) {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!ss || typeof ss.rollSeasonalOmen !== "function") return null;
+      const picked = ss.rollSeasonalOmen(this.activeOmenId, rng);
+      this.activeOmenId = picked ? picked.id : null;
+      this.syncActiveOmenToSubsystems();
+      if (announce && picked && this.creature) {
+        this.creature.pushLog(`✦ Thiên Thời mùa mới: ${picked.icon} ${picked.name} — ${picked.shortDesc}`);
+      }
+      return picked;
+    }
+
     createSeasonParticles() {
       const list = [];
       for (let i = 0; i < 28; i++) {
@@ -7300,8 +7366,10 @@
 
     advanceSeason(announce = true) {
       this.seasonIndex = ((Math.floor(this.seasonIndex || 0) + 1) % SEASONS.length + SEASONS.length) % SEASONS.length;
+      this.seasonCount = Math.max(0, Math.floor(Number(this.seasonCount) || 0)) + 1;
       this.seasonTimer = SEASON_DURATION;
       const season = this.getCurrentSeason();
+      const omen = this.rollNewSeasonalOmen(false);
       if (this.village) this.village.seasonId = season.id;
       if (this.creature) {
         this.creature._seasonId = season.id;
@@ -7309,12 +7377,12 @@
       }
       if (announce) {
         if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
-          this.islandEventTitle.textContent = season.bannerTitle;
-          this.islandEventDesc.textContent = season.bannerDesc;
+          this.islandEventTitle.textContent = omen ? `${season.bannerTitle} · ${omen.icon} ${omen.name}` : season.bannerTitle;
+          this.islandEventDesc.textContent = omen ? `${season.bannerDesc} · Thiên Thời: ${omen.shortDesc}` : season.bannerDesc;
           if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
           this.islandEventBanner.classList.remove("has-actions");
           this.islandEventBanner.classList.remove("hidden");
-          this.islandEventBannerTimer = 8.5;
+          this.islandEventBannerTimer = 9.0;
         }
         if (this.sfx) {
           if (season.id === "spring") this.sfx.pet();
@@ -7323,7 +7391,11 @@
           else this.sfx.rain();
         }
         if (this.creature) {
-          this.creature.pushLog(`${season.bannerTitle} ${season.bannerDesc}`);
+          this.creature.pushLog(
+            omen
+              ? `${season.bannerTitle} · Thiên Thời ${omen.icon} ${omen.name}: ${omen.shortDesc}`
+              : `${season.bannerTitle} ${season.bannerDesc}`
+          );
         }
       }
       this.syncHUD();
@@ -8013,10 +8085,14 @@
           }
         }
         this.particles.spawnText(px, py - 18, "✨ Thưởng Hòa Bình: +1.5% Lớn · +10💎", "#9be8ff", 19);
-        if (v) v.showEmote("♥", "#8ef7c8", 2.4);
+        if (v) {
+          v.devotedMark = true;
+          v.resentfulMark = false;
+          v.showEmote("♥", "#8ef7c8", 2.4);
+        }
         this.particles.spawnRing(px, py - 6, 74, "#8ef7c8");
         if (this.creature) {
-          this.creature.pushLog(`📜 Đáp ứng thỉnh cầu của ${pet.villagerName} (+1.5% Lớn, +10💎)!`);
+          this.creature.pushLog(`📜 Đáp ứng thỉnh cầu của ${pet.villagerName} (+1.5% Lớn, +10💎) — khắc dấu Tín Đồ Hữu Duyên!`);
           if (typeof this.creature.observeGodHand === "function") this.creature.observeGodHand("nurture");
           const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
           if (typeof memFn === "function") {
@@ -8026,6 +8102,7 @@
         if (this.village && typeof this.village.shiftPulse === "function") {
           this.village.shiftPulse(+4, -2, this.creature ? this.creature.getAlignmentDoctrine() : null);
         }
+        this.queuePetitionConsequence("good", pet);
         this.checkImpressivenessMilestones();
       } else {
         this.sfx.slap();
@@ -8035,6 +8112,8 @@
         if (pet.kind === "supply_drop") this.village.addWood(35);
         this.creature.shiftAlignment(-12, null, null);
         if (v) {
+          v.devotedMark = false;
+          v.resentfulMark = true;
           v.showEmote("!", "#ff6647", 2.4);
           if (pet.kind === "stranded") {
             v.x = this.altar.x + (Math.random() - 0.5) * 90;
@@ -8044,7 +8123,7 @@
         this.particles.spawnRing(px, py - 6, 68, "#ff6647");
         this.particles.spawnText(px, py - 42, `🔥 CƯỠNG THU! +${diam}💎 · Dân làng e sợ...`, "#ff9e75", 21);
         if (this.creature) {
-          this.creature.pushLog(`🔥 Cưỡng thu thỉnh cầu của ${pet.villagerName} (+${diam}💎) — dân làng thì thầm lo sợ.`);
+          this.creature.pushLog(`🔥 Cưỡng thu thỉnh cầu của ${pet.villagerName} (+${diam}💎) — dân làng mang nỗi oán ngầm.`);
           if (typeof this.creature.observeGodHand === "function") this.creature.observeGodHand("wrath");
           const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
           if (typeof memFn === "function") {
@@ -8054,6 +8133,7 @@
         if (this.village && typeof this.village.shiftPulse === "function") {
           this.village.shiftPulse(-5, +8, this.creature ? this.creature.getAlignmentDoctrine() : null);
         }
+        this.queuePetitionConsequence("evil", pet);
       }
 
       if (this.creature && typeof this.creature.applyHiddenOrganicGrowth === "function") {
@@ -8070,6 +8150,21 @@
       this.recordEndlessBounty("petition", 1);
       this.syncHUD();
       this.saveProgress();
+    }
+
+    /** Gieo Hậu Quả Trễ từ Thỉnh Cầu Dân Làng (đáp ứng / cưỡng thu / bỏ mặc hết giờ) */
+    queuePetitionConsequence(outcome, pet) {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!ss || typeof ss.buildPetitionEcho !== "function" || typeof ss.queueDynamicEcho !== "function") return null;
+      if (!Array.isArray(this.pendingConsequences)) this.pendingConsequences = [];
+      const curWave = this.waves ? this.waves.wavesCleared || 0 : 0;
+      const spec = ss.buildPetitionEcho(outcome, {
+        villagerName: pet && pet.villagerName ? pet.villagerName : "người dân năm ấy",
+        petKind: pet && pet.kind ? pet.kind : "stranded",
+        wave: curWave,
+        ignoredCount: this.ignoredPetitionsCount || 0,
+      });
+      return ss.queueDynamicEcho(this.pendingConsequences, spec, curWave);
     }
 
     /** Bộ Điều Phối Nhịp Chơi (Pacing Director): kiểm tra đảo có đang giao tranh căng thẳng hay không */
@@ -8170,10 +8265,31 @@
         }
         if (pet.timer <= 0) {
           this.clearAllStrandedVillagers();
-          this.particles.spawnText(v.x, v.y - 34, `📜 ${pet.villagerName} đã tự thoát hiểm`, "#c8d8e6", 17);
+          this.ignoredPetitionsCount = (this.ignoredPetitionsCount || 0) + 1;
+          v.devotedMark = false;
+          v.resentfulMark = true;
+          v.showEmote("...", "#cfa8b8", 2.4);
+          if (this.village && typeof this.village.shiftPulse === "function") {
+            this.village.shiftPulse(-3, +3, this.creature ? this.creature.getAlignmentDoctrine() : null);
+          }
+          if (this.creature) {
+            this.creature.pushLog(`😔 Bỏ mặc thỉnh cầu của ${pet.villagerName} — dân làng cảm thấy Thần thờ ơ.`);
+            const memFn = this.creature.recordWolfMemory || this.creature.rememberEvent;
+            if (typeof memFn === "function") {
+              memFn.call(
+                this.creature,
+                `Thấy Ngài im lặng quay đi khi ${pet.villagerName} cầu cứu`,
+                "pragmatic",
+                this.waves ? this.waves.wavesCleared : 0
+              );
+            }
+          }
+          this.queuePetitionConsequence("ignored", pet);
+          this.particles.spawnText(v.x, v.y - 34, `😔 ${pet.villagerName} lặng lẽ tự xoay xở...`, "#d8b8c4", 18);
           this.activePetition = null;
           this.petitionCooldown = 40 + Math.random() * 12;
           this.syncHUD();
+          this.saveProgress();
           return;
         }
 
@@ -8400,7 +8516,9 @@
       if (!this.checkSpellCooldown("rain", x, y)) return false;
       if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return false;
       const rainCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
-      this.spellCooldowns.rain = SPELL_COOLDOWNS.rain * (rainCh && rainCh.cooldownMult ? rainCh.cooldownMult : 1.0);
+      const rainEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const rainEndCdMult = rainEndBuff && Number.isFinite(rainEndBuff.spellCdMult) ? rainEndBuff.spellCdMult : 1.0;
+      this.spellCooldowns.rain = SPELL_COOLDOWNS.rain * (rainCh && rainCh.cooldownMult ? rainCh.cooldownMult : 1.0) * rainEndCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -8680,7 +8798,13 @@
       const blLoot = typeof this.creature.getBlessingBonuses === "function" ? this.creature.getBlessingBonuses() : null;
       const diamondLuckPct = blLoot ? blLoot.diamondBonusPct || 0 : 0;
       const nightmareDiaMult = this.difficulty === "nightmare" ? 1.25 : 1.0;
-      const diamondLuckMult = (1 + diamondLuckPct / 100) * nightmareDiaMult;
+      const activeOmenLoot = typeof this.getActiveOmen === "function" ? this.getActiveOmen() : null;
+      const omenDiaMult = activeOmenLoot && Number.isFinite(activeOmenLoot.diamondMult) ? activeOmenLoot.diamondMult : 1.0;
+      const omenRareLuck = activeOmenLoot && Number.isFinite(activeOmenLoot.rareLuckBonus) ? activeOmenLoot.rareLuckBonus : 0;
+      const endLootBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const endDiaMult = endLootBuff && Number.isFinite(endLootBuff.diamondMult) ? endLootBuff.diamondMult : 1.0;
+      const endRareLuck = endLootBuff && Number.isFinite(endLootBuff.rareLuckBonus) ? endLootBuff.rareLuckBonus : 0;
+      const diamondLuckMult = (1 + diamondLuckPct / 100) * nightmareDiaMult * omenDiaMult * endDiaMult;
       const forgeLuckBonus =
         this.village && typeof this.village.hasWonderRelic === "function" && this.village.hasWonderRelic("ancient_forge")
           ? 0.35
@@ -8689,7 +8813,7 @@
         this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const chRareBonus =
         activeLootCh && activeLootCh.rareDropMult && (isBossLike || enemy.kind === "brute") ? 0.5 : 0;
-      const rareLuckBonus = (blLoot ? blLoot.rareDropBonus || 0 : 0) + forgeLuckBonus + chRareBonus;
+      const rareLuckBonus = (blLoot ? blLoot.rareDropBonus || 0 : 0) + forgeLuckBonus + chRareBonus + omenRareLuck + endRareLuck;
 
       // Mục 2: Thưởng đặc biệt khi hạ 1 trong 6 Thần Thú Địch
       if (enemy.isRivalBeast) {
@@ -8977,10 +9101,13 @@
           : null;
       const lightCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const lightChCdMult = lightCh && lightCh.cooldownMult ? lightCh.cooldownMult : 1.0;
+      const lightEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
+      const lightEndCdMult = lightEndBuff && Number.isFinite(lightEndBuff.spellCdMult) ? lightEndBuff.spellCdMult : 1.0;
       this.spellCooldowns.lightning =
         SPELL_COOLDOWNS.lightning *
         (lightDoc && Number.isFinite(lightDoc.destructiveSpellCdMult) ? lightDoc.destructiveSpellCdMult : 1.0) *
-        lightChCdMult;
+        lightChCdMult *
+        lightEndCdMult;
       if (this.creature && typeof this.creature.onGodCastSpell === "function") {
         this.creature.onGodCastSpell(this.particles);
       }
@@ -10104,17 +10231,24 @@
         });
       }
 
-      // Nhấp biểu tượng Thánh Chỉ (? / ✅ / ❌ / ⚖) trong Bảng Tâm Trí để đổi nhanh
+      // Thánh Chỉ đã ban ra là Thiên Ý khóa cứng (không bấm đổi tùy tiện trong Bảng Tâm Trí)
       this.decreeButtons.forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
           this.sfx.ensureContext();
           const act = btn.dataset.decreeAct;
           if (!act) return;
-          this.creature.cycleHabitDecree(act);
-          this.sfx.pickup();
-          this.saveProgress();
-          this.syncHUD();
+          const res = this.creature.cycleHabitDecree(act);
+          if (res && res.locked) {
+            this.sfx.error();
+            if (this.particles && this.creature) {
+              this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 16, "🔒 Thánh Chỉ đã khắc vào Thiên Ý!", "#ffe27a", 18);
+            }
+          } else {
+            this.sfx.pickup();
+            this.saveProgress();
+            this.syncHUD();
+          }
         });
       });
 
@@ -12602,7 +12736,9 @@
       const ss = global.BW2 && global.BW2.SoulSystem;
       const moralIds =
         ss && Array.isArray(ss.GREY_DILEMMAS)
-          ? ss.GREY_DILEMMAS.map((d) => d.id)
+          ? ss.GREY_DILEMMAS.map((d) => d.id).concat(
+              Array.isArray(ss.FATE_FOLLOWUP_DILEMMAS) ? ss.FATE_FOLLOWUP_DILEMMAS.map((d) => d.id) : []
+            )
           : ["shipwreck", "ancient_shrine", "refugee_traders", "ocean_pearl"];
       if (forceKind && moralIds.includes(forceKind)) {
         return this.triggerMoralEvent(forceKind);
@@ -12696,6 +12832,10 @@
           ? ss.pickGreyDilemma(this.lastMoralEventId, forceId, {
               seenIds: this.seenDilemmas,
               tribeTraitId: this.village ? this.village.tribeTraitId : null,
+              fateChoices: this.fateChoices || {},
+              wave: this.waves ? this.waves.wavesCleared || this.waves.waveNumber || 0 : 0,
+              wildMutationsCount:
+                this.creature && Array.isArray(this.creature.wildMutations) ? this.creature.wildMutations.length : 0,
             })
           : null;
       if (!ev || !ev.choices) return null;
@@ -12747,13 +12887,30 @@
         const missedTitle = this.activeMoralEvent.title;
         this.activeMoralEvent = null;
         if (this.moralEventModal) this.moralEventModal.classList.add("hidden");
+        this.ignoredDilemmasCount = (this.ignoredDilemmasCount || 0) + 1;
         if (this.village && typeof this.village.shiftPulse === "function") {
-          this.village.shiftPulse(-2, +1, this.creature ? this.creature.getAlignmentDoctrine() : null);
+          this.village.shiftPulse(-3, +2, this.creature ? this.creature.getAlignmentDoctrine() : null);
+        }
+        const curWave = this.waves ? this.waves.wavesCleared || 0 : 0;
+        const ssSil = global.BW2 && global.BW2.SoulSystem;
+        if (ssSil && typeof ssSil.buildSilenceEcho === "function" && typeof ssSil.queueDynamicEcho === "function") {
+          if (!Array.isArray(this.pendingConsequences)) this.pendingConsequences = [];
+          const silSpec = ssSil.buildSilenceEcho({
+            dilemmaTitle: missedTitle,
+            wave: curWave,
+            ignoredCount: this.ignoredDilemmasCount,
+          });
+          ssSil.queueDynamicEcho(this.pendingConsequences, silSpec, curWave);
+        }
+        if (this.creature) {
+          if (typeof this.creature.rememberEvent === "function") {
+            this.creature.rememberEvent("Ngài giữ im lặng trước biến cố của làng — dân phải tự định đoạt.", "pragmatic", curWave);
+          }
+          this.creature.pushLog(`${missedTitle}: Ngài giữ im lặng — dân làng tự xoay xở và gieo Dư Âm Im Lặng.`);
         }
         if (this.particles && this.altar) {
           this.particles.spawnText(this.altar.x, this.altar.y - 72, "Dân làng tự xoay xở trong im lặng...", "#cfdbe6", 18);
         }
-        if (this.creature) this.creature.pushLog(`${missedTitle}: Ngài giữ im lặng — dân làng đành tự giải quyết.`);
       }
     }
 
@@ -13025,6 +13182,64 @@
           this.village.addStone(45);
           if (c.equipment) c.equipment.essence += 32;
         }
+      } else if (ev.id === "shipwreck_return") {
+        if (normBranch === "compassionate") {
+          this.village.grain = Math.max(0, this.village.grain - 15);
+          this.village.addMana(45, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (typeof this.village.addFestivalBlessing === "function") {
+            this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
+          }
+        } else if (normBranch === "pragmatic") {
+          if (c.equipment) c.equipment.essence += scaled(26);
+          this.village.addWood(scaled(28));
+          this.village.addStone(scaled(20));
+        } else {
+          if (c.equipment) c.equipment.essence += 38;
+          c.addUltCharge(35);
+        }
+      } else if (ev.id === "shrine_awakening") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(55, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (this.altar) this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + 120);
+          c.energy = 100;
+        } else if (normBranch === "pragmatic") {
+          if (c.equipment) c.equipment.essence += scaled(24);
+          this.village.addStone(scaled(30));
+          if (c.equipment && LootDrop) {
+            const it = c.equipment.createItem({ rarity: "rare" });
+            if (it) this.lootDrops.push(new LootDrop({ item: it, x: c.x + 36, y: c.y + 10 }));
+          }
+        } else {
+          c.addGrowth(4.5, this.particles, this.sfx, { raw: true });
+          c.addUltCharge(45);
+          if (c.equipment) c.equipment.essence += 26;
+        }
+      } else if (ev.id === "wolf_bloodline_call") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(42, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.villagers.forEach((v) => {
+            if (v.alive) v.applyWorkBoost("cheer", 25);
+          });
+          c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
+        } else if (normBranch === "pragmatic") {
+          if (c.equipment) c.equipment.essence += scaled(22);
+          c.addGrowth(3.5, this.particles, this.sfx, { raw: true });
+          c.addUltCharge(30);
+          c.wildSparkCount = (c.wildSparkCount || 0) + 1;
+          if (typeof c.tryAwakenWildMutation === "function") {
+            c.tryAwakenWildMutation({ village: this.village, particles: this.particles, sfx: this.sfx, wave: curWave });
+          }
+        } else {
+          if (c.equipment) c.equipment.essence += 34;
+          c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+          c.addUltCharge(50);
+        }
+      }
+
+      if (!this.fateChoices || typeof this.fateChoices !== "object") this.fateChoices = {};
+      this.fateChoices[ev.id] = normBranch;
+      if (typeof this.recordChronicle === "function") {
+        this.recordChronicle(ev.isFateFollowup ? "🔗" : "⚖", `${ev.title}: ${choice.title}`, "dilemma");
       }
 
       // Áp dụng đạo đức ẩn (không bật chữ spoiler +Thiện/+Ác) & Nhịp Tim Làng & Ký Ức Sói
@@ -13057,11 +13272,15 @@
         });
       }
 
-      // Gieo hạt Hậu Quả Trễ (1–2 đợt sau mới trổ ra)
+      // Gieo hạt Hậu Quả Trễ (1–2 đợt sau mới trổ ra; Lời Thì Thầm Cổ Tổ rút ngắn 1 đợt)
       const ss = global.BW2 && global.BW2.SoulSystem;
       if (ss && typeof ss.queueDelayedEcho === "function") {
         if (!Array.isArray(this.pendingConsequences)) this.pendingConsequences = [];
-        ss.queueDelayedEcho(this.pendingConsequences, ev.id, normBranch, curWave);
+        const queuedEcho = ss.queueDelayedEcho(this.pendingConsequences, ev.id, normBranch, curWave);
+        const curOmen = typeof this.getActiveOmen === "function" ? this.getActiveOmen() : null;
+        if (queuedEcho && curOmen && curOmen.echoDelayReduce > 0) {
+          queuedEcho.triggerWave = Math.max(curWave + 1, (queuedEcho.triggerWave || curWave + 1) - curOmen.echoDelayReduce);
+        }
       }
 
       this.sfx.growUp();
@@ -13256,6 +13475,109 @@
             }
           }
         }
+        // Biến Dị Thiên Ý: 🌊 Linh Khứu Biển Cả — Sói tự đánh hơi báu vật dạt bờ khi rảnh sau đợt
+        if (
+          typeof this.creature.hasWildMutation === "function" &&
+          this.creature.hasWildMutation("tide_scent") &&
+          this.creature.equipment &&
+          Math.random() < 0.55
+        ) {
+          if (Math.random() < 0.25 && LootDrop) {
+            const foundItem = this.creature.equipment.createItem({ rarity: "rare" });
+            if (foundItem) {
+              this.lootDrops.push(new LootDrop({ item: foundItem, x: this.creature.x + 28, y: this.creature.y + 10 }));
+              if (this.particles) {
+                this.particles.spawnRing(this.creature.x + 28, this.creature.y + 10, 68, "#7cf5ff");
+                this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 30, "🌊 Linh Khứu Biển: Sói tìm thấy cổ vật!", "#7cf5ff", 19);
+              }
+            }
+          } else {
+            const foundDia = 8 + Math.floor(Math.random() * 7);
+            this.creature.equipment.essence = (this.creature.equipment.essence || 0) + foundDia;
+            if (this.particles) {
+              this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 30, `🌊 Linh Khứu Biển: Sói tha về +${foundDia}💎!`, "#7cf5ff", 19);
+            }
+          }
+        }
+        // Thiên Thời: 🌠 Dấu Ấn Sao Băng — mảnh sao rơi ven bờ tặng Kim Cương khi đảo yên bình
+        const curOmenIdle = typeof this.getActiveOmen === "function" ? this.getActiveOmen() : null;
+        if (curOmenIdle && curOmenIdle.id === "starfall_omen" && this.creature.equipment && Math.random() < 0.4) {
+          const starDia = 7 + Math.floor(Math.random() * 6);
+          this.creature.equipment.essence = (this.creature.equipment.essence || 0) + starDia;
+          if (this.particles) {
+            this.particles.spawnRing(this.creature.x, this.creature.y - 12, 72, "#ffe27a");
+            this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 28, `🌠 Mảnh Sao Băng +${starDia}💎!`, "#ffe27a", 19);
+          }
+        }
+      }
+
+      // Đợt 2: Giao Ước Nhịp Làng (mỗi mùa tối đa 1 lần khi Sùng Kính / Khiếp Sợ chạm ngưỡng cực trị)
+      if (
+        !this.activePetition &&
+        !this.activeMoralEvent &&
+        this.islandEventBannerTimer <= 0 &&
+        this.postWaveSafeTimer <= 10 &&
+        typeof ss.evaluatePulseThresholdEvent === "function"
+      ) {
+        const thresholdEv = ss.evaluatePulseThresholdEvent(pulseState, this.pulseOmenSeasonToken, this.seasonCount || 0);
+        if (thresholdEv) {
+          this.pulseOmenSeasonToken = Math.max(0, Math.floor(Number(this.seasonCount) || 0));
+          const eff = thresholdEv.effect || {};
+          if (eff.diamonds && this.creature && this.creature.equipment) {
+            this.creature.equipment.essence = (this.creature.equipment.essence || 0) + eff.diamonds;
+          }
+          if (eff.mana && this.village) {
+            if (eff.mana > 0) {
+              this.village.addMana(eff.mana, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
+            } else {
+              this.village.mana = Math.max(0, (this.village.mana || 0) + eff.mana);
+            }
+          }
+          if (eff.festival && this.village && typeof this.village.addFestivalBlessing === "function") {
+            this.village.addFestivalBlessing(eff.festival, { creature: this.creature, particles: this.particles, sfx: null });
+          }
+          if (eff.ultCharge && this.creature) {
+            this.creature.addUltCharge(eff.ultCharge);
+          }
+          if (eff.grantDevotedMark && Array.isArray(this.villagers)) {
+            const cand = this.villagers.find((v) => v && v.alive && !v.isChild && !v.devotedMark);
+            if (cand) {
+              cand.devotedMark = true;
+              cand.resentfulMark = false;
+              cand.showEmote("✨", "#ffe27a", 2.2);
+            }
+          }
+          if (eff.grantResentfulMark && Array.isArray(this.villagers)) {
+            const cand = this.villagers.find((v) => v && v.alive && !v.isChild && !v.resentfulMark);
+            if (cand) {
+              cand.resentfulMark = true;
+              cand.devotedMark = false;
+              cand.showEmote("💢", "#ff7c61", 2.2);
+            }
+          }
+          if (eff.spawnRaiders && this.waves && typeof this.waves.spawnSingleRaider === "function") {
+            for (let i = 0; i < eff.spawnRaiders; i++) this.waves.spawnSingleRaider(this.particles);
+            if (this.sfx) this.sfx.warHorn();
+          } else if (this.sfx) {
+            this.sfx.creatureBless();
+          }
+          if (this.islandEventBanner && this.islandEventTitle && this.islandEventDesc && !(this.rivalDuel && this.rivalDuel.state === "challenge")) {
+            this.islandEventTitle.textContent = thresholdEv.title;
+            this.islandEventDesc.textContent = thresholdEv.desc;
+            if (this.duelChallengeActions) this.duelChallengeActions.classList.add("hidden");
+            this.islandEventBanner.classList.remove("has-actions");
+            this.islandEventBanner.classList.remove("hidden");
+            this.islandEventBannerTimer = 9.0;
+          }
+          if (this.creature) {
+            if (typeof this.creature.rememberEvent === "function") {
+              const curW = this.waves ? this.waves.wavesCleared || 0 : 0;
+              this.creature.rememberEvent(thresholdEv.title, thresholdEv.kind === "devoted_lantern" ? "compassionate" : "ruthless", curW);
+            }
+            this.creature.pushLog(`${thresholdEv.title} — ${thresholdEv.desc}`);
+          }
+          this.syncHUD();
+        }
       }
     }
 
@@ -13418,6 +13740,20 @@
       if (!this.records) this.records = this.loadRecords();
       if (!this.records.unlockedArchetypes.includes(archId)) {
         this.records.unlockedArchetypes.push(archId);
+        this.saveRecords();
+        return true;
+      }
+      return false;
+    }
+
+    recordEndingUnlocked(endingId) {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      const validEndings = ss && ss.ISLAND_ENDINGS ? ss.ISLAND_ENDINGS : null;
+      if (!endingId || typeof endingId !== "string" || (validEndings && !validEndings[endingId])) return false;
+      if (!this.records) this.records = this.loadRecords();
+      if (!Array.isArray(this.records.unlockedEndings)) this.records.unlockedEndings = [];
+      if (!this.records.unlockedEndings.includes(endingId)) {
+        this.records.unlockedEndings.push(endingId);
         this.saveRecords();
         return true;
       }
@@ -13943,14 +14279,16 @@
       ctx.restore();
     }
 
-    /** Xử lý câu trả lời Thỉnh Ý Thần Linh (1 lần duy nhất cho mỗi hành động) */
+    /** Xử lý câu trả lời Thỉnh Ý Thần Linh (1 lần duy nhất cho mỗi hành động — luôn gieo Dư Âm về sau) */
     handleOracleChoice(choice) {
       try {
         const pendingQ = this.creature ? this.creature.pendingQuestion : null;
+        const curWave = this.waves ? this.waves.wavesCleared || 0 : 0;
         const ok = this.creature.answerDecree(choice, {
           particles: this.particles,
           sfx: this.sfx,
           village: this.village,
+          wave: curWave,
           onWolfCastRain: (rx, ry) => this.executeWolfRain(rx, ry),
           onWolfCastLightning: (lx, ly) => this.executeWolfLightning(lx, ly),
         });
@@ -13958,7 +14296,6 @@
           if (this.oracleModal) this.oracleModal.classList.add("hidden");
           return false;
         }
-        const curWave = this.waves ? this.waves.wavesCleared || 0 : 0;
         const memFn = this.creature && (this.creature.recordWolfMemory || this.creature.rememberEvent);
         if (typeof memFn === "function") {
           const actLabel = pendingQ && pendingQ.questionText ? pendingQ.questionText.replace(/\s+/g, " ").slice(0, 44) : "lời thỉnh ý";
@@ -13970,6 +14307,23 @@
                 ? `Thánh Chỉ nghiêm cấm: ${actLabel}`
                 : `Ngài để Sói tự quyết: ${actLabel}`;
           memFn.call(this.creature, summary, tone, curWave);
+        }
+        // Gieo Dư Âm Sói–Làng sau 1–2 đợt từ Thánh Chỉ vừa ban
+        const ss = global.BW2 && global.BW2.SoulSystem;
+        if (ss && typeof ss.buildDecreeEcho === "function" && typeof ss.queueDynamicEcho === "function") {
+          if (!Array.isArray(this.pendingConsequences)) this.pendingConsequences = [];
+          const actKey = (pendingQ && pendingQ.action) || "habit";
+          const islandMeta = global.BW2 && global.BW2.ISLAND_INTERACTIONS ? global.BW2.ISLAND_INTERACTIONS[actKey] : null;
+          const isGoodAct = islandMeta
+            ? Boolean(islandMeta.good)
+            : ["EAT_GRAIN", "HELP_VILLAGE", "ENTERTAIN_VILLAGERS", "DEFEND_VILLAGE", "CAST_RAIN"].includes(actKey);
+          const echoSpec = ss.buildDecreeEcho(choice, {
+            action: actKey,
+            actionLabel: ACTION_LABELS[actKey] || actKey,
+            isGoodAct,
+            wave: curWave,
+          });
+          ss.queueDynamicEcho(this.pendingConsequences, echoSpec, curWave);
         }
         this.creature.addUltCharge(12);
         this.recordTrialProgress("decree_1", 1);
@@ -14431,8 +14785,15 @@
       if (this.creature) {
         const prevChId = this.creature._activeChallenge ? this.creature._activeChallenge.id : null;
         const nextChId = activeCh ? activeCh.id : null;
+        const prevNight = Boolean(this.creature._isNightNow);
+        const nextNight = Boolean(sunState && sunState.nightFactor > 0.45);
         this.creature._activeChallenge = activeCh;
-        if (prevChId !== nextChId && typeof this.creature.syncCombatStats === "function") {
+        this.creature._isNightNow = nextNight;
+        const nightProwlerToggled =
+          prevNight !== nextNight &&
+          typeof this.creature.hasWildMutation === "function" &&
+          this.creature.hasWildMutation("night_prowler");
+        if ((prevChId !== nextChId || nightProwlerToggled) && typeof this.creature.syncCombatStats === "function") {
           this.creature.syncCombatStats(this.village);
         }
       }
@@ -15149,7 +15510,9 @@
         if (!this.isCombatPopupBlocked() && this.postWaveSafeTimer <= 0 && !this.activePetition && !this.activeMoralEvent) {
           this.islandEventTimer -= dt;
           if (this.islandEventTimer <= 0) {
-            this.islandEventTimer = 72 + Math.random() * 20;
+            const cadenceOmen = typeof this.getActiveOmen === "function" ? this.getActiveOmen() : null;
+            const cadenceMult = cadenceOmen && Number.isFinite(cadenceOmen.eventCadenceMult) ? cadenceOmen.eventCadenceMult : 1.0;
+            this.islandEventTimer = (72 + Math.random() * 20) * cadenceMult;
             this.triggerIslandEvent();
           }
         }

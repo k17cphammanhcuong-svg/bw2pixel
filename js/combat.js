@@ -3989,7 +3989,11 @@
           const spreadAngle = (idx - (group.length - 1) / 2) * 0.28;
           const sx = targetBeach.spawnX + Math.sin(spreadAngle) * 78 + (Math.random() - 0.5) * 26;
           const sy = targetBeach.spawnY + Math.cos(spreadAngle) * 18 + (Math.random() - 0.5) * 16;
-          const enemyAtkScale = baseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult);
+          const ssWave = global.BW2 && global.BW2.SoulSystem;
+          const omenWave =
+            this.activeOmenId && ssWave && ssWave.SEASONAL_OMENS ? ssWave.SEASONAL_OMENS[this.activeOmenId] : null;
+          const omenAtkMult = omenWave && Number.isFinite(omenWave.enemyAtkMult) ? omenWave.enemyAtkMult : 1.0;
+          const enemyAtkScale = baseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult) * omenAtkMult;
           const assignMilestone = Boolean(mBoss && !milestoneBossAssigned && isBossKind(kind));
           const enemy = new Enemy({
             kind,
