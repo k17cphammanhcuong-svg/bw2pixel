@@ -13830,6 +13830,27 @@
               this.particles.spawnText(this.creature.x, this.creature.y - this.creature.drawHeight - 16, "🐾 Sói nhặt về +10 Lúa!", "#b8f29e", 18);
             }
           }
+        } else if (qId === "mystic_seeker" && this.village) {
+          if (typeof this.village.addMana === "function") {
+            this.village.addMana(8, { overflowToDiamond: true, creature: this.creature, particles: this.particles });
+          }
+          const sk = this.creature.spellKnowledge || (this.creature.spellKnowledge = { rain: 0, lightning: 0 });
+          const unmastered = ["rain", "lightning"].filter((k) => (Number(sk[k]) || 0) < 100);
+          let learnedSpell = false;
+          if (unmastered.length > 0) {
+            const pickSpell = unmastered[Math.floor(Math.random() * unmastered.length)];
+            sk[pickSpell] = Math.min(100, (Number(sk[pickSpell]) || 0) + 4);
+            learnedSpell = true;
+          }
+          if (this.particles) {
+            this.particles.spawnText(
+              this.creature.x,
+              this.creature.y - this.creature.drawHeight - 16,
+              learnedSpell ? "✦ Tín Đồ Cổ Ngữ: +8 Mana & lĩnh ngộ phép!" : "✦ Tín Đồ Cổ Ngữ: +8 Mana!",
+              "#c89bff",
+              18
+            );
+          }
         }
         // Biến Dị Thiên Ý: 🌊 Linh Khứu Biển Cả — Sói tự đánh hơi báu vật dạt bờ khi rảnh sau đợt
         if (
@@ -15407,7 +15428,8 @@
                 }
                 this.syncEquipmentUI();
               } else if (clearedNum > 10 && this.creature && this.creature.equipment) {
-                const endlessDia = Math.round(this.applyNightmareDiamondBonus(15) * totalDiaMult);
+                const baseEndlessDia = Math.round(15 + Math.min(35, Math.max(0, clearedNum - 10) * 1.2));
+                const endlessDia = Math.round(this.applyNightmareDiamondBonus(baseEndlessDia) * totalDiaMult);
                 this.creature.equipment.essence += endlessDia;
                 this.particles.spawnText(
                   this.altar.x,

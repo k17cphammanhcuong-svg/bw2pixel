@@ -1544,7 +1544,7 @@
       let bestV = null;
       let bestVD = 320;
       for (const v of villagers) {
-        if (!v.alive || v.isHeld || v.isAirborne) continue;
+        if (!v.alive || v.isHeld || v.isAirborne || v.inHouse) continue;
         const d = Math.hypot(v.x - this.x, v.y - this.y);
         if (d < bestVD) {
           bestVD = d;
@@ -4685,7 +4685,7 @@
 
       // Sói Thiện: Hồi máu khi đứng gần Đền Thờ hoặc Tháp Canh
       if (isGood && this.hp < this.maxHp && Math.hypot(this.x - anchor.x, this.y - anchor.y) <= 220) {
-        this.hp = Math.min(this.maxHp, this.hp + 4.5 * dt);
+        this.hp = Math.min(this.maxHp, this.hp + Math.max(4.5, this.maxHp * 0.015) * dt);
       }
 
       // Tìm kẻ địch gần nhất để chặn đánh (Sói Ác: Tiên Phong Cuồng Nộ tầm phát hiện xa hơn & chạy nhanh hơn!)
@@ -4693,7 +4693,7 @@
       let target = null;
       let bestD = detectRange;
       for (const e of enemies) {
-        if (!e || !e.alive || e.isHeld || e.isAirborne) continue;
+        if (!e || !e.alive || e.isHeld || e.isAirborne || e.isFlying) continue;
         const d = Math.hypot(e.x - this.x, e.y - this.y);
         if (d < bestD) {
           bestD = d;

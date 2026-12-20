@@ -575,6 +575,8 @@
 
       // Cơ chế vào Nhà Dân sinh sản & hệ số tốc độ từ Trường Học
       this.inHouse = false;
+      this.harpyHideTimer = 0;
+      this._harpyShelterHouse = null;
       this.breedingState = null; // null | "GOING_TO_HOUSE" | "IN_HOUSE"
       this.breedingHouse = null;
       this.breedingPartner = null;
@@ -914,6 +916,36 @@
         }
       }
 
+      // Ẩn nấp tạm thời trong Nhà Dân khi tránh Yêu Điểu Hải Tặc (không ghi đè trạng thái sinh sản breedingHouse)
+      if (this.inHouse && !this.breedingHouse && this.breedingState !== "IN_HOUSE") {
+        if (this._harpyShelterHouse && !this._harpyShelterHouse.alive) {
+          this.harpyHideTimer = 0;
+          this.inHouse = false;
+          this._harpyShelterHouse = null;
+        } else {
+          if ((this.harpyHideTimer || 0) > 0) {
+            this.harpyHideTimer = Math.max(0, this.harpyHideTimer - dt);
+          }
+          const harpyStillNear = enemies.some(
+            (e) =>
+              e &&
+              e.alive &&
+              e.kind === "harpy_raider" &&
+              !e.isHeld &&
+              !e.isAirborne &&
+              e.carryingVillager !== this &&
+              Math.hypot(e.x - this.x, e.y - this.y) <= 180
+          );
+          if ((this.harpyHideTimer || 0) <= 0 && !harpyStillNear) {
+            this.inHouse = false;
+            this._harpyShelterHouse = null;
+          } else {
+            this.isMoving = false;
+            return;
+          }
+        }
+      }
+
       // Ưu tiên #1: Dân biết né Yêu Điểu Hải Tặc (harpy_raider <= 165px) -> hiện ⚠ & chạy nhanh về Tháp Canh -> Nhà Dân -> Đền Thờ
       if (enemies.length > 0 && !this.isKidnapped) {
         let harpyThreat = null;
@@ -951,6 +983,11 @@
             } else {
               this.isMoving = false;
               this.updateFacing(harpyThreat.x - this.x);
+              if (shelter.type === "house" && !this.breedingHouse && this.breedingState !== "IN_HOUSE") {
+                this.inHouse = true;
+                this.harpyHideTimer = 2.5;
+                this._harpyShelterHouse = shelter;
+              }
             }
           }
           return;
@@ -981,7 +1018,33 @@
             this.isMoving = true;
             this.updateFacing(Math.cos(angle) * spd);
           } else {
-            this.isMoving = false;
+            const cx = Number.isFinite(island.centerX) ? island.centerX : 1440;
+            const cy = Number.isFinite(island.centerY) ? island.centerY : 864;
+            const toCenterAng = Math.atan2(cy - this.y, cx - this.x);
+            const blendVx = Math.cos(toCenterAng) * 0.65 + Math.cos(angle) * 0.35;
+            const blendVy = Math.sin(toCenterAng) * 0.65 + Math.sin(angle) * 0.35;
+            const candidateAngles = [
+              Math.atan2(blendVy, blendVx),
+              angle + Math.PI / 3,
+              angle - Math.PI / 3,
+              toCenterAng,
+            ];
+            let moved = false;
+            for (const candAng of candidateAngles) {
+              const tx = this.x + Math.cos(candAng) * spd * dt;
+              const ty = this.y + Math.sin(candAng) * spd * dt;
+              if (island.isOnLand(tx, ty)) {
+                this.x = tx;
+                this.y = ty;
+                this.isMoving = true;
+                this.updateFacing(Math.cos(candAng) * spd);
+                moved = true;
+                break;
+              }
+            }
+            if (!moved) {
+              this.isMoving = false;
+            }
           }
           if (
             creature &&

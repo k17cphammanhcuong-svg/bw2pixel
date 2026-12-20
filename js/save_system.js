@@ -232,6 +232,16 @@
             activeArchetypeId: c.activeArchetypeId || "origin",
             spellKnowledge: c.spellKnowledge,
             apexUpgrades: c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 },
+            apexActualSpentDiamonds: Math.max(0, Math.round(Number(c.apexActualSpentDiamonds) || 0)),
+            apexFreeMilestoneKeys: Array.isArray(c.apexFreeMilestoneKeys)
+              ? Array.from(
+                  new Set(
+                    c.apexFreeMilestoneKeys.filter((k) =>
+                      ["hp", "atk", "speed", "magic", "defense"].includes(k)
+                    )
+                  )
+                )
+              : [],
             endlessUpgrades: c.endlessUpgrades || { armor: 0, might: 0 },
             blessings: c.blessings || {},
             organicBonuses: Object.assign(
@@ -637,6 +647,18 @@
           } else {
             c.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
           }
+          c.apexActualSpentDiamonds = Number.isFinite(Number(data.creature.apexActualSpentDiamonds))
+            ? Math.max(0, Math.round(Number(data.creature.apexActualSpentDiamonds)))
+            : 0;
+          c.apexFreeMilestoneKeys = Array.isArray(data.creature.apexFreeMilestoneKeys)
+            ? Array.from(
+                new Set(
+                  data.creature.apexFreeMilestoneKeys.filter((k) =>
+                    ["hp", "atk", "speed", "magic", "defense"].includes(k)
+                  )
+                )
+              )
+            : [];
           if (data.creature.endlessUpgrades && typeof data.creature.endlessUpgrades === "object") {
             const rawEu = data.creature.endlessUpgrades;
             const safeEu = (v) => Math.max(0, Math.floor(Number(v) || 0));
@@ -1129,6 +1151,8 @@
         this.village.mana = 60;
       }
       this.creature = new Creature(this.island.centerX, this.island.centerY + 115);
+      this.creature.apexActualSpentDiamonds = 0;
+      this.creature.apexFreeMilestoneKeys = [];
       this.creature.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
       this.creature.lastFeastWave = -1;
       this.creature.wildSparkCount = 0;

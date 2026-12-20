@@ -433,6 +433,8 @@
         magic: 0,
         defense: 0,
       };
+      this.apexActualSpentDiamonds = 0;
+      this.apexFreeMilestoneKeys = [];
       // Lò Luyện Kim Cương Vô Hạn (mở khóa từ Đợt 11+)
       this.endlessUpgrades = {
         armor: 0,
@@ -922,16 +924,7 @@
     }
 
     getApexSpentDiamonds() {
-      const u = this.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
-      const keys = ["hp", "atk", "speed", "magic", "defense"];
-      let total = 0;
-      for (const k of keys) {
-        const lv = Math.min(8, Math.max(0, Math.floor(Number(u[k]) || 0)));
-        for (let i = 0; i < lv; i++) {
-          total += Math.round(40 * Math.pow(1.38, i));
-        }
-      }
-      return total;
+      return Math.max(0, Math.round(Number(this.apexActualSpentDiamonds) || 0));
     }
 
     getApexUpgradeCost(statKey) {
@@ -1001,6 +994,10 @@
       const rng = opts && typeof opts.rng === "function" ? opts.rng : Math.random;
       const picked = candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))];
       this.apexUpgrades[picked] = 8;
+      if (!Array.isArray(this.apexFreeMilestoneKeys)) this.apexFreeMilestoneKeys = [];
+      if (!this.apexFreeMilestoneKeys.includes(picked)) {
+        this.apexFreeMilestoneKeys.push(picked);
+      }
 
       const defs = typeof this.getApexUpgradeDefs === "function" ? this.getApexUpgradeDefs() : {};
       const def = defs[picked] || null;
@@ -1060,7 +1057,11 @@
         return { ok: false, reason: `Thiếu Kim Cương (${curDiamond}/${cost.diamond}💎)` };
       }
 
-      if (this.equipment) this.equipment.essence = Math.max(0, this.equipment.essence - cost.diamond);
+      if (this.equipment) {
+        this.equipment.essence = Math.max(0, this.equipment.essence - cost.diamond);
+        this.apexActualSpentDiamonds =
+          Math.max(0, Math.round(Number(this.apexActualSpentDiamonds) || 0)) + cost.diamond;
+      }
       if (!this.apexUpgrades) this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       this.apexUpgrades[statKey] = curLv + 1;
 
@@ -1106,10 +1107,11 @@
         return { ok: false, reason: `Cần ${resetCost}💎 để Tẩy điểm Apex (hiện ${curDiamond}💎)!` };
       }
       const totalSpent = this.getApexSpentDiamonds();
-      const refund = Math.round(totalSpent * 0.7);
+      const refund = totalSpent > 0 ? Math.round(totalSpent * 0.7) : 0;
       if (this.equipment) {
         this.equipment.essence = Math.max(0, curDiamond - resetCost) + refund;
       }
+      this.apexActualSpentDiamonds = 0;
       this.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
       if (village && typeof village.recalculateMaxMana === "function") {
         village.recalculateMaxMana(this);
@@ -2329,14 +2331,20 @@
         dmgMult *= 0.65;
       }
       const eq = this.equipStats || {};
-      const combinedDrPct = Math.min(drCap, (eq.damageReduce || 0) + crowdDrPct);
-      if (combinedDrPct > 0) {
-        dmgMult *= Math.max(1 - drCap / 100, 1 - combinedDrPct / 100);
+      const baseDrPct = Math.min(drCap, eq.damageReduce || 0);
+      if (baseDrPct > 0) {
+        dmgMult *= Math.max(1 - drCap / 100, 1 - baseDrPct / 100);
+      }
+      if (crowdDrPct > 0) {
+        dmgMult *= Math.max(0.55, 1 - crowdDrPct / 100);
       }
       if (eq.affixes && eq.affixes.has("low_hp_shield") && this.hp < this.maxHp * 0.4) {
         dmgMult *= 0.8;
       }
-      if (isKraken || (attacker && attacker.kind === "boss")) {
+      const isBossAttacker = Boolean(
+        attacker && (attacker.kind === "boss" || (typeof attacker.isBossLike === "function" && attacker.isBossLike()))
+      );
+      if (isKraken || isBossAttacker) {
         if (apex.bossDmgReducePct > 0) {
           dmgMult *= Math.max(0.4, 1 - apex.bossDmgReducePct / 100);
         }
@@ -2427,7 +2435,7 @@
           this.x + (Math.random() - 0.5) * 24,
           this.y - this.drawHeight * 0.8,
           effectiveDmg === 0 ? "🛡 ĐỠ ĐÒN!" : `-${effectiveDmg}`,
-          effectiveDmg === 0 || hasLightArmor || combinedDrPct > 0 ? "#8edfff" : "#ff5938",
+          effectiveDmg === 0 || hasLightArmor || baseDrPct > 0 || crowdDrPct > 0 ? "#8edfff" : "#ff5938",
           23
         );
       }
@@ -7832,9 +7840,22 @@
           }
 
           let target = this.targetEntity;
-          if (!target || !target.alive || target.isHeld || target.isAirborne || !island.isOnLand(target.x, target.y)) {
-            const bossTarget = arch.id === "feral" ? activeEnemies.find((e) => e.kind === "boss") : null;
-            target = bossTarget || (activeEnemies.length > 0 ? this.findNearest(activeEnemies) : null);
+          if (
+            !target ||
+            !target.alive ||
+            target.isHeld ||
+            target.isAirborne ||
+            (!island.isOnLand(target.x, target.y) && !(target.isFlying && target.carryingVillager))
+          ) {
+            const rescueTargets = activeEnemies.filter((e) => (e.isFlying && e.carryingVillager) || e.chompingVillager);
+            const bossTarget =
+              arch.id === "feral"
+                ? activeEnemies.find((e) => e.kind === "boss" || (typeof e.isBossLike === "function" && e.isBossLike()))
+                : null;
+            target =
+              rescueTargets.length > 0
+                ? this.findNearest(rescueTargets)
+                : bossTarget || (activeEnemies.length > 0 ? this.findNearest(activeEnemies) : null);
             this.targetEntity = target;
           }
           if (!target) {
@@ -7866,8 +7887,10 @@
               this.currentThought = "Đã quét sạch kẻ xâm lăng — hiên ngang bảo vệ đảo.";
             }
           } else {
+            const targetIsBoss =
+              target.kind === "boss" || (typeof target.isBossLike === "function" && target.isBossLike());
             // 3. Gầm Khai Chiến uy nghiêm khi lần đầu khóa mục tiêu Hải Quái Cự Thú (Boss)!
-            if (target.kind === "boss" && !this.roaredBossIds.has(target.id)) {
+            if (targetIsBoss && !this.roaredBossIds.has(target.id)) {
               this.roaredBossIds.add(target.id);
               this.updateDirection(target.x - this.x, target.y - this.y);
               this.playActionAnim("wolf_roar_howl", 0.95);
@@ -7879,7 +7902,7 @@
               }
               this.pushLog("Gầm uy nghiêm khai chiến với Hải Quái Cự Thú!");
             }
-            const reach = 68 + (target.kind === "boss" ? 40 : target.kind === "brute" ? 14 : 0);
+            const reach = 68 + (targetIsBoss ? 40 : target.kind === "brute" ? 14 : 0);
             const holdReach = reach + 36;
             const dist = Math.hypot(target.x - this.x, target.y - this.y);
             if (this.pendingStrike && this.pendingStrike.kind === "combat") {

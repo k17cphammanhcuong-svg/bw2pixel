@@ -7190,3 +7190,298 @@ test("81. Mechanics Audit Fixes: wave no-skip on load/rebuild, post-buff HP/Mana
   assert.ok(/js\/main\.js\?v=(6[7-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v67+");
   assert.match(sw, /bw2pixel-cache-v(6[7-9]|[7-9]\d)/, "sw.js bumped to v67+");
 });
+
+test("82) Post-d49f199 Audit: Apex free-milestone refund exploit fix, Rival bossDmgReducePct, independent crowdDrPct, Villager/Militia/Enemy AI & mystic_seeker quirk", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { Creature, TownAltar, VillageManager, Enemy, Villager, MilitiaUnit, Building, SaveSystemMixin } = sb.BW2;
+
+  const island = {
+    centerX: 600,
+    centerY: 500,
+    radiusX: 460,
+    radiusY: 320,
+    isOnLand: (x, y) => Math.hypot(x - 600, y - 500) <= 300,
+    isWalkable: (x, y) => Math.hypot(x - 600, y - 500) <= 300,
+    getIslandField: () => 0.3,
+    getRandomWalkablePoint: () => ({ x: 600, y: 500 }),
+  };
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+
+  // 1. Free milestone capstones MUST NOT generate free diamonds on resetApexUpgrades; paid upgrades refund exact 70%
+  const wolfApex = new Creature(600, 520);
+  wolfApex.growth = 100;
+  wolfApex.equipment.essence = 500;
+  const cap1 = wolfApex.unlockRandomMilestoneCapstone(null, null, { rng: () => 0.05 });
+  const cap2 = wolfApex.unlockRandomMilestoneCapstone(null, null, { rng: () => 0.5 });
+  assert.equal(cap1.ok, true);
+  assert.equal(cap2.ok, true);
+  assert.equal(wolfApex.getApexSpentDiamonds(), 0, "Free milestone capstones add 0 to apexActualSpentDiamonds");
+  assert.equal(wolfApex.apexFreeMilestoneKeys.length, 2, "Records both free milestone keys without duplicates");
+  const essenceBeforeFreeReset = wolfApex.equipment.essence;
+  const freeReset = wolfApex.resetApexUpgrades(village);
+  assert.equal(freeReset.ok, true);
+  assert.equal(freeReset.refund, 0, "Resetting free-only Apex upgrades refunds 0 diamonds (no diamond printing exploit)");
+  assert.equal(wolfApex.equipment.essence, essenceBeforeFreeReset - 80, "Only deducts 80 diamond reset fee with 0 refund");
+  assert.equal(wolfApex.apexActualSpentDiamonds, 0);
+
+  // Paid upgrades accumulate exact apexActualSpentDiamonds and refund 70% of actual spent
+  wolfApex.equipment.essence = 1000;
+  const cost1 = wolfApex.getApexUpgradeCost("atk").diamond;
+  assert.equal(wolfApex.upgradeApexStat("atk", village).ok, true);
+  const cost2 = wolfApex.getApexUpgradeCost("atk").diamond;
+  assert.equal(wolfApex.upgradeApexStat("atk", village).ok, true);
+  const expectedSpent = cost1 + cost2;
+  assert.equal(wolfApex.apexActualSpentDiamonds, expectedSpent, "upgradeApexStat tracks exact diamonds spent");
+  assert.equal(wolfApex.getApexSpentDiamonds(), expectedSpent);
+  // Also grant a free milestone capstone afterward: spent must remain unchanged
+  wolfApex.unlockRandomMilestoneCapstone(null, null, { rng: () => 0.01 });
+  assert.equal(wolfApex.getApexSpentDiamonds(), expectedSpent, "Subsequent free milestone capstone does not inflate spent diamonds");
+  const essenceBeforePaidReset = wolfApex.equipment.essence;
+  const paidReset = wolfApex.resetApexUpgrades(village);
+  assert.equal(paidReset.ok, true);
+  assert.equal(paidReset.totalSpent, expectedSpent);
+  assert.equal(paidReset.refund, Math.round(expectedSpent * 0.7));
+  assert.equal(wolfApex.equipment.essence, essenceBeforePaidReset - 80 + Math.round(expectedSpent * 0.7));
+  assert.equal(wolfApex.apexActualSpentDiamonds, 0, "apexActualSpentDiamonds resets to 0 after resetApexUpgrades");
+
+  // Save backward compatibility: legacy save without apexActualSpentDiamonds loads safely as 0
+  const legacyWolf = new Creature(600, 520);
+  legacyWolf.apexActualSpentDiamonds = 999;
+  const mockLoadGame = Object.assign(
+    {
+      island,
+      altar,
+      village,
+      creature: legacyWolf,
+      waves: {
+        waveNumber: 1,
+        wavesCleared: 0,
+        totalKilled: 0,
+        countdown: 60,
+        state: "COUNTDOWN",
+        enemies: [],
+        pendingSpawns: [],
+        secondaryBeach: null,
+        activeModifier: null,
+      },
+      villagers: [],
+      militia: [],
+      resources: [],
+      lootDrops: [],
+      trials: [],
+      trialIndex: 0,
+      weather: { kind: "sunny", timer: 60, duration: 60, lastHarsh: null },
+      miracleCooldowns: { storm: 0, goldRain: 0, titan: 0 },
+      getCurrentSeason: () => ({ id: "spring" }),
+      getWeatherMeta: () => ({ duration: 60 }),
+      getTotalPop: () => 4,
+      syncActiveOmenToSubsystems() {},
+      syncEndingBuffsToSubsystems() {},
+      syncIslandBoonsToSubsystems() {},
+      syncDifficultyUI() {},
+      syncSaveTimeMeta() {},
+      recordArchetypeUnlocked() {},
+      recordBestWave() {},
+      _readTutorialDone: () => true,
+      createNextEndlessBounty: () => null,
+      clearAllStrandedVillagers() {},
+    },
+    SaveSystemMixin
+  );
+  sb.BW2.MAIN_SHARED = {
+    WORLD_W: 2880,
+    WORLD_H: 1728,
+    SEASON_DURATION: 120,
+    SEASONS: [{ id: "spring" }, { id: "summer" }, { id: "autumn" }, { id: "winter" }],
+    MAX_VISIBLE_VILLAGERS: 20,
+    makeRng: () => Math.random,
+    pickRandom: (arr) => arr[0],
+  };
+  mockLoadGame.loadProgress({
+    v: 3,
+    savedAt: Date.now(),
+    village: { grain: 50, wood: 50, stone: 30, mana: 50, altarHp: altar.maxHp, buildings: [] },
+    creature: {
+      x: 600,
+      y: 520,
+      growth: 100,
+      hp: 300,
+      apexUpgrades: { hp: 8, atk: 8, speed: 0, magic: 0, defense: 0 },
+    },
+    waves: { waveNumber: 10, wavesCleared: 10, totalKilled: 100, countdown: 30 },
+  });
+  assert.equal(legacyWolf.apexActualSpentDiamonds, 0, "Legacy save missing apexActualSpentDiamonds defaults safely to 0");
+  assert.deepEqual(
+    Array.from(legacyWolf.apexFreeMilestoneKeys),
+    [],
+    "Legacy save missing apexFreeMilestoneKeys defaults safely to []"
+  );
+
+  // 2. Creature.takeDamage() applies bossDmgReducePct against Rival Beasts (rival_tiger, rival_bear)
+  const makeTestWolf = () => {
+    const w = new Creature(600, 520);
+    w.growth = 100;
+    w.alignment = -40; // Neutralize Light Armor so only base + apex DR applies
+    w.bond = 0;
+    w.equipStats = { damageReduce: 0, affixes: new Set() };
+    w.maxHp = 2000;
+    w.hp = 2000;
+    return w;
+  };
+  const rivalTiger = new Enemy({ kind: "rival_tiger", x: 640, y: 520, sprites: {} });
+  const rivalBear = new Enemy({ kind: "rival_bear", x: 640, y: 520, sprites: {} });
+  assert.equal(rivalTiger.isBossLike(), true);
+  assert.equal(rivalBear.isBossLike(), true);
+
+  const wNoBossDr = makeTestWolf();
+  wNoBossDr.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
+  wNoBossDr.takeDamage(200, { attacker: rivalTiger });
+  const dmgNoBossDr = 2000 - wNoBossDr.hp;
+
+  const wWithBossDr = makeTestWolf();
+  wWithBossDr.apexUpgrades = { hp: 0, atk: 8, speed: 0, magic: 0, defense: 0 }; // 48% bossDmgReducePct
+  wWithBossDr.takeDamage(200, { attacker: rivalTiger });
+  const dmgTigerDr = 2000 - wWithBossDr.hp;
+
+  wWithBossDr.hp = 2000;
+  wWithBossDr.takeDamage(200, { attacker: rivalBear });
+  const dmgBearDr = 2000 - wWithBossDr.hp;
+
+  assert.equal(dmgNoBossDr, 200, "Baseline damage without bossDmgReducePct is 200");
+  assert.equal(dmgTigerDr, Math.round(200 * 0.52), "rival_tiger damage reduced by 48% bossDmgReducePct");
+  assert.equal(dmgBearDr, Math.round(200 * 0.52), "rival_bear damage reduced by 48% bossDmgReducePct");
+
+  // 3. crowdDrPct reduces damage independently even when equipStats.damageReduce hits drCap (75%)
+  const wCapNoCrowd = makeTestWolf();
+  wCapNoCrowd.equipStats = { damageReduce: 75, affixes: new Set() };
+  wCapNoCrowd.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 };
+  wCapNoCrowd.blessings = {};
+  wCapNoCrowd.takeDamage(400, { enemies: [] });
+  const dmgAtCapOnly = 2000 - wCapNoCrowd.hp;
+
+  const wCapWithCrowd = makeTestWolf();
+  wCapWithCrowd.equipStats = { damageReduce: 75, affixes: new Set() };
+  wCapWithCrowd.apexUpgrades = { hp: 0, atk: 0, speed: 0, magic: 0, defense: 8 }; // 40% defenseCrowdReducePct
+  wCapWithCrowd.blessings = { swarm_ward: 3 }; // +22% swarmWardPct -> total 62%, clamped at 45% (0.55x)
+  const crowdEnemies = [
+    new Enemy({ kind: "raider", x: 610, y: 520, sprites: {} }),
+    new Enemy({ kind: "raider", x: 620, y: 530, sprites: {} }),
+    new Enemy({ kind: "raider", x: 590, y: 510, sprites: {} }),
+  ];
+  wCapWithCrowd.takeDamage(400, { enemies: crowdEnemies });
+  const dmgAtCapWithCrowd = 2000 - wCapWithCrowd.hp;
+
+  assert.equal(dmgAtCapOnly, 100, "75% base DR reduces 400 damage to 100");
+  assert.equal(dmgAtCapWithCrowd, 55, "Independent crowdDrPct (capped at 45%) reduces 100 further to 55");
+
+  // 4. Raider Enemy.findTarget() ignores Villager with inHouse === true
+  const hiddenVillager = new Villager({ x: 630, y: 500 });
+  hiddenVillager.inHouse = true;
+  const exposedVillager = new Villager({ x: 700, y: 500 });
+  exposedVillager.inHouse = false;
+  const raider = new Enemy({ kind: "raider", x: 620, y: 500, sprites: {}, hasLanded: true });
+  const pickHiddenOnly = raider.findTarget(null, [hiddenVillager], village, [], []);
+  assert.notEqual(pickHiddenOnly && pickHiddenOnly.kind, "villager", "Raider ignores villager hiding inHouse === true");
+  const pickWithExposed = raider.findTarget(null, [hiddenVillager, exposedVillager], village, [], []);
+  assert.equal(pickWithExposed && pickWithExposed.target, exposedVillager, "Raider selects exposed villager instead of inHouse villager");
+
+  // Villager sheltering in House against harpy_raider sets inHouse = true + harpyHideTimer = 2.5, then exits safely
+  const house = new Building({ type: "house", x: 600, y: 500, built: true });
+  house.built = true;
+  house.alive = true;
+  const villageWithHouse = { altar, buildings: [house] };
+  const shelterVillager = new Villager({ x: 600, y: 520 });
+  const harpyNear = new Enemy({ kind: "harpy_raider", x: 650, y: 520, sprites: {} });
+  shelterVillager.update(0.1, {
+    island,
+    village: villageWithHouse,
+    resources: [],
+    enemies: [harpyNear],
+    villagers: [shelterVillager],
+  });
+  assert.equal(shelterVillager.inHouse, true, "Villager reaching house shelter hides with inHouse = true");
+  assert.equal(shelterVillager.harpyHideTimer, 2.5, "Sets harpyHideTimer = 2.5s");
+  // After 2.6s with harpy gone, villager exits house cleanly
+  shelterVillager.update(1.5, { island, village: villageWithHouse, resources: [], enemies: [], villagers: [shelterVillager] });
+  assert.equal(shelterVillager.inHouse, true, "Still hiding while harpyHideTimer > 0");
+  shelterVillager.update(1.2, { island, village: villageWithHouse, resources: [], enemies: [], villagers: [shelterVillager] });
+  assert.equal(shelterVillager.inHouse, false, "Exits house once harpyHideTimer expires and no harpy is within 180px");
+
+  // 5. MilitiaUnit.update() ignores flying harpy_raider and targets ground raider; Good Wolf regen scales with maxHp
+  const militia = new MilitiaUnit({ x: 600, y: 500, sprites: {}, slotIndex: 0 });
+  const goodWolf = new Creature(600, 500);
+  goodWolf.alignment = 50;
+  militia.syncScaledStats(village, 40, goodWolf);
+  assert.ok(militia.maxHp > 350, "Wave 40 Militia maxHp scales high enough that 1.5% maxHp > 4.5");
+  const hpStart = Math.round(militia.maxHp * 0.5);
+  militia.hp = hpStart;
+  const flyingHarpy = new Enemy({ kind: "harpy_raider", x: 620, y: 500, sprites: {} });
+  assert.equal(flyingHarpy.isFlying, true);
+  const groundRaider = new Enemy({ kind: "raider", x: 760, y: 500, sprites: {}, hasLanded: true });
+  const xBeforeMilitia = militia.x;
+  militia.update(0.5, { island, village, creature: goodWolf, enemies: [flyingHarpy], waveNumber: 40 });
+  assert.equal(flyingHarpy.hp, flyingHarpy.maxHp, "Melee Militia does not attack flying harpy_raider");
+  const expectedHeal = Math.max(4.5, militia.maxHp * 0.015) * 0.5;
+  assert.ok(
+    Math.abs(militia.hp - (hpStart + expectedHeal)) < 1e-4,
+    `Good Wolf Militia heals Math.max(4.5, maxHp * 0.015) * dt (got ${militia.hp - hpStart}, expected ${expectedHeal})`
+  );
+
+  // Now with both flying harpy (close) and ground raider (farther), militia moves toward ground raider
+  militia.x = xBeforeMilitia;
+  militia.update(0.25, { island, village, creature: goodWolf, enemies: [flyingHarpy, groundRaider], waveNumber: 40 });
+  assert.ok(militia.x > xBeforeMilitia, "Militia ignores close flying harpy and pursues ground raider");
+
+  // 6. Villager cornered near water edge by a raider steers inland instead of freezing
+  const shoreVillager = new Villager({ x: 896, y: 500 }); // Right near eastern land boundary (center=600, radius=300 => edge at x=900)
+  const chasingRaider = new Enemy({ kind: "raider", x: 850, y: 500, sprites: {}, hasLanded: true }); // Direct away goes to x > 900 (water!)
+  const distToCenterBefore = Math.hypot(shoreVillager.x - island.centerX, shoreVillager.y - island.centerY);
+  shoreVillager.update(0.2, {
+    island,
+    village,
+    resources: [],
+    enemies: [chasingRaider],
+    villagers: [shoreVillager],
+  });
+  const distToCenterAfter = Math.hypot(shoreVillager.x - island.centerX, shoreVillager.y - island.centerY);
+  assert.equal(shoreVillager.isMoving, true, "Cornered villager keeps moving instead of freezing at shoreline");
+  assert.ok(island.isOnLand(shoreVillager.x, shoreVillager.y), "Steered position remains on land");
+  assert.ok(distToCenterAfter < distToCenterBefore, "Cornered villager steers inward toward island center");
+
+  // 7. Static guardrails: mystic_seeker in main.js, isBossLike() in creature.js combat reach, Endless scaling, cache v68+
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const creatureSrc = fs.readFileSync(path.resolve(process.cwd(), "js/creature.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  assert.ok(
+    mainSrc.includes('else if (qId === "mystic_seeker"') && mainSrc.includes("Tín Đồ Cổ Ngữ: +8 Mana"),
+    "js/main.js wires mystic_seeker quirk gameplay effect"
+  );
+  assert.ok(
+    mainSrc.includes("Math.round(15 + Math.min(35, Math.max(0, clearedNum - 10) * 1.2))"),
+    "js/main.js scales Endless diamond reward smoothly for wave 11+"
+  );
+  assert.ok(
+    creatureSrc.includes("const targetIsBoss =") &&
+      creatureSrc.includes('const reach = 68 + (targetIsBoss ? 40 : target.kind === "brute" ? 14 : 0);'),
+    "js/creature.js uses targetIsBoss (with isBossLike()) for Boss roar and melee reach"
+  );
+  assert.ok(/js\/entities\.js\?v=(2[2-9]|[3-9]\d)/.test(html), "index.html bumped entities.js to v22+");
+  assert.ok(/js\/combat\.js\?v=(3[6-9]|[4-9]\d)/.test(html), "index.html bumped combat.js to v36+");
+  assert.ok(/js\/creature\.js\?v=(4[3-9]|[5-9]\d)/.test(html), "index.html bumped creature.js to v43+");
+  assert.ok(/js\/save_system\.js\?v=(1[7-9]|[2-9]\d)/.test(html), "index.html bumped save_system.js to v17+");
+  assert.ok(/js\/main\.js\?v=(6[8-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v68+");
+  assert.match(sw, /bw2pixel-cache-v(6[8-9]|[7-9]\d)/, "sw.js bumped to v68+");
+});
+
