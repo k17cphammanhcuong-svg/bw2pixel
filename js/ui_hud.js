@@ -1218,7 +1218,15 @@
           auraDesc = "🔥 Hỏa Lang Hung Dữ · Bản năng săn mồi mãnh liệt và uy áp";
         }
         const orgTitle = typeof c.getOrganicTitle === "function" ? c.getOrganicTitle() : "";
-        this.mindDoctrineBadge.textContent = orgTitle ? `${orgTitle} · ${auraDesc}` : auraDesc;
+        const ss = global.BW2 && global.BW2.SoulSystem;
+        const tribeObj =
+          ss && ss.TRIBE_TRAITS && this.village && this.village.tribeTraitId
+            ? ss.TRIBE_TRAITS[this.village.tribeTraitId]
+            : null;
+        const tribePrefix = tribeObj ? `${tribeObj.name} · ` : "";
+        this.mindDoctrineBadge.textContent = orgTitle
+          ? `${tribePrefix}${orgTitle} · ${auraDesc}`
+          : `${tribePrefix}${auraDesc}`;
         this.mindDoctrineBadge.classList.toggle("is-good", doc.id === "good");
         this.mindDoctrineBadge.classList.toggle("is-evil", doc.id === "evil");
         this.mindDoctrineBadge.classList.toggle("is-neutral", doc.id === "neutral");

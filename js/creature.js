@@ -46,6 +46,12 @@
     TAUNT_RAIDERS: "Khiêu khích kéo quái biển",
     DEVOUR_SOUL: "Hấp thụ tinh hạch quái biển",
     SUNBATHE_MEADOW: "Nằm phơi nắng giữa đồng cỏ",
+    NIGHT_WATCH_ALTAR: "Canh Đền Thờ trong đêm",
+    MEDITATE_WONDER: "Thiền định cạnh Kỳ Quan",
+    SCARE_STRANGER_BOAT: "Gầm dọa thuyền lạ ngoài khơi",
+    SHARE_FISH_CHILDREN: "Chia cá tươi cho trẻ nhỏ",
+    PATROL_QUARRY: "Tuần tra bảo vệ khu mỏ đá",
+    STALK_SAND_SHORE: "Rình mồi hoang dã dọc bãi cát",
   };
 
   /**
@@ -192,6 +198,48 @@
       anim: "wolf_yawn_stretch",
       traits: { autonomy: 8, diligence: -6 },
       question: "Nắng hôm nay đẹp quá, con có được nằm phơi nắng nghỉ ngơi giữa đồng cỏ một lát không?",
+    },
+    NIGHT_WATCH_ALTAR: {
+      icon: "🕯",
+      good: true,
+      anim: "wolf_roar_howl",
+      traits: { kindness: 11, diligence: 8, autonomy: -5 },
+      question: "Đêm xuống sương lạnh rồi — con có nên thức trắng canh giấc trước bậc Đền Thờ không?",
+    },
+    MEDITATE_WONDER: {
+      icon: "✨",
+      good: true,
+      anim: "wolf_sleep",
+      traits: { spirituality: 14, diligence: -4, autonomy: -3 },
+      question: "Cạnh Kỳ Quan có mạch cổ ngữ rất mạnh, con có nên ngồi thiền cảm ngộ tinh tú không?",
+    },
+    SCARE_STRANGER_BOAT: {
+      icon: "⛵",
+      good: false,
+      anim: "wolf_roar_howl",
+      traits: { kindness: -12, autonomy: 10, spirituality: -4 },
+      question: "Ngoài khơi có cánh buồm lạ lượn lờ — con có nên gầm rống thị uy đuổi thẳng chúng đi không?",
+    },
+    SHARE_FISH_CHILDREN: {
+      icon: "🐟",
+      good: true,
+      anim: "wolf_happy_pet",
+      traits: { kindness: 13, diligence: 4, autonomy: -5 },
+      question: "Con vừa bắt được mẻ cá béo ngoài bờ cát — con có nên mang vào chia cho lũ trẻ không?",
+    },
+    PATROL_QUARRY: {
+      icon: "⛏",
+      good: true,
+      anim: "wolf_carry_work",
+      traits: { diligence: 12, autonomy: -5, spirituality: -3 },
+      question: "Khu mỏ đá phía Đông khá vắng vẻ — con có nên đi tuần đều đặn canh cho thợ mỏ không?",
+    },
+    STALK_SAND_SHORE: {
+      icon: "🐾",
+      good: false,
+      anim: "wolf_fish_pounce",
+      traits: { autonomy: 12, diligence: -6, kindness: -6 },
+      question: "Bản năng săn mồi của con đang rộn rạo — con có được tự do rình rập dọc bãi cát hoang không?",
     },
   };
   const ISLAND_INTERACTION_KEYS = Object.keys(ISLAND_INTERACTIONS);
@@ -470,6 +518,7 @@
       };
       this.wolfMemories = [];
       this.observedActs = { nurture: 0, wrath: 0, pet: 0, slap: 0 };
+      this.birthTemperamentId = null;
       this.activeArchetypeId = "origin";
       this.archetypeAuraTimer = 0;
       this.lastStepHalf = 0;
@@ -1435,6 +1484,16 @@
       }
 
       org.rolls = (org.rolls || 0) + 1;
+      // Khuếch đại nhẹ phân cực tính cách theo hướng lựa chọn (ẩn hoàn toàn con số)
+      if (opts && opts.traits && typeof opts.traits === "object") {
+        this.shiftPersonality(opts.traits, particles, null);
+      } else if (normBranch === "good") {
+        this.shiftPersonality({ kindness: +7, diligence: +3, autonomy: -4 }, particles, null);
+      } else if (normBranch === "evil") {
+        this.shiftPersonality({ kindness: -9, autonomy: +5, spirituality: -3 }, particles, null);
+      } else if (normBranch === "grey") {
+        this.shiftPersonality({ diligence: +5, autonomy: +4 }, particles, null);
+      }
       this.syncCombatStats(village);
 
       const thoughtByStat = {
@@ -3982,11 +4041,18 @@
         this.bond = Math.min(100, this.bond + 10);
         this.addGrowth(1.2, particles, sfx, { raw: true });
         this.shiftAlignment(isGoodAct ? +6 : -6, particles, sfx);
-        this.shiftPersonality(
-          Object.assign({ autonomy: -5, kindness: isGoodAct ? 4 : -5 }, meta && meta.traits ? meta.traits : {}),
-          particles,
-          sfx
-        );
+        const allowShift = { autonomy: -6, kindness: isGoodAct ? +8 : -10 };
+        if (meta && meta.traits) {
+          for (const [tk, tv] of Object.entries(meta.traits)) {
+            const boosted = tv >= 0 ? Math.min(14, Math.round(tv * 1.15)) : Math.max(-14, Math.round(tv * 1.15));
+            allowShift[tk] = (allowShift[tk] || 0) + boosted;
+          }
+          // Kéo nhẹ trục đối lập để Sói bứt hẳn vào 1 trong 5 hệ
+          if ((meta.traits.spirituality || 0) >= 8 && allowShift.diligence === undefined) allowShift.diligence = -4;
+          if ((meta.traits.diligence || 0) >= 8 && allowShift.autonomy > -5) allowShift.autonomy = -5;
+          if ((meta.traits.autonomy || 0) >= 8 && allowShift.diligence === undefined) allowShift.diligence = -5;
+        }
+        this.shiftPersonality(allowShift, particles, sfx);
         this.playActionAnim("wolf_happy_pet", 0.75);
         this.spawnNoblePraiseVfx(particles);
         if (sfx) sfx.learn(true);
@@ -4015,7 +4081,7 @@
         this.decisionCooldown = 2.8;
         this.playActionAnim("wolf_hurt_shame", 0.75);
         this.shiftAlignment(isGoodAct ? -3 : +5, particles, sfx);
-        this.shiftPersonality({ autonomy: -5, kindness: isGoodAct ? -3 : +5 }, particles, sfx);
+        this.shiftPersonality({ autonomy: -6, kindness: isGoodAct ? -8 : +10, diligence: +4 }, particles, sfx);
         if (sfx) sfx.learn(false);
         if (particles) {
           particles.spawnText(this.x, this.y - this.drawHeight - 18, `❌ CẤM VĨNH VIỄN: ${ACTION_LABELS[act] || act}`, "#ff7c61", 22);
@@ -4029,7 +4095,7 @@
       const freeGain = this.getArchetype().id === "free_spirit" ? 26 : 16;
       this.creativity = Math.min(100, this.creativity + freeGain);
       this.addGrowth(0.7, particles, sfx, { raw: true });
-      this.shiftPersonality({ autonomy: +12 }, particles, sfx);
+      this.shiftPersonality({ autonomy: +14, diligence: -5 }, particles, sfx);
       const wantsToDo = isGoodAct ? (!this.isEvil() || Math.random() < 0.5) : (this.isEvil() || Math.random() < 0.4);
       if (sfx) sfx.pet();
       if (particles) {
@@ -4041,7 +4107,7 @@
           22
         );
       }
-      this.pushLog(`⚖ Giao quyền tự do cho "${ACTION_LABELS[act] || act}" (+12 Tự Chủ, +${freeGain}% Sáng tạo).`);
+      this.pushLog(`⚖ Giao quyền tự do cho "${ACTION_LABELS[act] || act}" — bản năng tự chủ của Sói trỗi dậy!`);
       if (wantsToDo) {
         if (meta && meta.traits) this.shiftPersonality(meta.traits, particles, sfx);
         this.thinking = {
@@ -4513,6 +4579,30 @@
         const pt = island.getRandomWalkablePoint(buildings, altar);
         if (pt) addCand("SUNBATHE_MEADOW", 0.9 + (p.autonomy / 100) * 0.7, pt);
       }
+
+      // 21–26. 6 mẫu Thỉnh Ý đời sống bổ sung (luôn giữ nhịp tương tác sống động kể cả khi các hành vi cũ đã đặt "Tùy Thần Thú")
+      if (isNight || activeEnemies.length === 0) {
+        addCand("NIGHT_WATCH_ALTAR", (isNight ? 1.4 : 0.75) + (p.kindness / 100) * 0.6, { x: altar.x - 54, y: altar.y + 62 });
+      }
+      const wonderBld = buildings.find((b) => b.type === "wonder" && b.built);
+      addCand(
+        "MEDITATE_WONDER",
+        (wonderBld ? 1.35 : 0.8) + (p.spirituality / 100) * 0.85,
+        wonderBld ? { x: wonderBld.x, y: wonderBld.y + 56 } : { x: altar.x + 74, y: altar.y - 36 }
+      );
+      if (activeEnemies.length === 0) {
+        const shorePt =
+          typeof island.getSafeLandPoint === "function"
+            ? island.getSafeLandPoint(cx + 320, cy + 160)
+            : { x: cx + 240, y: cy + 120 };
+        addCand("SCARE_STRANGER_BOAT", 0.85 + ((100 - p.kindness) / 100) * 0.75, shorePt);
+        addCand("STALK_SAND_SHORE", 0.85 + (p.autonomy / 100) * 0.75, { x: cx - 260, y: cy + 140 });
+      }
+      if (children.length > 0) {
+        const ch2 = this.findNearest(children);
+        addCand("SHARE_FISH_CHILDREN", 1.15 + (p.kindness / 100) * 0.8, { x: ch2.x, y: ch2.y }, ch2);
+      }
+      addCand("PATROL_QUARRY", 0.9 + (p.diligence / 100) * 0.8, { x: cx + 280, y: cy - 40 });
 
       if (candidates.length === 0) return null;
       const total = candidates.reduce((s, c) => s + c.score, 0);
@@ -5095,6 +5185,44 @@
           this.mood = Math.min(100, this.mood + 25);
           if (sfx) sfx.pet();
           say("☀ Phơi nắng bình yên giữa đồng cỏ (+32 Năng lượng)", "#ffe880");
+          break;
+        case "NIGHT_WATCH_ALTAR":
+          if (village) village.addMana(16);
+          this.bond = Math.min(100, (this.bond || 0) + 6);
+          if (sfx) sfx.creatureBless();
+          say("🕯 Canh giấc cho Đền Thờ suốt đêm (+16 Niềm Tin)", "#9be8ff");
+          break;
+        case "MEDITATE_WONDER":
+          if (village) village.addMana(20);
+          this.addUltCharge(14);
+          this.energy = Math.min(100, this.energy + 22);
+          if (sfx) sfx.creatureBless();
+          say("✨ Thiền định cạnh Kỳ Quan, linh khí dâng tràn!", "#c7a8ff");
+          break;
+        case "SCARE_STRANGER_BOAT":
+          this.addUltCharge(18);
+          this.spawnRoarWaves(this.isEvil());
+          if (sfx) sfx.learn(false);
+          say("⛵ Gầm rống xua đuổi thuyền lạ ngoài khơi!", "#ff9b7a");
+          break;
+        case "SHARE_FISH_CHILDREN":
+          this.mood = Math.min(100, this.mood + 20);
+          this.bond = Math.min(100, (this.bond || 0) + 8);
+          if (village) village.addGrain(8, { skipMultiplier: true });
+          if (sfx) sfx.pet();
+          say("🐟 Chia cá tươi cho lũ trẻ trong làng!", "#8ef7c8");
+          break;
+        case "PATROL_QUARRY":
+          if (village) village.addStone(14, { skipMultiplier: true });
+          this.addGrowth(0.8, particles, sfx);
+          if (sfx) sfx.pickup();
+          say("⛏ Tuần tra khu mỏ đá, thợ mỏ yên tâm khai thác!", "#ffd580");
+          break;
+        case "STALK_SAND_SHORE":
+          this.addUltCharge(16);
+          this.energy = Math.min(100, this.energy + 18);
+          if (sfx) sfx.splash();
+          say("🐾 Rình mồi dọc bãi cát, bản năng thêm sắc bén!", "#ffe27a");
           break;
         default:
           say(`${meta.icon} Hoàn thành ${ACTION_LABELS[act] || act}`, "#9be8ff");

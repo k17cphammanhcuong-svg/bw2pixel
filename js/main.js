@@ -4592,9 +4592,13 @@
       this.activePetition = null;
       this.petitionCooldown = 28;
       this.postWaveSafeTimer = 0; // Khoảng nghỉ 20s an toàn sau khi thắng đợt quái
-      this.peaceEventWaveToken = -1; // Số đợt đã phục vụ 1 sự kiện hòa bình (Oracle / Petition / Moral)
+      this.peaceEventWaveToken = -1; // Suất sự kiện của Dân (Petition / Moral) mỗi đợt
+      this.oracleEventWaveToken = -1; // Suất sự kiện Thỉnh Ý của Sói mỗi đợt
+      this.peaceEventGapTimer = 0; // Khoảng đệm tối thiểu 28s giữa suất Dân và suất Sói
+      this._peaceGapWave = -1;
       this.pendingConsequences = []; // Hàng đợi Hậu Quả Trễ (Delayed Echoes) trổ ra sau 1-2 đợt
       this.lastMoralEventId = null;
+      this.seenDilemmas = []; // Bộ nhớ chống lặp Lựa Chọn Xám trong cùng 1 ván
       this.ambientChatter = []; // Bong bóng thoại cảm xúc dân làng & Sói Thần trên đảo
       this._chatterCooldown = 7.0;
       this._wolfSoulMomentCd = 18.0;
@@ -4677,6 +4681,7 @@
       } else {
         this._pendingSaveData = null;
         this.sessionState = "PLAYING";
+        this.applyNewIslandIdentity();
       }
       this.bindEvents();
       this.setDockTab("build");
@@ -8090,19 +8095,68 @@
       return false;
     }
 
-    /** Bộ điều phối nhịp sự kiện hòa bình chung (tối đa 1 sự kiện tương tác / khoảng nghỉ giữa 2 đợt quái) */
+    /** Áp bản sắc khởi nguyên ngẫu nhiên cho đảo mới (5 Bộ Tộc × 4 Thiên Tính Sói Mới Sinh) */
+    applyNewIslandIdentity(rng = Math.random) {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!ss || typeof ss.rollNewIslandIdentity !== "function") return null;
+      const id = ss.rollNewIslandIdentity(rng);
+      if (!id) return null;
+      if (this.village) {
+        this.village.tribeTraitId = id.tribeTraitId;
+      }
+      if (this.creature) {
+        this.creature.birthTemperamentId = id.birthTemperamentId;
+        if (typeof this.creature.shiftPersonality === "function" && id.personalityShift) {
+          this.creature.shiftPersonality(id.personalityShift, null, null);
+        }
+        if (typeof this.creature.rememberEvent === "function" && id.tribeTrait && id.birthTemperament) {
+          this.creature.rememberEvent(
+            `🏝 Khởi nguyên cùng ${id.tribeTrait.name} — ${id.birthTemperament.name} chào đời.`,
+            "warm",
+            0
+          );
+        }
+      }
+      this.seenDilemmas = [];
+      return id;
+    }
+
+    /** Bộ điều phối nhịp sự kiện hòa bình — Suất 1: Dân (Petition / Lựa Chọn Xám) */
     canTriggerPeaceEvent() {
       if (this.isCombatPopupBlocked()) return false;
       if ((this.postWaveSafeTimer || 0) > 0) return false;
       if (this.activePetition || this.activeMoralEvent) return false;
       if (this.creature && this.creature.aiState === "WAITING_DECREE") return false;
       const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
+      if ((this.peaceEventGapTimer || 0) > 0 && this._peaceGapWave === curWave) return false;
       if (this.peaceEventWaveToken === curWave) return false;
       return true;
     }
 
     markPeaceEventServed() {
-      this.peaceEventWaveToken = this.waves ? this.waves.waveNumber || 0 : 0;
+      const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
+      this.peaceEventWaveToken = curWave;
+      this.peaceEventGapTimer = 28;
+      this._peaceGapWave = curWave;
+    }
+
+    /** Bộ điều phối nhịp sự kiện hòa bình — Suất 2: Sói Thỉnh Ý (độc lập với Dân, cách nhau >= 28s) */
+    canTriggerOracleEvent() {
+      if (this.isCombatPopupBlocked()) return false;
+      if ((this.postWaveSafeTimer || 0) > 0) return false;
+      if (this.activePetition || this.activeMoralEvent) return false;
+      if (this.creature && this.creature.aiState === "WAITING_DECREE") return false;
+      const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
+      if ((this.peaceEventGapTimer || 0) > 0 && this._peaceGapWave === curWave) return false;
+      if (this.oracleEventWaveToken === curWave) return false;
+      return true;
+    }
+
+    markOracleEventServed() {
+      const curWave = this.waves ? this.waves.waveNumber || 0 : 0;
+      this.oracleEventWaveToken = curWave;
+      this.peaceEventGapTimer = 28;
+      this._peaceGapWave = curWave;
     }
 
     updateVillagerPetitions(dt) {
@@ -12726,13 +12780,23 @@
     triggerMoralEvent(forceId = null) {
       if (!forceId && !this.canTriggerPeaceEvent()) return false;
       const ss = global.BW2 && global.BW2.SoulSystem;
+      if (!Array.isArray(this.seenDilemmas)) this.seenDilemmas = [];
       const ev =
         ss && typeof ss.pickGreyDilemma === "function"
-          ? ss.pickGreyDilemma(this.lastMoralEventId, forceId)
+          ? ss.pickGreyDilemma(this.lastMoralEventId, forceId, {
+              seenIds: this.seenDilemmas,
+              tribeTraitId: this.village ? this.village.tribeTraitId : null,
+            })
           : null;
       if (!ev || !ev.choices) return null;
 
       this.lastMoralEventId = ev.id;
+      const totalDilemmas = ss && Array.isArray(ss.GREY_DILEMMAS) ? ss.GREY_DILEMMAS.length : 18;
+      if (this.seenDilemmas.length >= totalDilemmas) {
+        this.seenDilemmas = [ev.id];
+      } else if (!this.seenDilemmas.includes(ev.id)) {
+        this.seenDilemmas.push(ev.id);
+      }
       this.activeMoralEvent = { ...ev, timer: 24.0 };
       this.markPeaceEventServed();
       if (this.moralEventModal) {
@@ -12921,6 +12985,136 @@
           if (c.equipment) c.equipment.essence += 36;
           this.village.addWood(30);
         }
+      } else if (ev.id === "eclipse_omen") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(48, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (typeof this.village.addFestivalBlessing === "function") {
+            this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
+          }
+        } else if (normBranch === "pragmatic") {
+          this.village.addMana(scaled(26), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addStone(scaled(24));
+        } else {
+          c.addUltCharge(42);
+          c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+        }
+      } else if (ev.id === "captured_scout") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(26, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (c.equipment) c.equipment.essence += 14;
+        } else if (normBranch === "pragmatic") {
+          this.village.addWood(scaled(34));
+          this.village.addStone(scaled(28));
+        } else {
+          c.addUltCharge(35);
+          if (c.equipment) c.equipment.essence += 24;
+        }
+      } else if (ev.id === "starving_hermit") {
+        if (normBranch === "compassionate") {
+          this.village.grain = Math.max(0, this.village.grain - 12);
+          this.village.addMana(38, { overflowToDiamond: true, creature: c, particles: this.particles });
+          const spot = this.getRandomBeachSpot();
+          this.spawnVillagerNear(spot.x, spot.y);
+        } else if (normBranch === "pragmatic") {
+          this.village.addMana(scaled(22), { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.village.addWood(scaled(18));
+        } else {
+          if (c.equipment) c.equipment.essence += 28;
+          this.village.addStone(20);
+        }
+      } else if (ev.id === "whale_stranding") {
+        if (normBranch === "compassionate") {
+          this.village.grain = Math.max(0, this.village.grain - 10);
+          this.village.addMana(44, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (typeof this.village.addFestivalBlessing === "function") {
+            this.village.addFestivalBlessing(18, { creature: c, particles: this.particles, sfx: null });
+          }
+        } else if (normBranch === "pragmatic") {
+          this.village.addGrain(scaled(22));
+          if (c.equipment) c.equipment.essence += scaled(16);
+        } else {
+          this.village.addGrain(48);
+          if (c.equipment) c.equipment.essence += 30;
+          c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
+        }
+      } else if (ev.id === "sunken_idol") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(46, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (this.altar) this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + 90);
+        } else if (normBranch === "pragmatic") {
+          this.village.addStone(scaled(30));
+          if (c.equipment) c.equipment.essence += scaled(18);
+        } else {
+          if (c.equipment) c.equipment.essence += 34;
+          c.addUltCharge(25);
+        }
+      } else if (ev.id === "grain_hoarder") {
+        if (normBranch === "compassionate") {
+          this.village.addGrain(24);
+          this.villagers.forEach((v) => {
+            if (v.alive) v.applyWorkBoost("cheer", 20);
+          });
+        } else if (normBranch === "pragmatic") {
+          this.village.addGrain(scaled(34));
+          this.village.addWood(scaled(18));
+        } else {
+          this.village.addGrain(42);
+          if (c.equipment) c.equipment.essence += 24;
+        }
+      } else if (ev.id === "wild_wolf_pack") {
+        if (normBranch === "compassionate") {
+          this.village.grain = Math.max(0, this.village.grain - 10);
+          c.addUltCharge(20);
+          c.addGrowth(3.0, this.particles, this.sfx, { raw: true });
+        } else if (normBranch === "pragmatic") {
+          this.village.addMana(scaled(22), { overflowToDiamond: true, creature: c, particles: this.particles });
+          c.addGrowth(2.5, this.particles, this.sfx, { raw: true });
+        } else {
+          c.addUltCharge(40);
+          c.addGrowth(4.0, this.particles, this.sfx, { raw: true });
+        }
+      } else if (ev.id === "mercenary_ship") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(40, { overflowToDiamond: true, creature: c, particles: this.particles });
+          if (typeof this.village.addFestivalBlessing === "function") {
+            this.village.addFestivalBlessing(16, { creature: c, particles: this.particles, sfx: null });
+          }
+        } else if (normBranch === "pragmatic") {
+          this.village.grain = Math.max(0, this.village.grain - 14);
+          this.village.addStone(scaled(24));
+          if (c.equipment) c.equipment.essence += scaled(18);
+        } else {
+          if (c.equipment) c.equipment.essence += 32;
+          c.addUltCharge(30);
+          if (c.equipment && LootDrop) {
+            const it = c.equipment.createItem({ rarity: "rare" });
+            this.lootDrops.push(new LootDrop({ item: it, x: c.x + 44, y: c.y + 12 }));
+          }
+        }
+      } else if (ev.id === "stolen_relic") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(38, { overflowToDiamond: true, creature: c, particles: this.particles });
+          this.villagers.forEach((v) => {
+            if (v.alive) v.applyWorkBoost("cheer", 22);
+          });
+        } else if (normBranch === "pragmatic") {
+          this.village.addWood(scaled(26));
+          this.village.addStone(scaled(22));
+        } else {
+          if (c.equipment) c.equipment.essence += 26;
+          this.village.addGrain(25);
+        }
+      } else if (ev.id === "comet_shard") {
+        if (normBranch === "compassionate") {
+          this.village.addMana(46, { overflowToDiamond: true, creature: c, particles: this.particles });
+          c.tauntShieldTimer = Math.max(c.tauntShieldTimer || 0, 14);
+        } else if (normBranch === "pragmatic") {
+          c.addGrowth(3.5, this.particles, this.sfx, { raw: true });
+          c.addUltCharge(28);
+        } else {
+          this.village.addStone(45);
+          if (c.equipment) c.equipment.essence += 32;
+        }
       }
 
       // Áp dụng đạo đức ẩn (không bật chữ spoiler +Thiện/+Ác) & Nhịp Tim Làng & Ký Ức Sói
@@ -12949,6 +13143,7 @@
           particles: this.particles,
           sfx: this.sfx,
           wave: this.waves ? this.waves.waveNumber : 0,
+          traits: choice.traits || null,
         });
       }
 
@@ -14463,6 +14658,9 @@
               // Pacing Director: mở khoảng nghỉ an toàn 20 giây sau mỗi đợt quái để hậu chiến, dư âm & đời sống làng!
               this.postWaveSafeTimer = 20.0;
               this.peaceEventWaveToken = -1;
+              this.oracleEventWaveToken = -1;
+              this.peaceEventGapTimer = 0;
+              this._peaceGapWave = -1;
               if (this.village && typeof this.village.shiftPulse === "function") {
                 this.village.shiftPulse(+3, -2, this.creature ? this.creature.getAlignmentDoctrine() : null);
               }
@@ -14740,8 +14938,8 @@
           seasonId: this.getCurrentSeason().id,
           waveState: this.waves.state,
           waveNumber: this.waves.waveNumber,
-          canTriggerOracle: this.canTriggerPeaceEvent(),
-          onOracleTriggered: () => this.markPeaceEventServed(),
+          canTriggerOracle: this.canTriggerOracleEvent(),
+          onOracleTriggered: () => this.markOracleEventServed(),
           fishSchool: this.fishSchool,
           kraken: this.kraken,
           triggerShake: (m, d) => this.triggerShake(m, d),
@@ -15016,6 +15214,9 @@
         // Pacing Director 4 chặng: Hậu chiến (20..10s) -> Dư âm trễ (<=13s) -> Đời sống & Phán quyết (0s) -> Cảnh báo
         if (this.postWaveSafeTimer > 0) {
           this.postWaveSafeTimer = Math.max(0, this.postWaveSafeTimer - dt);
+        }
+        if (this.peaceEventGapTimer > 0 && !this.isCombatPopupBlocked()) {
+          this.peaceEventGapTimer = Math.max(0, this.peaceEventGapTimer - dt);
         }
         if (
           !this.isCombatPopupBlocked() &&

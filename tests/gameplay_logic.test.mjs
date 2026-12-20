@@ -5450,8 +5450,8 @@ test("66) Living Soul & Grey Dilemmas: hidden alignment, delayed echoes, Village
   ]);
   const { GREY_DILEMMAS, SoulSystem, Creature, TownAltar, VillageManager } = sb.BW2;
 
-  // 1. 8 Grey Dilemmas with 3 neutral choices and ZERO alignment spoiler labels
-  assert.equal(GREY_DILEMMAS.length, 8, "Exactly 8 grey-zone mythic dilemmas defined");
+  // 1. 18 Grey Dilemmas with 3 neutral choices and ZERO alignment spoiler labels
+  assert.ok(GREY_DILEMMAS.length >= 18, "At least 18 grey-zone mythic dilemmas defined");
   for (const d of GREY_DILEMMAS) {
     for (const key of ["compassionate", "pragmatic", "ruthless"]) {
       const ch = d.choices[key];
@@ -6211,6 +6211,121 @@ test("73. Organic polish: zero-number stat thoughts, maturity titles, Divine Fea
   assert.ok(/js\/main\.js\?v=(5[89]|[6-9]\d)/.test(html), "index.html bumped main.js to v58+");
   assert.ok(/bw2pixel-cache-v(5[89]|[6-9]\d)/.test(sw), "sw.js bumped to v58+");
 });
+
+test("74. Island Destiny: 5 Tribe Traits, 4 Wolf Temperaments, 18 anti-repeat Grey Dilemmas, and split Village+Oracle peace events", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { SoulSystem, GREY_DILEMMAS, Creature, ISLAND_INTERACTIONS } = sb.BW2;
+
+  // 1. 5 TRIBE_TRAITS, 4 WOLF_TEMPERAMENTS, >= 18 GREY_DILEMMAS (all tagged with 3 choices + traits + echo)
+  assert.equal(Object.keys(SoulSystem.TRIBE_TRAITS).length, 5, "Exactly 5 TRIBE_TRAITS exported");
+  assert.equal(Object.keys(SoulSystem.WOLF_TEMPERAMENTS).length, 4, "Exactly 4 WOLF_TEMPERAMENTS exported");
+  assert.ok(GREY_DILEMMAS.length >= 18, "At least 18 GREY_DILEMMAS available");
+  for (const d of GREY_DILEMMAS) {
+    assert.ok(["mystic", "war", "economy", "nature", "trust"].includes(d.tag), `${d.id} has valid tag`);
+    for (const k of ["compassionate", "pragmatic", "ruthless"]) {
+      assert.ok(d.choices[k] && d.choices[k].traits && d.choices[k].echo, `${d.id}.${k} has traits and delayed echo`);
+    }
+  }
+
+  // 2. pickGreyDilemma never repeats any ID in seenIds until all 18 are exhausted
+  const seen = [];
+  let lastId = null;
+  for (let i = 0; i < GREY_DILEMMAS.length; i++) {
+    const picked = SoulSystem.pickGreyDilemma(lastId, null, { seenIds: seen, tribeTraitId: "mystic" });
+    assert.ok(picked && picked.id, "pickGreyDilemma returns valid dilemma");
+    assert.equal(seen.includes(picked.id), false, `Dilemma ${picked.id} must not repeat within same run`);
+    seen.push(picked.id);
+    lastId = picked.id;
+  }
+  assert.equal(seen.length, GREY_DILEMMAS.length, "All 18 dilemmas drawn once without repeat");
+  const nextCycle = SoulSystem.pickGreyDilemma(lastId, null, { seenIds: seen, tribeTraitId: "mystic" });
+  assert.ok(nextCycle && nextCycle.id !== lastId, "Resets cycle cleanly after all 18 dilemmas are seen");
+
+  // 3. rollNewIslandIdentity() shifts initial wolf personality clearly off 50/50/50/50
+  for (const r of [0.05, 0.3, 0.55, 0.85]) {
+    const identity = SoulSystem.rollNewIslandIdentity(() => r);
+    assert.ok(identity.tribeTrait && identity.birthTemperament, "rollNewIslandIdentity returns tribe + temperament");
+    const wolf = new Creature(600, 600);
+    wolf.shiftPersonality(identity.personalityShift);
+    const p = wolf.personality;
+    const totalDeviation =
+      Math.abs(p.kindness - 50) +
+      Math.abs(p.diligence - 50) +
+      Math.abs(p.autonomy - 50) +
+      Math.abs(p.spirituality - 50);
+    assert.ok(totalDeviation >= 18, `New island wolf deviates strongly from 50/50/50/50 (dev=${totalDeviation})`);
+  }
+
+  // 4. 6 new daily-life Oracle interactions present
+  for (const act of [
+    "NIGHT_WATCH_ALTAR",
+    "MEDITATE_WONDER",
+    "SCARE_STRANGER_BOAT",
+    "SHARE_FISH_CHILDREN",
+    "PATROL_QUARRY",
+    "STALK_SAND_SHORE",
+  ]) {
+    assert.ok(ISLAND_INTERACTIONS[act] && ISLAND_INTERACTIONS[act].question, `Daily-life interaction ${act} defined`);
+  }
+
+  // 5. Split peace events: Village (canTriggerPeaceEvent) & Oracle (canTriggerOracleEvent) independent per wave with 28s gap
+  const canPeaceM = mainSrc.match(/canTriggerPeaceEvent\(\)\s*\{[\s\S]*?\n    \}/);
+  const markPeaceM = mainSrc.match(/markPeaceEventServed\(\)\s*\{[\s\S]*?\n    \}/);
+  const canOracleM = mainSrc.match(/canTriggerOracleEvent\(\)\s*\{[\s\S]*?\n    \}/);
+  const markOracleM = mainSrc.match(/markOracleEventServed\(\)\s*\{[\s\S]*?\n    \}/);
+  assert.ok(canPeaceM && markPeaceM && canOracleM && markOracleM, "All 4 split peace-event helpers exist in js/main.js");
+  const canPeace = new Function(`return function ${canPeaceM[0]}`)();
+  const markPeace = new Function(`return function ${markPeaceM[0]}`)();
+  const canOracle = new Function(`return function ${canOracleM[0]}`)();
+  const markOracle = new Function(`return function ${markOracleM[0]}`)();
+
+  const game = {
+    peaceEventWaveToken: -1,
+    oracleEventWaveToken: -1,
+    peaceEventGapTimer: 0,
+    _peaceGapWave: -1,
+    postWaveSafeTimer: 0,
+    activePetition: null,
+    activeMoralEvent: null,
+    creature: { aiState: "IDLE" },
+    waves: { waveNumber: 3 },
+    isCombatPopupBlocked: () => false,
+  };
+  assert.equal(canPeace.call(game), true, "Village slot open on wave 3");
+  assert.equal(canOracle.call(game), true, "Oracle slot open on wave 3");
+  markPeace.call(game);
+  assert.equal(game.peaceEventGapTimer, 28, "Serving Village event enforces 28s gap");
+  assert.equal(canPeace.call(game), false, "Village slot closed after serving on wave 3");
+  assert.equal(canOracle.call(game), false, "Oracle slot waits during 28s gap");
+  game.peaceEventGapTimer = 0;
+  assert.equal(canOracle.call(game), true, "Oracle slot unlocks independently on wave 3 once 28s gap ends");
+  assert.equal(canPeace.call(game), false, "Village slot stays closed for wave 3");
+  markOracle.call(game);
+  assert.equal(game.peaceEventGapTimer, 28, "Serving Oracle event sets 28s gap");
+  assert.equal(canOracle.call(game), false, "Oracle slot closed after serving on wave 3");
+
+  // 6. Cache bumps verified
+  assert.ok(/js\/soul_system\.js\?v=([2-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v2+");
+  assert.ok(/js\/village\.js\?v=(2[3-9]|[3-9]\d)/.test(html), "index.html bumped village.js to v23+");
+  assert.ok(/js\/creature\.js\?v=(3[7-9]|[4-9]\d)/.test(html), "index.html bumped creature.js to v37+");
+  assert.ok(/js\/save_system\.js\?v=([9]|[1-9]\d)/.test(html), "index.html bumped save_system.js to v9+");
+  assert.ok(/js\/ui_hud\.js\?v=(1[4-9]|[2-9]\d)/.test(html), "index.html bumped ui_hud.js to v14+");
+  assert.ok(/js\/main\.js\?v=(59|[6-9]\d)/.test(html), "index.html bumped main.js to v59+");
+  assert.ok(/bw2pixel-cache-v(59|[6-9]\d)/.test(sw), "sw.js bumped to v59+");
+});
+
 
 
 

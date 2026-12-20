@@ -224,6 +224,7 @@
               c.organicBonuses || {}
             ),
             lastFeastWave: Number.isFinite(c.lastFeastWave) ? c.lastFeastWave : -1,
+            birthTemperamentId: c.birthTemperamentId || null,
             infinitePowerStacks: Math.max(0, Math.floor(Number(c.infinitePowerStacks) || 0)),
             soulHarvestBonusHp: Math.min(1200, Math.max(0, Math.floor(Number(c.soulHarvestBonusHp) || 0))),
             hasMetKraken: Boolean(c.hasMetKraken),
@@ -259,6 +260,7 @@
                   dread: Math.max(0, Math.min(100, Math.round(this.village.villagePulse.dread || 15))),
                 }
               : { devotion: 55, dread: 15 },
+            tribeTraitId: this.village.tribeTraitId || null,
             buildings: savedBuildings,
           },
           villagers: savedVillagers,
@@ -307,6 +309,7 @@
               : null,
             pendingConsequences: Array.isArray(this.pendingConsequences) ? this.pendingConsequences.slice(0, 12) : [],
             lastMoralEventId: this.lastMoralEventId || null,
+            seenDilemmas: Array.isArray(this.seenDilemmas) ? this.seenDilemmas.slice(0, 32) : [],
           },
           difficulty: this.difficulty || "normal",
           peacePause: Boolean(this.peacePause && this.difficulty !== "nightmare"),
@@ -625,6 +628,12 @@
             c.organicBonuses = { maxHp: 0, atk: 0, speed: 0, damageReduce: 0, spellPower: 0, rolls: 0 };
           }
           c.lastFeastWave = Number.isFinite(data.creature.lastFeastWave) ? Math.floor(data.creature.lastFeastWave) : -1;
+          const ssLoad = global.BW2 && global.BW2.SoulSystem;
+          const validTemps = ssLoad && ssLoad.WOLF_TEMPERAMENTS ? ssLoad.WOLF_TEMPERAMENTS : null;
+          c.birthTemperamentId =
+            typeof data.creature.birthTemperamentId === "string" && (!validTemps || validTemps[data.creature.birthTemperamentId])
+              ? data.creature.birthTemperamentId
+              : null;
           c.infinitePowerStacks = Math.max(0, Math.floor(Number(data.creature.infinitePowerStacks) || 0));
           c.soulHarvestBonusHp = Math.min(1200, Math.max(0, Math.floor(Number(data.creature.soulHarvestBonusHp) || 0)));
           c.hasMetKraken = Boolean(data.creature.hasMetKraken);
@@ -672,6 +681,12 @@
         }
 
         if (data.village) {
+          const ssVil = global.BW2 && global.BW2.SoulSystem;
+          const validTribes = ssVil && ssVil.TRIBE_TRAITS ? ssVil.TRIBE_TRAITS : null;
+          this.village.tribeTraitId =
+            typeof data.village.tribeTraitId === "string" && (!validTribes || validTribes[data.village.tribeTraitId])
+              ? data.village.tribeTraitId
+              : null;
           if (typeof this.village.recalculateMaxMana === "function") {
             this.village.recalculateMaxMana(c);
           }
@@ -682,11 +697,30 @@
             this.village.clampResources();
           }
         }
+        // Save cũ thiếu tribeTraitId hoặc birthTemperamentId -> tự bốc 1 bộ hợp lệ (không ghi đè personality đã nuôi)
+        {
+          const ssLegacy = global.BW2 && global.BW2.SoulSystem;
+          if (ssLegacy && typeof ssLegacy.rollNewIslandIdentity === "function") {
+            if (!this.village.tribeTraitId || (c && !c.birthTemperamentId)) {
+              const rolled = ssLegacy.rollNewIslandIdentity();
+              if (!this.village.tribeTraitId && rolled && rolled.tribeTraitId) {
+                this.village.tribeTraitId = rolled.tribeTraitId;
+              }
+              if (c && !c.birthTemperamentId && rolled && rolled.birthTemperamentId) {
+                c.birthTemperamentId = rolled.birthTemperamentId;
+              }
+            }
+          }
+        }
         this.pendingConsequences =
           data.meta && Array.isArray(data.meta.pendingConsequences)
             ? data.meta.pendingConsequences.filter((e) => e && !e.resolved && typeof e.sourceDilemmaId === "string")
             : [];
         this.lastMoralEventId = data.meta && typeof data.meta.lastMoralEventId === "string" ? data.meta.lastMoralEventId : null;
+        this.seenDilemmas =
+          data.meta && Array.isArray(data.meta.seenDilemmas)
+            ? data.meta.seenDilemmas.filter((id) => typeof id === "string").slice(0, 32)
+            : [];
         this.ambientChatter = [];
         if (data.waves) {
           if (Number.isFinite(data.waves.waveNumber)) this.waves.waveNumber = data.waves.waveNumber;
@@ -1042,6 +1076,13 @@
       this.trials = this.createInitialTrials();
       this.postWaveSafeTimer = 0;
       this.peaceEventWaveToken = -1;
+      this.oracleEventWaveToken = -1;
+      this.peaceEventGapTimer = 0;
+      this._peaceGapWave = -1;
+      this.seenDilemmas = [];
+      if (typeof this.applyNewIslandIdentity === "function") {
+        this.applyNewIslandIdentity();
+      }
       this.endlessBounty = null;
       this.bountiesCompleted = 0;
       this._firstArtifactGuaranteed = false;

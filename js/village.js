@@ -1578,6 +1578,7 @@
       this.grainUpkeepTimer = 0;
       this.starving = false;
       this.villagePulse = { devotion: 55, dread: 15 };
+      this.tribeTraitId = null;
     }
 
     getPulseState() {
