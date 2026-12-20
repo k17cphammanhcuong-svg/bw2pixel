@@ -1512,7 +1512,25 @@
     return list[list.length - 1];
   }
 
-  function queueDelayedEcho(queue, dilemmaId, branchKey, currentWave) {
+  function buildDefaultOmenHint(kind, branch, source) {
+    if (source === "god_mercy") return "Hơi ấm từ Bàn Tay Ngài vẫn còn đọng lại trên những mái nhà...";
+    if (source === "god_wrath") return "Bầu trời quanh đảo vẫn còn nặng mùi sấm sét và ánh mắt lo âu...";
+    if (source === "dilemma_silence" || source === "petition_ignored") {
+      return "Sự im lặng vừa qua đang để lại những lời thì thầm bất an trong làng...";
+    }
+    if (source === "decree_allow" || source === "decree_forbid" || source === "decree_free") {
+      return "Thánh Chỉ vừa khắc đang âm thầm định hình thói quen mới của Sói Thần...";
+    }
+    if (kind === "blessing" || branch === "compassionate") {
+      return "Một hạt mầm thiện duyên đang lặng lẽ nảy nở giữa bộ tộc...";
+    }
+    if (kind === "unrest" || kind === "twist" || branch === "ruthless") {
+      return "Một gợn sóng ngầm từ phán quyết trước dường như sắp tìm về đảo...";
+    }
+    return "Dư âm từ quyết định trước đang âm ỉ chờ ngày trổ quả...";
+  }
+
+  function queueDelayedEcho(queue, dilemmaId, branchKey, currentWave, meta = {}) {
     const list = Array.isArray(queue) ? queue : [];
     const dilemma =
       GREY_DILEMMAS.find((d) => d.id === dilemmaId) ||
@@ -1529,11 +1547,24 @@
     const choice = dilemma.choices[normBranch];
     if (!choice || !choice.echo) return null;
     const baseWave = Math.max(0, Math.floor(Number(currentWave) || 0));
+    const cleanTitle = String(dilemma.title || dilemma.id).replace(/^[^\p{L}\p{N}]+\s*/u, "");
+    const cleanChoice = String(choice.title || "").replace(/^[^\p{L}\p{N}]+\s*/u, "");
+    const isFollowup = Boolean(FATE_FOLLOWUP_DILEMMAS.some((d) => d.id === dilemma.id));
+    const causeOrigin =
+      (meta && meta.causeOrigin) ||
+      `Đợt ${baseWave} · ${cleanTitle}: "${cleanChoice}"`;
+    const omenHint =
+      (meta && meta.omenHint) ||
+      choice.echo.omenHint ||
+      buildDefaultOmenHint(choice.echo.kind, normBranch, dilemma.id);
     const entry = {
-      id: choice.echo.id,
+      id: choice.echo.id || `echo_${dilemma.id}_${normBranch}_${baseWave}`,
       sourceDilemmaId: dilemma.id,
       branch: normBranch,
       triggerWave: baseWave + Math.max(1, Math.floor(choice.echo.delayWaves || 1)),
+      priority: isFollowup ? 3 : 2,
+      causeOrigin,
+      omenHint,
       resolved: false,
     };
     // Tránh xếp trùng đúng 1 echo chưa kích hoạt
@@ -1585,11 +1616,21 @@
     if (!echoSpec || !echoSpec.id || !echoSpec.title) return null;
     const baseWave = Math.max(0, Math.floor(Number(currentWave) || 0));
     const delay = Math.max(1, Math.min(3, Math.floor(Number(echoSpec.delayWaves) || 1)));
+    const sourceKey = String(echoSpec.source || "dynamic_fate");
+    const branchKey = String(echoSpec.branch || "fate");
+    const causeOrigin = echoSpec.causeOrigin ? String(echoSpec.causeOrigin) : `Đợt ${baseWave} · Duyên nghiệp Thiên Ý`;
+    const omenHint = echoSpec.omenHint
+      ? String(echoSpec.omenHint)
+      : buildDefaultOmenHint(echoSpec.kind || "boon", branchKey, sourceKey);
+    const priority = Math.max(1, Math.min(4, Math.floor(Number(echoSpec.priority) || 1)));
     const entry = {
       id: String(echoSpec.id),
-      sourceDilemmaId: String(echoSpec.source || "dynamic_fate"),
-      branch: String(echoSpec.branch || "fate"),
+      sourceDilemmaId: sourceKey,
+      branch: branchKey,
       triggerWave: baseWave + delay,
+      priority,
+      causeOrigin,
+      omenHint,
       resolved: false,
       isDynamic: true,
       customEcho: {
@@ -1597,6 +1638,8 @@
         kind: echoSpec.kind || "boon",
         title: String(echoSpec.title),
         desc: String(echoSpec.desc || ""),
+        causeOrigin,
+        omenHint,
         effect: Object.assign({}, echoSpec.effect || {}),
       },
     };
@@ -1615,13 +1658,17 @@
     const ignoredCount = Math.max(1, Math.floor(Number(ctx && ctx.ignoredCount) || 1));
 
     if (outcome === "good") {
+      const origin = `Đợt ${stamp} · Ngài đã đáp ứng lời thỉnh cầu của ${vName}`;
       const variants = [
         {
           id: `echo_pet_good_gift_${stamp}_${kind}`,
           source: "petition_good",
           branch: "compassionate",
           delayWaves: rand() < 0.5 ? 1 : 2,
+          priority: 1,
           kind: "blessing",
+          causeOrigin: origin,
+          omenHint: `Dân ${vName} đang lặng lẽ tìm món lễ vật dọc bãi biển để tạ ơn Ngài...`,
           title: "🎁 DƯ ÂM LÒNG BIẾT ƠN",
           desc: `${vName} từng được Ngài cứu giúp nay tìm thấy cổ vật ven bờ dâng lên Đền Thờ!`,
           effect: { lootRarity: "rare", diamonds: 14, devotion: +5 },
@@ -1631,7 +1678,10 @@
           source: "petition_good",
           branch: "compassionate",
           delayWaves: 1,
+          priority: 1,
           kind: "blessing",
+          causeOrigin: origin,
+          omenHint: `Câu chuyện về lòng từ bi dành cho ${vName} đang lan ấm khắp xóm làng...`,
           title: "🏮 LỜI CA TỤNG TRONG LÀNG",
           desc: `${vName} kể khắp làng về lòng từ bi của Ngài: dân hăng say lao động & dâng thêm Niềm Tin!`,
           effect: { mana: 24, festival: 18, cheerSeconds: 20, devotion: +6 },
@@ -1641,7 +1691,10 @@
           source: "petition_good",
           branch: "compassionate",
           delayWaves: 2,
+          priority: 1,
           kind: "boon",
+          causeOrigin: origin,
+          omenHint: `Gia đình ${vName} đang gom những bó lúa ngon nhất hướng về Đền Thờ...`,
           title: "🌾 ÂN TÌNH ĐỀN ĐÁP",
           desc: `Gia đình ${vName} gom góp mùa màng ngon nhất gửi về kho và sửa sang sân đền!`,
           effect: { grain: 26, altarHeal: 55, devotion: +5 },
@@ -1656,7 +1709,10 @@
         source: "petition_evil",
         branch: "ruthless",
         delayWaves: rand() < 0.5 ? 1 : 2,
+        priority: 2,
         kind: "unrest",
+        causeOrigin: `Đợt ${stamp} · Ngài cưỡng thu trước lời cầu xin của ${vName}`,
+        omenHint: `Nỗi uất ức của ${vName} đang âm thầm lan qua những ánh nhìn e dè trong làng...`,
         title: "🥀 DƯ ÂM OÁN THÁN",
         desc: `${vName} mang nỗi uất ức sau lần bị cưỡng thu — lời thì thầm bất an lan khắp làng, nhưng chiến khí Sói dâng cao.`,
         effect: { devotion: -6, dread: +7, ultCharge: 22, diamonds: 10 },
@@ -1670,7 +1726,10 @@
         source: "petition_ignored",
         branch: "neglect",
         delayWaves: 1,
+        priority: 3,
         kind: "twist",
+        causeOrigin: `Đợt ${stamp} · Ngài nhiều lần phớt lờ lời cầu cứu của dân (${vName})`,
+        omenHint: `Có ánh lửa lạ nhóm lên ngoài bãi cát — dân tuyệt vọng đang cầu khẩn biển cả...`,
         title: "🌑 DÂN TỰ CẦU KHẨN BIỂN CẢ",
         desc: `Bị bỏ mặc hết lần này tới lần khác, ${vName} lén đốt lửa cầu biển — làm giảm Niềm Tin và thu hút 1 Hải Tặc trinh sát dạt bờ!`,
         effect: { devotion: -8, dread: +9, mana: -12, spawnRaiders: 1 },
@@ -1681,7 +1740,10 @@
       source: "petition_ignored",
       branch: "neglect",
       delayWaves: 1,
+      priority: 2,
       kind: "unrest",
+      causeOrigin: `Đợt ${stamp} · Ngài để lời thỉnh cầu của ${vName} trôi qua trong im lặng`,
+      omenHint: `Tiếng thở dài của ${vName} đang làm lòng tin quanh xóm chùng xuống...`,
       title: "😔 TIẾNG THỞ DÀI TRONG LÀNG",
       desc: `${vName} lặng lẽ tự xoay xở khi Thần quay đi — dân làng bắt đầu hoài nghi sự che chở của Đền Thờ.`,
       effect: { devotion: -5, dread: +4, mana: -10 },
@@ -1702,7 +1764,10 @@
           source: "decree_allow",
           branch: "compassionate",
           delayWaves: rand() < 0.5 ? 1 : 2,
+          priority: 1,
           kind: "blessing",
+          causeOrigin: `Đợt ${stamp} · Thánh Chỉ đồng ý cho Sói "${actLabel}"`,
+          omenHint: `Thói quen lành của Sói đang khiến dân làng ngày càng quấn quýt hơn...`,
           title: "🐾 THÓI QUEN LÀNH BÉN RỄ",
           desc: `Dân làng mến Sói hơn sau Thánh Chỉ "${actLabel}" — không khí quanh Đền Thờ ấm áp rộn ràng!`,
           effect: { mana: 18, festival: 15, devotion: +4, cheerSeconds: 16 },
@@ -1713,7 +1778,10 @@
         source: "decree_allow",
         branch: "ruthless",
         delayWaves: rand() < 0.5 ? 1 : 2,
+        priority: 2,
         kind: "twist",
+        causeOrigin: `Đợt ${stamp} · Thánh Chỉ cho phép Sói "${actLabel}"`,
+        omenHint: `Bản năng hung hãn vừa được Ngài cho phép đang khuấy động chiến khí trên đảo...`,
         title: "🔥 BẢN NĂNG DỮ TRỖI DẬY",
         desc: `Thánh Chỉ cho phép "${actLabel}" khiến dân e dè dạt ra, đổi lại Sói hung hãn hơn và tha về chiến lợi phẩm!`,
         effect: { devotion: -4, dread: +6, ultCharge: 28, diamonds: 12 },
@@ -1727,7 +1795,10 @@
           source: "decree_forbid",
           branch: "compassionate",
           delayWaves: 1,
+          priority: 1,
           kind: "boon",
+          causeOrigin: `Đợt ${stamp} · Thánh Chỉ nghiêm cấm Sói "${actLabel}"`,
+          omenHint: `Dân làng đang thở phào khi thấy Sói tuân giữ lệnh cấm của Ngài...`,
           title: "🕊 LÀNG AN TÂM TRƯỚC LỆNH CẤM",
           desc: `Biết Ngài đã nghiêm cấm "${actLabel}", dân làng yên lòng trở lại và dâng thêm Niềm Tin.`,
           effect: { mana: 16, devotion: +4, dread: -3 },
@@ -1738,7 +1809,10 @@
         source: "decree_forbid",
         branch: "ruthless",
         delayWaves: 1,
+        priority: 1,
         kind: "unrest",
+        causeOrigin: `Đợt ${stamp} · Thánh Chỉ cấm Sói làm việc lành "${actLabel}"`,
+        omenHint: `Sói Thần đang lặng lẽ kìm nén nỗi bứt rứt sau lệnh cấm vừa qua...`,
         title: "🌫 SÓI KHÉP LÒNG VÌ LỆNH CẤM",
         desc: `Bị cấm "${actLabel}", Sói trở nên trầm lặng và giữ cơn bứt rứt thành chiến khí cho trận sau.`,
         effect: { devotion: -3, dread: +3, ultCharge: 22 },
@@ -1746,13 +1820,17 @@
     }
 
     // choice === "free" (Tùy Thần Thú -> Thiên Cơ Ngẫu Nhiên)
+    const freeOrigin = `Đợt ${stamp} · Ngài trao quyền tự quyết cho Sói ở "${actLabel}"`;
     const freePool = [
       {
         id: `echo_decree_free_find_${stamp}_${act}`,
         source: "decree_free",
         branch: "pragmatic",
         delayWaves: 1,
+        priority: 1,
         kind: "blessing",
+        causeOrigin: freeOrigin,
+        omenHint: `Được tự do dạo bước, Sói dường như đang đánh hơi thấy điều gì thú vị ngoài bãi cát...`,
         title: "✨ DƯ ÂM THIÊN CƠ: SÓI TỰ TẦM BẢO",
         desc: `Nhờ được Ngài trao quyền tự quyết ở "${actLabel}", Sói tự lần theo dấu gió biển và tha về kho báu nhỏ!`,
         effect: { diamonds: 16, mana: 16 },
@@ -1762,7 +1840,10 @@
         source: "decree_free",
         branch: "pragmatic",
         delayWaves: 2,
+        priority: 1,
         kind: "boon",
+        causeOrigin: freeOrigin,
+        omenHint: `Bản năng tự chủ đang dẫn Sói khám phá những lối mòn mới quanh đảo...`,
         title: "🐺 DƯ ÂM THIÊN CƠ: BẢN NĂNG TUẦN ĐẢO",
         desc: `Sự tự do từ "${actLabel}" giúp Sói tự khám phá lối đi quanh đảo, gom gỗ đá & dâng trào chiến khí!`,
         effect: { wood: 24, stone: 18, ultCharge: 25 },
@@ -1772,7 +1853,10 @@
         source: "decree_free",
         branch: "compassionate",
         delayWaves: 1,
+        priority: 1,
         kind: "blessing",
+        causeOrigin: freeOrigin,
+        omenHint: `Sói Thần đang vui vẻ nô đùa quanh sân Đền theo cách riêng của nó...`,
         title: "🌟 DƯ ÂM THIÊN CƠ: KHOẢNH KHẮC NGẪU HỨNG",
         desc: `Sói tự nghĩ ra trò vui quanh Đền sau phán quyết "${actLabel}", làm cả làng bật cười phấn khởi!`,
         effect: { festival: 18, cheerSeconds: 18, devotion: +4 },
@@ -1784,17 +1868,33 @@
   function popDueDelayedEcho(queue, clearedWave) {
     if (!Array.isArray(queue) || queue.length === 0) return null;
     const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
-    const idx = queue.findIndex((e) => e && !e.resolved && Number(e.triggerWave) <= w);
-    if (idx === -1) return null;
-    const item = queue[idx];
+    let bestIdx = -1;
+    let bestPrio = -1;
+    let bestWave = Infinity;
+    for (let i = 0; i < queue.length; i++) {
+      const e = queue[i];
+      if (!e || e.resolved || Number(e.triggerWave) > w) continue;
+      const prio = Number.isFinite(Number(e.priority)) ? Number(e.priority) : e.isDynamic ? 1 : 2;
+      const tw = Number(e.triggerWave) || 0;
+      if (bestIdx === -1 || prio > bestPrio || (prio === bestPrio && tw < bestWave)) {
+        bestIdx = i;
+        bestPrio = prio;
+        bestWave = tw;
+      }
+    }
+    if (bestIdx === -1) return null;
+    const item = queue[bestIdx];
     item.resolved = true;
-    queue.splice(idx, 1);
+    queue.splice(bestIdx, 1);
     if (item.isDynamic && item.customEcho) {
       return {
         ...item.customEcho,
         sourceDilemmaId: item.sourceDilemmaId,
         branch: item.branch,
         triggerWave: item.triggerWave,
+        priority: bestPrio,
+        causeOrigin: item.causeOrigin || item.customEcho.causeOrigin || null,
+        omenHint: item.omenHint || item.customEcho.omenHint || null,
         isDynamic: true,
       };
     }
@@ -1803,12 +1903,44 @@
       FATE_FOLLOWUP_DILEMMAS.find((d) => d.id === item.sourceDilemmaId);
     const choice = dilemma && dilemma.choices ? dilemma.choices[item.branch] : null;
     if (!choice || !choice.echo) return null;
+    const fallbackOrigin = dilemma
+      ? `${String(dilemma.title || dilemma.id).replace(/^[^\p{L}\p{N}]+\s*/u, "")}: "${String(choice.title || "").replace(/^[^\p{L}\p{N}]+\s*/u, "")}"`
+      : null;
     return {
       ...choice.echo,
       sourceDilemmaId: item.sourceDilemmaId,
       branch: item.branch,
       triggerWave: item.triggerWave,
+      priority: bestPrio,
+      causeOrigin: item.causeOrigin || fallbackOrigin,
+      omenHint: item.omenHint || buildDefaultOmenHint(choice.echo.kind, item.branch, item.sourceDilemmaId),
     };
+  }
+
+  function pickPendingOmenHint(queue) {
+    if (!Array.isArray(queue) || queue.length === 0) return null;
+    let best = null;
+    let bestPrio = -1;
+    let bestWave = Infinity;
+    for (let i = 0; i < queue.length; i++) {
+      const e = queue[i];
+      if (!e || e.resolved) continue;
+      const prio = Number.isFinite(Number(e.priority)) ? Number(e.priority) : e.isDynamic ? 1 : 2;
+      const tw = Number(e.triggerWave) || 0;
+      if (!best || prio > bestPrio || (prio === bestPrio && tw < bestWave)) {
+        best = e;
+        bestPrio = prio;
+        bestWave = tw;
+      }
+    }
+    if (!best) return null;
+    if (best.omenHint) return best.omenHint;
+    if (best.customEcho && best.customEcho.omenHint) return best.customEcho.omenHint;
+    return buildDefaultOmenHint(
+      best.customEcho ? best.customEcho.kind : null,
+      best.branch,
+      best.sourceDilemmaId
+    );
   }
 
   function getPacingPhase(state = {}) {
@@ -1945,6 +2077,7 @@
     const title = (ctx && ctx.dilemmaTitle) || "biến cố hôm ấy";
     const stamp = Math.max(0, Math.floor(Number(ctx && ctx.wave) || 0));
     const ignoredCount = Math.max(1, Math.floor(Number(ctx && ctx.ignoredCount) || 1));
+    const cleanTitle = String(title).replace(/^[^\p{L}\p{N}]+\s*/u, "");
 
     if (ignoredCount >= 2) {
       return {
@@ -1952,7 +2085,10 @@
         source: "dilemma_silence",
         branch: "neglect",
         delayWaves: 1,
+        priority: 3,
         kind: "twist",
+        causeOrigin: `Đợt ${stamp} · Ngài nhiều lần giữ im lặng trước "${cleanTitle}"`,
+        omenHint: "Một vài bóng người lén nhóm lửa tín hiệu ngoài bãi đá giữa đêm...",
         title: "⚓ DƯ ÂM IM LẶNG: GIAO KÈO BÓNG TỐI",
         desc: `Sau nhiều lần Thần im lặng trước "${title}", vài kẻ trong làng lén trao đổi với Hải Tặc — kéo 1 tên trinh sát dạt bờ!`,
         effect: { devotion: -7, dread: +8, mana: -12, spawnRaiders: 1 },
@@ -1965,7 +2101,10 @@
         source: "dilemma_silence",
         branch: "neglect",
         delayWaves: 1,
+        priority: 2,
         kind: "twist",
+        causeOrigin: `Đợt ${stamp} · Ngài giữ im lặng trước "${cleanTitle}"`,
+        omenHint: "Dân làng đang tự nhóm họp chia việc mà chẳng ngước nhìn lên Đền Thờ...",
         title: "🪵 DƯ ÂM IM LẶNG: DÂN TỰ LẬP XA ĐỀN",
         desc: `Vì Thần không lên tiếng ở "${title}", dân tự gom gỗ lúa tự xoay xở nhưng lòng tin vào Đền Thờ phai nhạt đi.`,
         effect: { wood: 22, grain: 18, devotion: -6, dread: +4 },
@@ -1976,10 +2115,59 @@
       source: "dilemma_silence",
       branch: "neglect",
       delayWaves: 1,
+      priority: 2,
       kind: "unrest",
+      causeOrigin: `Đợt ${stamp} · Ngài giữ im lặng trước "${cleanTitle}"`,
+      omenHint: "Tiếng tranh cãi nhỏ vẫn còn âm ỉ quanh sân làng từ biến cố vừa qua...",
       title: "🌫 DƯ ÂM IM LẶNG: BẤT ĐỒNG TRONG LÀNG",
       desc: `Sự im lặng trước "${title}" khiến dân tranh cãi kéo dài, giảm Niềm Tin dâng về Đền Thờ.`,
       effect: { devotion: -7, dread: +6, mana: -12 },
+    };
+  }
+
+  function buildGodHandKarmaEcho(kind, ctx = {}) {
+    const stamp = Math.max(0, Math.floor(Number(ctx && ctx.wave) || 0));
+    const tier = Math.max(1, Math.min(3, Math.floor(Number(ctx && ctx.tier) || 1)));
+    const reason = (ctx && ctx.reason) || (kind === "wrath" ? "những cú giáng phạt liên tiếp" : "những lần chăm sóc dịu dàng");
+
+    if (kind === "wrath") {
+      const titles = [
+        "⚡ DƯ ÂM BÀN TAY: NỖI ÁM ẢNH TRỜI CAO",
+        "🔥 DƯ ÂM BÀN TAY: DẤU VẾT LÔI PHẠT",
+        "🌑 DƯ ÂM BÀN TAY: CƠN THỊNH NỘ VÔ HÌNH",
+      ];
+      return {
+        id: `echo_god_wrath_t${tier}_${stamp}`,
+        source: "god_wrath",
+        branch: "ruthless",
+        delayWaves: 1,
+        priority: 3,
+        kind: "unrest",
+        causeOrigin: `Đợt ${stamp} · Bàn Tay Thần gieo uy áp (${reason})`,
+        omenHint: "Dân làng lặng lẽ cúi đầu gom lễ vật mỗi khi bóng mây sẫm kéo qua đảo...",
+        title: titles[tier - 1] || titles[0],
+        desc: "Nỗi sợ hãi trước uy lực trực tiếp của Ngài khiến dân vội nộp cống phẩm (+18💎, Sói +28% Nộ), nhưng oán khí âm ỉ trong lòng dân!",
+        effect: { diamonds: 18, ultCharge: 28, devotion: -7, dread: +8, grantResentfulMark: true },
+      };
+    }
+
+    const mercyTitles = [
+      "🌧 DƯ ÂM BÀN TAY: DẤU TAY TỪ BI",
+      "☀️ DƯ ÂM BÀN TAY: HƠI ẤM NGƯỜI SÁNG TẠO",
+      "✨ DƯ ÂM BÀN TAY: PHÚC TRẠCH HỘ ĐẢO",
+    ];
+    return {
+      id: `echo_god_mercy_t${tier}_${stamp}`,
+      source: "god_mercy",
+      branch: "compassionate",
+      delayWaves: 1,
+      priority: 3,
+      kind: "blessing",
+      causeOrigin: `Đợt ${stamp} · Bàn Tay Thần chăm sóc trực tiếp (${reason})`,
+      omenHint: "Hơi ấm từ những lần Ngài tự tay chăm sóc đang hóa thành lòng thành kính quanh Đền...",
+      title: mercyTitles[tier - 1] || mercyTitles[0],
+      desc: "Dân làng ghi tạc sự chăm chút trực tiếp của Ngài: tự sửa sang Đền Thờ (+70 HP), dâng +26 Mana & +1 dân mang Dấu Sùng Kính!",
+      effect: { mana: 26, altarHeal: 70, devotion: +6, dread: -3, grantDevotedMark: true },
     };
   }
 
@@ -2229,6 +2417,222 @@
         },
       },
     },
+    {
+      id: "traders_guild_return",
+      tag: "economy",
+      requiresDilemma: "refugee_traders",
+      minWave: 3,
+      title: "🏛 DUYÊN NGHIỆP: THƯƠNG HỘI CẬP BẾN",
+      desc: "Đoàn thương nhân tị nạn năm xưa nay đã lập Thương Hội và quay lại vùng biển của Ngài.",
+      descByPast: {
+        compassionate:
+          "Những người tị nạn Ngài từng che chở nay trở thành Thương Hội giàu có, mang tàu hàng cập bến để báo đáp ân tình!",
+        pragmatic:
+          "Đoàn thương nhân từng giao dịch sòng phẳng với đảo nay quay lại đề nghị ký khế ước thông thương dài hạn.",
+        ruthless:
+          "Thương Hội từng bị Ngài ép thuế nặng nay quay lại với tàu hộ tống đông đảo, mang theo đề nghị đàm phán đầy dè chừng.",
+      },
+      choices: {
+        compassionate: {
+          title: "🏮 Miễn thuế bến cảng & lập chợ hữu nghị",
+          tradeoff: "+40 Niềm Tin · +30 Lúa · +18 Lễ Hội · Mở Di Tích Bến Cảng",
+          hiddenAlignment: +8,
+          devotionDelta: +7,
+          dreadDelta: -4,
+          traits: { kindness: +8, diligence: +6 },
+          storyOutcome: "Chợ hữu nghị rộn rã tiếng cười — Thương Hội cam kết tiếp tế cho đảo lâu dài!",
+          wolfMemory: "Mùi hương liệu và tiếng cười ngoài bến cảng khiến cả làng ấm lòng.",
+          wolfTone: "compassionate",
+          echo: {
+            delayWaves: 1,
+            kind: "blessing",
+            title: "📦 CHUYẾN TÀU TIẾP TẾ ĐỒNG MINH",
+            desc: "Thương Hội gửi tặng +22💎, +30 Gỗ & 1 Ấn Ký Hiếm cho đảo!",
+            effect: { diamonds: 22, wood: 30, lootRarity: "rare", devotion: +4 },
+          },
+        },
+        pragmatic: {
+          title: "⚖ Ký khế ước chia sẻ tuyến hàng hải",
+          tradeoff: "+28💎 · +25 Gỗ · +25 Đá · Mở Khế Ước Bền Vững",
+          hiddenAlignment: +1,
+          devotionDelta: +2,
+          dreadDelta: 0,
+          traits: { diligence: +10, autonomy: +4 },
+          storyOutcome: "Khế ước đôi bên cùng có lợi giúp kho tài nguyên đảo vững chắc qua nhiều mùa.",
+          wolfMemory: "Ngài lập khế ước bền vững với những thương thuyền ngoài khơi.",
+          wolfTone: "pragmatic",
+          echo: {
+            delayWaves: 2,
+            kind: "boon",
+            title: "💰 CỔ TỨC THƯƠNG HỘI",
+            desc: "Tuyến hàng hải ổn định mang về +20💎 & +20 Mana cho Đền Thờ.",
+            effect: { diamonds: 20, mana: 20 },
+          },
+        },
+        ruthless: {
+          title: "⚔ Tịch thu phần hàng quý làm thuế bảo hộ",
+          tradeoff: "+42💎 · +30% Nộ Sói · Khiếp Sợ tăng · Biển nổi Hải Nộ",
+          hiddenAlignment: -9,
+          devotionDelta: -5,
+          dreadDelta: +7,
+          traits: { kindness: -9, autonomy: +5 },
+          storyOutcome: "Thương Hội cắn răng nộp hàng quý — uy danh sắt thép của hòn đảo vang xa.",
+          wolfMemory: "Thương nhân ngoài khơi phải nộp lễ trước khi rời bến của ta.",
+          wolfTone: "ruthless",
+          echo: {
+            delayWaves: 1,
+            kind: "twist",
+            title: "⚓ LỆNH CẤM VẬN TRÊN BIỂN",
+            desc: "Thương Hội cảnh báo hải tặc về đảo — kéo 1 trinh sát tới nhưng Sói thu thêm +18💎 chiến lợi phẩm.",
+            effect: { diamonds: 18, dread: +4, spawnRaiders: 1 },
+          },
+        },
+      },
+    },
+    {
+      id: "pearl_tide_reckoning",
+      tag: "mystic",
+      requiresDilemma: "ocean_pearl",
+      minWave: 4,
+      title: "🦪 DUYÊN NGHIỆP: TRIỀU CƯỜNG NGỌC BIỂN",
+      desc: "Đêm trăng tròn, mặt biển quanh đảo ánh lên sắc ngọc kỳ dị — hồi đáp cho cách Ngài từng đối xử với Viên Ngọc Đại Dương.",
+      descByPast: {
+        compassionate:
+          "Viên Ngọc Ngài từng trả về đại dương nay tỏa ánh sáng dịu lành dọc bờ cát, gọi đàn linh ngư và phúc lành biển sâu!",
+        pragmatic:
+          "Viên Ngọc Ngài từng chia sẻ cùng bộ tộc nay cộng hưởng với thủy triều, mở ra nguồn linh khí ổn định.",
+        ruthless:
+          "Ánh sáng từ Viên Ngọc từng bị Ngài chiếm đoạt khuấy động sóng lớn — biển cả đòi câu trả lời!",
+      },
+      choices: {
+        compassionate: {
+          title: "🌊 Thả đèn nguyện cầu hòa hợp với đại dương",
+          tradeoff: "+50 Niềm Tin · +100 HP Đền Thờ · Tăng mạnh Hải Ân",
+          hiddenAlignment: +8,
+          devotionDelta: +7,
+          dreadDelta: -4,
+          traits: { spirituality: +10, kindness: +8 },
+          storyOutcome: "Sóng biển lắng êm như gương — ánh ngọc ôm lấy đảo như lời chúc phúc cổ xưa.",
+          wolfMemory: "Mặt biển sáng như bầu trời sao khi Ngài thả đèn tạ ơn đại dương.",
+          wolfTone: "compassionate",
+          echo: {
+            delayWaves: 1,
+            kind: "blessing",
+            title: "🐚 QUÀ TẶNG TỪ ĐÁY ĐẠI DƯƠNG",
+            desc: "Thủy triều dâng 1 Ấn Ký Sử Thi & +24 Mana lên bãi cát!",
+            effect: { lootRarity: "epic", mana: 24, devotion: +5 },
+          },
+        },
+        pragmatic: {
+          title: "🔮 Dẫn triều cường vào vòng cổ ngữ phòng thủ",
+          tradeoff: "+26💎 · +24 Mana · +25 Đá",
+          hiddenAlignment: 0,
+          devotionDelta: +2,
+          dreadDelta: +1,
+          traits: { spirituality: +8, diligence: +6 },
+          storyOutcome: "Linh khí triều cường được thu gọn vào Đền Thờ một cách chừng mực và hiệu quả.",
+          wolfMemory: "Ngài khéo léo mượn sức thủy triều mà không làm biển cả nổi giận.",
+          wolfTone: "pragmatic",
+          echo: {
+            delayWaves: 2,
+            kind: "boon",
+            title: "💎 TINH THỂ TRIỀU CƯỜNG",
+            desc: "Bãi đá kết tinh thêm +20💎 & dân làm việc hứng khởi 20s.",
+            effect: { diamonds: 20, cheerSeconds: 20 },
+          },
+        },
+        ruthless: {
+          title: "⚡ Rút cạn linh lực triều cường cho Sói Thần",
+          tradeoff: "+40💎 · +45% Nộ · Sói +4% Trưởng Thành · Tăng mạnh Hải Nộ",
+          hiddenAlignment: -9,
+          devotionDelta: -5,
+          dreadDelta: +7,
+          traits: { spirituality: +6, kindness: -8 },
+          storyOutcome: "Sói Thần hút trọn tinh hoa sóng dữ — uy lực bùng nổ dù đại dương gầm vang phẫn nộ!",
+          wolfMemory: "Ta uống cạn linh lực của biển sâu — sóng dữ cũng phải run sợ!",
+          wolfTone: "ruthless",
+          echo: {
+            delayWaves: 1,
+            kind: "twist",
+            title: "🌊 SÓNG DỮ PHẢN PHỆ",
+            desc: "Biển gầm làm hao 10 Mana Đền Thờ nhưng đẩy chiến khí Sói lên +30% Nộ & +16💎!",
+            effect: { mana: -10, ultCharge: 30, diamonds: 16, dread: +5 },
+          },
+        },
+      },
+    },
+    {
+      id: "mercenary_oath_return",
+      tag: "war",
+      requiresDilemma: "mercenary_ship",
+      minWave: 4,
+      title: "⚔ DUYÊN NGHIỆP: CHIẾN THUYỀN ĐÁNH THUÊ TRỞ LẠI",
+      desc: "Chiến thuyền đánh thuê từng ghé đảo năm xưa nay giương buồm trở lại giữa lúc biển động.",
+      descByPast: {
+        compassionate:
+          "Đội lính đánh thuê từng cảm phục lòng bao dung của Ngài nay quay lại xin góp sức bảo vệ đảo!",
+        pragmatic:
+          "Thuyền trưởng đánh thuê quay lại theo hợp đồng cũ, sẵn sàng cung ứng vũ khí tốt với giá phải chăng.",
+        ruthless:
+          "Chiến thuyền từng bị Ngài khuất phục nay quay lại thách thức hoặc xin đầu quân dưới trướng Vương Lang.",
+      },
+      choices: {
+        compassionate: {
+          title: "🛡 Tiếp nhận họ thành hộ vệ bảo vệ bộ tộc",
+          tradeoff: "+38 Niềm Tin · Dân hăng say 25s · +85 HP Đền Thờ",
+          hiddenAlignment: +7,
+          devotionDelta: +6,
+          dreadDelta: -3,
+          traits: { kindness: +8, diligence: +6 },
+          storyOutcome: "Những tay kiếm từng lang bạt nay tìm thấy mái nhà để bảo vệ!",
+          wolfMemory: "Những chiến binh ngoài khơi cúi chào ta và đứng cạnh Dân Quân.",
+          wolfTone: "compassionate",
+          echo: {
+            delayWaves: 1,
+            kind: "blessing",
+            title: "⚔ LỜI THỀ HỘ VỆ BIỂN KHƠI",
+            desc: "Đội hộ vệ rèn tặng Sói 1 Ấn Ký Hiếm & +20 Lễ Hội cho làng!",
+            effect: { lootRarity: "rare", festival: 20, devotion: +4 },
+          },
+        },
+        pragmatic: {
+          title: "⚖ Đổi lương thực lấy thép tốt & rèn ấn ký",
+          tradeoff: "Tốn 15 Lúa · +28💎 · +28 Đá · +25% Nộ Sói",
+          hiddenAlignment: 0,
+          devotionDelta: +2,
+          dreadDelta: +1,
+          traits: { diligence: +8, autonomy: +5 },
+          storyOutcome: "Thép tốt từ chiến thuyền giúp đảo củng cố phòng tuyến trước sóng lớn.",
+          wolfMemory: "Vũ khí sắc bén đổi bằng lúa gạo — một giao dịch tỉnh táo.",
+          wolfTone: "pragmatic",
+          echo: {
+            delayWaves: 2,
+            kind: "boon",
+            title: "⚒ LÒ RÈN CỦNG CỐ",
+            desc: "Thép rèn dôi dư mang về +20💎 & sửa +70 HP Đền Thờ.",
+            effect: { diamonds: 20, altarHeal: 70 },
+          },
+        },
+        ruthless: {
+          title: "🔥 Ép họ phục tùng làm tiên phong cảm tử",
+          tradeoff: "+36💎 · +50% Nộ Sói · Sói +3.5% Trưởng Thành · Khiếp Sợ tăng",
+          hiddenAlignment: -9,
+          devotionDelta: -5,
+          dreadDelta: +8,
+          traits: { kindness: -9, autonomy: +6 },
+          storyOutcome: "Đám đánh thuê run rẩy quỳ gối nộp kho báu để đổi lấy mạng sống!",
+          wolfMemory: "Kẻ mạnh mới có quyền định đoạt luật lệ trên vùng biển này.",
+          wolfTone: "ruthless",
+          echo: {
+            delayWaves: 1,
+            kind: "twist",
+            title: "🏴‍☠️ TIẾNG VANG CHIẾN THUYỀN",
+            desc: "Tàn dư đánh thuê bỏ trốn dẫn theo 1 Hải Tặc trinh sát nhưng để lại +20💎!",
+            effect: { diamonds: 20, spawnRaiders: 1, dread: +4 },
+          },
+        },
+      },
+    },
   ];
 
   function buildFateFollowupDilemma(id, fateChoices = {}) {
@@ -2241,6 +2645,176 @@
       desc: customDesc,
       pastBranch: pastBranch || null,
       isFateFollowup: true,
+    };
+  }
+
+  /* ==========================================================================
+   * GÓI B — DI TÍCH LỰA CHỌN ĐẢO, TRỤC HẢI ÂN/HẢI NỘ & SÓI PHÁ GIỚI
+   * ========================================================================== */
+  const ISLAND_BOONS = {
+    allied_harbor: {
+      id: "allied_harbor",
+      icon: "⚓",
+      name: "Bến Cảng Đồng Minh",
+      desc: "Di tích thiện duyên: +12% hồi Niềm Tin & dân làng +10% tốc độ lao động.",
+      buffs: { faithRegenMult: 1.12, workSpeedMult: 1.1 },
+    },
+    forged_pact: {
+      id: "forged_pact",
+      icon: "⚖",
+      name: "Khế Ước Bền Vững",
+      desc: "Di tích thực dụng: +15% 💎 hạ quái & giảm 10% Mana phép Mưa/Sét.",
+      buffs: { diamondMult: 1.15, spellCostReducePct: 10 },
+    },
+    iron_scar: {
+      id: "iron_scar",
+      icon: "🔥",
+      name: "Vết Sẹo Sắt Thép",
+      desc: "Di tích thiết huyết: Sói +10% ATK & +12% tốc tích Nộ (Đền hồi HP chậm nhẹ).",
+      buffs: { wolfAtkMult: 1.1, ultGainMult: 1.12, altarRegenMult: 0.85 },
+    },
+  };
+
+  function computeIslandBoonBonuses(boonIds = []) {
+    const res = {
+      faithRegenMult: 1,
+      workSpeedMult: 1,
+      diamondMult: 1,
+      spellCostReducePct: 0,
+      wolfAtkMult: 1,
+      ultGainMult: 1,
+      altarRegenMult: 1,
+    };
+    if (!Array.isArray(boonIds)) return res;
+    const seen = new Set();
+    for (const id of boonIds) {
+      if (seen.has(id) || !ISLAND_BOONS[id]) continue;
+      seen.add(id);
+      const b = ISLAND_BOONS[id].buffs || {};
+      if (Number.isFinite(b.faithRegenMult)) res.faithRegenMult *= b.faithRegenMult;
+      if (Number.isFinite(b.workSpeedMult)) res.workSpeedMult *= b.workSpeedMult;
+      if (Number.isFinite(b.diamondMult)) res.diamondMult *= b.diamondMult;
+      if (Number.isFinite(b.spellCostReducePct)) res.spellCostReducePct += b.spellCostReducePct;
+      if (Number.isFinite(b.wolfAtkMult)) res.wolfAtkMult *= b.wolfAtkMult;
+      if (Number.isFinite(b.ultGainMult)) res.ultGainMult *= b.ultGainMult;
+      if (Number.isFinite(b.altarRegenMult)) res.altarRegenMult *= b.altarRegenMult;
+    }
+    return res;
+  }
+
+  function shiftSeaKarma(current, delta) {
+    const cur = Number.isFinite(Number(current)) ? Number(current) : 0;
+    const d = Number.isFinite(Number(delta)) ? Number(delta) : 0;
+    return Math.max(-100, Math.min(100, Math.round(cur + d)));
+  }
+
+  function computeSeaKarmaState(seaKarma) {
+    const val = Math.max(-100, Math.min(100, Math.round(Number(seaKarma) || 0)));
+    if (val >= 30) {
+      return {
+        id: "sea_grace",
+        value: val,
+        icon: "🌊",
+        label: "Hải Ân",
+        desc: "Biển cả ôn hòa: rương dạt bờ dày hơn, Kraken ít quấy phá hơn & tăng nhẹ may mắn Ấn Ký.",
+        treasureCadenceMult: 0.78,
+        krakenStalkMult: 1.25,
+        diamondMult: 1.0,
+        rareLuckBonus: 0.1,
+      };
+    }
+    if (val <= -30) {
+      return {
+        id: "sea_wrath",
+        value: val,
+        icon: "⛈",
+        label: "Hải Nộ",
+        desc: "Biển cả ghi thù: Kraken rình rập sớm hơn nhưng hạ quái rơi đậm +20% 💎 & +25% may mắn Ấn Ký.",
+        treasureCadenceMult: 1.0,
+        krakenStalkMult: 0.72,
+        diamondMult: 1.2,
+        rareLuckBonus: 0.25,
+      };
+    }
+    return {
+      id: "sea_calm",
+      value: val,
+      icon: "⚓",
+      label: "Biển Lặng",
+      desc: "Mặt biển cân bằng giữa ân tình và sóng gió.",
+      treasureCadenceMult: 1.0,
+      krakenStalkMult: 1.0,
+      diamondMult: 1.0,
+      rareLuckBonus: 0,
+    };
+  }
+
+  function buildWolfDefianceDilemma(actKey, actLabel) {
+    const cleanLabel = actLabel || actKey || "lệnh cấm cũ";
+    return {
+      id: "wolf_defiance",
+      tag: "trust",
+      isWolfDefiance: true,
+      defianceActKey: actKey || null,
+      defianceActLabel: cleanLabel,
+      title: "🐺 SÓI THỬ LÒNG: PHÁ GIỚI THÁNH CHỈ",
+      desc: `Bị ràng buộc bởi quá nhiều lệnh cấm, Sói Thần bồn chồn bước qua ranh giới của Thánh Chỉ "${cleanLabel}" và ngước nhìn Ngài chờ phán quyết cuối cùng!`,
+      choices: {
+        compassionate: {
+          title: `🕊 Bao dung & gỡ khóa Thánh Chỉ "${cleanLabel}"`,
+          tradeoff: `Mở khóa lại "${cleanLabel}" thành Tự Quyết · +15 Gắn Kết · +5 Sùng Kính`,
+          hiddenAlignment: +7,
+          devotionDelta: +5,
+          dreadDelta: -3,
+          traits: { kindness: +8, autonomy: +10 },
+          storyOutcome: `Ngài mỉm cười tháo bỏ ràng buộc "${cleanLabel}" — Sói vẫy đuôi đầy biết ơn!`,
+          wolfMemory: `Ngài đã bao dung tháo gỡ lệnh cấm "${cleanLabel}" cho ta — ta tin Ngài tuyệt đối.`,
+          wolfTone: "compassionate",
+          echo: {
+            delayWaves: 1,
+            kind: "blessing",
+            title: "💛 LÒNG TRUNG THÀNH BẤT DIỆT",
+            desc: `Sau khi được Ngài bao dung gỡ khóa "${cleanLabel}", Sói hồi 40% HP & dân làng dâng +24 Mana!`,
+            effect: { healWolfPct: 40, mana: 24, devotion: +5 },
+          },
+        },
+        pragmatic: {
+          title: "⚖ Giữ lệnh cấm nhưng vuốt ve trấn an Sói",
+          tradeoff: "Giữ nguyên Thánh Chỉ · +10 Gắn Kết · +20💎 · Tích 1 Mầm Dã Tính",
+          hiddenAlignment: 0,
+          devotionDelta: +2,
+          dreadDelta: 0,
+          traits: { diligence: +6, autonomy: +4 },
+          storyOutcome: "Sói hiểu ranh giới Ngài đặt ra nhưng cảm nhận được sự tôn trọng từ Bàn Tay Thần.",
+          wolfMemory: "Ngài giữ vững quy tắc nhưng không nặng tay với ta.",
+          wolfTone: "pragmatic",
+          echo: {
+            delayWaves: 1,
+            kind: "boon",
+            title: "🐾 KỶ LUẬT TRONG TIN TƯỞNG",
+            desc: "Sói tuân lệnh êm thấm, mang về +18💎 & +25% Nộ sẵn sàng nghênh chiến!",
+            effect: { diamonds: 18, ultCharge: 25 },
+          },
+        },
+        ruthless: {
+          title: "🔥 Trấn áp uy quyền — không dung thứ phá giới!",
+          tradeoff: "Giữ lệnh cấm sắt thép · +24💎 · +35% Nộ · Sói +3% Trưởng Thành · -8 Gắn Kết",
+          hiddenAlignment: -9,
+          devotionDelta: -5,
+          dreadDelta: +8,
+          traits: { kindness: -10, diligence: +6, autonomy: -8 },
+          storyOutcome: "Sói cúi gầm trước uy áp tuyệt đối — cơn bứt rứt hóa thành chiến khí sắc lạnh!",
+          wolfMemory: "Ta từng thử vượt ranh giới và phải cúi đầu trước uy quyền tuyệt đối của Ngài.",
+          wolfTone: "ruthless",
+          echo: {
+            delayWaves: 1,
+            kind: "twist",
+            title: "🔥 BÓNG TỐI TRONG ÁNH MẮT SÓI",
+            desc: "Sói trở nên hung dữ lạ thường (+30% Nộ & +16💎) nhưng dân làng thêm phần e sợ.",
+            effect: { ultCharge: 30, diamonds: 16, dread: +5, devotion: -3 },
+          },
+        },
+      },
     };
   }
 
@@ -2352,6 +2926,7 @@
   global.BW2.WOLF_WILD_MUTATIONS = WOLF_WILD_MUTATIONS;
   global.BW2.SEASONAL_OMENS = SEASONAL_OMENS;
   global.BW2.FATE_FOLLOWUP_DILEMMAS = FATE_FOLLOWUP_DILEMMAS;
+  global.BW2.ISLAND_BOONS = ISLAND_BOONS;
   global.BW2.ISLAND_ENDINGS = ISLAND_ENDINGS;
   global.BW2.GREY_DILEMMAS = GREY_DILEMMAS;
   global.BW2.SoulSystem = {
@@ -2360,11 +2935,16 @@
     WOLF_WILD_MUTATIONS,
     SEASONAL_OMENS,
     FATE_FOLLOWUP_DILEMMAS,
+    ISLAND_BOONS,
     ISLAND_ENDINGS,
     rollNewIslandIdentity,
     rollWildMutation,
     rollSeasonalOmen,
     buildFateFollowupDilemma,
+    computeIslandBoonBonuses,
+    shiftSeaKarma,
+    computeSeaKarmaState,
+    buildWolfDefianceDilemma,
     resolveIslandEnding,
     appendChronicleEntry,
     GREY_DILEMMAS,
@@ -2382,8 +2962,10 @@
     buildPetitionEcho,
     buildDecreeEcho,
     buildSilenceEcho,
+    buildGodHandKarmaEcho,
     evaluatePulseThresholdEvent,
     popDueDelayedEcho,
+    pickPendingOmenHint,
     getPacingPhase,
     pickVillagerChatter,
   };

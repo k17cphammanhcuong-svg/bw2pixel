@@ -6738,8 +6738,8 @@ test("78. Random Providence Phase 3: Fate Follow-up chains, 6 Island Endings, En
   ]);
   const { SoulSystem, FATE_FOLLOWUP_DILEMMAS, ISLAND_ENDINGS, Villager, TownAltar, VillageManager, Creature } = sb.BW2;
 
-  // 1. 3 Fate Follow-up chains personalized by past choices + delayed echo compatibility
-  assert.equal(FATE_FOLLOWUP_DILEMMAS.length, 3, "3 FATE_FOLLOWUP_DILEMMAS exported");
+  // 1. Fate Follow-up chains personalized by past choices + delayed echo compatibility
+  assert.ok(FATE_FOLLOWUP_DILEMMAS.length >= 3, "At least 3 FATE_FOLLOWUP_DILEMMAS exported");
   const shipReturnGood = SoulSystem.pickGreyDilemma(null, null, {
     seenIds: ["shipwreck"],
     fateChoices: { shipwreck: "compassionate" },
@@ -6821,6 +6821,158 @@ test("78. Random Providence Phase 3: Fate Follow-up chains, 6 Island Endings, En
   assert.ok(/js\/main\.js\?v=(6[4-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v64+");
   assert.match(sw, /bw2pixel-cache-v(6[4-9]|[7-9]\d)/, "sw.js bumped to v64+");
 });
+
+test("79. Causality Package A: causeOrigin, spoiler-free omenHint, priority 1/wave echo pacing, God Hand Karma, and Mind Chronicle UI", () => {
+  const sb = loadBrowserScripts(["js/soul_system.js"]);
+  const { SoulSystem } = sb.BW2;
+
+  // 1. Priority-aware popDueDelayedEcho + causeOrigin + spoiler-free omenHint
+  const queue = [];
+  const petSpec = SoulSystem.buildPetitionEcho("good", { villagerName: "An", petKind: "feed", wave: 2, rng: () => 0.1 });
+  const qPet = SoulSystem.queueDynamicEcho(queue, petSpec, 2); // priority 1, triggerWave 3
+  const qDilemma = SoulSystem.queueDelayedEcho(queue, "shipwreck", "compassionate", 2); // priority 2
+  const wrathSpec = SoulSystem.buildGodHandKarmaEcho("wrath", { wave: 2, tier: 1, reason: "giáng sét trúng xóm làng" });
+  const qKarma = SoulSystem.queueDynamicEcho(queue, wrathSpec, 2); // priority 3, triggerWave 3
+
+  assert.ok(qPet.causeOrigin && qPet.causeOrigin.includes("An"), "Petition echo carries villager causeOrigin");
+  assert.ok(qDilemma.causeOrigin && qDilemma.causeOrigin.includes("Đợt 2"), "Dilemma echo carries wave causeOrigin");
+  assert.ok(qKarma.causeOrigin && qKarma.causeOrigin.includes("giáng sét"), "Karma echo carries action causeOrigin");
+
+  for (const item of [qPet, qDilemma, qKarma]) {
+    assert.ok(typeof item.omenHint === "string" && item.omenHint.length > 10, "Each echo has atmospheric omenHint");
+    assert.equal(/\d|%/.test(item.omenHint), false, `omenHint must contain zero numbers/%: ${item.omenHint}`);
+  }
+
+  // pickPendingOmenHint surfaces highest-priority (priority 3 wrath karma) hint first
+  assert.equal(SoulSystem.pickPendingOmenHint(queue), qKarma.omenHint, "pickPendingOmenHint prioritizes highest-weight echo");
+
+  // popDueDelayedEcho at wave 5 pops priority 3 -> priority 2 -> priority 1 in strict priority order
+  const pop1 = SoulSystem.popDueDelayedEcho(queue, 5);
+  assert.equal(pop1.sourceDilemmaId, "god_wrath", "Highest priority (3) God Hand Karma pops first");
+  assert.ok(pop1.causeOrigin.includes("giáng sét"), "Popped echo preserves causeOrigin");
+  assert.equal(pop1.effect.grantResentfulMark, true, "Wrath karma echo applies resentfulMark");
+
+  const pop2 = SoulSystem.popDueDelayedEcho(queue, 5);
+  assert.equal(pop2.sourceDilemmaId, "shipwreck", "Priority 2 Grey Dilemma pops second");
+  assert.ok(pop2.causeOrigin && pop2.causeOrigin.includes("Đợt 2"), "Popped dilemma echo preserves causeOrigin");
+
+  const pop3 = SoulSystem.popDueDelayedEcho(queue, 5);
+  assert.equal(pop3.sourceDilemmaId, "petition_good", "Priority 1 Petition pops third");
+  assert.equal(SoulSystem.pickPendingOmenHint(queue), null, "Empty queue returns null omenHint");
+
+  // 2. Mercy God Hand Karma echo grants devotedMark + altarHeal
+  const mercySpec = SoulSystem.buildGodHandKarmaEcho("mercy", { wave: 4, tier: 2, reason: "tưới mưa giải hạn" });
+  assert.equal(mercySpec.priority, 3);
+  assert.equal(mercySpec.effect.grantDevotedMark, true);
+  assert.ok(mercySpec.effect.altarHeal > 0 && mercySpec.effect.mana > 0);
+  assert.equal(/\d|%/.test(mercySpec.omenHint), false, "Mercy omenHint contains zero numbers");
+
+  // 3. Pacing, Mind Chronicle UI, Save persistence, and v65 cache checks
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(mainSrc.includes("this.lastEchoResolvedWave === clearedWave"), "main.js enforces max 1 delayed echo per wave");
+  assert.ok(mainSrc.includes("recordGodHandKarma("), "main.js implements recordGodHandKarma");
+  assert.ok(uiSrc.includes("pickPendingOmenHint") && uiSrc.includes("mindChronicleList"), "ui_hud renders omen hint & Chronicle in Mind panel");
+  assert.ok(html.includes('id="mindForeshadow"') && html.includes('id="mindChronicleList"'), "index.html includes Mind Foreshadow & Chronicle elements");
+  assert.ok(saveSrc.includes("lastEchoResolvedWave") && saveSrc.includes("godHandKarma"), "save_system persists echo pacing & God Hand karma");
+  assert.ok(/js\/soul_system\.js\?v=([6-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v6+");
+  assert.ok(/js\/main\.js\?v=(6[5-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v65+");
+  assert.match(sw, /bw2pixel-cache-v(6[5-9]|[7-9]\d)/, "sw.js bumped to v65+");
+});
+
+test("80. Causality Package B: 6 Fate Follow-up chains, 3 Island Boons, Sea Karma, Wolf Defiance, living Villager behaviors, and v66 persistence", () => {
+  const sb = loadBrowserScripts([
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+  ]);
+  const { SoulSystem, FATE_FOLLOWUP_DILEMMAS, ISLAND_BOONS, Villager, TownAltar, VillageManager, Creature } = sb.BW2;
+
+  // 1. Expanded 6 Fate Follow-up chains with personalized memory descriptions
+  assert.equal(FATE_FOLLOWUP_DILEMMAS.length, 6, "6 FATE_FOLLOWUP_DILEMMAS exported");
+  const tradersFollow = SoulSystem.buildFateFollowupDilemma("traders_guild_return", { refugee_traders: "compassionate" });
+  const pearlFollow = SoulSystem.buildFateFollowupDilemma("pearl_tide_reckoning", { ocean_pearl: "ruthless" });
+  const mercFollow = SoulSystem.buildFateFollowupDilemma("mercenary_oath_return", { mercenary_ship: "pragmatic" });
+  assert.ok(tradersFollow.desc.includes("che chở"), "traders_guild_return reflects compassionate past");
+  assert.ok(pearlFollow.desc.includes("chiếm đoạt"), "pearl_tide_reckoning reflects ruthless past");
+  assert.ok(mercFollow.desc.includes("hợp đồng cũ"), "mercenary_oath_return reflects pragmatic past");
+
+  // 2. 3 Island Boons & live bonuses across Village, Villager, and Creature
+  assert.equal(Object.keys(ISLAND_BOONS).length, 3, "3 ISLAND_BOONS exported");
+  const altar = new TownAltar(600, 500, {});
+  const village = new VillageManager(altar, {});
+  const baseRain = village.getSpellCost("rain");
+  village.mana = 0;
+  village.update(1.0, null, null, [], null, null, "sunny", "spring");
+  const baseFaith = village.mana;
+
+  village.islandBoons = ["allied_harbor", "forged_pact"];
+  assert.ok(village.getSpellCost("rain") < baseRain, "forged_pact reduces rain spell cost (-10%)");
+  village.mana = 0;
+  village.update(1.0, null, null, [], null, null, "sunny", "spring");
+  assert.ok(village.mana > baseFaith * 1.1, "allied_harbor boosts passive faith regen (+12%)");
+
+  const wolf = new Creature(600, 560);
+  wolf.growth = 60;
+  wolf.syncCombatStats(null);
+  const baseAtk = wolf.atk;
+  wolf._boonBuff = SoulSystem.computeIslandBoonBonuses(["iron_scar"]);
+  wolf.syncCombatStats(null);
+  assert.ok(wolf.atk > baseAtk * 1.08, "iron_scar boosts Wolf ATK (+10%)");
+  wolf.ultCharge = 0;
+  wolf.addUltCharge(25);
+  assert.ok(Math.abs(wolf.ultCharge - 28) < 0.001, "iron_scar boosts Wolf ultCharge gain (+12%)");
+
+  // 3. Sea Karma axis: sea_grace, sea_calm, sea_wrath
+  assert.equal(SoulSystem.shiftSeaKarma(95, 20), 100, "shiftSeaKarma clamps upper bound at 100");
+  assert.equal(SoulSystem.shiftSeaKarma(-95, -20), -100, "shiftSeaKarma clamps lower bound at -100");
+  const grace = SoulSystem.computeSeaKarmaState(40);
+  const calm = SoulSystem.computeSeaKarmaState(0);
+  const wrath = SoulSystem.computeSeaKarmaState(-45);
+  assert.equal(grace.id, "sea_grace");
+  assert.ok(grace.treasureCadenceMult < 1 && grace.krakenStalkMult > 1, "sea_grace speeds treasures & calms Kraken");
+  assert.equal(calm.id, "sea_calm");
+  assert.equal(wrath.id, "sea_wrath");
+  assert.ok(wrath.krakenStalkMult < 1 && wrath.diamondMult > 1 && wrath.rareLuckBonus > 0, "sea_wrath hastens Kraken & boosts loot");
+
+  // 4. Wolf Defiance event builder
+  const defEv = SoulSystem.buildWolfDefianceDilemma("EAT_GRAIN", "Ăn Lúa");
+  assert.equal(defEv.id, "wolf_defiance");
+  assert.equal(defEv.isWolfDefiance, true);
+  assert.equal(defEv.defianceActKey, "EAT_GRAIN");
+  assert.ok(defEv.choices.compassionate.title.includes("Ăn Lúa"), "Compassionate choice unlocks specific forbidden decree");
+
+  // 5. Living Villager _resentSlowTimer contagion & boon work speed
+  const v = new Villager({ name: "Tú", x: 600, y: 600 });
+  assert.equal(v.getWorkSpeedMult(), 1.0);
+  v._resentSlowTimer = 6.0;
+  assert.ok(Math.abs(v.getWorkSpeedMult() - 0.85) < 0.001, "_resentSlowTimer slows nearby villager by 0.85x");
+
+  // 6. Persistence, HUD display, Festival healing, and v66 cache checks
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(
+    mainSrc.includes("triggerWolfDefianceEvent(") && mainSrc.includes("grantIslandBoon(") && mainSrc.includes("healedV.resentfulMark = false"),
+    "main.js wires Wolf Defiance, Island Boons, and Festival resentment healing"
+  );
+  assert.ok(uiSrc.includes("getSeaKarmaState") && uiSrc.includes("ISLAND_BOONS"), "ui_hud renders Sea Karma and Island Boons");
+  assert.ok(saveSrc.includes("seaKarma") && saveSrc.includes("islandBoons") && saveSrc.includes("wolfDefianceTriggered"), "save_system persists Package B state");
+  assert.ok(/js\/soul_system\.js\?v=([7-9]|[1-9]\d)/.test(html), "index.html bumped soul_system.js to v7+");
+  assert.ok(/js\/main\.js\?v=(6[6-9]|[7-9]\d)/.test(html), "index.html bumped main.js to v66+");
+  assert.match(sw, /bw2pixel-cache-v(6[6-9]|[7-9]\d)/, "sw.js bumped to v66+");
+});
+
+
 
 
 

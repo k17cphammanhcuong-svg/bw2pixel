@@ -326,6 +326,16 @@
                 }
               : null,
             pendingConsequences: Array.isArray(this.pendingConsequences) ? this.pendingConsequences.slice(0, 12) : [],
+            lastEchoResolvedWave: Number.isFinite(Number(this.lastEchoResolvedWave)) ? Math.floor(Number(this.lastEchoResolvedWave)) : -1,
+            godHandKarma:
+              this.godHandKarma && typeof this.godHandKarma === "object"
+                ? {
+                    mercy: Math.max(0, Math.floor(Number(this.godHandKarma.mercy) || 0)),
+                    wrath: Math.max(0, Math.floor(Number(this.godHandKarma.wrath) || 0)),
+                    mercyTier: Math.max(0, Math.floor(Number(this.godHandKarma.mercyTier) || 0)),
+                    wrathTier: Math.max(0, Math.floor(Number(this.godHandKarma.wrathTier) || 0)),
+                  }
+                : { mercy: 0, wrath: 0, mercyTier: 0, wrathTier: 0 },
             ignoredPetitionsCount: Math.max(0, Math.floor(Number(this.ignoredPetitionsCount) || 0)),
             ignoredDilemmasCount: Math.max(0, Math.floor(Number(this.ignoredDilemmasCount) || 0)),
             activeOmenId: this.activeOmenId || null,
@@ -334,6 +344,9 @@
             fateChoices: this.fateChoices && typeof this.fateChoices === "object" ? Object.assign({}, this.fateChoices) : {},
             chronicle: Array.isArray(this.chronicle) ? this.chronicle.slice(-16) : [],
             islandEndingId: this.islandEndingId || null,
+            seaKarma: Math.max(-100, Math.min(100, Math.round(Number(this.seaKarma) || 0))),
+            islandBoons: Array.isArray(this.islandBoons) ? this.islandBoons.slice(0, 2) : [],
+            wolfDefianceTriggered: Boolean(this.wolfDefianceTriggered),
             lastMoralEventId: this.lastMoralEventId || null,
             seenDilemmas: Array.isArray(this.seenDilemmas) ? this.seenDilemmas.slice(0, 32) : [],
           },
@@ -761,6 +774,19 @@
                   (typeof e.sourceDilemmaId === "string" || (e.isDynamic && e.customEcho && typeof e.customEcho === "object"))
               )
             : [];
+        this.lastEchoResolvedWave =
+          data.meta && Number.isFinite(Number(data.meta.lastEchoResolvedWave))
+            ? Math.floor(Number(data.meta.lastEchoResolvedWave))
+            : -1;
+        this.godHandKarma =
+          data.meta && data.meta.godHandKarma && typeof data.meta.godHandKarma === "object"
+            ? {
+                mercy: Math.max(0, Math.floor(Number(data.meta.godHandKarma.mercy) || 0)),
+                wrath: Math.max(0, Math.floor(Number(data.meta.godHandKarma.wrath) || 0)),
+                mercyTier: Math.max(0, Math.floor(Number(data.meta.godHandKarma.mercyTier) || 0)),
+                wrathTier: Math.max(0, Math.floor(Number(data.meta.godHandKarma.wrathTier) || 0)),
+              }
+            : { mercy: 0, wrath: 0, mercyTier: 0, wrathTier: 0 };
         this.ignoredPetitionsCount =
           data.meta && Number.isFinite(Number(data.meta.ignoredPetitionsCount))
             ? Math.max(0, Math.floor(Number(data.meta.ignoredPetitionsCount)))
@@ -805,8 +831,21 @@
           const validEndings = ssOmen && ssOmen.ISLAND_ENDINGS ? ssOmen.ISLAND_ENDINGS : null;
           const rawEnd = data.meta && typeof data.meta.islandEndingId === "string" ? data.meta.islandEndingId : null;
           this.islandEndingId = rawEnd && (!validEndings || validEndings[rawEnd]) ? rawEnd : null;
+          this.seaKarma =
+            data.meta && Number.isFinite(Number(data.meta.seaKarma))
+              ? Math.max(-100, Math.min(100, Math.round(Number(data.meta.seaKarma))))
+              : 0;
+          const validBoons = ssOmen && ssOmen.ISLAND_BOONS ? ssOmen.ISLAND_BOONS : null;
+          this.islandBoons =
+            data.meta && Array.isArray(data.meta.islandBoons)
+              ? Array.from(new Set(data.meta.islandBoons.filter((id) => typeof id === "string" && (!validBoons || validBoons[id])))).slice(0, 2)
+              : [];
+          this.wolfDefianceTriggered = Boolean(data.meta && data.meta.wolfDefianceTriggered);
           if (typeof this.syncEndingBuffsToSubsystems === "function") {
             this.syncEndingBuffsToSubsystems();
+          }
+          if (typeof this.syncIslandBoonsToSubsystems === "function") {
+            this.syncIslandBoonsToSubsystems();
           }
         }
         this.lastMoralEventId = data.meta && typeof data.meta.lastMoralEventId === "string" ? data.meta.lastMoralEventId : null;
@@ -1111,6 +1150,10 @@
       this.setWorkforceAuto(false, true);
       this.activeMoralEvent = null;
       this.pendingConsequences = [];
+      this.lastEchoResolvedWave = -1;
+      this.godHandKarma = { mercy: 0, wrath: 0, mercyTier: 0, wrathTier: 0 };
+      this._karmaMercyCd = 0;
+      this._karmaWrathCd = 0;
       this.ignoredPetitionsCount = 0;
       this.ignoredDilemmasCount = 0;
       this.seasonCount = 0;
@@ -1122,8 +1165,14 @@
       this.fateChoices = {};
       this.chronicle = [];
       this.islandEndingId = null;
+      this.seaKarma = 0;
+      this.islandBoons = [];
+      this.wolfDefianceTriggered = false;
       if (typeof this.syncEndingBuffsToSubsystems === "function") {
         this.syncEndingBuffsToSubsystems();
+      }
+      if (typeof this.syncIslandBoonsToSubsystems === "function") {
+        this.syncIslandBoonsToSubsystems();
       }
       this.lastMoralEventId = null;
       this.ambientChatter = [];

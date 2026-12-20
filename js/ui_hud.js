@@ -1199,10 +1199,22 @@
         const echoCount = Array.isArray(this.pendingConsequences) ? this.pendingConsequences.length : 0;
         const echoStr = echoCount > 0 ? " · Có dư âm đang âm ỉ" : "";
         const ssPulse = global.BW2 && global.BW2.SoulSystem;
+        const seaState =
+          typeof this.getSeaKarmaState === "function"
+            ? this.getSeaKarmaState()
+            : ssPulse && typeof ssPulse.computeSeaKarmaState === "function"
+              ? ssPulse.computeSeaKarmaState(this.seaKarma || 0)
+              : null;
+        const seaStr = seaState && seaState.id !== "sea_calm" ? ` · ${seaState.icon} ${seaState.label}` : "";
+        const boonIds = Array.isArray(this.islandBoons) ? this.islandBoons : [];
+        const boonLabels = boonIds
+          .map((id) => (ssPulse && ssPulse.ISLAND_BOONS && ssPulse.ISLAND_BOONS[id] ? `${ssPulse.ISLAND_BOONS[id].icon} ${ssPulse.ISLAND_BOONS[id].name}` : ""))
+          .filter(Boolean);
+        const boonStr = boonLabels.length > 0 ? ` · Di tích: ${boonLabels.join(", ")}` : "";
         const endMeta =
           this.islandEndingId && ssPulse && ssPulse.ISLAND_ENDINGS ? ssPulse.ISLAND_ENDINGS[this.islandEndingId] : null;
         const endStr = endMeta ? ` · ${endMeta.icon} ${endMeta.title}` : "";
-        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label}${echoStr}${endStr}`;
+        this.mindPulseBadge.textContent = `Nhịp tim làng: ${ps.label}${seaStr}${boonStr}${echoStr}${endStr}`;
         this.mindPulseBadge.style.color = ps.color;
       }
       if (this.mindMemoryList) {
@@ -1219,6 +1231,38 @@
                   )
                   .join("")
               : `<li class="mem-empty">Sói đang lặng lẽ ghi nhớ những lựa chọn đầu tiên của Ngài...</li>`;
+        }
+      }
+      const foreshadowEl = this.mindForeshadow || document.getElementById("mindForeshadow");
+      if (foreshadowEl) {
+        const ssFore = global.BW2 && global.BW2.SoulSystem;
+        const hint =
+          ssFore && typeof ssFore.pickPendingOmenHint === "function"
+            ? ssFore.pickPendingOmenHint(this.pendingConsequences)
+            : null;
+        if (hint) {
+          const fullHint = `✦ Điềm báo đang ủ: ${hint}`;
+          if (foreshadowEl.textContent !== fullHint) foreshadowEl.textContent = fullHint;
+          foreshadowEl.classList.remove("hidden");
+        } else {
+          foreshadowEl.classList.add("hidden");
+        }
+      }
+      const chronListEl = this.mindChronicleList || document.getElementById("mindChronicleList");
+      if (chronListEl) {
+        const recentChron = Array.isArray(this.chronicle) ? this.chronicle.slice(-4).reverse() : [];
+        const chronSig = recentChron.map((ch) => `${ch.wave}:${ch.text}`).join("|");
+        if (this._lastChronSig !== chronSig) {
+          this._lastChronSig = chronSig;
+          chronListEl.innerHTML =
+            recentChron.length > 0
+              ? recentChron
+                  .map(
+                    (ch) =>
+                      `<li>${ch.wave > 0 ? `<span class="mem-wave">Đợt ${ch.wave}</span> · ` : ""}${ch.icon || "📜"} ${ch.text}</li>`
+                  )
+                  .join("")
+              : `<li class="mem-empty">Hòn đảo đang chờ dấu ấn nhân quả đầu tiên của Ngài...</li>`;
         }
       }
       if (arch) {

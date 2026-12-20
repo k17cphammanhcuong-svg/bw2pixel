@@ -634,8 +634,9 @@
       const pulseMult = Number.isFinite(this._pulseWorkMult) ? this._pulseWorkMult : 1;
       const omenMult = Number.isFinite(this._omenWorkMult) ? this._omenWorkMult : 1;
       const fateMult = this.devotedMark ? 1.15 : this.resentfulMark ? 0.9 : 1;
-      if (this.workBoostTimer <= 0) return schoolMult * starvingMult * pulseMult * omenMult * fateMult;
-      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult * pulseMult * omenMult * fateMult;
+      const resentSpreadMult = (this._resentSlowTimer || 0) > 0 ? 0.85 : 1;
+      if (this.workBoostTimer <= 0) return schoolMult * starvingMult * pulseMult * omenMult * fateMult * resentSpreadMult;
+      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult * pulseMult * omenMult * fateMult * resentSpreadMult;
     }
 
     takeDamage(amount, particles, sfx) {
@@ -798,11 +799,16 @@
       this._starving = Boolean(village && village.starving);
       this._pulseWorkMult =
         village && typeof village.getPulseState === "function" ? village.getPulseState().workRateMult : 1;
+      if ((this._resentSlowTimer || 0) > 0) {
+        this._resentSlowTimer = Math.max(0, this._resentSlowTimer - dt);
+      }
       const vOmen = village && typeof village.getActiveOmen === "function" ? village.getActiveOmen() : null;
       const vEndBuff = village && typeof village.getEndingBuffs === "function" ? village.getEndingBuffs() : null;
+      const vBoon = village && typeof village.getBoonBonuses === "function" ? village.getBoonBonuses() : null;
       const omenWork = vOmen && Number.isFinite(vOmen.workSpeedMult) ? vOmen.workSpeedMult : 1;
       const endWork = vEndBuff && Number.isFinite(vEndBuff.workSpeedMult) ? vEndBuff.workSpeedMult : 1;
-      this._omenWorkMult = omenWork * endWork;
+      const boonWork = vBoon && Number.isFinite(vBoon.workSpeedMult) ? vBoon.workSpeedMult : 1;
+      this._omenWorkMult = omenWork * endWork * boonWork;
       const workDt = dt * this.getWorkSpeedMult();
       if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
         const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);

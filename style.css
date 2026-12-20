@@ -4873,6 +4873,18 @@ button:focus-visible {
   font-style: italic;
 }
 
+.mind-foreshadow {
+  margin: 6px 0 4px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(255, 226, 122, 0.08);
+  border-left: 2px solid rgba(255, 226, 122, 0.65);
+  color: #f4df9e;
+  font-size: 0.74rem;
+  font-style: italic;
+  line-height: 1.38;
+}
+
 @media (max-width: 920px) {
   .moral-event-card {
     top: calc(var(--hud-top-h) + 52px);

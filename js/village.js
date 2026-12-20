@@ -1581,6 +1581,7 @@
       this.tribeTraitId = null;
       this.activeOmenId = null;
       this.islandEndingId = null;
+      this.islandBoons = [];
     }
 
     getActiveOmen() {
@@ -1594,6 +1595,14 @@
       const ss = global.BW2 && global.BW2.SoulSystem;
       const ending = ss && ss.ISLAND_ENDINGS ? ss.ISLAND_ENDINGS[this.islandEndingId] : null;
       return ending && ending.buffs ? ending.buffs : null;
+    }
+
+    getBoonBonuses() {
+      const ss = global.BW2 && global.BW2.SoulSystem;
+      if (ss && typeof ss.computeIslandBoonBonuses === "function") {
+        return ss.computeIslandBoonBonuses(this.islandBoons);
+      }
+      return { faithRegenMult: 1, workSpeedMult: 1, diamondMult: 1, spellCostReducePct: 0, wolfAtkMult: 1, ultGainMult: 1, altarRegenMult: 1 };
     }
 
     getPulseState() {
@@ -2250,11 +2259,11 @@
       const base = SPELL_COSTS[spellKey] ?? 0;
       if (base <= 0) return 0;
       const omen = this.getActiveOmen();
-      const omenSpellReduce =
-        omen && Number.isFinite(omen.spellCostReducePct) && (spellKey === "rain" || spellKey === "lightning")
-          ? omen.spellCostReducePct
-          : 0;
-      const reducePct = Math.min(50, Math.max(0, (Number(this._apexSpellCostReducePct) || 0) + omenSpellReduce));
+      const boon = this.getBoonBonuses();
+      const isCoreSpell = spellKey === "rain" || spellKey === "lightning";
+      const omenSpellReduce = omen && Number.isFinite(omen.spellCostReducePct) && isCoreSpell ? omen.spellCostReducePct : 0;
+      const boonSpellReduce = boon && Number.isFinite(boon.spellCostReducePct) && isCoreSpell ? boon.spellCostReducePct : 0;
+      const reducePct = Math.min(50, Math.max(0, (Number(this._apexSpellCostReducePct) || 0) + omenSpellReduce + boonSpellReduce));
       return Math.max(1, Math.round(base * (1 - reducePct / 100)));
     }
 
@@ -2335,6 +2344,7 @@
       if (creature) this.recalculateMaxMana(creature);
       const syn = this.refreshSynergies();
       const endingBuff = this.getEndingBuffs();
+      const boonBuff = this.getBoonBonuses();
       if (this.altar) {
         this.altar.syncMaxHp(this.buildings);
         if (this.altar.hitFlash > 0) this.altar.hitFlash = Math.max(0, this.altar.hitFlash - dt);
@@ -2342,7 +2352,8 @@
         const blockBuildingRegen = Boolean(this._activeChallenge && this._activeChallenge.disableBuildingRegen);
         if (!blockBuildingRegen && this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
           const endAltarMult = endingBuff && Number.isFinite(endingBuff.altarRegenMult) ? endingBuff.altarRegenMult : 1.0;
-          const altarRegen = (this.festivalTimer > 0 ? 14 : 3.2) * endAltarMult;
+          const boonAltarMult = boonBuff && Number.isFinite(boonBuff.altarRegenMult) ? boonBuff.altarRegenMult : 1.0;
+          const altarRegen = (this.festivalTimer > 0 ? 14 : 3.2) * endAltarMult * boonAltarMult;
           this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + altarRegen * dt);
         }
       }
@@ -2373,6 +2384,7 @@
       const activeOmen = this.getActiveOmen();
       const omenFaithMult = activeOmen && Number.isFinite(activeOmen.faithRegenMult) ? activeOmen.faithRegenMult : 1.0;
       const endFaithMult = endingBuff && Number.isFinite(endingBuff.faithRegenMult) ? endingBuff.faithRegenMult : 1.0;
+      const boonFaithMult = boonBuff && Number.isFinite(boonBuff.faithRegenMult) ? boonBuff.faithRegenMult : 1.0;
       let devotedOmenRegen = 0;
       if (activeOmen && Number.isFinite(activeOmen.devotedFaithBonus) && Array.isArray(villagers)) {
         const devotedCnt = villagers.filter((v) => v && v.alive && v.devotedMark).length;
@@ -2389,7 +2401,8 @@
           pulseFaithMult *
           devotionDoctrineMult *
           omenFaithMult *
-          endFaithMult +
+          endFaithMult *
+          boonFaithMult +
           devotedOmenRegen) *
           dt
       );

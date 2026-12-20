@@ -2250,8 +2250,17 @@
       const chAtkMult = ch && ch.wolfAtkMult ? ch.wolfAtkMult : 1;
       const endAtkMult =
         this._endingBuff && Number.isFinite(this._endingBuff.wolfAtkMult) ? this._endingBuff.wolfAtkMult : 1;
+      const boonAtkMult =
+        this._boonBuff && Number.isFinite(this._boonBuff.wolfAtkMult) ? this._boonBuff.wolfAtkMult : 1;
       this.atk = Math.round(
-        baseAtk * (eq.atkPctMult || 1) * (bl.atkPctMult || 1) * endlessAtkMult * infinitePowerMult * chAtkMult * endAtkMult
+        baseAtk *
+          (eq.atkPctMult || 1) *
+          (bl.atkPctMult || 1) *
+          endlessAtkMult *
+          infinitePowerMult *
+          chAtkMult *
+          endAtkMult *
+          boonAtkMult
       );
       this.speed =
         Math.round((this.baseSpeed || 138) * (1 + (eq.speedBonus || 0) / 100) * winterSpeedMult * prowlerSpdMult) +
@@ -2923,6 +2932,9 @@
       }
       if (eff > 0 && this._endingBuff && Number.isFinite(this._endingBuff.ultGainMult)) {
         eff *= this._endingBuff.ultGainMult;
+      }
+      if (eff > 0 && this._boonBuff && Number.isFinite(this._boonBuff.ultGainMult)) {
+        eff *= this._boonBuff.ultGainMult;
       }
       this.ultCharge = Math.max(0, Math.min(100, (this.ultCharge || 0) + eff));
     }
