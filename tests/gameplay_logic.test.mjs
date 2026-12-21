@@ -1449,14 +1449,12 @@ test("Gói B: Transcendent cards, new blessing effects (ult_haste/burn/frost/com
   assert.ok(wolf.maxHp >= Math.round(baseHp * 1.07), "2 stacks of transcend_power boost maxHp by ~8%");
   assert.ok(wolf.atk >= Math.round(baseAtk * 1.07), "2 stacks of transcend_power boost atk by ~8%");
 
-  // 2. Transcendent Vault grants +45 Diamonds + 1 Epic/Mythic item
-  const beforeEss = wolf.equipment.essence;
-  const beforeInv = wolf.equipment.inventory.length;
+  // 2. Transcendent Vault (Ân Sủng Cổ Thần) grants +60 Đức Tin & +25 Uy Danh (pure Godgame, no RPG Diamonds/items)
+  const beforeFaith = village.faith || 0;
   const vRes = wolf.addBlessing("transcend_vault", village);
   assert.equal(vRes.ok, true);
-  assert.equal(wolf.equipment.essence, beforeEss + 45);
-  assert.equal(wolf.equipment.inventory.length, beforeInv + 1);
-  assert.ok(["epic", "mythic"].includes(vRes.item.rarity), "transcend_vault item must be epic or mythic");
+  assert.equal(vRes.faithGain, 60);
+  assert.ok((village.faith || 0) >= Math.min(village.maxFaith || 999, beforeFaith + 60), "transcend_vault grants +60 Đức Tin");
 
   // 3. Transcendent Revive restores 100% Wolf HP, 100% Altar HP, and 100% Ult Charge
   wolf.hp = 10;
@@ -7470,8 +7468,8 @@ test("82) Post-d49f199 Audit: Apex free-milestone refund exploit fix, Rival boss
     "js/main.js wires mystic_seeker quirk gameplay effect"
   );
   assert.ok(
-    mainSrc.includes("Math.round(15 + Math.min(35, Math.max(0, clearedNum - 10) * 1.2))"),
-    "js/main.js scales Endless diamond reward smoothly for wave 11+"
+    mainSrc.includes("🏆 BÌNH YÊN TRỞ LẠI: +30✦ Đức Tin!"),
+    "js/main.js awards pure Godgame Đức Tin instead of Endless RPG diamonds"
   );
   assert.ok(
     creatureSrc.includes("const targetIsBoss =") &&
@@ -8497,7 +8495,23 @@ test("93) Phase 4 World Cycle & Ascension: 4 Civilization Eras, 3 Natural Island
   assert.ok(html.includes('id="btnAscendNewIsland"'), "index.html contains #btnAscendNewIsland");
   assert.ok(mainSrc.includes("ascendToNewIsland()") && mainSrc.includes('this.islandBiome === "frost"'), "main.js implements ascendToNewIsland and Frost/Volcanic biome rendering");
   assert.ok(saveSrc.includes("ascensionCount:") && saveSrc.includes("islandBiome:"), "save_system.js persists ascensionCount and islandBiome");
-  assert.match(sw, /bw2pixel-cache-v75/, "sw.js bumped to bw2pixel-cache-v75");
+  assert.match(sw, /bw2pixel-cache-v(7[5-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v75+");
+});
+
+test("94) Final Ấn Ký / LootDrop Purge: zero new LootDrop spawns, zero RPG pickup/salvage text, v76 cache", () => {
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const creatureSrc = fs.readFileSync(path.resolve(process.cwd(), "js/creature.js"), "utf8");
+  const blessingsSrc = fs.readFileSync(path.resolve(process.cwd(), "js/blessings.js"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  assert.equal(mainSrc.includes("new LootDrop("), false, "js/main.js has zero new LootDrop() spawns");
+  assert.equal(mainSrc.includes("Rớt Ấn Ký"), false, "js/main.js has zero Rớt Ấn Ký floating/log text");
+  assert.equal(mainSrc.includes("Tự rã"), false, "js/main.js has zero Tự rã RPG salvage text");
+  assert.equal(mainSrc.includes("🎒 Đã cất vào Kho"), false, "js/main.js has zero RPG inventory pickup text");
+  assert.ok(mainSrc.includes("🏺 Cổ Vật Biển:"), "collectLootItem converts any stray legacy drop into Đức Tin & Uy Danh");
+  assert.equal(creatureSrc.includes("KHO BÁU CỔ THẦN! +45💎"), false, "creature.js transcend_vault no longer grants RPG Diamonds/items");
+  assert.equal(blessingsSrc.includes("tỉ lệ rớt Ấn Ký"), false, "blessings.js loot_luck no longer mentions Ấn Ký drops");
+  assert.match(sw, /bw2pixel-cache-v76/, "sw.js bumped to bw2pixel-cache-v76");
 });
 
 

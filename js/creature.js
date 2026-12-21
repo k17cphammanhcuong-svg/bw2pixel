@@ -1325,34 +1325,26 @@
           return { ok: true, isInfinite: true, infinitePowerStacks: this.infinitePowerStacks, def: tDef };
         }
         if (blessingId === "transcend_vault") {
-          let grantedItem = null;
-          let invResult = null;
-          if (this.equipment) {
-            this.equipment.essence = (this.equipment.essence || 0) + 45;
-            const rarity = Math.random() < 0.35 ? "mythic" : "epic";
-            grantedItem = this.equipment.createItem({ rarity });
-            invResult = this.equipment.addToInventory(grantedItem);
+          if (village) {
+            village.faith = Math.min(village.maxFaith || 999, (village.faith || 0) + 60);
+            if (typeof village.addImpressivenessBonus === "function") {
+              village.addImpressivenessBonus(25);
+            }
           }
           this.evolveVfx = { timer: 0.9, maxTime: 0.9, isEvil: this.isEvil() };
           if (sfx) sfx.growUp();
-          const itemLabel =
-            grantedItem && this.equipment
-              ? this.equipment.getItemDisplayName(grantedItem, this.isEvil())
-              : "Cổ Vật Sử Thi";
           if (particles) {
             particles.spawnRing(this.x, this.y - 18, 140, tDef.accent);
             particles.spawnText(
               this.x,
               this.y - this.drawHeight - 20,
-              invResult && !invResult.stored
-                ? `💎 KHO BÁU CỔ THẦN! +${45 + (invResult.salvagedEssence || 0)}💎`
-                : `💎 KHO BÁU CỔ THẦN! +45💎 · ${itemLabel}`,
+              `✨ ÂN SỦNG CỔ THẦN! +60✦ Đức Tin · +25★ Uy Danh`,
               tDef.accent,
               23
             );
           }
-          this.pushLog(`💎 Nhận Thẻ Siêu Việt ${tDef.name}: +45💎 & ${itemLabel}.`);
-          return { ok: true, isInfinite: true, item: grantedItem, def: tDef };
+          this.pushLog(`✨ Nhận Thẻ Siêu Việt ${tDef.name}: +60✦ Đức Tin & +25★ Uy Danh.`);
+          return { ok: true, isInfinite: true, faithGain: 60, def: tDef };
         }
         if (blessingId === "transcend_revive") {
           this.hp = this.maxHp;

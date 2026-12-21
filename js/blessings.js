@@ -134,15 +134,15 @@
     },
     loot_luck: {
       id: "loot_luck",
-      name: "Tầm Bảo Thần Thú",
-      shortName: "Tầm Bảo",
-      icon: "💎",
+      name: "Ân Sủng Trù Phú",
+      shortName: "Trù Phú",
+      icon: "✦",
       accent: "#72f5ff",
       category: "Tài Phú",
       maxStack: 5,
       describeNext: (nextLv) =>
-        `+${nextLv * 12}% Kim Cương rơi ra & tăng tỉ lệ rớt Ấn Ký Hiếm/Sử Thi (+12%/cấp)`,
-      describeCurrent: (lv) => `+${lv * 12}% 💎 & tăng tỉ lệ rớt đồ`,
+        `+${nextLv * 12}% Đức Tin & sản lượng mùa màng thu hoạch trên đảo`,
+      describeCurrent: (lv) => `+${lv * 12}% ✦ Đức Tin & mùa màng`,
     },
     combat_regen: {
       id: "combat_regen",
@@ -325,13 +325,13 @@
     },
     transcend_vault: {
       id: "transcend_vault",
-      name: "Kho Báu Cổ Thần",
-      shortName: "Kho Báu",
-      icon: "💎",
+      name: "Ân Sủng Cổ Thần",
+      shortName: "Ân Sủng",
+      icon: "✨",
       accent: "#72f5ff",
       category: "Siêu Việt",
       isInfinite: true,
-      describeNext: () => "Nhận ngay +45 Kim Cương và sinh 1 Ấn Ký cấp Sử Thi/Thần Thoại vào Kho Đền Thờ",
+      describeNext: () => "Nhận ngay +60✦ Đức Tin và +25★ Uy Danh cho nền văn minh trên đảo",
     },
     transcend_revive: {
       id: "transcend_revive",

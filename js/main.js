@@ -5072,21 +5072,10 @@
           if (startedFest) this.recordEndlessBounty("festival", 1);
         }
 
-        // 3. Rớt 1 Ấn Ký cấp Hiếm/Sử Thi ngay cạnh Đền Thờ
-        const rarity = milestone >= 1000 ? "epic" : "rare";
-        const artifact =
-          this.creature.equipment && typeof this.creature.equipment.createItem === "function"
-            ? this.creature.equipment.createItem({ rarity })
-            : null;
-        if (artifact && LootDrop) {
-          const ang = Math.random() * Math.PI * 2;
-          this.lootDrops.push(
-            new LootDrop({
-              item: artifact,
-              x: this.altar.x + Math.cos(ang) * 52,
-              y: this.altar.y + 48 + Math.sin(ang) * 20,
-            })
-          );
+        // 3. Thưởng Godgame thuần túy: ban phước Đức Tin tại Đền Thờ (không rơi Ấn Ký/trang bị RPG)
+        const faithGift = milestone >= 1000 ? 60 : 40;
+        if (this.village) {
+          this.village.faith = Math.min(this.village.maxFaith || 999, (this.village.faith || 0) + faithGift);
         }
 
         // 4. Hiệu ứng pháo sáng / vòng vàng & âm thanh chiến thắng
@@ -5107,19 +5096,21 @@
           this.particles.spawnText(
             this.altar.x,
             this.altar.y - 98,
-            `✨ ${popRewardText} · +2.5% Lớn · +25% Lễ Hội · Rớt Ấn Ký ${rarity === "epic" ? "Sử Thi" : "Hiếm"}!`,
+            `✨ ${popRewardText} · +2.5% Lớn · +25% Lễ Hội · +${faithGift}✦ Đức Tin!`,
             "#9ef7d4",
             21
           );
         }
         this.creature.pushLog(
-          `⛵ Mốc Tráng Lệ ${milestone}★: Dân đảo lân cận mộ danh tới nhập làng (${popRewardText}, +2.5% Lớn, +25% Lễ Hội, rớt Ấn Ký ${rarity === "epic" ? "Sử Thi" : "Hiếm"}).`
+          `⛵ Mốc Uy Danh ${milestone}★: Dân đảo lân cận mộ danh tới nhập làng (${popRewardText}, +2.5% Lớn, +25% Lễ Hội, +${faithGift}✦ Đức Tin).`
         );
 
-        // 5. Mốc >= 1000 tự động lĩnh ngộ 1 Cổ Ngữ khóa cứng (không mở bảng chọn 3 thẻ)
-        if (milestone >= 1000 && this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-          this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, {
-            wave: this.waves ? this.waves.waveNumber : 0,
+        // 5. Mốc >= 1000 tự động khắc 1 Thần Tích Godgame (thay thế Cổ Ngữ RPG cũ)
+        if (milestone >= 1000 && this.creature && typeof this.creature.tryAutoUnlockDivineTrait === "function") {
+          this.creature.tryAutoUnlockDivineTrait({
+            village: this.village,
+            particles: this.particles,
+            sfx: this.sfx,
           });
         }
       }
@@ -12500,33 +12491,23 @@
       return n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n);
     }
 
-    /** Thu nhặt 1 trang bị rơi: chỉ tự mặc khi ô đó đang TRỐNG, còn đã có đồ thì cất gọn vào Kho (chống tự mặc đè) */
+    /** Chuyển hóa mọi cổ vật rơi cũ (nếu còn sót) thành Đức Tin & Uy Danh thuần Godgame (không mặc/cất trang bị RPG) */
     collectLootItem(lootItem, fxX = this.creature?.x || 0, fxY = this.creature?.y || 0) {
-      const eq = this.creature && this.creature.equipment;
-      if (!eq || !lootItem) return { action: "none" };
-      const slotOccupied = Boolean(eq.equipped && eq.equipped[lootItem.slot]);
-      if (!slotOccupied) {
-        this.creature.equipLootItem(lootItem, this.particles, this.sfx, this.village);
-        this.syncEquipmentUI();
-        this.syncHUD();
-        return { action: "equipped" };
+      if (!lootItem) return { action: "none" };
+      const faithGain = 25;
+      const impressGain = 10;
+      if (this.village) {
+        this.village.faith = Math.min(this.village.maxFaith || 999, (this.village.faith || 0) + faithGain);
+        if (typeof this.village.addImpressivenessBonus === "function") {
+          this.village.addImpressivenessBonus(impressGain);
+        }
       }
-      const res = eq.addToInventory(lootItem);
-      const name = eq.getItemDisplayName(lootItem, this.creature.isEvil());
       if (this.sfx) this.sfx.pickup();
       if (this.particles) {
-        const msg = res.stored
-          ? res.salvagedEssence > 0
-            ? `🎒 Đã cất vào Kho: ${name} (rã đồ cũ +${res.salvagedEssence}💎)`
-            : `🎒 Đã cất vào Kho: ${name}`
-          : res.autoSalvaged
-            ? `💎 Tự rã ${name} (+${res.salvagedEssence}💎)`
-            : `💎 Kho đầy -> Tự rã +${res.salvagedEssence} Kim Cương`;
-        this.particles.spawnText(fxX, fxY - 28, msg, "#9be8ff", 20);
+        this.particles.spawnText(fxX, fxY - 28, `🏺 Cổ Vật Biển: +${faithGain}✦ Đức Tin · +${impressGain}★ Uy Danh`, "#ffe880", 20);
       }
-      this.syncEquipmentUI();
       this.syncHUD();
-      return { action: res.stored ? "stored" : "salvaged", res };
+      return { action: "blessed", faithGain, impressGain };
     }
 
     /** Tìm công trình đã xây xong tại vị trí click (để mở popup nâng cấp Cấp 1 -> 3) */
@@ -15678,7 +15659,7 @@
                   );
                 }
                 if (this.creature) {
-                  this.creature.pushLog(`🔥 ĐẠI THỬ THÁCH ĐỢT ${waveNum}! Bầu trời nổi bão đêm — vượt qua nhận +40💎 & 1 Ấn Ký Sử Thi!`);
+                  this.creature.pushLog(`🔥 ĐẠI THỬ THÁCH ĐỢT ${waveNum}! Bầu trời nổi bão đêm — vượt qua nhận +50✦ Đức Tin & +25★ Uy Danh!`);
                 }
                 this.syncHUD();
               } else {
@@ -15688,7 +15669,7 @@
                 this.triggerShake(12, 0.42);
                 if (this.creature) {
                   this.creature.pushLog(
-                    `👑 ĐẠI BOSS ĐỢT ${waveNum}: ${info.milestoneBoss.name} đổ bộ! Hạ gục nhận chắc chắn 1 Thần Thoại +5 & Kim Cương mốc!`
+                    `👑 THỬ THÁCH LỚN: ${info.milestoneBoss.name} đổ bộ! Đẩy lùi để bảo vệ dân làng và tăng Uy Danh!`
                   );
                 }
               }
@@ -15699,7 +15680,6 @@
               const modDiamondMult = clearedMod && Number.isFinite(clearedMod.diamondMult) ? clearedMod.diamondMult : 1.0;
               const clearedCh = waveInfo && waveInfo.challenge ? waveInfo.challenge : null;
               const chDiamondMult = clearedCh && Number.isFinite(clearedCh.diamondMult) ? clearedCh.diamondMult : 1.0;
-              const totalDiaMult = modDiamondMult * chDiamondMult;
               this.grandTrialActive = false;
               this.manualBlessingDrawsThisWave = 0;
               this._lastBlessingSig = "";
@@ -15723,47 +15703,41 @@
               }
               const clearedNum = clearedWaveNum || this.waves.wavesCleared;
               if (this.creature && typeof this.creature.rememberEvent === "function" && clearedNum % 5 === 0) {
-                this.creature.rememberEvent(`Cùng dân làng đẩy lùi đợt sóng thứ ${clearedNum}`, "warm", clearedNum);
+                this.creature.rememberEvent(`Cùng dân làng đẩy lùi thử thách lớn thứ ${clearedNum}`, "warm", clearedNum);
               }
               this.recordBestWave(clearedNum);
               if (clearedNum >= 10 && this.difficulty === "nightmare") {
                 this.recordNightmareCleared();
               }
-              if (wasGrandTrial && this.creature && this.creature.equipment) {
-                const trialDia = Math.round(this.applyNightmareDiamondBonus(40) * totalDiaMult);
-                this.creature.equipment.essence = (this.creature.equipment.essence || 0) + trialDia;
-                const epicItem =
-                  typeof this.creature.equipment.createItem === "function"
-                    ? this.creature.equipment.createItem({ rarity: "epic" })
-                    : null;
-                if (epicItem && LootDrop && this.altar) {
-                  this.lootDrops.push(new LootDrop({ item: epicItem, x: this.altar.x + 24, y: this.altar.y + 42 }));
+              if (wasGrandTrial && this.village) {
+                this.village.faith = Math.min(this.village.maxFaith || 999, (this.village.faith || 0) + 50);
+                if (typeof this.village.addImpressivenessBonus === "function") {
+                  this.village.addImpressivenessBonus(25);
                 }
                 if (this.particles && this.altar) {
                   this.particles.spawnRing(this.altar.x, this.altar.y - 12, 210, "#c47dff");
                   this.particles.spawnText(
                     this.altar.x,
                     this.altar.y - 126,
-                    `🔥 VƯỢT ĐẠI THỬ THÁCH ĐỢT ${clearedNum}! +${trialDia}💎 · Rớt Ấn Ký Sử Thi!`,
+                    `🔥 VƯỢT ĐẠI THỬ THÁCH! +50✦ Đức Tin · +25★ Uy Danh!`,
                     "#e4a8ff",
                     27
                   );
                 }
                 if (this.creature) {
-                  this.creature.pushLog(`🔥 Hoàn thành Đại Thử Thách Đợt ${clearedNum}! (+${trialDia}💎 & rớt 1 Ấn Ký Sử Thi)`);
+                  this.creature.pushLog(`🔥 Hoàn thành Đại Thử Thách! (+50✦ Đức Tin & +25★ Uy Danh)`);
                 }
-                this.syncEquipmentUI();
-              } else if (clearedNum > 10 && this.creature && this.creature.equipment) {
-                const baseEndlessDia = Math.round(15 + Math.min(35, Math.max(0, clearedNum - 10) * 1.2));
-                const endlessDia = Math.round(this.applyNightmareDiamondBonus(baseEndlessDia) * totalDiaMult);
-                this.creature.equipment.essence += endlessDia;
-                this.particles.spawnText(
-                  this.altar.x,
-                  this.altar.y - 98,
-                  `🏆 VIỄN CHINH ĐỢT ${clearedNum}: +${endlessDia}💎 & CỔ NGỮ!`,
-                  "#7cf5ff",
-                  24
-                );
+              } else if (clearedNum > 10 && this.village) {
+                this.village.faith = Math.min(this.village.maxFaith || 999, (this.village.faith || 0) + 30);
+                if (this.particles && this.altar) {
+                  this.particles.spawnText(
+                    this.altar.x,
+                    this.altar.y - 98,
+                    `🏆 BÌNH YÊN TRỞ LẠI: +30✦ Đức Tin!`,
+                    "#7cf5ff",
+                    24
+                  );
+                }
               }
               if (chDiamondMult > 1 && clearedCh && this.particles && this.altar) {
                 const bonusPct = Math.round((chDiamondMult - 1) * 100);
