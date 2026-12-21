@@ -5009,35 +5009,13 @@
       }
     }
 
-    setPeacePause(enabled, opts = {}) {
-      if (this.difficulty === "nightmare") {
-        this.peacePause = false;
-        if (this.waves) this.waves.peacePause = false;
-        this.syncPeacePauseUI();
-        if (!opts.silent) {
-          if (this.sfx) this.sfx.error();
-          if (this.particles && this.altar) {
-            this.particles.spawnText(this.altar.x, this.altar.y - 96, "🔥 Chế độ Ác Mộng không thể bật Bình Yên!", "#ff8a75", 22);
-          }
-        }
-        return false;
-      }
-      this.peacePause = Boolean(enabled);
-      if (this.waves) this.waves.peacePause = this.peacePause;
+    setPeacePause(_enabled, opts = {}) {
+      // Phương án A: Gỡ hẳn đồng hồ đợt quái Tower Defense; đảo luôn vận hành theo nhịp Godgame tự nhiên
+      this.peacePause = true;
+      if (this.waves) this.waves.peacePause = true;
       this.syncPeacePauseUI();
-      if (!opts.silent && this.particles && this.altar) {
-        this.particles.spawnText(
-          this.altar.x,
-          this.altar.y - 96,
-          this.peacePause
-            ? "🕊 Chế độ Godgame Bình Yên — Tắt đồng hồ đợt sóng tự động!"
-            : "⚔ Bật Thử Thách Đột Kích — Đợt sóng Hải Quái sẽ đếm ngược!",
-          this.peacePause ? "#8ef7c8" : "#ffe27a",
-          22
-        );
-      }
       if (!opts.skipSave) this.saveProgress();
-      return this.peacePause;
+      return true;
     }
 
     /** Vòng lặp Độ Tráng Lệ / Uy Danh (Black & White 2): vượt mốc mới -> Dân đảo lân cận mộ danh tới nhập làng + thưởng Đức Tin */
@@ -5245,8 +5223,8 @@
         this.creature.combatStunTimer = 0;
         this.creature.pushLog(
           paidMana
-            ? `✨ Tái thiết Đền Thờ (65% HP) — tiêu hao 50 Đức Tin, ${woodLost} Gỗ, ${stoneLost} Đá.`
-            : `⚠ Tái thiết khẩn cấp Đền Thờ (40% HP) — mất ${woodLost} Gỗ, ${stoneLost} Đá và lùi về Đợt ${this.waves ? this.waves.waveNumber : 0}.`
+            ? `✨ Tu sửa Đền Thờ (65% độ bền) — tiêu hao 50 Đức Tin, ${woodLost} Gỗ, ${stoneLost} Đá.`
+            : `⚠ Tu sửa khẩn cấp Đền Thờ (40% độ bền) — tiêu hao ${woodLost} Gỗ, ${stoneLost} Đá.`
         );
       }
       this.particles.spawnRuneCircle(this.altar.x, this.altar.y - 24, {
@@ -5259,8 +5237,8 @@
         this.altar.x,
         this.altar.y - 96,
         paidMana
-          ? `✨ TÁI THIẾT ĐỀN (65% HP · -50M -${woodLost}G -${stoneLost}Đ)`
-          : `⚠ TÁI THIẾT KHẨN (40% HP · -${woodLost}G -${stoneLost}Đ · Lùi 1 đợt)`,
+          ? `✨ TU SỬA ĐỀN THỜ (65% · -50✦ -${woodLost}G -${stoneLost}Đ)`
+          : `⚠ TU SỬA KHẨN (40% · -${woodLost}G -${stoneLost}Đ)`,
         paidMana ? "#ffe27a" : "#ff9d6b",
         23
       );
@@ -14202,6 +14180,14 @@
         }
       }
       if (dirty) this.saveRecords();
+      if (
+        !this.victoryShown &&
+        this.sessionState === "PLAYING" &&
+        typeof this.showVictoryModal === "function" &&
+        ((this.records.bestYear || 1) >= 3 || (this.village && this.village.getImpressiveness() >= 400))
+      ) {
+        this.showVictoryModal();
+      }
     }
 
     recordWolfSpellCast() {

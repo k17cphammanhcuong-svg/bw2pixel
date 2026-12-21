@@ -164,15 +164,15 @@
           <button id="btnDemolishBuilding" class="mythic-btn bu-btn" type="button" style="background:rgba(160,40,40,0.28);border-color:#ff7b7b;color:#ffd0d0;margin-top:6px;">🔨 Phá Dỡ (Hoàn 50%)</button>
         </div>
 
-        <!-- Bảng Vinh Danh Thần Thú (Hoàn thành Đợt 10 -> Chế độ Vô Tận) -->
-        <div id="victoryModal" class="overlay-panel hidden" role="dialog" aria-label="Vinh Danh Thần Thú">
+        <!-- Bảng Vinh Danh Văn Minh Đảo Thần Thoại (mở ở mốc Năm 3 hoặc 400★ Uy Danh) -->
+        <div id="victoryModal" class="overlay-panel hidden" role="dialog" aria-label="Vinh Danh Văn Minh Đảo Thần Thoại">
           <div class="victory-card">
             <div class="victory-rank" id="victoryRank">HẠNG S</div>
-            <h2 class="victory-title">VINH DANH THẦN THÚ ĐẢO THẦN THOẠI</h2>
-            <p id="victorySummary" class="victory-summary">Bạn và Sói Thần đã bảo vệ hòn đảo qua 10 đợt Hải Quái!</p>
+            <h2 class="victory-title">VINH DANH VĂN MINH ĐẢO THẦN THOẠI</h2>
+            <p id="victorySummary" class="victory-summary">Bạn và Sói Thần đã kiến tạo một nền văn minh huyền thoại trên Đảo Thần Thoại!</p>
             <div id="victoryStats" class="victory-stats"></div>
             <button id="btnContinueEndless" class="mythic-btn btn-gold victory-btn" type="button">
-              ♾ Tiếp Tục Chế Độ Vô Tận
+              ✦ Tiếp Tục Khai Sáng Hòn Đảo
             </button>
           </div>
         </div>
@@ -271,8 +271,8 @@
                 <summary class="handbook-summary">⚖ Thiện ↔ Ác, Cảnh Quan &amp; Nhịp Sự Kiện</summary>
                 <div class="handbook-body">
                   <p><strong>Nhân Từ (Thiện):</strong> Cứu dân SOS, xây công trình dân sinh, niệm phép bảo vệ và khen Sói làm bầu trời ấm sáng, tăng <strong>Lòng dân</strong>, <strong>Uy Danh (★)</strong> và tốc độ hồi <strong>Đức Tin</strong> khi dân cầu nguyện.</p>
-                  <p><strong>Bạo Chúa (Ác):</strong> Cưỡng thu, gầm dọa, giáng phạt hoặc dựng nhiều Tháp Canh phủ sương lạnh &amp; ánh đỏ quanh Đền — dân sợ hãi khai thác nhanh hơn ngắn hạn nhưng <strong>Lòng dân</strong> sụt giảm.</p>
-                  <p><strong>Nhịp Đảo Bình Yên:</strong> Các sự kiện chủ động (SOS, Phán Quyết, Luồng Cá Thần, Kraken) được điều tiết giãn nhịp để bạn thoải mái ngắm làng và dạy Sói. Đột kích Hải Quái hoàn toàn tùy chọn qua nút <strong>🕊 Bình Yên</strong>.</p>
+                  <p><strong>Bạo Chúa (Ác):</strong> Cưỡng thu, gầm dọa, giáng Sét/Thiên Thạch gần làng hoặc phạt Sói nặng tay phủ sương lạnh &amp; ánh đỏ quanh Đền — dân sợ hãi khai thác nhanh hơn ngắn hạn nhưng <strong>Lòng dân</strong> sụt giảm.</p>
+                  <p><strong>Nhịp Đảo Godgame:</strong> Không còn đồng hồ đợt quái Thủ Thành; các sự kiện chủ động (SOS, Phán Quyết, Luồng Cá Thần, Kraken, Đấu Thần Thú) được điều tiết giãn nhịp để bạn thoải mái xây văn minh và dạy Sói.</p>
                 </div>
               </details>
 
@@ -441,9 +441,9 @@
                   <span id="wolfTagUltBadge" class="wolf-tag-ult">35%</span>
                 </span>
                 <span class="wolf-tag-meters" aria-hidden="true">
-                  <span class="wt-meter wt-hp" title="Máu Thần Thú"><span id="wolfTagHpFill" class="wt-fill wt-hp-fill" style="width: 100%"></span></span>
+                  <span class="wt-meter wt-hp" title="Sức Khỏe Thần Thú"><span id="wolfTagHpFill" class="wt-fill wt-hp-fill" style="width: 100%"></span></span>
                   <span class="wt-meter-row">
-                    <span class="wt-meter wt-ult" title="Nộ Tuyệt Kỹ"><span id="wolfTagUltFill" class="wt-fill wt-ult-fill" style="width: 35%"></span></span>
+                    <span class="wt-meter wt-ult" title="Linh Khí Hình Thái"><span id="wolfTagUltFill" class="wt-fill wt-ult-fill" style="width: 35%"></span></span>
                     <span class="wt-meter wt-hunger" title="Độ Đói"><span id="wolfTagHungerFill" class="wt-fill wt-hunger-fill" style="width: 32%"></span></span>
                   </span>
                 </span>
@@ -711,14 +711,14 @@
             </div>
           </div>
 
-          <div class="combat-strip" title="Sức mạnh &amp; Tâm Linh của Sói Thần (tăng theo Thanh Trưởng Thành, Hình Thái &amp; Đài Thần)">
+          <div class="combat-strip" title="Thể chất &amp; Tâm Linh của Sói Thần (phát triển theo Thanh Trưởng Thành, Hình Thái &amp; Đài Thần)">
             <div class="combat-stat">
-              <span class="combat-lbl">HP</span>
-              <strong id="mindHpText">157/157</strong>
+              <span class="combat-lbl">Sức Khỏe</span>
+              <strong id="mindHpText">Khỏe mạnh · 100%</strong>
             </div>
             <div class="combat-stat">
-              <span class="combat-lbl">ATK</span>
-              <strong id="mindAtkText">21</strong>
+              <span class="combat-lbl">Thể Chất</span>
+              <strong id="mindAtkText">Nhanh Nhẹn</strong>
             </div>
             <span id="mindShrineTag" class="shrine-bonus hidden" title="Đài Thần đang cộng hưởng Đức Tin &amp; Tâm Linh">⛩ +0</span>
             <div class="combat-stat combat-stat-right" title="Cảm hứng Sáng tạo (tăng khi chọn ⚖ Tùy Thần Thú -> x2 hiệu quả hành động)">
@@ -883,8 +883,8 @@
               <button id="btnBuildSchool" class="mythic-btn btn-cyan" type="button" title="Trường Học (tăng tốc độ dân làm việc &amp; giúp Sói học phép nhanh hơn · Cộng hưởng Khu Học Thuật cạnh Đài Thần)">
                 <span class="bld-title">🏫 Trường <span class="bld-cap">0</span></span> <small>55G·35Đ·15M</small>
               </button>
-              <button id="btnBuildTower" class="mythic-btn btn-defense" type="button" title="Tháp Canh phòng thủ (tự động bắn tên ánh sáng tầm 275px · Xây nhiều tháp tạo Đồn Quân Sự uy áp)">
-                <span class="bld-title">🗼 Tháp Canh <span class="bld-cap">0</span></span> <small>45G·25Đ</small>
+              <button id="btnBuildTower" class="mythic-btn btn-defense" type="button" title="Hải Đăng ven biển (+32★ Uy Danh · soi sáng biển đêm, cảnh báo Kraken sớm &amp; tăng +20% sản lượng Bến Thuyền lân cận)">
+                <span class="bld-title">🗼 Hải Đăng <span class="bld-cap">0</span></span> <small>45G·25Đ</small>
               </button>
               <button id="btnBuildShrine" class="mythic-btn btn-shrine" type="button" title="Đài Thần (+60 trần Đức Tin, hồi Đức Tin thụ động, +55★ Uy Danh &amp; tăng tốc Sói học phép / hồi linh khí khi ở gần)">
                 <span class="bld-title">⛩ Đài Thần <span class="bld-cap">0</span></span> <small>35G·45Đ·25M</small>
@@ -896,26 +896,26 @@
 
             <!-- Tab 2: Phép Thuật -->
             <div id="dockPanelSpell" class="dock-panel hidden" data-dock-panel="spell" role="tabpanel">
-              <button id="btnSpellRain" class="mythic-btn btn-rain" type="button" data-hotkey="1" title="Mưa Phép (15M · Hồi 4s): Chạm/kéo ngắm trên đảo rồi thả tay để niệm [Phím 1]">
+              <button id="btnSpellRain" class="mythic-btn btn-rain" type="button" data-hotkey="1" title="Mưa Phép (15M · Hồi 4s): Tưới xanh rừng &amp; ruộng lúa, dập lửa và giúp dân hân hoan (thiên Thiện) [Phím 1]">
                 <kbd class="keycap">1</kbd> ☁ Mưa <small>15M</small>
               </button>
-              <button id="btnSpellLightning" class="mythic-btn btn-lightning" type="button" data-hotkey="2" title="Giáng Sét (25M · Hồi 3.5s): Gây sát thương &amp; Ngắt Chiêu Boss (+18M) [Phím 2]">
+              <button id="btnSpellLightning" class="mythic-btn btn-lightning" type="button" data-hotkey="2" title="Giáng Sét (25M · Hồi 3.5s): Uy quyền thiên lôi — trừng phạt, đốt rừng hoặc xua đuổi Kraken (thiên Ác nếu giáng gần làng) [Phím 2]">
                 <kbd class="keycap">2</kbd> ⚡ Sét <small>25M</small>
               </button>
-              <button id="btnSpellShield" class="mythic-btn btn-shield" type="button" data-hotkey="3" title="Khiên Thánh (20M · Hồi 8s): Hồi máu Sói &amp; sửa công trình quanh vùng chạm [Phím 3]">
+              <button id="btnSpellShield" class="mythic-btn btn-shield" type="button" data-hotkey="3" title="Khiên Thánh (20M · Hồi 8s): Ban phước bảo hộ, hồi phục Sói Thần và tu sửa công trình quanh vùng chạm (thiên Thiện) [Phím 3]">
                 <kbd class="keycap">3</kbd> 🛡 Khiên <small>20M</small>
               </button>
-              <button id="btnSpellMeteor" class="mythic-btn btn-meteor" type="button" data-hotkey="4" title="Thiên Thạch (35M · Hồi 10s): 160 ST diện rộng &amp; Ngắt Chiêu Boss [Phím 4]">
+              <button id="btnSpellMeteor" class="mythic-btn btn-meteor" type="button" data-hotkey="4" title="Thiên Thạch (35M · Hồi 10s): Giáng lửa trời hủy diệt vùng chạm, gieo nỗi khiếp sợ mạnh hoặc giáng đòn lên Kraken (thiên Ác) [Phím 4]">
                 <kbd class="keycap">4</kbd> ☄ Thiên Thạch <small>35M</small>
               </button>
               <span class="dock-sep" aria-hidden="true"></span>
-              <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 180★ Uy Danh · 75M): Giáng 7 tia sét thần phạt toàn đảo lên Hải Quái &amp; Thần Thú Địch!">
+              <button id="btnMiracleStorm" class="mythic-btn btn-miracle-storm is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 180★ Uy Danh · 75M): Giáng bão sét thần phạt thị uy toàn đảo và xua đuổi Kraken!">
                 ⚡ Bão Sét <small id="miracleStormMeta">🔒180★</small>
               </button>
-              <button id="btnMiracleGoldRain" class="mythic-btn btn-miracle-gold is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 380★ Uy Danh · 95M): Mưa Vàng toàn đảo hồi đầy HP công trình, dân &amp; Sói, xóa Mùa Hạn &amp; +30★ Uy Danh!">
+              <button id="btnMiracleGoldRain" class="mythic-btn btn-miracle-gold is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 380★ Uy Danh · 95M): Mưa Vàng toàn đảo phục hồi công trình, dân &amp; Sói, xóa Mùa Hạn &amp; +30★ Uy Danh!">
                 🌧 Mưa Vàng <small id="miracleGoldMeta">🔒380★</small>
               </button>
-              <button id="btnMiracleTitan" class="mythic-btn btn-miracle-titan is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 650★ Uy Danh · 115M): Hóa Khổng Lồ Sói Thần 18 giây (1.42x lớn, +80% ATK, +50% tốc đánh, miễn kiệt sức)!">
+              <button id="btnMiracleTitan" class="mythic-btn btn-miracle-titan is-dim" type="button" title="Đại Lễ Kì Tích (Mở ở 650★ Uy Danh · 115M): Hóa Khổng Lồ Sói Thần 18 giây — thân hình uy nghiêm, tăng tốc giúp làng và chấn áp hải thú!">
                 🐺 Khổng Lồ <small id="miracleTitanMeta">🔒650★</small>
               </button>
             </div>
@@ -927,7 +927,7 @@
                   📦 <span class="lbl-full">Kinh Tế</span><span class="lbl-short">KTế</span> <small>▾</small>
                 </button>
                 <div id="altarEconomyPopover" class="altar-econ-popover hidden" role="menu" aria-label="Lệnh Kinh Tế Đền Thờ">
-                  <button id="btnAltarBloom" class="mythic-btn btn-bloom" type="button" title="Đền Thờ ban phước sinh sôi (15M): hồi +25% HP mọi công trình &amp; Đền Thờ, đồng thời tăng x2 tốc độ sinh sản &amp; trẻ trưởng thành trong 20s!">
+                  <button id="btnAltarBloom" class="mythic-btn btn-bloom" type="button" title="Đền Thờ ban phước sinh sôi (15M): tu sửa +25% độ bền công trình &amp; tăng x2 tốc độ sinh sản, trẻ trưởng thành trong 20s!">
                     🌿 Sinh Sôi <small>15M</small>
                   </button>
                   <button id="btnOffering" class="mythic-btn btn-gold" type="button" title="Hiến tế 40 Gỗ · 25 Đá · 25 Lúa tại Đền Thờ -&gt; +45 Đức Tin · +12★ Uy Danh · +2% Lớn · +22% Phúc Lành">
@@ -946,13 +946,8 @@
         </div>
       </div>
 
-      <!-- Luôn hiện: Chế độ Bình Yên + Zoom Camera -->
+      <!-- Luôn hiện: Zoom Camera -->
       <div class="dock-fixed-right">
-        <div class="dock-combat-cluster">
-          <button id="btnPeacePause" class="mythic-btn btn-peace is-active" type="button" data-hotkey="P" aria-pressed="true" title="Chế độ Bình Yên (mặc định BẬT): dừng đợt quái đếm ngược để xây đảo &amp; dạy Sói. Tắt để mở Thử Thách Đột Kích [Phím P]">
-            🕊 <span class="lbl-full">Bình Yên</span><span class="lbl-short">Yên</span> <small>BẬT</small>
-          </button>
-        </div>
         <div class="zoom-cluster" role="group" aria-label="Thu phóng Camera">
           <button id="btnZoomOut" class="mythic-btn btn-zoom" type="button" title="Thu nhỏ sâu để quan sát trọn toàn đảo (Cuộn chuột xuống)">−</button>
           <button id="btnZoomReset" class="mythic-btn btn-zoom-reset" type="button" data-hotkey="0" title="Thu phóng vừa khít toàn bộ hòn đảo [Phím 0]">Toàn đảo</button>
@@ -1019,34 +1014,17 @@
         </div>
       </div>
     </div>
-    <!-- ==================== CHỌN THẺ THỬ THÁCH VÔ TẬN (MỖI 5 ĐỢT ENDLESS) ==================== -->
-    <div id="challengeDraftModal" class="modal-backdrop blessing-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="challengeDraftTitle">
-      <div class="blessing-draft-card">
-        <div class="blessing-draft-head">
-          <span class="blessing-draft-badge">⚔ THỬ THÁCH RỦI RO – THƯỞNG CAO</span>
-          <h2 id="challengeDraftTitle" class="blessing-draft-title">⚔ Thử Thách Vô Tận</h2>
-          <p class="blessing-draft-sub">Chọn 1 Thử Thách kéo dài 5 đợt Endless để đổi lấy phần thưởng vượt trội (đồng hồ đợt tạm dừng an toàn).</p>
-        </div>
-        <div id="challengeDraftCards" class="blessing-cards-grid blessing-draft-grid" role="group" aria-label="Danh sách 3 Thử Thách Vô Tận"></div>
-        <div class="blessing-draft-footer">
-          <button id="btnSkipChallengeDraft" class="mythic-btn modal-btn-secondary blessing-footer-btn" type="button">
-            Bỏ qua (Đánh thường 5 đợt)
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== THẤT THỦ ĐỀN THỜ (PHỤC HỒI / CHƠI LẠI) ==================== -->
+    <!-- ==================== ĐỀN THỜ SUY YẾU (TU SỬA / CHƠI LẠI) ==================== -->
     <div id="altarDefeatModal" class="modal-backdrop altar-defeat-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="altarDefeatTitle">
       <div class="altar-defeat-card">
-        <span class="altar-defeat-badge">⛩ ĐỀN THỜ THẤT THỦ</span>
-        <h2 id="altarDefeatTitle" class="modal-ancient-title altar-defeat-title">Đền Thờ Trung Tâm Đã Sụp Đổ!</h2>
+        <span class="altar-defeat-badge">⛩ ĐỀN THỜ SUY YẾU</span>
+        <h2 id="altarDefeatTitle" class="modal-ancient-title altar-defeat-title">Đền Thờ Trung Tâm Cần Tu Sửa!</h2>
         <p id="altarDefeatSummary" class="modal-warning-text">
-          Hải Quái đã phá hủy Đền Thờ của bộ tộc. Bạn có thể dùng Thần Lực để tái thiết Đền Thờ và tiếp tục hành trình, hoặc khởi tạo lại đảo mới.
+          Đền Thờ của bộ tộc đã bị hư hại nặng sau biến cố trên đảo. Bạn có thể dùng Đức Tin và Gỗ/Đá để tu sửa Đền Thờ và tiếp tục hành trình, hoặc khởi tạo lại đảo mới.
         </p>
         <div class="modal-ancient-actions">
           <button id="btnRebuildAltar" class="mythic-btn btn-gold modal-btn-primary" type="button">
-            ✨ Tái Thiết Đền (-50 Đức Tin &amp; 35% Gỗ/Đá · Hồi 65% HP)
+            ✨ Tu Sửa Đền Thờ (-50 Đức Tin &amp; 35% Gỗ/Đá)
           </button>
           <button id="btnDefeatReset" class="mythic-btn modal-btn-danger" type="button">
             🔄 Chơi lại từ đầu
@@ -1093,7 +1071,7 @@
   <script src="libs/pathfinding-browser.min.js"></script>
   <script src="js/proton_lightning.js?v=20261217c"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
-  <script src="js/blessings.js?v=20261220b"></script>
+  <script src="js/blessings.js?v=20261221a"></script>
   <script type="module">
     import { zzfx, ZZFX } from "./libs/ZzFX.js";
     ZZFX.volume = 0.28;
@@ -1101,18 +1079,18 @@
     window.ZZFX = ZZFX;
   </script>
   <script src="js/assets.js?v=13"></script>
-  <script src="js/soul_system.js?v=10"></script>
-  <script src="js/village.js?v=31"></script>
+  <script src="js/soul_system.js?v=11"></script>
+  <script src="js/village.js?v=32"></script>
   <script src="js/tools.js?v=20261210d"></script>
-  <script src="js/entities.js?v=25"></script>
+  <script src="js/entities.js?v=26"></script>
   <script src="js/equipment.js?v=20261216d"></script>
   <script src="js/combat.js?v=38"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
   <script src="js/creature.js?v=47"></script>
-  <script src="js/save_system.js?v=20"></script>
-  <script src="js/ui_hud.js?v=25"></script>
+  <script src="js/save_system.js?v=21"></script>
+  <script src="js/ui_hud.js?v=26"></script>
   <script src="js/tutorial.js?v=2"></script>
-  <script src="js/main.js?v=72"></script>
+  <script src="js/main.js?v=73"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

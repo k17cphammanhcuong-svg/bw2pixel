@@ -5252,11 +5252,10 @@ test("63) Endless Challenge Cards: 4 cards, pincer + 5-wave expiry, relentless_s
   village.update(1.0, null, wolf, [], null);
   assert.equal(altar.hp, hpBefore, "no_retreat pauses building/Altar auto-regen");
 
-  // 6. Static modal, cache bump & script version guardrails
+  // 6. Static modal, cache bump & script version guardrails (Phương án A: #challengeDraftModal removed)
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(htmlSrc.includes('id="challengeDraftModal"'), "index.html contains #challengeDraftModal");
-  assert.ok(htmlSrc.includes('id="btnSkipChallengeDraft"'), "index.html contains #btnSkipChallengeDraft");
+  assert.equal(htmlSrc.includes('id="challengeDraftModal"'), false, "Dead #challengeDraftModal removed from index.html");
   assert.ok(/js\/combat\.js\?v=(2[8-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=28+");
   assert.ok(/js\/main\.js\?v=(4[8-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=48+");
   assert.ok(/bw2pixel-cache-v(4[5-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v45+");
@@ -8262,7 +8261,7 @@ test("87) Commit 1 Cleanup: 1-way legacy save migration, dead RPG/Wave DOM remov
 
   const migratedOptIn = Object.assign({}, legacySave, { godgameMigrated: true, peacePause: false });
   assert.equal(game.loadProgress(migratedOptIn), true);
-  assert.equal(game.peacePause, false, "Post-migration save respects player opting back into raids");
+  assert.equal(game.peacePause, true, "Phương án A keeps peaceful Godgame mode locked on without TD wave timers");
 
   wolf._calendarLabel = "Năm 2 · Mùa Hạ";
   wolf.rememberEvent("Bảo vệ dân làng an toàn", "warm", 0);
@@ -8273,7 +8272,7 @@ test("87) Commit 1 Cleanup: 1-way legacy save migration, dead RPG/Wave DOM remov
   assert.equal(uiSrc.includes("Đợt ${m.wave}") || uiSrc.includes("Đợt ${ch.wave}"), false, "ui_hud.js no longer renders Đợt X in Wolf memories or Chronicle");
 });
 
-test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, single Bước 1/4, Khen/Phạt & Oracle overlap guards, v72 cache", () => {
+test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, single Bước 1/4, Khen/Phạt & Oracle overlap guards, v72+ cache", () => {
   const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const css = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
@@ -8331,9 +8330,38 @@ test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, 
     "Coarse-pointer touch targets enforce >= 44x44px"
   );
 
-  // 6. Cache busting bumped to v72 / style v29
-  assert.ok(html.includes("style.css?v=29") && html.includes("js/main.js?v=72"), "index.html bumped style.css?v=29 and main.js?v=72");
-  assert.match(sw, /bw2pixel-cache-v72/, "sw.js bumped to bw2pixel-cache-v72");
+  // 6. Cache busting bumped to v72+ / style v29
+  assert.ok(html.includes("style.css?v=29") && /js\/main\.js\?v=(7[2-9]|[8-9]\d)/.test(html), "index.html bumped style.css?v=29 and main.js?v=72+");
+  assert.match(sw, /bw2pixel-cache-v(7[2-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v72+");
+});
+
+test("89) Phương án A Pure Godgame: zero RPG Diamonds/Cổ Ngữ/TD Waves UI, Lighthouse building, Civilization Honor & Sức Khỏe/Thể Chất/Linh Khí HUD", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const soulSrc = fs.readFileSync(path.resolve(process.cwd(), "js/soul_system.js"), "utf8");
+  const villageSrc = fs.readFileSync(path.resolve(process.cwd(), "js/village.js"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  // 1. Removed dead RPG/TD DOM panels & buttons
+  for (const removedId of ["mindBlessingsSection", "btnPeacePause", "challengeDraftModal"]) {
+    assert.equal(html.includes(`id="${removedId}"`), false, `Removed RPG/TD DOM #${removedId} from index.html`);
+  }
+
+  // 2. Lighthouse (Hải Đăng) replaces Tháp Canh while keeping "tower" type key for legacy saves
+  assert.ok(html.includes("🗼 Hải Đăng"), "index.html build button shows 🗼 Hải Đăng");
+  assert.equal(html.includes("🗼 Tháp Canh"), false, "index.html no longer shows 🗼 Tháp Canh");
+  assert.ok(villageSrc.includes('name: "Hải Đăng"'), "BUILDING_DEFS.tower renamed to Hải Đăng");
+
+  // 3. Godgame HUD terminology: Sức Khỏe, Thể Chất, Linh Khí (no NỘ!, no raw ATK/HP labels, no 10-wave TD victory)
+  assert.ok(html.includes('<span class="combat-lbl">Sức Khỏe</span>'), "Mind drawer shows Sức Khỏe");
+  assert.ok(html.includes('<span class="combat-lbl">Thể Chất</span>'), "Mind drawer shows Thể Chất");
+  assert.equal(uiSrc.includes('"NỘ!"'), false, "Top HUD wolf tag no longer displays NỘ!");
+  assert.ok(html.includes("VINH DANH VĂN MINH ĐẢO THẦN THOẠI"), "#victoryModal reframed to Civilization Honor");
+  assert.equal(html.includes("qua 10 đợt Hải Quái"), false, "#victoryModal removes 10-wave TD copy");
+
+  // 4. Zero 💎 / Ấn Ký in soul_system.js & sw.js bumped to v73
+  assert.equal(/💎|Kim Cương|Ấn Ký/.test(soulSrc), false, "soul_system.js has zero Diamond/Ấn Ký remnants");
+  assert.match(sw, /bw2pixel-cache-v73/, "sw.js bumped to bw2pixel-cache-v73");
 });
 
 

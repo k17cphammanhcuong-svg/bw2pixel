@@ -38,7 +38,7 @@
     REPAIR_BUILDING: "Sửa chữa công trình hư hại",
     BLESS_WINDMILL: "Thổi gió xoay Cối Xay",
     DIG_ORE_CRYSTAL: "Cào vỉa quặng Pha Lê",
-    PATROL_SHORE: "Tuần tra Tháp Canh & Bờ Biển",
+    PATROL_SHORE: "Tuần tra Hải Đăng & Bờ Biển",
     CHEER_VILLAGERS: "Chữa lành & cổ vũ dân mệt",
     CALL_WORSHIP: "Kêu gọi dân về Đền cầu nguyện",
     SNACK_OFFERING: "Ăn vụng lễ vật trước Đền",
@@ -56,7 +56,7 @@
     // 8 Tương tác tự chủ giữa Sói Thần với công trình & tài nguyên trên đảo
     WORLD_SCHOOL: "Nghe giảng ở Trường Học",
     WORLD_MARKET: "Ghé thăm Chợ Đảo",
-    WORLD_TOWER: "Tiếp sức Tháp Canh",
+    WORLD_TOWER: "Tiếp sức Hải Đăng",
     WORLD_GRANARY_BLESS: "Ban phước Kho Lúa",
     WORLD_GRANARY_STEAL: "Ăn vụng Kho Lúa",
     WORLD_TREE_RUB: "Cọ lưng vào thân cây",

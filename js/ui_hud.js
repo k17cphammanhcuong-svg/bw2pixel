@@ -369,6 +369,10 @@
     },
 
     openChallengeDraft() {
+      return false;
+    },
+
+    _legacyOpenChallengeDraftDisabled() {
       if (
         !this.waves ||
         typeof this.waves.rollChallengeChoices !== "function" ||
@@ -873,14 +877,14 @@
         if (this.wolfTagHpFill) this.wolfTagHpFill.style.width = `${hpPct.toFixed(0)}%`;
         if (this.wolfTagUltFill) this.wolfTagUltFill.style.width = `${ultPct}%`;
         if (this.wolfTagHungerFill) this.wolfTagHungerFill.style.width = `${Math.max(0, Math.min(100, hungerPct))}%`;
-        if (this.wolfTagUltBadge) this.wolfTagUltBadge.textContent = ultPct >= 100 ? "NỘ!" : `${ultPct}%`;
+        if (this.wolfTagUltBadge) this.wolfTagUltBadge.textContent = ultPct >= 100 ? "✦ Sẵn!" : `${ultPct}%`;
         if (this.wolfTagStatus) {
           const archShort =
             quickArch && quickArch.id !== "origin"
               ? quickArch.name.split(" ").slice(0, 2).join(" ")
               : `Mức ${stage.level}`;
           this.wolfTagStatus.textContent =
-            hpPct < 38 ? "Nguy!" : inCombat ? "Chiến" : hungerPct >= 58 ? "Đói!" : archShort;
+            hpPct < 38 ? "Yếu!" : inCombat ? "Hộ đảo" : hungerPct >= 58 ? "Đói!" : archShort;
         }
         this.wolfTagGroup.classList.toggle("is-low-hp", hpPct < 40);
         this.wolfTagGroup.classList.toggle("is-hungry", hungerPct >= 55);
@@ -891,7 +895,7 @@
           this.wolfTagAlertDot.classList.toggle("hidden", !hasWolfAlert);
         }
         if (this.btnMind) {
-          this.btnMind.title = `Sói Thần (${stage.name} · Lớn ${Math.floor(c.growth)}%) · Máu ${Math.ceil(c.hp)}/${c.maxHp} · Nộ ${ultPct}% · Đói ${hungerPct}% [Phím C]`;
+          this.btnMind.title = `Sói Thần (${stage.name} · Lớn ${Math.floor(c.growth)}%) · Sức Khỏe ${Math.round(hpPct)}% · Linh Khí ${ultPct}% · Đói ${hungerPct}% [Phím C]`;
         }
       }
 
@@ -952,26 +956,22 @@
       syncSpellButton(this.btnSpellLightning, "lightning");
       syncSpellButton(this.btnSpellShield, "shield");
       syncSpellButton(this.btnSpellMeteor, "meteor");
-      const spPower = this.getDivineSpellPower();
-      const estLight = Math.round(95 * spPower);
-      const estMeteor = Math.round(180 * spPower);
-      const estAltarHeal = Math.round(85 * spPower);
       if (this.btnSpellLightning) {
-        const ltTitle = `Giáng Sét (${this.village.getSpellCost("lightning")}M · Hồi 3.5s): ~${estLight} ST + 8% MaxHP (x1.5 Bão/Ướt, x2 Kraken) & Ngắt Chiêu Boss [Phím 2 · Thần Lực ×${spPower.toFixed(2)}]`;
+        const ltTitle = `Giáng Sét (${this.village.getSpellCost("lightning")}M · Hồi 3.5s): Uy quyền thiên lôi — trừng phạt, đốt rừng hoặc xua đuổi Kraken (thiên Ác nếu giáng gần làng) [Phím 2]`;
         if (this.btnSpellLightning.title !== ltTitle) this.btnSpellLightning.title = ltTitle;
       }
       if (this.btnSpellShield) {
-        const shTitle = `Khiên Thánh (${this.village.getSpellCost("shield")}M · Hồi 8s): Hồi máu Sói & sửa +${estAltarHeal} HP Đền Thờ/công trình [Phím 3 · Thần Lực ×${spPower.toFixed(2)}]`;
+        const shTitle = `Khiên Thánh (${this.village.getSpellCost("shield")}M · Hồi 8s): Ban phước bảo hộ, hồi phục Sói Thần và tu sửa Đền Thờ/công trình quanh vùng chạm (thiên Thiện) [Phím 3]`;
         if (this.btnSpellShield.title !== shTitle) this.btnSpellShield.title = shTitle;
       }
       if (this.btnSpellMeteor) {
-        const mtTitle = `Thiên Thạch (${this.village.getSpellCost("meteor")}M · Hồi 10s): ~${estMeteor} ST + 14% MaxHP diện rộng (7% lên Boss) & Ngắt Chiêu Boss [Phím 4 · Thần Lực ×${spPower.toFixed(2)}]`;
+        const mtTitle = `Thiên Thạch (${this.village.getSpellCost("meteor")}M · Hồi 10s): Giáng lửa trời hủy diệt vùng chạm, gieo nỗi khiếp sợ mạnh hoặc giáng đòn lên Kraken (thiên Ác) [Phím 4]`;
         if (this.btnSpellMeteor.title !== mtTitle) this.btnSpellMeteor.title = mtTitle;
       }
       this.syncPeacePauseUI();
 
       // Đồng bộ Bảng Tâm Trí Sói (Creature Mind Panel)
-      this.mindStageEl.textContent = `Mức ${stage.level}/10 · ${stage.name} (${c.drawHeight}px)`;
+      this.mindStageEl.textContent = `Mức ${stage.level}/10 · ${stage.name}`;
       if (this.mindGrowthPct) this.mindGrowthPct.textContent = `${c.growth.toFixed(1)}%`;
       if (this.btnWolfLvDown) this.btnWolfLvDown.disabled = stage.level <= 1;
       if (this.btnWolfLvUp) this.btnWolfLvUp.disabled = stage.level >= 10;
@@ -980,8 +980,22 @@
       this.mindEnergyText.textContent = `${Math.round(c.energy)}%`;
       this.mindMoodFill.style.width = `${Math.round(c.mood)}%`;
       this.mindMoodText.textContent = c.getMoodLabel();
-      if (this.mindHpText) this.mindHpText.textContent = `${Math.ceil(c.hp)}/${c.maxHp}`;
-      if (this.mindAtkText) this.mindAtkText.textContent = String(c.atk);
+      if (this.mindHpText) {
+        const healthPct = Math.max(0, Math.min(100, Math.round((c.hp / Math.max(1, c.maxHp)) * 100)));
+        const healthWord = healthPct >= 80 ? "Khỏe mạnh" : healthPct >= 45 ? "Hơi mệt" : "Suy yếu";
+        this.mindHpText.textContent = `${healthWord} · ${healthPct}%`;
+      }
+      if (this.mindAtkText) {
+        const physiqueLabel =
+          stage.level >= 9
+            ? "Cự Thú Uy Nghiêm"
+            : stage.level >= 7
+            ? "Cường Tráng"
+            : stage.level >= 4
+            ? "Vạm Vỡ"
+            : "Nhanh Nhẹn";
+        this.mindAtkText.textContent = physiqueLabel;
+      }
       if (this.mindShrineTag) {
         const sb = this.village.getShrineBuffs();
         this.mindShrineTag.classList.toggle("hidden", sb.effectiveCount <= 0);
@@ -1751,7 +1765,7 @@
           this.recordEndingUnlocked(ending.id);
         }
         if (typeof this.recordChronicle === "function") {
-          this.recordChronicle(ending.icon, `Kết cục Đợt 10: ${ending.title}`, "destiny");
+          this.recordChronicle(ending.icon, `Vinh danh Văn Minh: ${ending.title}`, "destiny");
         }
       }
 
@@ -1761,14 +1775,15 @@
       if (this.victorySummary) {
         this.victorySummary.textContent = ending
           ? `${ending.epilogue} (${ending.endlessBuffText})`
-          : `Bạn và ${this.creature.getPersonalityTitle()} đã bảo vệ Đảo Thần Thoại qua 10 đợt Hải Quái!`;
+          : `Bạn và ${this.creature.getPersonalityTitle()} đã dẫn dắt Đảo Thần Thoại bước vào kỷ nguyên hưng thịnh!`;
       }
       if (this.victoryStats) {
+        const yearNow = this.getCalendarStamp ? this.getCalendarStamp().year : Math.floor((this.seasonCount || 0) / 4) + 1;
         const baseStats = [
           `<span>👥 Dân số: <b>${pop}</b></span>`,
-          `<span>★ Tráng lệ: <b>${imp}</b></span>`,
+          `<span>★ Uy Danh: <b>${imp}★</b></span>`,
           `<span>🐺 Mức Sói: <b>${lvl}/10</b></span>`,
-          `<span>⚔ Quái hạ gục: <b>${this.waves.totalKilled}</b></span>`,
+          `<span>🌸 Thời gian: <b>Năm ${yearNow}</b></span>`,
         ];
         const recentChronicle = Array.isArray(this.chronicle) ? this.chronicle.slice(-3) : [];
         if (recentChronicle.length > 0) {

@@ -822,12 +822,12 @@
         if (linkedShrine) {
           const rec = ensure(b.id);
           rec.towerArcane = true;
-          rec.labels.push("⚡ Pháo Đài Thần Lực: +20% tốc bắn & tia sét lan thêm 1 quái");
+          rec.labels.push("🗼 Hải Đăng Thần Lực: Ánh sáng dẫn đường & +20% tầm soi biển đêm");
           links.push({
             fromId: b.id,
             toId: linkedShrine.id,
             kind: "arcane_tower",
-            label: "Pháo Đài Thần Lực",
+            label: "Hải Đăng Thần Lực",
             x1: b.x,
             y1: b.y,
             x2: linkedShrine.x,
@@ -835,7 +835,7 @@
             color: "#7cf5ff",
           });
         }
-        // Bước 3: Cộng hưởng Đồn Trú Thiết Giáp (Tháp Canh đặt cạnh Nhà Dân hoặc Đền Thờ <= 250px)
+        // Bước 3: Cộng hưởng Cảng Biển Bình An (Hải Đăng đặt cạnh Nhà Dân hoặc Đền Thờ <= 250px)
         let garrisonAnchor = null;
         for (const h of built) {
           if (h.type === "house" && Math.hypot(h.x - b.x, h.y - b.y) <= 250) {
@@ -849,13 +849,13 @@
         if (garrisonAnchor) {
           const rec = ensure(b.id);
           rec.martialGarrison = true;
-          rec.labels.push("🛡 Đồn Trú Thiết Giáp: +15% tầm & sát thương Tháp (Quy hoạch Uy Nghi)");
+          rec.labels.push("⚓ Cảng Biển Bình An: Cảnh báo Kraken sớm & tăng Uy Danh bờ biển");
           martialGarrisonCount += 1;
           links.push({
             fromId: b.id,
             toId: garrisonAnchor.id || "altar",
             kind: "martial_garrison",
-            label: "Đồn Trú Thiết Giáp (+15%)",
+            label: "Cảng Biển Bình An",
             x1: b.x,
             y1: b.y,
             x2: garrisonAnchor.x,

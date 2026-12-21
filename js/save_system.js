@@ -1079,17 +1079,15 @@
             this.miracleCooldowns.titan = Math.max(0, Number(data.meta.miracleCooldowns.titan) || 0);
           }
         }
+        // Phương án A: Chế độ Godgame thuần túy (gỡ hẳn đồng hồ đợt quái Tower Defense; giữ Kraken & Đấu Thần Thú)
         const wasMigrated = Boolean(data.godgameMigrated);
         this.difficulty = "normal";
-        this.peacePause = wasMigrated
-          ? data.peacePause !== undefined
-            ? Boolean(data.peacePause)
-            : true
-          : true;
+        this.peacePause = true;
+        this.godgameMigrated = true;
         if (this.waves) {
           this.waves.difficulty = "normal";
-          this.waves.peacePause = this.peacePause;
-          if (!wasMigrated && this.waves.state !== "ACTIVE") {
+          this.waves.peacePause = true;
+          if (this.waves.state !== "ACTIVE") {
             this.waves.state = "COUNTDOWN";
             this.waves.activeBeach = null;
             this.waves.warningTimer = 0;
