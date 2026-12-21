@@ -8364,6 +8364,24 @@ test("89) Phương án A Pure Godgame: zero RPG Diamonds/Cổ Ngữ/TD Waves UI,
   assert.match(sw, /bw2pixel-cache-v73/, "sw.js bumped to bw2pixel-cache-v73");
 });
 
+test("90) Fix FishSchool starvation bug: fishSchoolTimer ticks independently of Event Pacer and prioritizes Tutorial Step 4/4", () => {
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const idx = mainSrc.indexOf("const hasActiveBossOrKraken = Boolean(this.waves.getActiveBoss()");
+  assert.ok(idx > 0, "Found FishSchool update block in js/main.js");
+  const block = mainSrc.slice(idx, idx + 900);
+  assert.equal(
+    block.includes('else if (!hasActiveBossOrKraken && this.canTriggerPacedEvent("fish_school"))'),
+    false,
+    "fishSchoolTimer is no longer gated behind canTriggerPacedEvent before counting down"
+  );
+  assert.ok(
+    block.includes("const isStep4 = this.tutorialStep === 4 && !this.tutorialDone;") &&
+      block.includes("if (isStep4 && nextTimer > 6) nextTimer = 6;") &&
+      block.includes("if (this.fishSchoolTimer <= 0 && canSpawnFish)"),
+    "fishSchoolTimer ticks independently and prioritizes Tutorial Step 4/4 within 6s"
+  );
+});
+
 
 
 

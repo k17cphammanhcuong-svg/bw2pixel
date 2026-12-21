@@ -15982,13 +15982,20 @@
             if (this.peaceEventWaveToken === curW) this.peaceEventWaveToken = -1;
           }
         }
-        // Cập nhật Luồng Cá Thần ven biển (chỉ sinh qua Event Pacer, giãn nhịp 48–66s) & Thủy Quái Kraken
+        // Cập nhật Luồng Cá Thần ven biển: luôn đếm ngược độc lập để không bị sự kiện khác "bỏ đói" bộ đếm,
+        // chỉ kiểm tra Event Pacer khi đến hạn (ưu tiên gọi sớm ~6s nếu người chơi đang ở Bước 4/4)
         const hasActiveBossOrKraken = Boolean(this.waves.getActiveBoss() || (this.kraken && this.kraken.alive));
         if (this.fishSchool) {
           if (!this.fishSchool.update(dt)) this.fishSchool = null;
-        } else if (!hasActiveBossOrKraken && this.canTriggerPacedEvent("fish_school")) {
-          this.fishSchoolTimer = (Number.isFinite(this.fishSchoolTimer) ? this.fishSchoolTimer : 48) - dt;
-          if (this.fishSchoolTimer <= 0) {
+        } else if (!hasActiveBossOrKraken) {
+          const isStep4 = this.tutorialStep === 4 && !this.tutorialDone;
+          let nextTimer = Number.isFinite(this.fishSchoolTimer) ? this.fishSchoolTimer : 48;
+          if (isStep4 && nextTimer > 6) nextTimer = 6;
+          this.fishSchoolTimer = Math.max(0, nextTimer - dt);
+          const canSpawnFish = isStep4
+            ? !this.isAnyBlockingModalOpen() && !this.isCombatPopupBlocked()
+            : this.canTriggerPacedEvent("fish_school");
+          if (this.fishSchoolTimer <= 0 && canSpawnFish) {
             this.spawnFishSchool();
             this.fishSchoolTimer = 48 + Math.random() * 18;
           }
