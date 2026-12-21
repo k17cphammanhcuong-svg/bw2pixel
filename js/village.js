@@ -2256,6 +2256,21 @@
       return { tier, label, nextReq, impressiveness: imp };
     }
 
+    /** Giai đoạn 4: 4 Kỷ Nguyên Văn Minh (Bộ Lạc Sơ Khai -> Làng Biển Thịnh Vượng -> Thánh Địa Đảo -> Đế Chế Huyền Thoại) */
+    getCivilizationEra() {
+      const imp = this.getImpressiveness();
+      if (imp >= 550) {
+        return { era: 4, id: "mythic_empire", icon: "👑", name: "Đế Chế Huyền Thoại", nextReq: null, workMult: 1.22, faithMult: 1.22, canAscend: true, impressiveness: imp };
+      }
+      if (imp >= 280) {
+        return { era: 3, id: "island_sanctuary", icon: "⛩", name: "Thánh Địa Đảo", nextReq: 550, workMult: 1.14, faithMult: 1.15, canAscend: false, impressiveness: imp };
+      }
+      if (imp >= 120) {
+        return { era: 2, id: "prosperous_port", icon: "⛵", name: "Làng Biển Thịnh Vượng", nextReq: 280, workMult: 1.08, faithMult: 1.08, canAscend: false, impressiveness: imp };
+      }
+      return { era: 1, id: "primal_tribe", icon: "🏕", name: "Bộ Lạc Sơ Khai", nextReq: 120, workMult: 1.0, faithMult: 1.0, canAscend: false, impressiveness: imp };
+    }
+
     /** Bán kính Vòng Ảnh Hưởng thực tế trên bản đồ (mở rộng mượt theo Uy Danh ★ qua 4 tầng) */
     getInfluenceRadii() {
       const tierInfo = this.getInfluenceTier();

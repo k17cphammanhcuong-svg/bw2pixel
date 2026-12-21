@@ -373,6 +373,9 @@
                   titan: Number((this.miracleCooldowns.titan || 0).toFixed(1)),
                 }
               : null,
+            ascensionCount: Math.max(0, Math.floor(Number(this.ascensionCount) || 0)),
+            islandBiome: ["emerald", "frost", "volcanic"].includes(this.islandBiome) ? this.islandBiome : "emerald",
+            currentEraNumber: Math.max(1, Math.min(4, Math.floor(Number(this.currentEraNumber) || 1))),
             pendingConsequences: Array.isArray(this.pendingConsequences) ? this.pendingConsequences.slice(0, 12) : [],
             lastEchoResolvedWave: Number.isFinite(Number(this.lastEchoResolvedWave)) ? Math.floor(Number(this.lastEchoResolvedWave)) : -1,
             godHandKarma:
@@ -1078,6 +1081,9 @@
             this.miracleCooldowns.goldRain = Math.max(0, Number(data.meta.miracleCooldowns.goldRain) || 0);
             this.miracleCooldowns.titan = Math.max(0, Number(data.meta.miracleCooldowns.titan) || 0);
           }
+          this.ascensionCount = Math.max(0, Math.floor(Number(data.meta.ascensionCount) || 0));
+          this.islandBiome = ["emerald", "frost", "volcanic"].includes(data.meta.islandBiome) ? data.meta.islandBiome : "emerald";
+          this.currentEraNumber = Math.max(1, Math.min(4, Math.floor(Number(data.meta.currentEraNumber) || 1)));
         }
         // Phương án A: Chế độ Godgame thuần túy (gỡ hẳn đồng hồ đợt quái Tower Defense; giữ Kraken & Đấu Thần Thú)
         const wasMigrated = Boolean(data.godgameMigrated);

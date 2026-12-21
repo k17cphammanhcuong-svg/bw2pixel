@@ -4274,6 +4274,7 @@
       this.victorySummary = document.getElementById("victorySummary");
       this.victoryStats = document.getElementById("victoryStats");
       this.btnContinueEndless = document.getElementById("btnContinueEndless");
+      this.btnAscendNewIsland = document.getElementById("btnAscendNewIsland");
       this.selectedBuilding = null;
       this.islandEventTimer = 42;
       this.islandEventBannerTimer = 0;
@@ -4588,6 +4589,9 @@
       this.tribePrayerCooldown = 26;
       this._villageTrailCache = null;
       this._villageTrailSig = "";
+      this.currentEraNumber = 1;
+      this.ascensionCount = 0;
+      this.islandBiome = "emerald";
       this._visualAlignment = this.creature ? this.creature.alignment : 0;
       // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — 6 Thần Thú Huyền Thoại)
       this.rivalDuel = null;
@@ -11009,16 +11013,13 @@
       if (this.btnContinueEndless) {
         this.btnContinueEndless.addEventListener("click", () => {
           if (this.victoryModal) this.victoryModal.classList.add("hidden");
-          this.particles.spawnText(this.altar.x, this.altar.y - 72, "♾ CHẾ ĐỘ VÔ TẬN BẮT ĐẦU!", "#ffe27a", 25);
-          if (this._pendingPostVictoryDraft) {
-            this._pendingPostVictoryDraft = false;
-            if (this.creature && typeof this.creature.grantRandomLockedUpgrade === "function") {
-              this.creature.grantRandomLockedUpgrade(this.village, this.particles, this.sfx, {
-                wave: this.waves ? this.waves.waveNumber : 10,
-              });
-            }
-            this.syncHUD();
-          }
+          this.particles.spawnText(this.altar.x, this.altar.y - 72, "✦ TIẾP TỤC KHAI SÁNG HÒN ĐẢO!", "#ffe27a", 24);
+          this.syncHUD();
+        });
+      }
+      if (this.btnAscendNewIsland) {
+        this.btnAscendNewIsland.addEventListener("click", () => {
+          this.ascendToNewIsland();
         });
       }
 
@@ -14351,6 +14352,29 @@
         }
       }
       if (dirty) this.saveRecords();
+      if (this.village && typeof this.village.getCivilizationEra === "function") {
+        const eraInfo = this.village.getCivilizationEra();
+        if (eraInfo && eraInfo.era > (this.currentEraNumber || 1)) {
+          this.currentEraNumber = eraInfo.era;
+          if (this.particles && this.altar) {
+            this.particles.spawnRing(this.altar.x, this.altar.y - 20, 175, "#ffe27a");
+            this.particles.spawnText(
+              this.altar.x,
+              this.altar.y - 118,
+              `${eraInfo.icon} THĂNG HOA KỶ NGUYÊN ${eraInfo.era}: ${eraInfo.name.toUpperCase()}!`,
+              "#ffe888",
+              25
+            );
+          }
+          if (this.creature) {
+            this.creature.pushLog(`${eraInfo.icon} Văn minh đảo bước sang Kỷ Nguyên ${eraInfo.era}: ${eraInfo.name}!`);
+          }
+          if (typeof this.recordChronicle === "function") {
+            this.recordChronicle(eraInfo.icon, `Bước sang Kỷ Nguyên ${eraInfo.era}: ${eraInfo.name}`, "destiny");
+          }
+          if (this.sfx && typeof this.sfx.growUp === "function") this.sfx.growUp();
+        }
+      }
       if (
         !this.victoryShown &&
         this.sessionState === "PLAYING" &&
@@ -14359,6 +14383,70 @@
       ) {
         this.showVictoryModal();
       }
+    }
+
+    /** Giai đoạn 4: Di Sản Thần Chủ — Sang hòn đảo mới (Xanh / Băng Giá / Núi Lửa) và mang theo Sói Thần đã nuôi */
+    ascendToNewIsland() {
+      const biomes = [
+        { id: "emerald", name: "Đảo Xanh Nguyên Sơ", icon: "🌿" },
+        { id: "frost", name: "Đảo Băng Giá Bắc Cực", icon: "❄️" },
+        { id: "volcanic", name: "Đảo Núi Lửa Hắc Diện", icon: "🌋" },
+      ];
+      this.ascensionCount = Math.max(0, Math.floor(Number(this.ascensionCount) || 0)) + 1;
+      const nextBiome = biomes[this.ascensionCount % biomes.length];
+      this.islandBiome = nextBiome.id;
+      this.currentEraNumber = 1;
+      this.victoryShown = false;
+      this.seasonIndex = 0;
+      this.seasonCount = 0;
+      this.seasonTimer = SEASON_DURATION;
+      this.activeTribePrayer = null;
+      this.tribePrayerCooldown = 24;
+      this._villageTrailCache = null;
+      this._villageTrailSig = "";
+
+      if (this.victoryModal) this.victoryModal.classList.add("hidden");
+      if (this.village) {
+        this.village.buildings = [];
+        this.village.wood = 110;
+        this.village.stone = 55;
+        this.village.grain = 75;
+        this.village.mana = 120;
+        this.village.petitionImpressivenessBonus = 0;
+        this.village.festivalProgress = 0;
+        this.village.festivalTimer = 0;
+      }
+      if (this.altar) {
+        this.altar.hp = this.altar.maxHp;
+      }
+      this.villagers = [];
+      this.resources = [];
+      this.spawnInitialWorldEntities();
+      if (this.creature && this.altar) {
+        this.creature.x = this.altar.x + 92;
+        this.creature.y = this.altar.y + 42;
+        this.creature.hp = this.creature.maxHp;
+        this.creature.energy = 100;
+        this.creature.mood = 92;
+        this.creature.pushLog(`⛵ Di Sản Thần Chủ #${this.ascensionCount + 1}: cùng Ngài đặt chân lên ${nextBiome.name}!`);
+      }
+      if (typeof this.recordChronicle === "function") {
+        this.recordChronicle(nextBiome.icon, `Khởi hành tới ${nextBiome.name} (Đảo #${this.ascensionCount + 1}) cùng Sói Thần`, "destiny");
+      }
+      if (this.particles && this.altar) {
+        this.particles.spawnRing(this.altar.x, this.altar.y - 20, 190, "#ffe27a");
+        this.particles.spawnText(
+          this.altar.x,
+          this.altar.y - 108,
+          `${nextBiome.icon} CHÀO MỪNG TỚI ${nextBiome.name.toUpperCase()} (ĐẢO #${this.ascensionCount + 1})!`,
+          "#ffe888",
+          24
+        );
+      }
+      if (this.sfx && typeof this.sfx.growUp === "function") this.sfx.growUp();
+      this.saveProgress();
+      this.syncHUD();
+      return { ascensionCount: this.ascensionCount, biome: nextBiome };
     }
 
     recordWolfSpellCast() {
@@ -16738,6 +16826,14 @@
       const readyAssets = this.ready ? this.assets : null;
       this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState, readyAssets);
       this.island.renderIslandGround(ctx, this.elapsed, evilRatio, readyAssets, sunState, curSeasonId);
+      if (this.islandBiome === "frost" || this.islandBiome === "volcanic") {
+        ctx.save();
+        ctx.fillStyle = this.islandBiome === "frost" ? "rgba(182, 232, 255, 0.14)" : "rgba(255, 92, 42, 0.11)";
+        ctx.beginPath();
+        ctx.ellipse(this.island.centerX, this.island.centerY, this.island.radiusX * 1.02, this.island.radiusY * 1.02, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       this.renderOrganicVillageTrails(ctx, evilRatio);
       this.renderInfluenceRingWorld(ctx, this.elapsed, evilRatio);
       this.island.renderGroundCloudShadows(ctx, sunState, viewBounds);

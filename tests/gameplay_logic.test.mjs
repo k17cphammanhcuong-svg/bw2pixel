@@ -8420,7 +8420,7 @@ test("91) Phase 2 Living Village: night rest cycle, Tribe Prayer Requests, cache
       mainSrc.includes('this.fulfillTribePrayer("blessing")'),
     "Player God actions fulfill active Tribe Prayer Requests"
   );
-  assert.match(sw, /bw2pixel-cache-v74/, "sw.js bumped to bw2pixel-cache-v74");
+  assert.match(sw, /bw2pixel-cache-v(7[4-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v74+");
 });
 
 test("92) Phase 3 Emergent Creature AI: observeGodHabit, drought Rain auto-cast, child play, auto-fish, Altar showcase & Good/Evil aura visuals", () => {
@@ -8464,6 +8464,40 @@ test("92) Phase 3 Emergent Creature AI: observeGodHabit, drought Rain auto-cast,
     creatureSrc.includes("if (alignVal >= 30)") && creatureSrc.includes("else if (alignVal <= -30)"),
     "Creature.render draws Good divine halo & Evil crimson ember visuals"
   );
+});
+
+test("93) Phase 4 World Cycle & Ascension: 4 Civilization Eras, 3 Natural Island Events, ascendToNewIsland keeping Wolf & v75 cache", () => {
+  const sb = loadBrowserScripts(["js/soul_system.js", "js/blessings.js", "js/entities.js", "js/village.js"]);
+  const { VillageManager, TownAltar, SoulSystem } = sb.BW2;
+  const altar = new TownAltar(1000, 700, {});
+  const village = new VillageManager(altar, {});
+
+  // 1. 4 Civilization Eras progression
+  assert.equal(village.getCivilizationEra().era, 1, "Starts in Era 1 (Bộ Lạc Sơ Khai)");
+  village.petitionImpressivenessBonus = 100;
+  assert.equal(village.getCivilizationEra().era, 2, "Reaches Era 2 (Làng Biển Thịnh Vượng) at 120★+");
+  village.petitionImpressivenessBonus = 260;
+  assert.equal(village.getCivilizationEra().era, 3, "Reaches Era 3 (Thánh Địa Đảo) at 280★+");
+  village.petitionImpressivenessBonus = 540;
+  const era4 = village.getCivilizationEra();
+  assert.equal(era4.era, 4, "Reaches Era 4 (Đế Chế Huyền Thoại) at 550★+");
+  assert.equal(era4.canAscend, true, "Era 4 unlocks New Island Ascension");
+
+  // 2. 3 Natural Island Events present in SoulSystem.GREY_DILEMMAS
+  const ids = new Set((SoulSystem.GREY_DILEMMAS || []).map((d) => d.id));
+  for (const id of ["wildfire_dry_season", "merchant_caravel_port", "mild_village_fever"]) {
+    assert.ok(ids.has(id), `GREY_DILEMMAS includes natural Godgame event ${id}`);
+  }
+
+  // 3. Ascension button, ascendToNewIsland, biome persistence & v75 cache
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+  assert.ok(html.includes('id="btnAscendNewIsland"'), "index.html contains #btnAscendNewIsland");
+  assert.ok(mainSrc.includes("ascendToNewIsland()") && mainSrc.includes('this.islandBiome === "frost"'), "main.js implements ascendToNewIsland and Frost/Volcanic biome rendering");
+  assert.ok(saveSrc.includes("ascensionCount:") && saveSrc.includes("islandBiome:"), "save_system.js persists ascensionCount and islandBiome");
+  assert.match(sw, /bw2pixel-cache-v75/, "sw.js bumped to bw2pixel-cache-v75");
 });
 
 
