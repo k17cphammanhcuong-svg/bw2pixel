@@ -467,136 +467,19 @@
       const api = window.BW2Blessings;
       if (!this.blessingDraftOpen || !api) return false;
       const curDiamond = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
-      if (curDiamond < 12) {
-        this.sfx.error();
-        return false;
-      }
-      this.creature.equipment.essence = Math.max(0, curDiamond - 12);
-      const prevIds = this.currentBlessingChoices.map((c) => c.id).join(",");
-      let nextChoices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
-      for (let attempt = 0; attempt < 3 && nextChoices.map((c) => c.id).join(",") === prevIds; attempt++) {
-        nextChoices = api.rollBlessingChoices(this.creature.blessings, 3, Math.random);
-      }
-      this.currentBlessingChoices = nextChoices;
-      this.sfx.pickup();
-      this.renderBlessingDraftCards();
-      this.syncHUD();
-      return true;
+      return false;
     },
 
-    /** Chi phí rút Cổ Ngữ thủ công: chỉ tốn Kim Cương (không tốn Mana) để tách biệt rõ vai trò tài nguyên */
     getManualBlessingCost() {
-      const draws = Math.max(0, Math.floor(this.manualBlessingDraws || 0));
-      return {
-        mana: 0,
-        essence: Math.round(25 * Math.pow(1.3, draws)),
-      };
+      return { mana: 0, essence: 0 };
     },
 
     triggerManualBlessingDraw() {
-      if (this.blessingDraftOpen || this.altarDefeatOpen) return false;
-      const api = window.BW2Blessings;
-      const freeDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0));
-      if (freeDraws > 0) {
-        return this.openBlessingDraft({
-          reason: "Lượt rút Cổ Ngữ miễn phí! Chọn 1 trong 3 hiệu ứng ngẫu nhiên cho Sói Thần:",
-          allowClose: true,
-          pendingCost: "free",
-        });
-      }
-      const maxSlots = (api && api.MAX_BLESSING_SLOTS) || 15;
-      const totalNormal =
-        api && typeof api.getTotalBlessingPoints === "function"
-          ? api.getTotalBlessingPoints(this.creature.blessings)
-          : 0;
-      if (totalNormal >= maxSlots) {
-        this.sfx.error();
-        this.particles.spawnText(
-          this.creature.x,
-          this.creature.y - this.creature.drawHeight - 16,
-          `Đã đạt trần ${maxSlots}/${maxSlots} Cổ Ngữ! Dùng ♻ Tẩy (60💎) để đổi build.`,
-          "#ffbe78",
-          19
-        );
-        return false;
-      }
-      const usedWave = Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0));
-      if (usedWave >= 2) {
-        this.sfx.error();
-        this.particles.spawnText(
-          this.creature.x,
-          this.creature.y - this.creature.drawHeight - 16,
-          "Đã hết 2/2 lượt rút Cổ Ngữ trong đợt này! Vượt đợt để mở lại.",
-          "#ffbe78",
-          19
-        );
-        return false;
-      }
-      const cost = this.getManualBlessingCost();
-      const essence = this.creature && this.creature.equipment ? this.creature.equipment.essence : 0;
-      if (essence < cost.essence) {
-        this.sfx.error();
-        this.particles.spawnText(
-          this.creature.x,
-          this.creature.y - this.creature.drawHeight - 16,
-          `Cần ${cost.essence}💎 Kim Cương để rút Cổ Ngữ!`,
-          "#ff9b8a",
-          20
-        );
-        return false;
-      }
-      return this.openBlessingDraft({
-        reason: `Rút Cổ Ngữ Thần Lực (trừ ${cost.essence}💎 khi chọn thẻ · còn ${2 - usedWave}/2 lượt đợt này):`,
-        allowClose: true,
-        pendingCost: "paid",
-      });
+      return false;
     },
 
     resetBlessings() {
-      const api = window.BW2Blessings;
-      const c = this.creature;
-      if (!api || !c || this.blessingDraftOpen || this.altarDefeatOpen) return { ok: false };
-      const cleared = typeof api.getTotalBlessingPoints === "function" ? api.getTotalBlessingPoints(c.blessings) : 0;
-      if (cleared <= 0) {
-        this.sfx.error();
-        this.particles.spawnText(c.x, c.y - c.drawHeight - 16, "Chưa có Cổ Ngữ thường nào để tẩy!", "#ffbe78", 19);
-        return { ok: false, reason: "Chưa có Cổ Ngữ thường nào để tẩy!" };
-      }
-      const resetCost = 60;
-      const curDiamond = c.equipment ? c.equipment.essence : 0;
-      if (curDiamond < resetCost) {
-        this.sfx.error();
-        this.particles.spawnText(
-          c.x,
-          c.y - c.drawHeight - 16,
-          `Cần ${resetCost}💎 để Tẩy Cổ Ngữ (hiện ${curDiamond}💎)!`,
-          "#ff9b8a",
-          19
-        );
-        return { ok: false, reason: `Cần ${resetCost}💎 để Tẩy Cổ Ngữ!` };
-      }
-      c.equipment.essence = Math.max(0, curDiamond - resetCost);
-      c.blessings = {};
-      this.freeBlessingDraws = Math.max(0, Math.floor(this.freeBlessingDraws || 0)) + cleared;
-      this.manualBlessingDraws = 0;
-      this.manualBlessingDrawsThisWave = 0;
-      c.syncCombatStats(this.village);
-      if (this.sfx) this.sfx.growUp();
-      if (this.particles) {
-        this.particles.spawnRing(c.x, c.y - 18, 132, "#ffe27a");
-        this.particles.spawnText(
-          c.x,
-          c.y - c.drawHeight - 18,
-          `♻ TẨY CỔ NGỮ! Hoàn +${cleared} lượt rút miễn phí`,
-          "#ffe880",
-          22
-        );
-      }
-      c.pushLog(`♻ Tẩy ${cleared} Cổ Ngữ thường (-${resetCost}💎) -> nhận +${cleared} lượt rút miễn phí để đổi build!`);
-      this.saveProgress();
-      this.syncHUD();
-      this.syncBlessingsUI();
-      return { ok: true, cleared, cost: resetCost };
+      return { ok: false, reason: "Hệ thống Cổ Ngữ cũ đã được thay bằng 12 Thần Tích." };
     },
 
     syncDifficultyUI() {

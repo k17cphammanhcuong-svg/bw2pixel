@@ -2432,20 +2432,20 @@
 
     addMana(amount, opts = null) {
       const gain = Number(amount) || 0;
-      let convertedDiamonds = 0;
+      let convertedImp = 0;
       const overflow = Math.max(0, this.mana + gain - this.maxMana);
-      if (opts && opts.overflowToDiamond && overflow >= 5 && opts.creature && opts.creature.equipment) {
-        convertedDiamonds = Math.max(1, Math.floor(overflow / 5));
-        opts.creature.equipment.essence = (opts.creature.equipment.essence || 0) + convertedDiamonds;
+      if (opts && opts.overflowToDiamond && overflow >= 8) {
+        convertedImp = Math.max(1, Math.min(8, Math.floor(overflow / 8)));
+        this.petitionImpressivenessBonus = (this.petitionImpressivenessBonus || 0) + convertedImp;
         const particles = opts.particles || null;
         if (particles && typeof particles.spawnText === "function") {
-          const tx = this.altar ? this.altar.x : opts.creature.x || 0;
-          const ty = this.altar ? this.altar.y - 116 : (opts.creature.y || 0) - 96;
-          particles.spawnText(tx, ty, `+${convertedDiamonds}💎 (Quy đổi Mana tràn)`, "#9be8ff", 21);
+          const tx = this.altar ? this.altar.x : (opts.creature && opts.creature.x) || 0;
+          const ty = this.altar ? this.altar.y - 116 : ((opts.creature && opts.creature.y) || 0) - 96;
+          particles.spawnText(tx, ty, `+${convertedImp}★ Uy Danh (Đức Tin tràn đầy)`, "#ffe885", 20);
         }
       }
       this.mana = Math.min(this.maxMana, Math.max(0, this.mana + gain));
-      return { overflow, convertedDiamonds };
+      return { overflow, convertedDiamonds: 0, convertedImp };
     }
 
     update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny", seasonId = null) {
@@ -2629,17 +2629,17 @@
     eternal_frost: {
       id: "eternal_frost",
       name: "❄️ Sương Giá Vĩnh Cửu",
-      desc: "-18% tốc chạy & -12% tốc đánh toàn bộ Hải Quái",
+      desc: "Làm dịu cơn cuồng nộ của Kraken & Hải Thú (-18% tốc độ di chuyển & tấn công)",
     },
     ancient_forge: {
       id: "ancient_forge",
       name: "🔥 Lò Đúc Cổ Thần",
-      desc: "+35% tỷ lệ rớt đồ hiếm & +20% Kim Cương khi rã đồ",
+      desc: "+20% tốc độ xây dựng & +25% sản lượng Gỗ/Đá toàn đảo",
     },
     celestial_beacon: {
       id: "celestial_beacon",
       name: "🗼 Hải Đăng Thiên Nhãn",
-      desc: "Kỳ Quan bắn tia Thánh Quang mỗi 3.5s (tầm 520px, ưu tiên Harpy/Pháp Sư)",
+      desc: "Kỳ Quan tỏa Thánh Quang dẫn đường (+25% hồi Đức Tin & soi sáng toàn bờ biển ban đêm)",
     },
   };
 

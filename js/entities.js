@@ -1986,7 +1986,7 @@
           ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
           ctx.textAlign = "center";
           ctx.fillStyle = "#ffe885";
-          ctx.fillText("💎 RƯƠNG BIỂN", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
+          ctx.fillText("🏺 LỘC BIỂN", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
           ctx.restore();
         } else if (this.kind === "kraken_meat") {
           ctx.save();

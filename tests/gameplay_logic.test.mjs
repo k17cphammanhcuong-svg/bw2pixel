@@ -3745,11 +3745,11 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.equal(htmlSrc.includes('id="btnWolfSkillE"') || htmlSrc.includes('id="btnWolfSkillT"'), false, "Dead #btnWolfSkillE and #btnWolfSkillT removed from index.html");
-  assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
+  assert.equal(htmlSrc.includes('id="mindBlessingsSection"'), false, "Dead #mindBlessingsSection removed from index.html");
   assert.ok(/bw2pixel-cache-v(2[6-9]|[3-9]\d)/.test(swSrc), "sw.js cache bumped to v26+");
 });
 
-test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
+test("Mana Overflow to Uy Danh, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
   const sb = loadBrowserScripts([
     "js/blessings.js",
     "js/entities.js",
@@ -3773,23 +3773,24 @@ test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Q
   const village = new VillageManager(altar, null);
   const wolf = new Creature(1440, 900);
 
-  // 1. addMana with overflowToDiamond converts overflow >= 5 into Diamonds (floor(overflow / 5))
+  // 1. addMana with overflowToDiamond converts overflow >= 8 into Uy Danh (floor(overflow / 8))
   village.maxMana = 300;
   village.mana = 290;
-  wolf.equipment.essence = 10;
+  const impBefore = village.petitionImpressivenessBonus || 0;
   texts.length = 0;
   const res1 = village.addMana(35, { overflowToDiamond: true, creature: wolf, particles });
   assert.equal(village.mana, 300, "Mana clamps to maxMana");
   assert.equal(res1.overflow, 25, "Overflow is 25");
-  assert.equal(res1.convertedDiamonds, 5, "25 overflow Mana converts to 5 Diamonds");
-  assert.equal(wolf.equipment.essence, 15, "Wolf Diamonds increased by 5");
-  assert.ok(texts.some((t) => t.includes("+5💎") && t.includes("Quy đổi Mana tràn")), "Floating conversion text spawned");
+  assert.equal(res1.convertedDiamonds, 0, "Overflow no longer awards Diamonds");
+  assert.equal(res1.convertedImp, 3, "25 overflow Mana converts to 3 Uy Danh");
+  assert.equal(village.petitionImpressivenessBonus, impBefore + 3, "Uy Danh increased by 3");
+  assert.ok(texts.some((t) => t.includes("+3★ Uy Danh") && t.includes("Đức Tin tràn đầy")), "Floating conversion text spawned");
 
-  // Passive addMana (without overflowToDiamond) must NOT convert overflow into Diamonds
+  // Passive addMana (without overflowToDiamond) must NOT convert overflow into Uy Danh
   village.mana = 300;
-  wolf.equipment.essence = 15;
+  const impMid = village.petitionImpressivenessBonus;
   village.addMana(50);
-  assert.equal(wolf.equipment.essence, 15, "Passive addMana does not convert overflow into Diamonds");
+  assert.equal(village.petitionImpressivenessBonus, impMid, "Passive addMana does not convert overflow into Uy Danh");
 
   // 2. callWaveNow awards Diamonds even when countdown <= 15, reduces Wolf skill CDs by 6s, adds +10 G/Đ/L, conditional +12M
   const island = {
@@ -4349,14 +4350,10 @@ test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure 
   assert.equal(mockHudGame.isCompactMobileHud(), false, "1280x720 desktop is not compact mobile HUD");
   assert.equal(mockHudGame.isLandscapeRailHud(), false, "1280x720 desktop is not landscape rail HUD");
 
-  // 2) getManualBlessingCost
+  // 2) getManualBlessingCost (stubbed to 0 after replacing Cổ Ngữ with 12 Thần Tích)
   const c0 = mockHudGame.getManualBlessingCost();
   assert.equal(c0.mana, 0, "Manual blessing draw costs 0 mana");
-  assert.equal(c0.essence, 25, "First manual blessing draw costs 25 essence");
-  mockHudGame.manualBlessingDraws = 2;
-  const c2 = mockHudGame.getManualBlessingCost();
-  assert.equal(c2.mana, 0);
-  assert.equal(c2.essence, Math.round(25 * Math.pow(1.3, 2)));
+  assert.equal(c0.essence, 0, "Manual blessing draw costs 0 essence");
 
   // 3) getGuideStep
   assert.equal(mockHudGame.getGuideStep(), 2, "Returns active tutorial step 2");
@@ -7470,7 +7467,7 @@ test("82) Post-d49f199 Audit: Apex free-milestone refund exploit fix, Rival boss
   const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
 
   assert.ok(
-    mainSrc.includes('else if (qId === "mystic_seeker"') && mainSrc.includes("Tín Đồ Cổ Ngữ: +8 Mana"),
+    mainSrc.includes('else if (qId === "mystic_seeker"') && mainSrc.includes("Linh Hồn Thông Tuệ: +8 Đức Tin"),
     "js/main.js wires mystic_seeker quirk gameplay effect"
   );
   assert.ok(
