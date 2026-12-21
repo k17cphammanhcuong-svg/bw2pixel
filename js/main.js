@@ -5283,6 +5283,8 @@
       }
       if (this.commandDock) {
         this.commandDock.classList.remove("has-altar-popover-open");
+        const vp = this.commandDock.closest(".game-viewport");
+        if (vp) vp.classList.remove("altar-popover-open");
       }
       if (this.btnAltarEconomyMenu) {
         this.btnAltarEconomyMenu.setAttribute("aria-expanded", "false");
@@ -7414,11 +7416,12 @@
       const count = Math.max(0, Math.floor(Number(this.seasonCount) || 0));
       const year = Math.floor(count / 4) + 1;
       const s = typeof this.getCurrentSeason === "function" ? this.getCurrentSeason() : { name: "Xuân" };
-      const seasonName = (s && s.name) || "Xuân";
+      const rawName = (s && s.name) || "Xuân";
+      const seasonLabel = /^Mùa\s+/i.test(rawName) ? rawName : `Mùa ${rawName}`;
       return {
         year,
-        seasonName,
-        label: `Năm ${year} · Mùa ${seasonName}`,
+        seasonName: rawName.replace(/^Mùa\s+/i, ""),
+        label: `Năm ${year} · ${seasonLabel}`,
       };
     }
 
@@ -10069,7 +10072,7 @@
           this.village.addMana(10);
           if (this.particles) {
             this.particles.spawnRing(this.altar.x, this.altar.y - 10, 88, "#7cf5ff");
-            this.particles.spawnText(this.altar.x, this.altar.y - 98, "⛩ Dâng Rương Biển: +10 Niềm Tin!", "#7cf5ff", 21);
+            this.particles.spawnText(this.altar.x, this.altar.y - 98, "⛩ Dâng Rương Biển: +10 Đức Tin!", "#7cf5ff", 21);
           }
           this.syncHUD();
           return;
@@ -10234,7 +10237,7 @@
         }
       }
 
-      // 3. Thả thức ăn / tài nguyên sát Đền Thờ (Kho trung tâm) -> tích trữ + quy đổi +10 Niềm Tin!
+      // 3. Thả thức ăn / tài nguyên sát Đền Thờ (Kho trung tâm) -> tích trữ + quy đổi +10 Đức Tin!
       if (item.entityType === "resource" && nearAltar) {
         item.alive = false;
         item.isHeld = false;
@@ -10247,7 +10250,7 @@
         if (this.sfx) this.sfx.pickup();
         if (this.particles) {
           this.particles.spawnRing(this.altar.x, this.altar.y - 10, 74, "#7cf5ff");
-          this.particles.spawnText(this.altar.x, this.altar.y - 92, "⛩ Dâng Đền Thờ: +10 Niềm Tin!", "#7cf5ff", 21);
+          this.particles.spawnText(this.altar.x, this.altar.y - 92, "⛩ Dâng Đền Thờ: +10 Đức Tin!", "#7cf5ff", 21);
         }
         if (this.tutorialManager) this.tutorialManager.notify("resource_deposited");
         this.syncHUD();
@@ -11684,6 +11687,13 @@
       });
 
       if (this.btnAltarEconomyMenu && this.altarEconomyPopover) {
+        // Đưa menu con Kinh Tế ra ngoài .dock-tab-panels (overflow: auto + transform trên mobile sẽ cắt mất popover)
+        // để nó luôn hiển thị đầy đủ và nổi trên hộp Thỉnh Ý Thần Linh (#oracleModal) trong cùng .game-viewport
+        const altarPanels = this.btnAltarEconomyMenu.closest(".dock-tab-panels");
+        const popoverHost = this.btnAltarEconomyMenu.closest(".game-viewport");
+        if (popoverHost && this.altarEconomyPopover.parentElement !== popoverHost) {
+          popoverHost.appendChild(this.altarEconomyPopover);
+        }
         this.btnAltarEconomyMenu.addEventListener("click", (e) => {
           e.stopPropagation();
           const willOpen = this.altarEconomyPopover.classList.contains("hidden");
@@ -11693,15 +11703,34 @@
           }
           const btnRect = this.btnAltarEconomyMenu.getBoundingClientRect();
           const isMobile = typeof this.isCompactMobileHud === "function" && this.isCompactMobileHud();
-          const dockAnchor =
-            (!isMobile && this.btnAltarEconomyMenu.closest(".dock-pc-main")) ||
-            this.btnAltarEconomyMenu.closest(".dock-tab-panels") ||
-            this.btnAltarEconomyMenu;
+          const hasBox = (el) => {
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          };
+          const pcMain = !isMobile ? this.btnAltarEconomyMenu.closest(".dock-pc-main") : null;
+          const tabPanels = this.btnAltarEconomyMenu.closest(".dock-tab-panels");
+          const dockAnchor = (hasBox(pcMain) && pcMain) || (hasBox(tabPanels) && tabPanels) || this.btnAltarEconomyMenu;
           const anchorRect = dockAnchor.getBoundingClientRect();
+          // Popover dùng position: fixed nhưng #commandDock có transform -> trở thành khung chứa; quy đổi toạ độ về khung đó
+          let cbLeft = 0;
+          let cbBottom = window.innerHeight;
+          let cbEl = this.altarEconomyPopover.parentElement;
+          while (cbEl && cbEl !== document.body) {
+            const cs = window.getComputedStyle(cbEl);
+            if (cs.transform !== "none" || cs.filter !== "none" || cs.perspective !== "none") {
+              const cbRect = cbEl.getBoundingClientRect();
+              cbLeft = cbRect.left;
+              cbBottom = cbRect.bottom;
+              break;
+            }
+            cbEl = cbEl.parentElement;
+          }
           const gap = isMobile ? 6 : 8;
           const estW = isMobile ? 174 : 190;
-          const clampedLeft = Math.max(8, Math.min(Math.round(btnRect.left), window.innerWidth - estW - 8));
-          const bottomOffset = Math.max(8, Math.round(window.innerHeight - anchorRect.top + gap));
+          const viewLeft = Math.max(8, Math.min(Math.round(btnRect.left), window.innerWidth - estW - 8));
+          const clampedLeft = Math.round(viewLeft - cbLeft);
+          const bottomOffset = Math.max(8 - (window.innerHeight - cbBottom), Math.round(cbBottom - anchorRect.top + gap));
 
           this.altarEconomyPopover.classList.add("is-fixed-pos");
           this.altarEconomyPopover.style.left = `${clampedLeft}px`;
@@ -11710,12 +11739,13 @@
           this.btnAltarEconomyMenu.setAttribute("aria-expanded", "true");
           if (this.commandDock) {
             this.commandDock.classList.add("has-altar-popover-open");
+            const vp = this.commandDock.closest(".game-viewport");
+            if (vp) vp.classList.add("altar-popover-open");
           }
           if (typeof this._hidePcTooltip === "function") {
             this._hidePcTooltip();
           }
         });
-        const altarPanels = this.altarEconomyPopover.closest(".dock-tab-panels");
         if (altarPanels) {
           altarPanels.addEventListener("scroll", () => {
             if (!this.altarEconomyPopover.classList.contains("hidden")) {
@@ -15654,7 +15684,7 @@
                 this.village.addFestivalBlessing(-16);
               }
               if (this.creature) {
-                this.creature.pushLog(`🩸 Hải Quái Ăn Thịt vừa ăn mất ${victim ? victim.name : "một dân làng"}! (-12 Niềm Tin, -16% Phúc Lành)`);
+                this.creature.pushLog(`🩸 Hải Quái Ăn Thịt vừa ăn mất ${victim ? victim.name : "một dân làng"}! (-12 Đức Tin, -16% Phúc Lành)`);
               }
               this.syncHUD();
             },
@@ -17083,12 +17113,19 @@
       if (this.hudHidden) return;
       ctx.save();
       const safe = this.getHudSafeInsets();
-      const topY = safe.topSafe;
-      const leftY = safe.leftTopSafe;
-      const maxRight = CANVAS_W - safe.rightSafe;
-      const isCompactScreen = (safe.cssW && safe.cssW <= 640) || (safe.cssH && safe.cssH <= 500);
+      const cssW = safe.cssW > 0 ? safe.cssW : CANVAS_W;
+      const cssH = safe.cssH > 0 ? safe.cssH : CANVAS_H;
+      const sx = CANVAS_W / cssW;
+      const sy = CANVAS_H / cssH;
+      // Vẽ HUD nổi trên Canvas theo tỷ lệ 1:1 CSS pixel để chữ luôn sắc nét, không bị phóng đại theo độ phân giải màn hình
+      ctx.scale(sx, sy);
 
-      // Thanh trạng thái Đợt Xâm Lăng đặt gọn ở góc phải ngay dưới thanh HUD trên
+      const topY = Math.round(safe.topSafe / sy);
+      const leftY = Math.round(safe.leftTopSafe / sy);
+      const maxRight = Math.round((CANVAS_W - safe.rightSafe) / sx);
+      const isCompactScreen = cssW <= 640 || cssH <= 500;
+
+      // Thanh trạng thái Đợt Xâm Lăng (chỉ hiện khi Bình Yên TẮT hoặc có đợt đang hoạt động)
       let waveLabel = "";
       let waveBorder = "#7eb8e0";
       let waveColor = "#d9f3ff";
@@ -17105,13 +17142,13 @@
           : `⚠ ĐỢT ${this.waves.waveNumber} SẮP ĐỔ BỘ ${this.waves.activeBeach.name.toUpperCase()}: ${Math.ceil(this.waves.warningTimer)}s`;
         waveBorder = "#ff9642";
         waveColor = "#ffe28a";
-      } else if (!this.peacePause || this.difficulty === "nightmare") {
+      } else if (!this.peacePause) {
         waveLabel = `🛡 Đợt ${this.waves.waveNumber + 1} sau: ${Math.ceil(this.waves.countdown)}s`;
       }
 
-      const waveY = Number.isFinite(safe.rightTopSafe) ? safe.rightTopSafe : topY;
+      const waveY = Math.round((Number.isFinite(safe.rightTopSafe) ? safe.rightTopSafe : safe.topSafe) / sy);
       if (waveLabel) {
-        ctx.font = isCompactScreen ? '600 12px "Be Vietnam Pro", sans-serif' : '600 12.5px "Be Vietnam Pro", sans-serif';
+        ctx.font = isCompactScreen ? '600 11.5px "Be Vietnam Pro", sans-serif' : '600 12px "Be Vietnam Pro", sans-serif';
         const waveW = Math.ceil(ctx.measureText(waveLabel).width) + 18;
         const wx = Math.round(Math.max(14, maxRight - waveW));
 
@@ -17143,7 +17180,7 @@
         ctx.strokeStyle = accentCol;
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, bw, bh);
-        ctx.font = '700 12.5px "Be Vietnam Pro", sans-serif';
+        ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
         ctx.fillStyle = mBoss || rivalMeta ? accentCol : "#ff94b2";
         const bossTitle = mBoss
           ? `👑 ${mBoss.name}`
@@ -17175,7 +17212,7 @@
         const zoomPct = Math.round(this.camera.zoom * 100);
         const hoverWolf = this.ready && this.hand.inside && this.creature.hitTest(this.hand.wx, this.hand.wy);
         const spBoxW = 304;
-        const spBoxH = hoverWolf ? 42 : 24;
+        const spBoxH = hoverWolf ? 42 : 25;
         ctx.fillStyle = "rgba(18, 15, 11, 0.88)";
         ctx.fillRect(14, nextHudY, spBoxW, spBoxH);
         ctx.strokeStyle = rainPct >= 100 || lightPct >= 100 || shieldPct >= 100 ? "#72f09c" : "#a28046";
@@ -17184,17 +17221,17 @@
 
         ctx.font = '600 11.5px "Be Vietnam Pro", sans-serif';
         ctx.fillStyle = "#d5c7a8";
-        ctx.fillText(`🔍 ${zoomPct}%`, 22, nextHudY + 16);
+        ctx.fillText(`🔍 ${zoomPct}%`, 22, nextHudY + 17);
         ctx.fillStyle = "#7a6646";
-        ctx.fillText("·", 76, nextHudY + 16);
+        ctx.fillText("·", 76, nextHudY + 17);
         ctx.fillStyle = "#f0ca6b";
-        ctx.fillText("Phép:", 86, nextHudY + 16);
+        ctx.fillText("Phép:", 86, nextHudY + 17);
         ctx.fillStyle = rainPct >= 100 ? "#72f09c" : "#7cf5ff";
-        ctx.fillText(`☁ ${rainPct}%`, 126, nextHudY + 16);
+        ctx.fillText(`☁ ${rainPct}%`, 126, nextHudY + 17);
         ctx.fillStyle = lightPct >= 100 ? "#72f09c" : "#ffd257";
-        ctx.fillText(`⚡ ${lightPct}%`, 184, nextHudY + 16);
+        ctx.fillText(`⚡ ${lightPct}%`, 184, nextHudY + 17);
         ctx.fillStyle = shieldPct >= 100 ? "#72f09c" : "#98f5c4";
-        ctx.fillText(`🛡 ${shieldPct}%`, 242, nextHudY + 16);
+        ctx.fillText(`🛡 ${shieldPct}%`, 242, nextHudY + 17);
 
         if (hoverWolf) {
           const cdTxt = this.creature.spellCooldown > 0 ? `Hồi phép: ${Math.ceil(this.creature.spellCooldown)}s` : "Phép sẵn sàng!";
@@ -17209,7 +17246,7 @@
       if (this.tools.isTrainingTool()) {
         const def = this.tools.getDef();
         const toolLabel = `Đang cầm: ${def.name} · Chuột phải / Esc trả Bàn Tay`;
-        ctx.font = '600 13px "Be Vietnam Pro", sans-serif';
+        ctx.font = '600 12px "Be Vietnam Pro", sans-serif';
         const tw = Math.ceil(ctx.measureText(toolLabel).width) + 20;
         ctx.fillStyle = "rgba(11, 20, 26, 0.88)";
         ctx.fillRect(14, nextHudY, tw, 26);
@@ -17233,7 +17270,7 @@
         ctx.strokeStyle = "#62a6b8";
         ctx.lineWidth = 1;
         ctx.strokeRect(14, nextHudY, 540, 68);
-        ctx.font = '500 12px "JetBrains Mono", "Be Vietnam Pro", monospace';
+        ctx.font = '500 11.5px "JetBrains Mono", "Be Vietnam Pro", monospace';
         ctx.fillStyle = "#8be8f2";
         lines.forEach((line, idx) => ctx.fillText(line, 24, nextHudY + 20 + idx * 19));
       }

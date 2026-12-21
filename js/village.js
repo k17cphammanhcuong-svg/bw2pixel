@@ -885,7 +885,7 @@
         if (sfx) sfx.error();
         return {
           ok: false,
-          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${manaNeed ? ` · ${manaNeed} Niềm Tin` : ""}!`,
+          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${manaNeed ? ` · ${manaNeed} Đức Tin` : ""}!`,
         };
       }
       village.wood -= cost.wood;
@@ -1124,7 +1124,7 @@
         }
       }
 
-      // Chợ Giao Thương định kỳ tạo Niềm Tin, Tài Nguyên & Phúc Lành Lễ Hội cho Đế chế (Bước 1: bỏ Kim Cương)
+      // Chợ Giao Thương định kỳ tạo Đức Tin, Tài Nguyên & Phúc Lành Lễ Hội cho Đế chế (Bước 1: bỏ Kim Cương)
       if (this.built && this.type === "market") {
         const { villagers = [], sfx, village } = ctxObj;
         const seasonMarketMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
@@ -1201,7 +1201,7 @@
                 19
               );
             }
-            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +6 Niềm Tin
+            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +6 Đức Tin
             const hasMarket =
               village &&
               Array.isArray(village.buildings) &&
@@ -1218,7 +1218,7 @@
                 } else {
                   village.addMana(6);
                   if (particles) {
-                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +6✦ Niềm Tin", "#9be8ff", 16);
+                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +6✦ Đức Tin", "#9be8ff", 16);
                   }
                 }
               }
@@ -1732,7 +1732,7 @@
       }
     }
 
-    /** Tính chi tiết trần Tinh Thần Lực (Niềm Tin) động theo Đền, Đài Thần, Kỳ Quan và Cấp Sói */
+    /** Tính chi tiết trần Tinh Thần Lực (Đức Tin) động theo Đền, Đài Thần, Kỳ Quan và Cấp Sói */
     getMaxManaBreakdown(creature = null) {
       const base = this.baseMaxMana || 250;
       let shrineBonus = 0;
@@ -2277,7 +2277,7 @@
           const parts = [];
           if (cost.wood > 0) parts.push(`${cost.wood} Gỗ`);
           if (cost.stone > 0) parts.push(`${cost.stone} Đá`);
-          if (cost.mana > 0) parts.push(`${cost.mana} Niềm Tin`);
+          if (cost.mana > 0) parts.push(`${cost.mana} Đức Tin`);
           particles.spawnText(x, y - 28, `Cần ${parts.join(" + ")}!`, "#ff7c61", 20);
         }
         return null;

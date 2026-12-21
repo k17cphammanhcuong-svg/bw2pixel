@@ -1166,7 +1166,11 @@
             lw.timer > 0 &&
             !this.isCombatPopupBlocked()
         );
+        const wasFbHidden = this.wolfFeedbackPill.classList.contains("hidden");
         this.wolfFeedbackPill.classList.toggle("hidden", !showFb);
+        if (wasFbHidden !== !showFb) {
+          this.syncGuideUI();
+        }
         if (showFb) {
           if (this.wolfFeedbackLabel) {
             const fmtAct = global.BW2 && typeof global.BW2.formatActionLabel === "function" ? global.BW2.formatActionLabel : (s) => s;
@@ -1732,19 +1736,20 @@
       if (this.btnBuildTower) this.btnBuildTower.classList.toggle("guide-highlight", false);
       if (!this.guideBanner) return;
       const oracleOpen = Boolean(this.oracleModal && !this.oracleModal.classList.contains("hidden"));
+      const feedbackOpen = Boolean(this.wolfFeedbackPill && !this.wolfFeedbackPill.classList.contains("hidden"));
       const tutActive = Boolean(this.tutorialManager && this.tutorialManager.isActive());
-      if (step === 0 || oracleOpen || tutActive) {
+      if (step === 0 || oracleOpen || feedbackOpen || tutActive) {
         this.guideBanner.classList.add("hidden");
         return;
       }
       const STEP_TEXTS = {
-        1: "✋ Bước 1/4: Nhấc 1 người dân thả vào Rừng hoặc Mỏ Đá để đổi nghề nhanh",
-        2: "🏠 Bước 2/4: Mở tab Xây và đặt 1 Nhà Dân (hoặc bấm vào nhà để nâng cấp/phá dỡ)",
-        3: "⚡ Bước 3/4: Dùng phép ☁ Mưa rồi giật ⚡ Sét để kích hoạt Combo Sét Lan",
-        4: "🐟 Bước 4/4: Canh Luồng Cá Thần ven biển — khi Kraken trồi lên, cứu Sói bằng Bàn Tay hoặc ⚡ Sét!",
+        1: "✋ Nhấc 1 người dân thả vào Rừng hoặc Mỏ Đá để đổi nghề nhanh",
+        2: "🏠 Mở tab Xây và đặt 1 Nhà Dân (hoặc bấm vào nhà để nâng cấp/phá dỡ)",
+        3: "⚡ Dùng phép ☁ Mưa rồi giật ⚡ Sét để kích hoạt Combo Sét Lan",
+        4: "🐟 Canh Luồng Cá Thần ven biển — khi Kraken trồi lên, cứu Sói bằng Bàn Tay hoặc ⚡ Sét!",
       };
       this.guideBanner.classList.remove("hidden");
-      if (this.guideStepBadge) this.guideStepBadge.textContent = `BƯỚC ${step}/4`;
+      if (this.guideStepBadge) this.guideStepBadge.textContent = `Bước ${step}/4`;
       if (this.guideStepText) {
         this.guideStepText.textContent = STEP_TEXTS[step] || "";
       }

@@ -7318,9 +7318,148 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   }
 }
 
+/* ==================== COMMIT 2: CHỐNG ĐÈ CHỒNG HUD, ORACLE/KINH TẾ & TỐI ƯU CHẠM 44PX ==================== */
+/* Đảm bảo dải tài nguyên không bao giờ tràn đè sang nút Thần Thú (#wolfTagGroup) ở mọi độ rộng desktop */
+.hud-top-bar {
+  gap: 8px;
+}
 
+.hud-top-bar .empire-strip {
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: safe center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
 
+.hud-top-bar .empire-strip::-webkit-scrollbar {
+  display: none;
+}
 
+.hud-top-bar .hud-pulse-meta {
+  flex: 0 0 auto;
+  padding-right: 6px;
+}
 
+.hud-top-bar .hud-zone-actions {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+}
 
+@media (max-width: 1460px) and (min-width: 921px) {
+  .hud-top-bar {
+    padding: 4px 10px;
+    gap: 6px;
+  }
 
+  .hud-top-bar .brand-title {
+    display: none;
+  }
+
+  .hud-top-bar .res-metric {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .hud-top-bar .hud-align-track {
+    width: 24px;
+  }
+}
+
+@media (max-width: 1180px) and (min-width: 921px) {
+  .hud-top-bar .res-label {
+    display: none;
+  }
+
+  .hud-top-bar .hud-align-track {
+    display: none;
+  }
+}
+
+/* Đảm bảo menu con Kinh Tế (#altarEconomyPopover) luôn nổi trên và không bị #oracleModal che khuất */
+#commandDock.command-dock.has-altar-popover-open,
+#commandDock.command-dock:has(#altarEconomyPopover:not(.hidden)) {
+  z-index: 44;
+}
+
+.game-viewport.altar-popover-open .oracle-modal,
+.game-viewport:has(#altarEconomyPopover:not(.hidden)) .oracle-modal {
+  bottom: calc(var(--hud-bottom-h) + 132px);
+}
+
+@media (max-height: 460px) {
+  .game-viewport.altar-popover-open .oracle-modal,
+  .game-viewport:has(#altarEconomyPopover:not(.hidden)) .oracle-modal {
+    top: calc(var(--hud-top-h) + 6px);
+    bottom: auto;
+  }
+}
+
+/* Nút Tuyệt Kỹ Hình Thái gọn trong bảng Tâm Trí Sói Thần */
+.arch-ult-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arch-ult-row .arch-ult {
+  flex: 1 1 150px;
+}
+
+#btnMindWolfUlt {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+#btnMindWolfUlt.is-ready {
+  box-shadow: 0 0 0 1px rgba(255, 226, 122, 0.9), 0 0 14px rgba(255, 212, 92, 0.45);
+  animation: ultPulse 1.2s ease-in-out infinite;
+}
+
+/* Mọi nút tương tác chính trên thiết bị cảm ứng đạt tối thiểu 44x44px */
+@media (pointer: coarse) {
+  .oracle-btn,
+  .wolf-fb-btn,
+  .altar-econ-popover .mythic-btn,
+  #btnMindWolfUlt,
+  .dock-tab-btn,
+  #btnTouchHand,
+  #btnPeacePause,
+  #btnMind,
+  #btnAltarEconomyMenu,
+  #btnFestival {
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 460px) {
+  .hud-top-bar .hud-utility-group .mythic-btn,
+  .hud-top-bar .hud-action-btns .wolf-focus-btn,
+  .hud-top-bar .res-tag-toggle,
+  .hud-top-bar #btnMind,
+  .workforce-toggle-btn {
+    position: relative;
+    min-width: 44px;
+    min-height: 36px;
+  }
+
+  .hud-top-bar .hud-utility-group .mythic-btn::after,
+  .hud-top-bar .hud-action-btns .wolf-focus-btn::after,
+  .hud-top-bar .res-tag-toggle::after,
+  .hud-top-bar #btnMind::after,
+  .workforce-toggle-btn::after {
+    content: "";
+    position: absolute;
+    inset: -5px -4px;
+  }
+}

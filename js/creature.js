@@ -82,7 +82,7 @@
       good: true,
       anim: "wolf_cast_rain",
       traits: { spirituality: 10, kindness: 4 },
-      question: "Thưa Thần, con có nên đến trước Đền Thờ cầu nguyện để dâng thêm Niềm Tin không?",
+      question: "Thưa Thần, con có nên đến trước Đền Thờ cầu nguyện để dâng thêm Đức Tin không?",
     },
     PLANT_SAPLING: {
       icon: "🌱",
@@ -173,7 +173,7 @@
       good: true,
       anim: "wolf_roar_howl",
       traits: { spirituality: 10, kindness: 4 },
-      question: "Niềm Tin của Đền đang cạn dần — con có nên hú gọi dân làng tụ về Đền cầu nguyện không?",
+      question: "Đức Tin của Đền đang cạn dần — con có nên hú gọi dân làng tụ về Đền cầu nguyện không?",
     },
     SNACK_OFFERING: {
       icon: "🍯",
@@ -1623,7 +1623,7 @@
       return "🌱 Sói Tập Sự";
     }
 
-    /** Tiệc Thần Thú (45 Lúa hoặc 25 Niềm Tin · mỗi chu kỳ 1 lần): hồi đầy sức, tăng gắn kết & kích hoạt 1 biến chuyển hữu cơ */
+    /** Tiệc Thần Thú (45 Lúa hoặc 25 Đức Tin · mỗi chu kỳ 1 lần): hồi đầy sức, tăng gắn kết & kích hoạt 1 biến chuyển hữu cơ */
     feedDivineFeast(waveNumber = 0, ctxObj = {}) {
       const grainCost = 45;
       const manaCost = 25;
@@ -1646,7 +1646,7 @@
           paidWith = "mana";
           cost = manaCost;
         } else {
-          return { ok: false, reason: `Cần ${grainCost} Lúa hoặc ${manaCost} Niềm Tin để mở Tiệc Thần Thú!` };
+          return { ok: false, reason: `Cần ${grainCost} Lúa hoặc ${manaCost} Đức Tin để mở Tiệc Thần Thú!` };
         }
       } else {
         // Giữ tương thích ngược với unit test cũ không truyền village
@@ -5444,7 +5444,7 @@
           if (sfx) sfx.creatureBless();
           say(
             isNight
-              ? "🌙 Hú gọi linh khí đêm sâu (+50% thời gian ATK · +10 Niềm Tin · làm chậm địch)"
+              ? "🌙 Hú gọi linh khí đêm sâu (+50% thời gian ATK · +10 Đức Tin · làm chậm địch)"
               : "🌙 Hú gọi linh khí ban đêm (+15% ATK · làm chậm địch)",
             "#b9a8ff"
           );
@@ -5604,7 +5604,7 @@
           if (village) village.addMana(16);
           this.bond = Math.min(100, (this.bond || 0) + 6);
           if (sfx) sfx.creatureBless();
-          say("🕯 Canh giấc cho Đền Thờ suốt đêm (+16 Niềm Tin)", "#9be8ff");
+          say("🕯 Canh giấc cho Đền Thờ suốt đêm (+16 Đức Tin)", "#9be8ff");
           break;
         case "MEDITATE_WONDER":
           if (village) village.addMana(20);
@@ -8683,7 +8683,7 @@
                 22
               );
             }
-            this.pushLog("🐾 Chơi ném-nhặt đồ với Thần (+18 Tâm Trạng, +1.2% Lớn, +15 Niềm Tin).");
+            this.pushLog("🐾 Chơi ném-nhặt đồ với Thần (+18 Tâm Trạng, +1.2% Lớn, +15 Đức Tin).");
           } else {
             this.moveToward(rk.x, rk.y, this.speed * 1.22, dt, island, particles);
           }
@@ -8718,7 +8718,7 @@
                 this.spawnNoblePraiseVfx(particles);
                 particles.spawnText(this.x, this.y - this.drawHeight - 14, "🐾 Nhặt đồ thành công! +1.2% Lớn · +15M", "#aef7ff", 22);
               }
-              this.pushLog("Chơi ném-nhặt đồ vui vẻ (+18 Tâm trạng, +1.2% Lớn, +15 Niềm Tin).");
+              this.pushLog("Chơi ném-nhặt đồ vui vẻ (+18 Tâm trạng, +1.2% Lớn, +15 Đức Tin).");
             }
           }
         } else {

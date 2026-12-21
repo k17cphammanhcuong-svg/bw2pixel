@@ -26,7 +26,7 @@
   />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c2b3f'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%231b6b84'/%3E%3Cpath d='M9 19c1-5 5-8 7-11 2 3 6 6 7 11-3 3-11 3-14 0z' fill='%2378d97c'/%3E%3Cpath d='M13 13l3-4 3 4-1.5 2h-3z' fill='%23f5e6c4'/%3E%3Ccircle cx='14.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3Ccircle cx='17.5' cy='13.5' r='1' fill='%237cf5ff'/%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=29" />
 </head>
 <body>
   <main class="game-viewport" aria-label="Đảo Thần Thoại">
@@ -71,8 +71,8 @@
 
         <!-- Chuỗi 4 bước hướng dẫn tương tác tân thủ -->
         <div id="guideBanner" class="guide-banner hidden" role="status" aria-live="polite">
-          <span id="guideStepBadge" class="guide-badge">BƯỚC 1/4</span>
-          <span id="guideStepText" class="guide-text">✋ Bước 1/4: Nhấc 1 người dân thả vào Rừng hoặc Mỏ Đá để đổi nghề nhanh</span>
+          <span id="guideStepBadge" class="guide-badge">Bước 1/4</span>
+          <span id="guideStepText" class="guide-text">✋ Nhấc 1 người dân thả vào Rừng hoặc Mỏ Đá để đổi nghề nhanh</span>
           <button id="btnDismissGuide" class="icon-close-btn" type="button" title="Ẩn chỉ dẫn" aria-label="Ẩn chỉ dẫn">×</button>
         </div>
 
@@ -396,7 +396,7 @@
           <strong id="statStone" class="res-val">30</strong>
         </div>
         <div id="chipGrain" class="res-metric" title="Lương thực (Nông dân & Ngư dân đánh cá · dùng nuôi dân, sinh con & cho Sói ăn)">
-          <span class="res-glyph res-grain" aria-hidden="true">◆</span>
+          <span class="res-glyph res-grain" aria-hidden="true">🌾</span>
           <span class="res-label">Lúa</span>
           <strong id="statGrain" class="res-val">55</strong>
         </div>
@@ -1100,7 +1100,7 @@
   <script src="libs/pathfinding-browser.min.js"></script>
   <script src="js/proton_lightning.js?v=20261217c"></script>
   <script src="js/orientation_lock.js?v=20261210d"></script>
-  <script src="js/blessings.js?v=20261220a"></script>
+  <script src="js/blessings.js?v=20261220b"></script>
   <script type="module">
     import { zzfx, ZZFX } from "./libs/ZzFX.js";
     ZZFX.volume = 0.28;
@@ -1108,18 +1108,18 @@
     window.ZZFX = ZZFX;
   </script>
   <script src="js/assets.js?v=13"></script>
-  <script src="js/soul_system.js?v=9"></script>
-  <script src="js/village.js?v=30"></script>
+  <script src="js/soul_system.js?v=10"></script>
+  <script src="js/village.js?v=31"></script>
   <script src="js/tools.js?v=20261210d"></script>
   <script src="js/entities.js?v=25"></script>
   <script src="js/equipment.js?v=20261216d"></script>
-  <script src="js/combat.js?v=37"></script>
+  <script src="js/combat.js?v=38"></script>
   <script src="js/snow_wolf_animator.js?v=6"></script>
-  <script src="js/creature.js?v=46"></script>
-  <script src="js/save_system.js?v=19"></script>
-  <script src="js/ui_hud.js?v=24"></script>
+  <script src="js/creature.js?v=47"></script>
+  <script src="js/save_system.js?v=20"></script>
+  <script src="js/ui_hud.js?v=25"></script>
   <script src="js/tutorial.js?v=2"></script>
-  <script src="js/main.js?v=71"></script>
+  <script src="js/main.js?v=72"></script>
   <script>
     if (
       "serviceWorker" in navigator &&

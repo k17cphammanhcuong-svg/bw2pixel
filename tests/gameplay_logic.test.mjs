@@ -8276,6 +8276,69 @@ test("87) Commit 1 Cleanup: 1-way legacy save migration, dead RPG/Wave DOM remov
   assert.equal(uiSrc.includes("Đợt ${m.wave}") || uiSrc.includes("Đợt ${ch.wave}"), false, "ui_hud.js no longer renders Đợt X in Wolf memories or Chronicle");
 });
 
+test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, single Bước 1/4, Khen/Phạt & Oracle overlap guards, v72 cache", () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+  const css = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  // 1. Canvas HUD 1:1 CSS pixel scaling & hide wave countdown when peacePause is active
+  const hudStart = mainSrc.indexOf("    renderCanvasHUD(ctx) {");
+  const hudEnd = mainSrc.indexOf("    render(", hudStart);
+  const hudFn = mainSrc.slice(hudStart, hudEnd > hudStart ? hudEnd : hudStart + 6000);
+  assert.ok(
+    hudFn.includes("const sx = CANVAS_W / cssW;") && hudFn.includes("ctx.scale(sx, sy);"),
+    "renderCanvasHUD normalizes Canvas HUD to 1:1 CSS pixels"
+  );
+  assert.ok(
+    hudFn.includes("else if (!this.peacePause)"),
+    "renderCanvasHUD hides top-right wave countdown when peacePause is enabled"
+  );
+
+  // 2. Single Bước 1/4 in static HTML & dynamic syncGuideUI + hide guideBanner when Khen/Phạt pill is open
+  assert.ok(html.includes('<span id="guideStepBadge" class="guide-badge">Bước 1/4</span>'));
+  assert.equal(html.includes("Bước 1/4: Nhấc 1 người dân"), false, "index.html #guideStepText does not repeat Bước 1/4");
+  assert.equal(uiSrc.includes('1: "Bước 1/4:'), false, "ui_hud.js STEP_TEXTS[1] does not repeat Bước 1/4");
+  assert.ok(
+    uiSrc.includes('const feedbackOpen = Boolean(this.wolfFeedbackPill && !this.wolfFeedbackPill.classList.contains("hidden"));') &&
+      uiSrc.includes("oracleOpen || feedbackOpen || tutActive"),
+    "syncGuideUI hides #guideBanner while #wolfFeedbackPill is visible"
+  );
+
+  // 3. Grain icon on top HUD uses 🌾 instead of diamond ◆
+  const grainChipIdx = html.indexOf('id="chipGrain"');
+  const grainChipSnippet = html.slice(grainChipIdx, grainChipIdx + 220);
+  assert.ok(grainChipSnippet.includes("🌾"), "#chipGrain uses 🌾 grain icon");
+  assert.equal(grainChipSnippet.includes("◆"), false, "#chipGrain no longer uses diamond ◆ icon");
+
+  // 4. Terminology sync: zero user-facing "Niềm Tin" / "niềm tin" in HTML & user-facing JS strings
+  for (const rel of ["index.html", "js/main.js", "js/ui_hud.js", "js/creature.js", "js/blessings.js", "js/soul_system.js", "js/combat.js"]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    assert.equal(/niềm tin/i.test(src), false, `${rel} uses Đức Tin consistently with zero Niềm Tin remnants`);
+  }
+
+  // 5. Overlap guards in CSS & JS (top HUD overflow, #oracleModal vs #altarEconomyPopover, 44x44 touch targets)
+  assert.ok(css.includes(".hud-top-bar .empire-strip") && css.includes("overflow-x: auto;"), "Top HUD empire-strip guards against colliding with #wolfTagGroup");
+  assert.ok(
+    css.includes(".game-viewport.altar-popover-open .oracle-modal") &&
+      css.includes("#commandDock.command-dock.has-altar-popover-open"),
+    "CSS lifts #oracleModal & raises #commandDock z-index when Altar Economy popover is open"
+  );
+  assert.ok(
+    mainSrc.includes('vp.classList.add("altar-popover-open")') && mainSrc.includes('vp.classList.remove("altar-popover-open")'),
+    "main.js toggles altar-popover-open fallback class on .game-viewport"
+  );
+  assert.ok(
+    css.includes("@media (pointer: coarse)") && css.includes("min-width: 44px;") && css.includes("min-height: 44px;"),
+    "Coarse-pointer touch targets enforce >= 44x44px"
+  );
+
+  // 6. Cache busting bumped to v72 / style v29
+  assert.ok(html.includes("style.css?v=29") && html.includes("js/main.js?v=72"), "index.html bumped style.css?v=29 and main.js?v=72");
+  assert.match(sw, /bw2pixel-cache-v72/, "sw.js bumped to bw2pixel-cache-v72");
+});
+
 
 
 

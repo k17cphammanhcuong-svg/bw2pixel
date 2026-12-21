@@ -747,7 +747,7 @@
 
   /**
    * Tính Cộng Hưởng Quy Hoạch Làng (Building Adjacency Synergies):
-   * - Chợ gần Nhà Dân (<= 230px): +4 Niềm Tin & +4 Uy Danh ★/nhà (tối đa 4 nhà) — Phố Thương Mại
+   * - Chợ gần Nhà Dân (<= 230px): +4 Đức Tin & +4 Uy Danh ★/nhà (tối đa 4 nhà) — Phố Thương Mại
    * - Tháp Canh gần Đài Chiến Thần (<= 260px): Bắn tia sét lan thêm 1 quái & +20% tốc bắn — Pháo Đài Thần Lực
    * - Tháp Canh gần Nhà Dân / Đền Thờ (<= 250px): +15% tầm & sát thương Tháp, tăng Uy Nghi — Đồn Trú Thiết Giáp
    * - Bến Thuyền gần Kho Lương Thực (<= 280px): +25% sản lượng cá & lúa — Cảng Trù Phú
@@ -795,7 +795,7 @@
                 fromId: b.id,
                 toId: h.id,
                 kind: "trade_district",
-                label: "Phố Thương Mại (+Niềm Tin & Uy Danh)",
+                label: "Phố Thương Mại (+Đức Tin & Uy Danh)",
                 x1: b.x,
                 y1: b.y,
                 x2: h.x,
@@ -809,7 +809,7 @@
           const bonus = Math.min(8, nearHouses * 2);
           const rec = ensure(b.id);
           rec.marketHouseBonus = bonus;
-          rec.labels.push(`✨ Phố Thương Mại: +${bonus * 2} Niềm Tin & +${bonus * 2}★ (${Math.min(4, nearHouses)} Nhà gần)`);
+          rec.labels.push(`✨ Phố Thương Mại: +${bonus * 2} Đức Tin & +${bonus * 2}★ (${Math.min(4, nearHouses)} Nhà gần)`);
         }
       } else if (b.type === "tower") {
         let linkedShrine = null;
@@ -897,7 +897,7 @@
         if (Math.hypot(altar.x - b.x, altar.y - b.y) <= 260) {
           const rec = ensure(b.id);
           rec.sacredAcademy = true;
-          rec.labels.push("📚 Học Viện Thánh Điện: +1.2 Niềm Tin/s & +15% tốc học phép");
+          rec.labels.push("📚 Học Viện Thánh Điện: +1.2 Đức Tin/s & +15% tốc học phép");
           academyManaRegen += 1.2;
           academyLearnBonus += 0.15;
           links.push({
@@ -927,7 +927,7 @@
 
   /**
    * Bước 3: Tính Hào Quang Quy Hoạch Làng (Planning Alignment):
-   * - Nhiều công trình dân sinh & tâm linh (Nhà, Kho, Chợ, Trường, Đài, Tượng) -> Quy Hoạch Nhân Hòa (+Uy Danh ★, +Niềm Tin, thiên Thiện)
+   * - Nhiều công trình dân sinh & tâm linh (Nhà, Kho, Chợ, Trường, Đài, Tượng) -> Quy Hoạch Nhân Hòa (+Uy Danh ★, +Đức Tin, thiên Thiện)
    * - Dày đặc Tháp Canh & Đồn Trú Thiết Giáp -> Quy Hoạch Thiết Giáp (+ST Tháp, tăng Uy Nghi, thiên Ác)
    */
   function computePlanningAura(buildings = [], altar = null) {
@@ -1009,7 +1009,7 @@
     for (const b of built) {
       const d = Math.hypot(b.x - x, b.y - y);
       if ((type === "market" && b.type === "house" && d <= 230) || (type === "house" && b.type === "market" && d <= 230)) {
-        previews.push({ x: b.x, y: b.y, color: "#ffe27a", label: "Phố Thương Mại (+Niềm Tin & Uy Danh)" });
+        previews.push({ x: b.x, y: b.y, color: "#ffe27a", label: "Phố Thương Mại (+Đức Tin & Uy Danh)" });
       } else if ((type === "tower" && b.type === "shrine" && d <= 260) || (type === "shrine" && b.type === "tower" && d <= 260)) {
         previews.push({ x: b.x, y: b.y, color: "#7cf5ff", label: "Pháo Đài Thần Lực (+20% bắn · Sét lan)" });
       } else if ((type === "tower" && b.type === "house" && d <= 250) || (type === "house" && b.type === "tower" && d <= 250)) {

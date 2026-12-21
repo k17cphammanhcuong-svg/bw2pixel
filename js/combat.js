@@ -1903,7 +1903,7 @@
               particles.spawnText(
                 this.x,
                 this.y - this.drawHeight - 20,
-                `🩸 HẢI QUÁI ĂN THỊT ${victim.name || "DÂN LÀNG"}! (-12 Niềm Tin)`,
+                `🩸 HẢI QUÁI ĂN THỊT ${victim.name || "DÂN LÀNG"}! (-12 Đức Tin)`,
                 "#ff5c6c",
                 22
               );

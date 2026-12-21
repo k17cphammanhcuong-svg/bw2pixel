@@ -163,7 +163,8 @@
       const sIdx = Number.isFinite(Number(data.seasonIndex))
         ? ((Math.floor(Number(data.seasonIndex)) % sList.length) + sList.length) % sList.length
         : seasonCount % sList.length;
-      const seasonName = (sList[sIdx] && sList[sIdx].name) || "Xuân";
+      const rawSeasonName = (sList[sIdx] && sList[sIdx].name) || "Xuân";
+      const seasonLabel = /^Mùa\s+/i.test(rawSeasonName) ? rawSeasonName : `Mùa ${rawSeasonName}`;
       let estImp = Number.isFinite(Number(data.village && data.village.savedImpressiveness))
         ? Math.max(0, Math.round(Number(data.village.savedImpressiveness)))
         : 0;
@@ -181,7 +182,7 @@
       if (this.scWolfMeta) this.scWolfMeta.textContent = `${stageNames[stageIdx]} · ${growth}%`;
       if (this.scVillageMeta) this.scVillageMeta.textContent = `${vCount} dân · ${bCount} công trình`;
       const civTarget = this.scCivMeta || this.scWaveMeta;
-      if (civTarget) civTarget.textContent = `Năm ${yearNum} · Mùa ${seasonName} · Uy Danh ${estImp}★`;
+      if (civTarget) civTarget.textContent = `Năm ${yearNum} · ${seasonLabel} · Uy Danh ${estImp}★`;
       if (this.scSavedAtMeta) this.scSavedAtMeta.textContent = this.formatSavedAt(data.savedAt);
 
       this.selectedNewDifficulty = "normal";
