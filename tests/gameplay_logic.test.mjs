@@ -8359,9 +8359,9 @@ test("89) Phương án A Pure Godgame: zero RPG Diamonds/Cổ Ngữ/TD Waves UI,
   assert.ok(html.includes("VINH DANH VĂN MINH ĐẢO THẦN THOẠI"), "#victoryModal reframed to Civilization Honor");
   assert.equal(html.includes("qua 10 đợt Hải Quái"), false, "#victoryModal removes 10-wave TD copy");
 
-  // 4. Zero 💎 / Ấn Ký in soul_system.js & sw.js bumped to v73
+  // 4. Zero 💎 / Ấn Ký in soul_system.js & sw.js bumped to v73+
   assert.equal(/💎|Kim Cương|Ấn Ký/.test(soulSrc), false, "soul_system.js has zero Diamond/Ấn Ký remnants");
-  assert.match(sw, /bw2pixel-cache-v73/, "sw.js bumped to bw2pixel-cache-v73");
+  assert.match(sw, /bw2pixel-cache-v(7[3-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v73+");
 });
 
 test("90) Fix FishSchool starvation bug: fishSchoolTimer ticks independently of Event Pacer and prioritizes Tutorial Step 4/4", () => {
@@ -8380,6 +8380,47 @@ test("90) Fix FishSchool starvation bug: fishSchoolTimer ticks independently of 
       block.includes("if (this.fishSchoolTimer <= 0 && canSpawnFish)"),
     "fishSchoolTimer ticks independently and prioritizes Tutorial Step 4/4 within 6s"
   );
+});
+
+test("91) Phase 2 Living Village: night rest cycle, Tribe Prayer Requests, cached Organic Footpaths, Alignment Architecture & v74 cache", () => {
+  const entitiesSrc = fs.readFileSync(path.resolve(process.cwd(), "js/entities.js"), "utf8");
+  const villageSrc = fs.readFileSync(path.resolve(process.cwd(), "js/village.js"), "utf8");
+  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
+  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
+
+  // 1. Night rest cycle & prayer emotes in Villager.update
+  assert.ok(
+    entitiesSrc.includes("const isNightVillager = Boolean(") &&
+      entitiesSrc.includes('this.showEmote("💤"') &&
+      entitiesSrc.includes('this.showEmote("🏠?"') &&
+      entitiesSrc.includes("if (ctxObj && ctxObj.activePrayer && !this.isChild"),
+    "Villager.update implements night house rest, homeless indicator, and active prayer emotes"
+  );
+
+  // 2. Alignment Architecture overlays in Building.render
+  assert.ok(
+    villageSrc.includes("const isGoodArch = bAlign >= 25;") &&
+      villageSrc.includes('ctx.fillStyle = "#ffe27a"') &&
+      villageSrc.includes('ctx.fillStyle = "#ff4b36"'),
+    "Building.render renders Good golden/flower and Evil obsidian/brazier architecture overlays"
+  );
+
+  // 3. Tribe Prayer Requests & Organic Footpaths in main.js
+  assert.ok(
+    mainSrc.includes("evaluateNextTribePrayer()") &&
+      mainSrc.includes("updateTribePrayer(dt)") &&
+      mainSrc.includes("fulfillTribePrayer(triggerKind)") &&
+      mainSrc.includes("renderTribePrayerBubble(ctx)") &&
+      mainSrc.includes("renderOrganicVillageTrails(ctx, evilRatio = 0)"),
+    "main.js implements Tribe Prayer Requests and cached Organic Village Footpaths"
+  );
+  assert.ok(
+    mainSrc.includes('this.fulfillTribePrayer("rain")') &&
+      mainSrc.includes('this.fulfillTribePrayer("house")') &&
+      mainSrc.includes('this.fulfillTribePrayer("blessing")'),
+    "Player God actions fulfill active Tribe Prayer Requests"
+  );
+  assert.match(sw, /bw2pixel-cache-v74/, "sw.js bumped to bw2pixel-cache-v74");
 });
 
 

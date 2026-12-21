@@ -1535,6 +1535,59 @@
           }
         }
 
+        // Giai đoạn 2: Kiến trúc biến đổi theo trục Thiện ↔ Ác (nhẹ FPS: chỉ vài fillRect)
+        const bAlign =
+          village && Number.isFinite(village._alignment)
+            ? village._alignment
+            : evilRatio > 0.35
+            ? -evilRatio * 100
+            : 0;
+        if (
+          Math.abs(bAlign) >= 25 &&
+          (this.type === "house" ||
+            this.type === "shrine" ||
+            this.type === "granary" ||
+            this.type === "market" ||
+            this.type === "school" ||
+            this.type === "tower" ||
+            this.type === "wonder")
+        ) {
+          const isGoodArch = bAlign >= 25;
+          const archAlpha = Math.min(0.92, (Math.abs(bAlign) - 20) / 55);
+          const bx = Math.round(this.x + shakeX);
+          const baseY = Math.round(this.y);
+          const halfW = Math.max(16, Math.round(this.w * 0.32));
+          ctx.save();
+          ctx.globalAlpha = archAlpha;
+          if (isGoodArch) {
+            // Thiện: viền vàng mái + cụm hoa nhỏ ven chân công trình
+            ctx.fillStyle = "#ffe27a";
+            ctx.fillRect(bx - halfW + 4, Math.round(baseY - this.h * 0.56), (halfW - 4) * 2, 2);
+            ctx.fillStyle = "#62d68a";
+            ctx.fillRect(bx - halfW - 3, baseY - 3, 7, 3);
+            ctx.fillRect(bx + halfW - 4, baseY - 3, 7, 3);
+            ctx.fillStyle = "#ffe888";
+            ctx.fillRect(bx - halfW - 1, baseY - 4, 2, 2);
+            ctx.fillStyle = "#ff9ecb";
+            ctx.fillRect(bx + halfW - 1, baseY - 4, 2, 2);
+          } else {
+            // Ác: viền đá hắc diện + 2 chậu lửa đỏ thẫm 2 bên cửa
+            ctx.fillStyle = "#261922";
+            ctx.fillRect(bx - halfW + 4, Math.round(baseY - this.h * 0.56), (halfW - 4) * 2, 2);
+            const fl = Math.sin((time || 0) * 10 + this.x) > 0 ? 1 : 0;
+            ctx.fillStyle = "#3a232b";
+            ctx.fillRect(bx - halfW - 3, baseY - 5, 5, 5);
+            ctx.fillRect(bx + halfW - 2, baseY - 5, 5, 5);
+            ctx.fillStyle = "#ff4b36";
+            ctx.fillRect(bx - halfW - 2, baseY - 8 - fl, 3, 3 + fl);
+            ctx.fillRect(bx + halfW - 1, baseY - 8 - fl, 3, 3 + fl);
+            ctx.fillStyle = "#ffb85c";
+            ctx.fillRect(bx - halfW - 1, baseY - 7, 1, 2);
+            ctx.fillRect(bx + halfW, baseY - 7, 1, 2);
+          }
+          ctx.restore();
+        }
+
         // Huy hiệu sao vàng cho công trình đã nâng cấp (Cấp 2 -> ★★, Cấp 3 -> ★★★)
         if (this.level > 1) {
           ctx.save();

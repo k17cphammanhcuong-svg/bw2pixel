@@ -1142,6 +1142,59 @@
         return;
       }
 
+      // Giai đoạn 2 (Living Village): Chu kỳ nghỉ đêm trong nhà & biểu lộ Lời Khẩn Cầu Bộ Tộc
+      const isNightVillager = Boolean(ctxObj && ctxObj.sunState && (ctxObj.sunState.nightFactor > 0.52 || ctxObj.sunState.nightRatio > 0.42));
+      if (
+        isNightVillager &&
+        !this.isChild &&
+        !this.carrying &&
+        (!this.lockedJobTimer || this.lockedJobTimer <= 0) &&
+        (!this.profession || this.profession === "farmer" || this.profession === "lumberjack" || this.profession === "miner")
+      ) {
+        let restHouse = null;
+        let bestDist = Infinity;
+        if (village && Array.isArray(village.buildings)) {
+          for (const b of village.buildings) {
+            if (b && b.alive && b.built && b.type === "house") {
+              const d = Math.hypot(b.x - this.x, b.y + 14 - this.y);
+              if (d < bestDist) {
+                bestDist = d;
+                restHouse = b;
+              }
+            }
+          }
+        }
+        if (restHouse) {
+          const doorX = restHouse.x + ((this.id.charCodeAt(this.id.length - 1) || 3) % 2 === 0 ? -10 : 10);
+          const doorY = restHouse.y + 14;
+          if (Math.hypot(doorX - this.x, doorY - this.y) > 26) {
+            this.moveStep(doorX, doorY, this.speed * 0.85, dt, island);
+          } else {
+            this.isMoving = false;
+            this.hp = Math.min(this.maxHp, this.hp + dt * 2.5);
+            this._nightRestEmoteCd = Math.max(0, (this._nightRestEmoteCd || 0) - dt);
+            if (this._nightRestEmoteCd <= 0 && !this.emote) {
+              this._nightRestEmoteCd = 7 + Math.random() * 5;
+              this.showEmote("💤", "#b8dcff", 1.8);
+            }
+          }
+          return;
+        }
+        this._nightRestEmoteCd = Math.max(0, (this._nightRestEmoteCd || 0) - dt);
+        if (this._nightRestEmoteCd <= 0 && !this.emote) {
+          this._nightRestEmoteCd = 8 + Math.random() * 4;
+          this.showEmote("🏠?", "#ffb885", 2.0);
+        }
+      }
+
+      if (ctxObj && ctxObj.activePrayer && !this.isChild && (this.profession === "worshipper" || !this.profession)) {
+        this._prayerEmoteCd = Math.max(0, (this._prayerEmoteCd || 0) - dt);
+        if (this._prayerEmoteCd <= 0 && !this.emote) {
+          this._prayerEmoteCd = 9 + Math.random() * 6;
+          this.showEmote(`${ctxObj.activePrayer.icon || "✦"}?`, "#ffe888", 2.0);
+        }
+      }
+
       // Tương tác 2 chiều chuẩn hóa Dân làng ↔ Thần Thú (có cooldown chống spam)
       if (creature) {
         const distToCreature = Math.hypot(creature.x - this.x, creature.y - this.y);

@@ -4584,6 +4584,10 @@
       this.krakenStalkWaitTimer = 0;
       this.eventPacerCooldown = 22;
       this.weatherEventBufferTimer = 0;
+      this.activeTribePrayer = null;
+      this.tribePrayerCooldown = 26;
+      this._villageTrailCache = null;
+      this._villageTrailSig = "";
       this._visualAlignment = this.creature ? this.creature.alignment : 0;
       // Sự kiện Đấu Tay Đôi Thần Thú 1v1 (Rival Beast Duel — 6 Thần Thú Huyền Thoại)
       this.rivalDuel = null;
@@ -8465,6 +8469,168 @@
       return this.eventPacerCooldown;
     }
 
+    /** Giai đoạn 2: Đánh giá nhu cầu thật của Bộ Tộc để tạo Lời Khẩn Cầu (Tribe Prayer Request) */
+    evaluateNextTribePrayer() {
+      if (!this.village || !this.altar) return null;
+      const v = this.village;
+      const pop = typeof this.getTotalPop === "function" ? this.getTotalPop() : (this.villagers || []).filter((u) => u && u.alive).length;
+      const maxPop = typeof v.getMaxPop === "function" ? v.getMaxPop() : 10;
+      const isDrought = Boolean(this.weather && this.weather.kind === "drought");
+      const curSeason = typeof this.getCurrentSeason === "function" ? this.getCurrentSeason() : null;
+      const pulse = typeof v.getPulseState === "function" ? v.getPulseState() : { devotion: 55 };
+      const hasDamaged = (v.buildings || []).some((b) => b && b.alive && b.built && b.hp < b.maxHp * 0.82);
+
+      if (isDrought) {
+        return { id: "need_rain", icon: "🌧", text: "Xin ☁ Mưa Phép giải hạn cho ruộng!", triggers: ["rain"], ttl: 95 };
+      }
+      if (pop >= maxPop - 1 && maxPop < 48) {
+        return { id: "need_housing", icon: "🏠", text: "Dân đông rồi, xin dựng thêm 🏠 Nhà Dân!", triggers: ["house"], ttl: 110 };
+      }
+      if ((v.grain || 0) < 42) {
+        return { id: "need_food", icon: "🌾", text: "Kho cạn rồi, xin ☁ Mưa / 🌾 Lúa cho làng!", triggers: ["rain", "food", "festival"], ttl: 95 };
+      }
+      if ((v.wood || 0) < 45) {
+        return { id: "need_wood", icon: "🪵", text: "Thợ mộc thiếu 🪵 Gỗ (tưới rừng hoặc gom gỗ)!", triggers: ["rain", "wood"], ttl: 95 };
+      }
+      if (hasDamaged || (pulse.devotion || 55) < 52 || (curSeason && curSeason.id === "winter")) {
+        return { id: "need_blessing", icon: "✦", text: "Bộ tộc cầu xin 🛡 Khiên / 🌿 Sinh Sôi che chở!", triggers: ["blessing", "festival"], ttl: 95 };
+      }
+      return { id: "need_rain", icon: "🌧", text: "Dân làng cầu ☁ Mưa lành cho mùa màng xanh tốt!", triggers: ["rain", "blessing", "festival"], ttl: 90 };
+    }
+
+    updateTribePrayer(dt) {
+      if (this.activeTribePrayer) {
+        this.activeTribePrayer.ttl = Math.max(0, (this.activeTribePrayer.ttl || 0) - dt);
+        if (this.activeTribePrayer.ttl <= 0) {
+          this.activeTribePrayer = null;
+          this.tribePrayerCooldown = 36 + Math.random() * 14;
+        }
+        return;
+      }
+      if (this.isAnyBlockingModalOpen() || this.hasActiveUrgentEvent()) return;
+      this.tribePrayerCooldown = Math.max(0, (Number.isFinite(this.tribePrayerCooldown) ? this.tribePrayerCooldown : 30) - dt);
+      if (this.tribePrayerCooldown <= 0) {
+        this.activeTribePrayer = this.evaluateNextTribePrayer();
+      }
+    }
+
+    fulfillTribePrayer(triggerKind) {
+      const p = this.activeTribePrayer;
+      if (!p || !Array.isArray(p.triggers) || !p.triggers.includes(triggerKind)) return false;
+      this.activeTribePrayer = null;
+      this.tribePrayerCooldown = 40 + Math.random() * 16;
+
+      if (this.village) {
+        this.village.addMana(35);
+        this.village.petitionImpressivenessBonus = (this.village.petitionImpressivenessBonus || 0) + 18;
+        if (typeof this.village.shiftPulse === "function") {
+          this.village.shiftPulse(+6, -2, this.creature && typeof this.creature.getAlignmentDoctrine === "function" ? this.creature.getAlignmentDoctrine() : null);
+        }
+      }
+      if (this.creature) {
+        this.creature.shiftAlignment(+2, null, null);
+        this.creature.pushLog(`🙏 Đáp ứng lời khẩn cầu "${p.text}" (+35✦ Đức Tin · +18★ Uy Danh · +6 Kính Yêu).`);
+      }
+      for (const v of this.villagers || []) {
+        if (v && v.alive && Math.random() < 0.55) {
+          v.showEmote("♥", "#ffe27a", 2.0);
+        }
+      }
+      if (this.particles && this.altar) {
+        this.particles.spawnRing(this.altar.x, this.altar.y - 18, 130, "#ffe27a");
+        this.particles.spawnText(
+          this.altar.x,
+          this.altar.y - 102,
+          "🙏 ĐÁP ỨNG LỜI CẦU NGUYỆN! +35✦ · +18★ · +Lòng Dân",
+          "#ffe888",
+          22
+        );
+      }
+      if (this.sfx && typeof this.sfx.creatureBless === "function") this.sfx.creatureBless();
+      if (typeof this.syncGodgameRecords === "function") this.syncGodgameRecords();
+      this.syncHUD();
+      return true;
+    }
+
+    /** Giai đoạn 2: Đường mòn đất hữu cơ nối Đền Thờ tới các công trình (cache theo chữ ký công trình — 0 allocation mỗi frame) */
+    renderOrganicVillageTrails(ctx, evilRatio = 0) {
+      if (!this.altar || !this.village || !Array.isArray(this.village.buildings)) return;
+      const built = this.village.buildings.filter((b) => b && b.alive && b.built);
+      if (built.length === 0) return;
+
+      let sig = `${Math.round(this.altar.x)},${Math.round(this.altar.y)}|`;
+      for (let i = 0; i < built.length; i++) {
+        sig += `${built[i].id}:${Math.round(built[i].x)},${Math.round(built[i].y)};`;
+      }
+      if (sig !== this._villageTrailSig || !Array.isArray(this._villageTrailCache)) {
+        this._villageTrailSig = sig;
+        const ax = this.altar.x;
+        const ay = this.altar.y + 18;
+        this._villageTrailCache = built.map((b, idx) => {
+          const bx = b.x;
+          const by = b.y + 10;
+          const mx = (ax + bx) * 0.5 + ((idx % 2 === 0 ? 1 : -1) * Math.min(28, Math.hypot(bx - ax, by - ay) * 0.12));
+          const my = (ay + by) * 0.5 + ((idx % 3 === 0 ? -1 : 1) * 14);
+          return { ax, ay, mx, my, bx, by };
+        });
+      }
+
+      const trails = this._villageTrailCache;
+      if (!trails || trails.length === 0) return;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = evilRatio > 0.35 ? "rgba(72, 56, 54, 0.36)" : "rgba(164, 126, 82, 0.34)";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      for (let i = 0; i < trails.length; i++) {
+        const t = trails[i];
+        ctx.moveTo(t.ax, t.ay);
+        ctx.quadraticCurveTo(t.mx, t.my, t.bx, t.by);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = evilRatio > 0.35 ? "rgba(104, 82, 78, 0.2)" : "rgba(218, 184, 134, 0.24)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < trails.length; i++) {
+        const t = trails[i];
+        ctx.moveTo(t.ax, t.ay);
+        ctx.quadraticCurveTo(t.mx, t.my, t.bx, t.by);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** Vẽ bong bóng Lời Khẩn Cầu Bộ Tộc nổi nhẹ trên Đền Thờ (không làm chật HUD) */
+    renderTribePrayerBubble(ctx) {
+      const p = this.activeTribePrayer;
+      if (!p || !this.altar || this.hudHidden) return;
+      const bob = Math.sin((this.elapsed || 0) * 3.2) * 3;
+      const cx = Math.round(this.altar.x);
+      const cy = Math.round(this.altar.y - 126 + bob);
+      const label = `🙏 ${p.text}`;
+      ctx.save();
+      ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
+      const tw = Math.ceil(ctx.measureText(label).width);
+      const bw = tw + 18;
+      const bh = 24;
+      const bx = Math.round(cx - bw / 2);
+      const by = Math.round(cy - bh / 2);
+      ctx.fillStyle = "rgba(18, 22, 30, 0.88)";
+      ctx.strokeStyle = "rgba(246, 209, 118, 0.85)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fff1c2";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, cx, cy + 0.5);
+      ctx.restore();
+    }
+
     /** Áp bản sắc khởi nguyên ngẫu nhiên cho đảo mới (5 Bộ Tộc × 4 Thiên Tính Sói Mới Sinh) */
     applyNewIslandIdentity(rng = Math.random) {
       const ss = global.BW2 && global.BW2.SoulSystem;
@@ -8825,6 +8991,7 @@
     onBuildingCompleted(bld) {
       if (bld.type === "house") {
         this.spawnVillagerNear(bld.x, bld.y + 18);
+        if (typeof this.fulfillTribePrayer === "function") this.fulfillTribePrayer("house");
       } else if (bld.type === "granary") {
         // Gieo lúa mới ở vùng Ruộng phía Nam (cách Kho Lúa & Đền Thờ >= 115px) để dân không đứng 1 chỗ gặt vô hạn
         this.plantGrainSafely(null, null);
@@ -8872,6 +9039,7 @@
     castRain(x, y) {
       if (!this.checkSpellCooldown("rain", x, y)) return false;
       if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return false;
+      if (typeof this.fulfillTribePrayer === "function") this.fulfillTribePrayer("rain");
       const rainCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const rainEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
       const rainEndCdMult = rainEndBuff && Number.isFinite(rainEndBuff.spellCdMult) ? rainEndBuff.spellCdMult : 1.0;
@@ -9606,6 +9774,7 @@
       if (!this.village.spendManaForSpell("shield", x, y, this.particles, this.sfx)) {
         return false;
       }
+      if (typeof this.fulfillTribePrayer === "function") this.fulfillTribePrayer("blessing");
       const shieldCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const shieldEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
       const shieldEndCdMult = shieldEndBuff && Number.isFinite(shieldEndBuff.spellCdMult) ? shieldEndBuff.spellCdMult : 1.0;
@@ -15813,9 +15982,11 @@
           onPlantGrain: (gx, gy) => this.plantGrainSafely(gx, gy),
           onBuildingComplete: (bld) => this.onBuildingCompleted(bld),
           sunState,
+          activePrayer: this.activeTribePrayer,
           bloomBoostMult: ((this.altarBloomBoostTimer || 0) > 0 ? 2.0 : 1.0) * (this.getCurrentSeason().breedMult || 1.0),
         };
 
+        this.updateTribePrayer(dt);
         for (const v of this.villagers) {
           if (v.alive) v.update(dt, vCtx);
         }
@@ -16564,6 +16735,7 @@
       const readyAssets = this.ready ? this.assets : null;
       this.island.renderOcean(ctx, this.elapsed, evilRatio, sunState, readyAssets);
       this.island.renderIslandGround(ctx, this.elapsed, evilRatio, readyAssets, sunState, curSeasonId);
+      this.renderOrganicVillageTrails(ctx, evilRatio);
       this.renderInfluenceRingWorld(ctx, this.elapsed, evilRatio);
       this.island.renderGroundCloudShadows(ctx, sunState, viewBounds);
       if (this.fishSchool && this.fishSchool.alive) this.fishSchool.render(ctx);
@@ -16581,7 +16753,10 @@
 
       drawList.push({
         y: this.altar.getSortY(),
-        draw: () => this.altar.render(ctx, this.elapsed, this.creature.isEvil(), this.ready ? this.assets : null, sunState, evilRatio),
+        draw: () => {
+          this.altar.render(ctx, this.elapsed, this.creature.isEvil(), this.ready ? this.assets : null, sunState, evilRatio);
+          this.renderTribePrayerBubble(ctx);
+        },
       });
 
       // Lửa trại ấm áp rìa quảng trường Đền Thờ vào ban đêm khi đảo yên bình (60 FPS lightweight)
