@@ -8423,6 +8423,49 @@ test("91) Phase 2 Living Village: night rest cycle, Tribe Prayer Requests, cache
   assert.match(sw, /bw2pixel-cache-v74/, "sw.js bumped to bw2pixel-cache-v74");
 });
 
+test("92) Phase 3 Emergent Creature AI: observeGodHabit, drought Rain auto-cast, child play, auto-fish, Altar showcase & Good/Evil aura visuals", () => {
+  const sb = loadBrowserScripts(["js/blessings.js", "js/entities.js", "js/village.js", "js/equipment.js", "js/combat.js", "js/creature.js"]);
+  const { Creature, TownAltar, VillageManager } = sb.BW2;
+  const altar = new TownAltar(1000, 700, {});
+  const village = new VillageManager(altar, {});
+  const wolf = new Creature(1040, 720);
+
+  // 1. Habit memory increments cleanly
+  wolf.observeGodHabit("buildHelp");
+  wolf.observeGodHabit("rainNurture");
+  wolf.observeGodHabit("fireWrath");
+  assert.equal(wolf.godHabits.buildHelp, 1);
+  assert.equal(wolf.godHabits.rainNurture, 1);
+  assert.equal(wolf.godHabits.fireWrath, 1);
+
+  // 2. Emergent drought Rain auto-cast when spellKnowledge.rain >= 50
+  wolf.spellKnowledge.rain = 60;
+  let rainCalled = false;
+  const didRain = wolf.tryEmergentCreatureBehavior({
+    village,
+    villagers: [],
+    weatherKind: "drought",
+    onWolfCastRain: () => {
+      rainCalled = true;
+    },
+  });
+  assert.equal(didRain, true);
+  assert.equal(rainCalled, true, "Wolf autonomously casts learned Rain during drought");
+
+  // 3. Emergent child play accelerates child growth & shifts village devotion
+  const child = { alive: true, isChild: true, name: "Bé An", x: 1060, y: 720, childAgeTimer: 18, showEmote() {} };
+  const didPlay = wolf.tryEmergentCreatureBehavior({ village, villagers: [child], weatherKind: "sunny" });
+  assert.equal(didPlay, true);
+  assert.ok(child.childAgeTimer < 18, "Playing with child accelerates child growth");
+
+  // 4. Alignment Evolution Visuals in Creature.render
+  const creatureSrc = fs.readFileSync(path.resolve(process.cwd(), "js/creature.js"), "utf8");
+  assert.ok(
+    creatureSrc.includes("if (alignVal >= 30)") && creatureSrc.includes("else if (alignVal <= -30)"),
+    "Creature.render draws Good divine halo & Evil crimson ember visuals"
+  );
+});
+
 
 
 

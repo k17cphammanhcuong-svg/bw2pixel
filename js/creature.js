@@ -546,6 +546,8 @@
       };
       this.wolfMemories = [];
       this.observedActs = { nurture: 0, wrath: 0, pet: 0, slap: 0 };
+      this.godHabits = { buildHelp: 0, rainNurture: 0, fireWrath: 0 };
+      this._emergentBehaviorCd = 14;
       this.birthTemperamentId = null;
       this.wildSparkCount = 0; // Số lần chọn "Tùy Thần Thú" -> mỗi 3 lần tự thức tỉnh 1 Biến Dị Thiên Ý ngẫu nhiên
       this.wildMutations = []; // Tối đa 3 Biến Dị Thiên Ý độc bản/ván (tide_scent / pack_sentinel / storm_born / night_prowler)
@@ -7055,6 +7057,101 @@
       this.openLearningWindow(action);
     }
 
+    /** Giai đoạn 3: Sói ghi nhớ thói quen hành động của Thần (xây dựng / tưới mưa / thị uy) */
+    observeGodHabit(kind) {
+      if (!this.godHabits) this.godHabits = { buildHelp: 0, rainNurture: 0, fireWrath: 0 };
+      if (kind === "buildHelp") this.godHabits.buildHelp = Math.min(20, (this.godHabits.buildHelp || 0) + 1);
+      else if (kind === "rainNurture") this.godHabits.rainNurture = Math.min(20, (this.godHabits.rainNurture || 0) + 1);
+      else if (kind === "fireWrath") this.godHabits.fireWrath = Math.min(20, (this.godHabits.fireWrath || 0) + 1);
+    }
+
+    /** Giai đoạn 3: Hành vi tự chủ có chiều sâu (dập hạn bằng Mưa đã học, chơi cùng trẻ, tự săn Cá Thần, biểu diễn quanh Đền) */
+    tryEmergentCreatureBehavior(ctxObj = {}) {
+      const { village, villagers = [], particles, sfx, fishSchool = null, weatherKind = "sunny", onWolfCastRain = null } = ctxObj;
+      this._emergentBehaviorCd = 15 + Math.random() * 10;
+      const habits = this.godHabits || { buildHelp: 0, rainNurture: 0, fireWrath: 0 };
+
+      // 1. Tự gọi Mưa đã học khi đảo hạn hán (được thúc đẩy nếu Thần hay niệm Mưa)
+      const rainPct = (this.spellKnowledge && this.spellKnowledge.rain) || 0;
+      if (weatherKind === "drought" && rainPct >= 50 && typeof onWolfCastRain === "function" && village && village.altar) {
+        onWolfCastRain(village.altar.x + (Math.random() - 0.5) * 140, village.altar.y + 80);
+        this.currentThought = "☁ Học từ Thần: tự gọi Mưa Phép giải hạn cứu mùa màng!";
+        this.pushLog("☁ Sói Thần tự chủ gọi Mưa Phép giải hạn cho dân làng!");
+        if (typeof this.openLearningWindow === "function") this.openLearningWindow("HELP_VILLAGE", "gọi Mưa giải hạn");
+        this._emergentBehaviorCd = 28;
+        return true;
+      }
+
+      // 2. Tự phụ xây / sửa công trình nếu Thần hay giúp dân xây dựng
+      if (habits.buildHelp >= 2 && village && Array.isArray(village.buildings)) {
+        const unfinished = village.buildings.find((b) => b && b.alive && (!b.built || b.hp < b.maxHp * 0.85));
+        if (unfinished && Math.hypot(unfinished.x - this.x, unfinished.y - this.y) <= 340) {
+          unfinished.hp = Math.min(unfinished.maxHp, (unfinished.hp || unfinished.maxHp) + 35);
+          this.playActionAnim("wolf_happy_pet", 0.9);
+          this.currentThought = `🔨 Bắt chước Thần: phụ dân tu sửa ${unfinished.name}!`;
+          if (particles) {
+            particles.spawnRing(unfinished.x, unfinished.y - 10, 56, "#8ef7c8");
+            particles.spawnText(this.x, this.y - this.drawHeight - 16, "🐺 Phụ làng tu sửa!", "#8ef7c8", 18);
+          }
+          if (typeof this.openLearningWindow === "function") this.openLearningWindow("HELP_VILLAGE", "phụ dân dựng làng");
+          return true;
+        }
+      }
+
+      // 3. Chơi đùa với trẻ nhỏ (tăng Sùng Kính & giúp trẻ mau lớn)
+      if ((this.alignment || 0) >= -15 && Array.isArray(villagers)) {
+        const child = villagers.find((v) => v && v.alive && v.isChild && Math.hypot(v.x - this.x, v.y - this.y) <= 260);
+        if (child) {
+          child.childAgeTimer = Math.max(1, (child.childAgeTimer || 20) - 3.5);
+          child.showEmote("♥", "#ff9ecb", 2.2);
+          this.playActionAnim("wolf_happy_pet", 0.95);
+          this.mood = Math.min(100, (this.mood || 70) + 6);
+          if (village && typeof village.shiftPulse === "function") {
+            village.shiftPulse(+2, -1, this.getAlignmentDoctrine());
+          }
+          this.currentThought = `🐾 Vui đùa cùng bé ${child.name || "làng"} — cả xóm rộn rã tiếng cười!`;
+          if (particles) {
+            particles.spawnText(this.x, this.y - this.drawHeight - 16, "🐾 Chơi đùa cùng trẻ nhỏ (+Lòng Dân)", "#ffe27a", 18);
+          }
+          if (typeof this.openLearningWindow === "function") this.openLearningWindow("ENTERTAIN_VILLAGERS", "chơi cùng trẻ nhỏ");
+          return true;
+        }
+      }
+
+      // 4. Tự chạy ra bờ săn Luồng Cá Thần khi đang Tự Do / Cần Mẫn
+      if (
+        fishSchool &&
+        fishSchool.alive &&
+        (this.leashMode === "free" || this.leashMode === "diligent") &&
+        typeof this.assignDirectCommand === "function"
+      ) {
+        this.assignDirectCommand({
+          kind: "fish_school",
+          target: fishSchool,
+          point: { x: fishSchool.standX, y: fishSchool.standY },
+          label: "tự ra bờ săn Luồng Cá Thần",
+        });
+        this.currentThought = "🐟 Đánh hơi thấy Luồng Cá Thần — tự chạy ra bờ săn cho làng!";
+        this._emergentBehaviorCd = 26;
+        return true;
+      }
+
+      // 5. Biểu diễn quanh Đền Thờ truyền cảm hứng Đức Tin
+      if (village && village.altar && (this.mood || 70) >= 65 && Math.hypot(village.altar.x - this.x, village.altar.y - this.y) <= 260) {
+        this.playActionAnim("wolf_roar_howl", 0.9);
+        village.addMana(14);
+        village.petitionImpressivenessBonus = (village.petitionImpressivenessBonus || 0) + 5;
+        this.currentThought = "✨ Hú vang quanh Đền Thờ — dân làng thêm kính ngưỡng!";
+        if (particles) {
+          particles.spawnRing(this.x, this.y - 12, 74, "#ffe27a");
+          particles.spawnText(this.x, this.y - this.drawHeight - 16, "✨ Sói biểu diễn quanh Đền (+14✦ · +5★)", "#ffe888", 18);
+        }
+        if (sfx && typeof sfx.wolfHowl === "function") sfx.wolfHowl();
+        return true;
+      }
+      return false;
+    }
+
     update(dt, ctxObj = {}) {
       const _aiStartX = this.x;
       const _aiStartY = this.y;
@@ -7103,6 +7200,16 @@
       if (this.tacticalRetreatTimer > 0) this.tacticalRetreatTimer = Math.max(0, this.tacticalRetreatTimer - dt);
       if (this._dirLockTimer > 0) this._dirLockTimer = Math.max(0, this._dirLockTimer - dt);
       if (this._observeBuildCd > 0) this._observeBuildCd = Math.max(0, this._observeBuildCd - dt);
+      if (this._emergentBehaviorCd > 0) {
+        this._emergentBehaviorCd = Math.max(0, this._emergentBehaviorCd - dt);
+      } else if (
+        !this.isStunned() &&
+        !this.krakenGrabbed &&
+        (this.aiState === "IDLE" || this.aiState === "WANDER") &&
+        enemies.length === 0
+      ) {
+        this.tryEmergentCreatureBehavior(ctxObj);
+      }
 
       // Gầm cảnh báo dân làng khi phát hiện đợt quái biển sắp đổ bộ (WARNING)
       if (
@@ -10316,6 +10423,34 @@
         ctx.beginPath();
         ctx.ellipse(sx0, sy0, sigilRx, sigilRy, 0, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Giai đoạn 3: Hào quang tiến hóa rõ nét theo Thiện ↔ Ác (nhẹ 60 FPS: chỉ 2-3 fillRect/ellipse)
+        if (alignVal >= 30) {
+          const goodA = Math.min(0.85, (alignVal - 25) / 65);
+          const headY = Math.round(this.y - (this.drawHeight || 96) - 6 + Math.sin(this.animTime * 3.2) * 2);
+          ctx.globalAlpha = goodA * 0.72;
+          ctx.strokeStyle = "#ffe888";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(sx0, headY, 13, 4.5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#fff7c8";
+          for (let m = 0; m < 2; m++) {
+            const ma = this.animTime * 2.2 + m * Math.PI;
+            ctx.fillRect(Math.round(sx0 + Math.cos(ma) * 20), Math.round(headY + 18 + Math.sin(ma) * 7), 3, 3);
+          }
+        } else if (alignVal <= -30) {
+          const evilA = Math.min(0.85, (Math.abs(alignVal) - 25) / 65);
+          const baseH = this.drawHeight || 96;
+          ctx.globalAlpha = evilA * 0.78;
+          for (let m = 0; m < 3; m++) {
+            const ph = (this.animTime * 0.9 + m * 0.33) % 1;
+            const ex = Math.round(sx0 + Math.sin(this.animTime * 3.5 + m * 2.1) * 18);
+            const ey = Math.round(this.y - 10 - ph * (baseH * 0.85));
+            ctx.fillStyle = m % 2 === 0 ? "#ff4b36" : "#ff9c3b";
+            ctx.fillRect(ex, ey, 3, 3);
+          }
+        }
         ctx.restore();
       }
       ctx.globalCompositeOperation = "lighter";

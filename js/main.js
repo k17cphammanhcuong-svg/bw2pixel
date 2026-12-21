@@ -9040,6 +9040,7 @@
       if (!this.checkSpellCooldown("rain", x, y)) return false;
       if (!this.village.spendManaForSpell("rain", x, y, this.particles, this.sfx)) return false;
       if (typeof this.fulfillTribePrayer === "function") this.fulfillTribePrayer("rain");
+      if (this.creature && typeof this.creature.observeGodHabit === "function") this.creature.observeGodHabit("rainNurture");
       const rainCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const rainEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
       const rainEndCdMult = rainEndBuff && Number.isFinite(rainEndBuff.spellCdMult) ? rainEndBuff.spellCdMult : 1.0;
@@ -9775,6 +9776,7 @@
         return false;
       }
       if (typeof this.fulfillTribePrayer === "function") this.fulfillTribePrayer("blessing");
+      if (this.creature && typeof this.creature.observeGodHabit === "function") this.creature.observeGodHabit("buildHelp");
       const shieldCh = this.waves && typeof this.waves.getActiveChallenge === "function" ? this.waves.getActiveChallenge() : null;
       const shieldEndBuff = typeof this.getActiveEndingBuffs === "function" ? this.getActiveEndingBuffs() : null;
       const shieldEndCdMult = shieldEndBuff && Number.isFinite(shieldEndBuff.spellCdMult) ? shieldEndBuff.spellCdMult : 1.0;
@@ -15931,6 +15933,7 @@
           ),
           sunState,
           seasonId: this.getCurrentSeason().id,
+          weatherKind: this.weather ? this.weather.kind : "sunny",
           waveState: this.waves.state,
           waveNumber: this.waves.waveNumber,
           canTriggerOracle: this.canTriggerOracleEvent(),
