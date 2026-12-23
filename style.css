@@ -7025,6 +7025,11 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
   gap: 8px;
 }
 
+.spells-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .fill-spell-shield {
   background: linear-gradient(90deg, #43d69c 0%, #9fffe0 100%);
 }

@@ -696,11 +696,12 @@
       return this.y;
     }
 
-    render(ctx, time, isEvil, assets = null, sunState = null, evilRatio = 0) {
+    render(ctx, time, isEvil, assets = null, sunState = null, evilRatio = 0, alignment = null) {
       const shDx = sunState ? sunState.shadowDx : 14;
       const shDy = sunState ? sunState.shadowDy : 5;
       const shAlpha = sunState ? sunState.shadowAlpha : 0.34;
       const nightF = sunState ? sunState.nightFactor : 0;
+      const alignVal = Number.isFinite(alignment) ? alignment : (isEvil ? -Math.max(50, evilRatio * 100) : (1 - evilRatio) * 35);
 
       ctx.save();
       // Bóng đổ đồng bộ theo hướng nắng
@@ -764,6 +765,102 @@
         ctx.fillRect(Math.round(this.x - 4), Math.round(this.y - 74 + bob), 8, 12);
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 72 + bob), 4, 5);
+      }
+
+      // Dấu ấn Kiến Trúc Thiện – Ác trực quan quanh Đền Thờ (ngưỡng nổi bật ở ±50)
+      const gsAltar = global.BW2 && global.BW2.GodgameSystems;
+      const altarVis = gsAltar && typeof gsAltar.getAlignmentVisualProfile === "function"
+        ? gsAltar.getAlignmentVisualProfile(alignVal)
+        : null;
+      if (altarVis && (altarVis.goodIntensity > 0.08 || altarVis.evilIntensity > 0.08)) {
+        ctx.save();
+        const ax = Math.round(this.x);
+        const ay = Math.round(this.y);
+        if (altarVis.goodIntensity > 0.08) {
+          const gi = altarVis.goodIntensity;
+          // Hoa nở & thềm sáng ấm quanh bậc Đền khi Thiện cao (>= +50)
+          if (altarVis.strongGood) {
+            const flowerOffsets = [
+              { dx: -52, dy: 4, col: "#ffe57a" },
+              { dx: -38, dy: 12, col: "#ffb8d2" },
+              { dx: 38, dy: 12, col: "#a4f7c8" },
+              { dx: 52, dy: 4, col: "#ffe57a" },
+              { dx: -60, dy: -8, col: "#fff6d6" },
+              { dx: 60, dy: -8, col: "#ffb8d2" },
+            ];
+            for (let i = 0; i < flowerOffsets.length; i++) {
+              const f = flowerOffsets[i];
+              const sway = Math.sin(time * 2.6 + i) * 1.2;
+              ctx.fillStyle = "#4ea854";
+              ctx.fillRect(Math.round(ax + f.dx - 3), Math.round(ay + f.dy - 1), 7, 3);
+              ctx.fillStyle = f.col;
+              ctx.fillRect(Math.round(ax + f.dx - 1 + sway), Math.round(ay + f.dy - 4), 3, 3);
+            }
+            // Vòng hào quang nắng vàng sau đỉnh Đền Thờ
+            ctx.globalCompositeOperation = "lighter";
+            const sunPulse = 0.24 + Math.sin(time * 2.8) * 0.06;
+            const sg = ctx.createRadialGradient(ax, ay - 76, 6, ax, ay - 76, 54);
+            sg.addColorStop(0, `rgba(255, 242, 178, ${(sunPulse + gi * 0.24).toFixed(2)})`);
+            sg.addColorStop(0.55, `rgba(255, 214, 112, ${(sunPulse * 0.55).toFixed(2)})`);
+            sg.addColorStop(1, "rgba(255, 214, 112, 0)");
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(ax, ay - 76, 54, 0, Math.PI * 2);
+            ctx.fill();
+            // Cánh hoa / hạt nắng bay nhẹ
+            for (let p = 0; p < 5; p++) {
+              const ph = (time * 0.35 + p * 0.21) % 1;
+              const px = ax + Math.sin(time * 1.9 + p * 1.7) * 52;
+              const py = ay - 12 - ph * 96;
+              ctx.fillStyle = `rgba(255, 240, 165, ${((1 - ph) * 0.65).toFixed(2)})`;
+              ctx.fillRect(Math.round(px), Math.round(py), 3, 3);
+            }
+          }
+        } else if (altarVis.evilIntensity > 0.08) {
+          const ei = altarVis.evilIntensity;
+          // Gai đá hắc diện thạch & đuốc lửa đỏ quanh thềm Đền khi Ác cao (<= -50)
+          if (altarVis.strongEvil) {
+            const spikeOffsets = [
+              { dx: -58, dy: 4, h: 24, dir: -1 },
+              { dx: -44, dy: 12, h: 16, dir: -1 },
+              { dx: 44, dy: 12, h: 16, dir: 1 },
+              { dx: 58, dy: 4, h: 24, dir: 1 },
+            ];
+            for (const sp of spikeOffsets) {
+              ctx.fillStyle = "#261824";
+              ctx.strokeStyle = "rgba(255, 76, 48, 0.52)";
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(ax + sp.dx - 5, ay + sp.dy);
+              ctx.lineTo(ax + sp.dx + sp.dir * 5, ay + sp.dy - sp.h);
+              ctx.lineTo(ax + sp.dx + 5, ay + sp.dy);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            }
+            // Ngọn lửa đỏ u ám rực trên đỉnh Đền Thờ + tàn tro bay lên
+            ctx.globalCompositeOperation = "lighter";
+            const ePulse = 0.28 + Math.sin(time * 5.2) * 0.09;
+            const eg = ctx.createRadialGradient(ax, ay - 72, 4, ax, ay - 72, 52);
+            eg.addColorStop(0, `rgba(255, 92, 46, ${(ePulse + ei * 0.28).toFixed(2)})`);
+            eg.addColorStop(0.55, `rgba(196, 38, 56, ${(ePulse * 0.52).toFixed(2)})`);
+            eg.addColorStop(1, "rgba(180, 24, 38, 0)");
+            ctx.fillStyle = eg;
+            ctx.beginPath();
+            ctx.arc(ax, ay - 72, 52, 0, Math.PI * 2);
+            ctx.fill();
+            for (let p = 0; p < 6; p++) {
+              const ph = (time * 0.65 + p * 0.17) % 1;
+              const px = ax + Math.sin(time * 3.4 + p * 1.9) * 48;
+              const py = ay - 8 - ph * 92;
+              ctx.fillStyle = p % 2 === 0
+                ? `rgba(255, 86, 46, ${((1 - ph) * 0.72).toFixed(2)})`
+                : `rgba(255, 178, 72, ${((1 - ph) * 0.58).toFixed(2)})`;
+              ctx.fillRect(Math.round(px), Math.round(py), 2.5, 2.5);
+            }
+          }
+        }
+        ctx.restore();
       }
       // Hào quang Lễ Hội Làng & vòng cổ ngữ vàng quanh Đền Thờ khi Lễ Hội đang diễn ra!
       if (this.festivalActive) {
@@ -1228,12 +1325,13 @@
       }
     }
 
-    render(ctx, time, assets = null, sunState = null, evilRatio = 0, village = null) {
+    render(ctx, time, assets = null, sunState = null, evilRatio = 0, village = null, alignment = null) {
       if (!this.alive) return;
       const shakeX = this.shakeTimer > 0 ? Math.sin(this.shakeTimer * 90) * 2.5 : 0;
       const shDx = sunState ? sunState.shadowDx : 12;
       const shDy = sunState ? sunState.shadowDy : 4;
       const shAlpha = sunState ? sunState.shadowAlpha : 0.32;
+      const alignVal = Number.isFinite(alignment) ? alignment : (evilRatio > 0.5 ? -evilRatio * 100 : (1 - evilRatio) * 35);
 
       ctx.save();
       // Bóng đổ nghiêng đồng bộ theo hướng nắng (kéo dài vào Hoàng hôn)
@@ -1402,6 +1500,45 @@
             this.w,
             this.h
           );
+        }
+
+        // Dấu ấn kiến trúc Thiện – Ác lên Nhà Dân & Công trình đã xây khi |alignment| >= 50
+        const gsBld = global.BW2 && global.BW2.GodgameSystems;
+        const bldVis = gsBld && typeof gsBld.getAlignmentVisualProfile === "function"
+          ? gsBld.getAlignmentVisualProfile(alignVal)
+          : null;
+        if (bldVis && (bldVis.strongGood || bldVis.strongEvil) && this.type !== "dock") {
+          const bx0 = Math.round(this.x + shakeX);
+          const by0 = Math.round(this.y);
+          ctx.save();
+          if (bldVis.strongGood) {
+            // Khóm hoa cỏ tươi quanh hiên nhà + đốm nắng vàng ấm áp
+            ctx.fillStyle = "#52b359";
+            ctx.fillRect(bx0 - 22, by0 - 3, 8, 3);
+            ctx.fillRect(bx0 + 14, by0 - 3, 8, 3);
+            ctx.fillStyle = "#ffe57a";
+            ctx.fillRect(bx0 - 20, by0 - 6, 3, 3);
+            ctx.fillStyle = "#ffb8d2";
+            ctx.fillRect(bx0 + 16, by0 - 6, 3, 3);
+            const ph = (time * 0.45 + bx0 * 0.01) % 1;
+            ctx.globalCompositeOperation = "lighter";
+            ctx.fillStyle = `rgba(255, 240, 168, ${((1 - ph) * 0.55).toFixed(2)})`;
+            ctx.fillRect(Math.round(bx0 + Math.sin(time * 2 + bx0) * 14), Math.round(by0 - 36 - ph * 26), 2.5, 2.5);
+          } else if (bldVis.strongEvil) {
+            // Đuốc sắt lửa đỏ hai bên cửa + gai đá tối
+            for (const side of [-1, 1]) {
+              const tx = bx0 + side * 22;
+              const ty = by0 - 4;
+              ctx.fillStyle = "#2b1d28";
+              ctx.fillRect(tx - 2, ty - 11, 4, 11);
+              const flick = Math.sin(time * 13 + bx0 + side) * 1.5;
+              ctx.fillStyle = "#ff4e2e";
+              ctx.fillRect(tx - 2, Math.round(ty - 15 - flick), 4, 5);
+              ctx.fillStyle = "#ffd15c";
+              ctx.fillRect(tx - 1, Math.round(ty - 14 - flick * 0.6), 2, 3);
+            }
+          }
+          ctx.restore();
         }
 
         // Thuyền đánh cá mini tự lượn vòng ngoài khơi cạnh Bến Thuyền

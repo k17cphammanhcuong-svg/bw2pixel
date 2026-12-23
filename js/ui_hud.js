@@ -1012,6 +1012,16 @@
       if (this.mindSpellLightFill) this.mindSpellLightFill.style.width = `${lightPct}%`;
       if (this.mindSpellShieldPct) this.mindSpellShieldPct.textContent = `${shieldPct}%`;
       if (this.mindSpellShieldFill) this.mindSpellShieldFill.style.width = `${shieldPct}%`;
+      const gatherPct = Math.round(c.learnedHabits ? c.learnedHabits.gather || 0 : 0);
+      const inspirePct = Math.round(c.learnedHabits ? c.learnedHabits.inspire || 0 : 0);
+      const gatherPctEl = this.mindHabitGatherPct || document.getElementById("mindHabitGatherPct");
+      const gatherFillEl = this.mindHabitGatherFill || document.getElementById("mindHabitGatherFill");
+      const inspirePctEl = this.mindHabitInspirePct || document.getElementById("mindHabitInspirePct");
+      const inspireFillEl = this.mindHabitInspireFill || document.getElementById("mindHabitInspireFill");
+      if (gatherPctEl) gatherPctEl.textContent = `${gatherPct}%`;
+      if (gatherFillEl) gatherFillEl.style.width = `${gatherPct}%`;
+      if (inspirePctEl) inspirePctEl.textContent = `${inspirePct}%`;
+      if (inspireFillEl) inspireFillEl.style.width = `${inspirePct}%`;
       this.mindThoughtEl.textContent = c.currentThought;
 
       // Spec 2: Đồng bộ Thần Tích (Divine Traits) trong Bảng Tâm Trí
@@ -1804,6 +1814,77 @@
       if (typeof this.saveProgress === "function") this.saveProgress();
       this.victoryModal.classList.remove("hidden");
       this.sfx.growUp();
+    },
+
+    /** Đích đến văn minh Godgame: Đăng Quang Thần Chủ khi đạt 650★ + Tượng Thần + Vòng Ảnh Hưởng Tầng 4 */
+    showCivilizationVictoryModal(eraState = null) {
+      if (this.civilizationVictoryShown || !this.victoryModal) return;
+      this.civilizationVictoryShown = true;
+      const gs = window.BW2 && window.BW2.GodgameSystems;
+      const imp = this.village ? this.village.getImpressiveness() : 650;
+      const pop = typeof this.getTotalPop === "function" ? this.getTotalPop() : 12;
+      const lvl = this.creature && typeof this.creature.getStageInfo === "function" ? this.creature.getStageInfo().level : 1;
+      const hasWonder = Boolean(
+        this.village && Array.isArray(this.village.buildings) && this.village.buildings.some((b) => b && b.alive && b.built && b.type === "wonder")
+      );
+      const tierInfo = this.village && typeof this.village.getInfluenceTier === "function" ? this.village.getInfluenceTier() : { tier: 4 };
+      const era =
+        eraState ||
+        (gs && typeof gs.evaluateCivilizationEra === "function"
+          ? gs.evaluateCivilizationEra({
+              impressiveness: imp,
+              pop,
+              hasWonder,
+              influenceTier: tierInfo.tier,
+              alignment: this.creature ? this.creature.alignment : 0,
+            })
+          : null);
+      const path = era && era.victoryPath
+        ? era.victoryPath
+        : {
+            icon: "☀",
+            title: "ĐẢO THÁNH ĐỊA BẤT TỬ",
+            summary: "Ngài và Sói Thần đã đưa hòn đảo đạt tới kỷ nguyên Đế Chế Bất Tử!",
+            buffText: "Ngài có thể tiếp tục cai trị hòn đảo tự do mãi mãi.",
+          };
+
+      if (typeof this.recordChronicle === "function") {
+        this.recordChronicle(path.icon, `Khải Hoàn Văn Minh: ${path.title}`, "destiny");
+      }
+
+      const titleEl = document.getElementById("victoryTitle");
+      if (titleEl) titleEl.textContent = "ĐĂNG QUANG THẦN CHỦ · KHẢI HOÀN VĂN MINH";
+      if (this.victoryRank) this.victoryRank.textContent = `${path.icon} ${path.title}`;
+      if (this.victorySummary) {
+        this.victorySummary.textContent = `${path.summary} (${path.buffText})`;
+      }
+      if (this.victoryStats) {
+        const yearNum = Math.max(1, Number(this.currentYear) || 1);
+        const traitCount = this.creature && Array.isArray(this.creature.divineTraits) ? this.creature.divineTraits.length : 0;
+        const baseStats = [
+          `<span>👑 Kỷ nguyên: <b>${era ? era.eraName : "Đế Chế Bất Tử"}</b></span>`,
+          `<span>★ Uy Danh: <b>${imp}★</b></span>`,
+          `<span>👥 Dân số: <b>${pop}</b></span>`,
+          `<span>🐺 Mức Sói: <b>${lvl}/10 · ${traitCount} Thần Tích</b></span>`,
+          `<span>📅 Thời đại: <b>Năm ${yearNum}</b></span>`,
+          `<span>🏛 Kỳ Quan: <b>Tượng Thần Hoàn Thành</b></span>`,
+        ];
+        const recentChronicle = Array.isArray(this.chronicle) ? this.chronicle.slice(-3) : [];
+        if (recentChronicle.length > 0) {
+          baseStats.push(
+            `<span style="grid-column:1/-1;text-align:left;line-height:1.4">📜 <b>Biên Niên Sử Hòn Đảo:</b><br>${recentChronicle
+              .map((ch) => `• ${ch.icon} ${ch.calendar || `Năm ${yearNum}`}: ${ch.text}`)
+              .join("<br>")}</span>`
+          );
+        }
+        this.victoryStats.innerHTML = baseStats.join("");
+      }
+      if (this.btnContinueEndless) {
+        this.btnContinueEndless.textContent = "✨ Tiếp Tục Cai Trị Vĩnh Cửu";
+      }
+      if (typeof this.saveProgress === "function") this.saveProgress();
+      this.victoryModal.classList.remove("hidden");
+      if (this.sfx) this.sfx.victory ? this.sfx.victory() : this.sfx.growUp && this.sfx.growUp();
     },
   };
 })(window);

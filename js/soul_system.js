@@ -54,22 +54,22 @@
     guardian_cub: {
       id: "guardian_cub",
       name: "Ấu Lang Hiền Hòa",
-      initShift: { kindness: +16, autonomy: -8 },
+      initShift: { kindness: +6, diligence: +4, autonomy: -5, spirituality: +4 },
     },
     wild_cub: {
       id: "wild_cub",
       name: "Ấu Lang Hoang Dã",
-      initShift: { autonomy: +16, diligence: -10 },
+      initShift: { autonomy: +6, diligence: -5, kindness: -4, spirituality: -4 },
     },
     mystic_cub: {
       id: "mystic_cub",
       name: "Ấu Lang Linh Nhãn",
-      initShift: { spirituality: +18, kindness: +4, autonomy: -6 },
+      initShift: { spirituality: +7, kindness: +4, autonomy: -5, diligence: -3 },
     },
     fierce_cub: {
       id: "fierce_cub",
       name: "Ấu Lang Kiêu Hãnh",
-      initShift: { diligence: +14, kindness: -12, spirituality: -4 },
+      initShift: { diligence: +6, kindness: -5, autonomy: +4, spirituality: -4 },
     },
   };
 
@@ -88,6 +88,11 @@
         if (Number.isFinite(src[k])) personalityShift[k] += src[k];
       }
     }
+    // Khóa biên độ khởi đầu nhẹ nhàng ([-9..+9] mỗi trục) để Sói Non luôn khởi đầu trung lập,
+    // chỉ thức tỉnh Hình Thái (Hộ Vệ / Bạo Chúa / Ẩn Sĩ...) sau khi người chơi thực sự Khen/Phạt & định hình!
+    for (const k of ["kindness", "diligence", "autonomy", "spirituality"]) {
+      personalityShift[k] = Math.max(-9, Math.min(9, personalityShift[k]));
+    }
     return {
       tribeTrait,
       birthTemperament,
@@ -95,6 +100,16 @@
       birthTemperamentId: birthTemperament.id,
       personalityShift,
     };
+  }
+
+  function formatCauseStamp(waveOrStamp = 0, calendarText = null) {
+    if (calendarText && typeof calendarText === "string") return calendarText;
+    const w = Math.max(1, Math.floor(Number(waveOrStamp) || 1));
+    if (global.BW2 && global.BW2.GodgameSystems && typeof global.BW2.GodgameSystems.formatCalendarStamp === "function") {
+      return global.BW2.GodgameSystems.formatCalendarStamp(Math.ceil(w / 4), (w - 1) % 4);
+    }
+    const seasons = ["Xuân", "Hạ", "Thu", "Đông"];
+    return `Năm ${Math.max(1, Math.ceil(w / 4))} · Mùa ${seasons[(w - 1) % 4]}`;
   }
 
   const GREY_DILEMMAS = [
@@ -119,8 +134,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🔨 DƯ ÂM THUYỀN NẠN NHÂN",
-            desc: "Một thủy thủ năm xưa hóa ra là thợ rèn lão luyện, nay rèn tặng đảo 1 Thần Tích / +18★ Uy Danh & +16✦ Đức Tin!",
-            effect: { diamonds: 16, lootRarity: "rare", devotion: +6 },
+            desc: "Một thủy thủ năm xưa hóa ra là thợ rèn lão luyện, nay rèn tặng đảo 1 Thần Tích mới & +16 Đức Tin!",
+            effect: { mana: 16, grantTrait: true, devotion: +6 },
           },
         },
         pragmatic: {
@@ -138,8 +153,8 @@
             delayWaves: 1,
             kind: "boon",
             title: "🧭 BẢN ĐỒ LUỒNG CÁ CŨ",
-            desc: "Người thủy thủ ở lại chỉ điểm bãi bồi trù phú: +20 Lúa & +12✦ Đức Tin!",
-            effect: { grain: 20, diamonds: 12, devotion: +3 },
+            desc: "Người thủy thủ ở lại chỉ điểm bãi bồi trù phú: +20 Lúa & +12 Đức Tin!",
+            effect: { grain: 20, mana: 12, devotion: +3 },
           },
         },
         ruthless: {
@@ -157,8 +172,8 @@
             delayWaves: 2,
             kind: "twist",
             title: "⚔ ĐỒNG BỌN TÌM ĐẾN TRẢ THÙ",
-            desc: "2 tên cướp biển truy dấu khoang hàng cũ dạt vào bờ, nhưng mang theo +18✦ Đức Tin tiền chuộc!",
-            effect: { spawnRaiders: 2, diamonds: 18, dread: +5 },
+            desc: "2 tên cướp biển truy dấu khoang hàng cũ dạt vào bờ, nhưng mang theo +18 Đức Tin tiền chuộc!",
+            effect: { spawnRaiders: 2, mana: 18, dread: +5 },
           },
         },
       },
@@ -222,7 +237,7 @@
             delayWaves: 2,
             kind: "twist",
             title: "🌑 DƯ CHẤN CỔ NGỮ",
-            desc: "Đất đá rung nhẹ làm hao -15 Đức Tin, nhưng bản năng Sói bùng lên +35% Linh Khí!",
+            desc: "Đất đá rung nhẹ làm hao -15 Đức Tin, nhưng bản năng Sói bùng lên +35% Nộ!",
             effect: { mana: -15, ultCharge: 35, dread: +4 },
           },
         },
@@ -249,8 +264,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🎁 THƯƠNG NHÂN QUAY LẠI",
-            desc: "Đoàn buôn giữ chữ tín quay về biếu đảo +22✦ Đức Tin & +22 Lúa ngon!",
-            effect: { diamonds: 22, grain: 22, devotion: +5 },
+            desc: "Đoàn buôn giữ chữ tín quay về biếu đảo +22 Đức Tin & +22 Lúa ngon!",
+            effect: { mana: 22, grain: 22, devotion: +5 },
           },
         },
         pragmatic: {
@@ -314,8 +329,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🌊 THỦY TRIỀU BAN LỘC",
-            desc: "Biển lặng dạt lên bãi cát 1 Thần Tích / +18★ Uy Danh lấp lánh sương muối!",
-            effect: { lootRarity: "rare", devotion: +5 },
+            desc: "Biển lặng dạt lên bãi cát 1 Thần Tích mới lấp lánh sương muối!",
+            effect: { grantTrait: true, devotion: +5 },
           },
         },
         pragmatic: {
@@ -352,8 +367,8 @@
             delayWaves: 1,
             kind: "twist",
             title: "🌊 SÓNG DỮ TRỖI DẬY",
-            desc: "Luồng khí ngọc kéo 2 Hải Tặc trinh sát tới bờ, để lại +18✦ Đức Tin khi bị đánh bại!",
-            effect: { spawnRaiders: 2, diamonds: 18, dread: +4 },
+            desc: "Luồng khí ngọc kéo 2 Hải Tặc trinh sát tới bờ, để lại +18 Đức Tin khi bị đánh bại!",
+            effect: { spawnRaiders: 2, mana: 18, dread: +4 },
           },
         },
       },
@@ -379,8 +394,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "💚 NGƯ DÂN KHỎI BỆNH CẢM TẠ",
-            desc: "Những người được cứu dâng lên +28 Đức Tin & +16✦ Đức Tin từ mẻ lưới đầu tiên!",
-            effect: { mana: 28, diamonds: 16, devotion: +6 },
+            desc: "Những người được cứu dâng lên +28 Đức Tin & +16 Đức Tin từ mẻ lưới đầu tiên!",
+            effect: { mana: 28, festival: 11, devotion: +6 },
           },
         },
         pragmatic: {
@@ -463,13 +478,13 @@
             delayWaves: 1,
             kind: "boon",
             title: "⛏ MỎ ĐÁ BÍ MẬT",
-            desc: "Theo bản đồ thu được, thợ mỏ khai thác thêm +28 Đá & +12✦ Đức Tin.",
-            effect: { stone: 28, diamonds: 12 },
+            desc: "Theo bản đồ thu được, thợ mỏ khai thác thêm +28 Đá & +12 Đức Tin.",
+            effect: { stone: 28, mana: 12 },
           },
         },
         ruthless: {
           title: "Xử thị uy ngay trước bờ biển",
-          tradeoff: "+35% Linh Khí · +30 Gỗ · Ép lao dịch 22s",
+          tradeoff: "+35% Nộ · +30 Gỗ · Ép lao dịch 22s",
           hiddenAlignment: -14,
           devotionDelta: -8,
           dreadDelta: +14,
@@ -509,8 +524,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🐚 MÓN QUÀ TỪ ĐÁY BIỂN",
-            desc: "Sáng sớm bãi cát lấp lánh +22✦ Đức Tin san hô ngọc do thủy triều đưa vào!",
-            effect: { diamonds: 22, devotion: +5 },
+            desc: "Sáng sớm bãi cát lấp lánh +22 Đức Tin san hô ngọc do thủy triều đưa vào!",
+            effect: { mana: 22, devotion: +5 },
           },
         },
         pragmatic: {
@@ -574,8 +589,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🕯 LÒNG DÂN VỮNG NHƯ BÀN THẠCH",
-            desc: "Dân tự nguyện quyên góp +18✦ Đức Tin & +10 Kính Yêu để xây dựng đảo!",
-            effect: { diamonds: 18, devotion: +10 },
+            desc: "Dân tự nguyện quyên góp +18 Đức Tin & +10 Kính Yêu để xây dựng đảo!",
+            effect: { mana: 18, devotion: +10 },
           },
         },
         pragmatic: {
@@ -593,8 +608,8 @@
             delayWaves: 1,
             kind: "boon",
             title: "⚒ DỤNG CỤ CỔ HỮU DỤNG",
-            desc: "Thợ làng chế tác mượt tay hơn: +14✦ Đức Tin & tăng tốc lao động 18s.",
-            effect: { diamonds: 14, cheerSeconds: 18 },
+            desc: "Thợ làng chế tác mượt tay hơn: +14 Đức Tin & tăng tốc lao động 18s.",
+            effect: { mana: 14, cheerSeconds: 18 },
           },
         },
         ruthless: {
@@ -658,8 +673,8 @@
             delayWaves: 1,
             kind: "boon",
             title: "🔭 CHIÊM TINH SÁNG RÕ",
-            desc: "Dân làng vững tâm làm việc: +18✦ Đức Tin & hăng say 20s.",
-            effect: { diamonds: 18, cheerSeconds: 20 },
+            desc: "Dân làng vững tâm làm việc: +18 Đức Tin & hăng say 20s.",
+            effect: { mana: 18, cheerSeconds: 20 },
           },
         },
         ruthless: {
@@ -677,7 +692,7 @@
             delayWaves: 2,
             kind: "twist",
             title: "🌑 DƯ ÂM NHẬT THỰC",
-            desc: "Bóng tối để lại nỗi bất an (-12 Đức Tin) nhưng tiếp thêm +35% Linh Khí cho Sói!",
+            desc: "Bóng tối để lại nỗi bất an (-12 Đức Tin) nhưng tiếp thêm +35% Nộ cho Sói!",
             effect: { mana: -12, ultCharge: 35, dread: +5 },
           },
         },
@@ -704,8 +719,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🧭 CẢNH BÁO TỪ XA",
-            desc: "Tên trinh sát cũ âm thầm đốt lửa báo hiệu giúp đảo thu thêm +20✦ Đức Tin & +20 Đức Tin!",
-            effect: { diamonds: 20, mana: 20, devotion: +5 },
+            desc: "Tên trinh sát cũ âm thầm đốt lửa báo hiệu giúp đảo thu thêm +20 Đức Tin & +20 Đức Tin!",
+            effect: { festival: 14, mana: 20, devotion: +5 },
           },
         },
         pragmatic: {
@@ -729,7 +744,7 @@
         },
         ruthless: {
           title: "Xử tử thị uy ngay mũi đá biển",
-          tradeoff: "+35% Linh Khí · +24 Đá · Ép lao dịch 22s",
+          tradeoff: "+35% Nộ · +24 Đá · Ép lao dịch 22s",
           hiddenAlignment: -14,
           devotionDelta: -8,
           dreadDelta: +14,
@@ -742,8 +757,8 @@
             delayWaves: 2,
             kind: "twist",
             title: "⚔ ĐỘI BÁO THÙ ĐỔ BỘ",
-            desc: "2 tên hải tặc tìm xác đồng bọn dạt bờ, nhưng mang theo rương +22✦ Đức Tin!",
-            effect: { spawnRaiders: 2, diamonds: 22, dread: +5 },
+            desc: "2 tên hải tặc tìm xác đồng bọn dạt bờ, nhưng mang theo rương +22 Đức Tin!",
+            effect: { spawnRaiders: 2, mana: 22, dread: +5 },
           },
         },
       },
@@ -769,8 +784,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "📜 CỔ TỰ THẤT TRUYỀN",
-            desc: "Ẩn sĩ trao tặng 1 Thần Tích / +18★ Uy Danh & +26 Đức Tin trước khi tiếp tục du hành!",
-            effect: { lootRarity: "rare", mana: 26, devotion: +6 },
+            desc: "Ẩn sĩ trao tặng 1 Thần Tích mới & +26 Đức Tin trước khi tiếp tục du hành!",
+            effect: { grantTrait: true, mana: 26, devotion: +6 },
           },
         },
         pragmatic: {
@@ -788,8 +803,8 @@
             delayWaves: 1,
             kind: "boon",
             title: "🌿 THẢO MỘC RÌA RỪNG",
-            desc: "Bó thuốc của ẩn sĩ giúp Sói hồi +35% HP & +14✦ Đức Tin tinh thể rừng.",
-            effect: { healWolfPct: 35, diamonds: 14 },
+            desc: "Bó thuốc của ẩn sĩ giúp Sói hồi +35% HP & +14 Đức Tin tinh thể rừng.",
+            effect: { healWolfPct: 35, mana: 14 },
           },
         },
         ruthless: {
@@ -834,8 +849,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🌊 BẦY CÁ THEO ĐÀN",
-            desc: "Đại dương đáp lễ bằng mẻ lưới đầy ắp: +35 Lúa & +22✦ Đức Tin ngọc biển!",
-            effect: { grain: 35, diamonds: 22, devotion: +6 },
+            desc: "Đại dương đáp lễ bằng mẻ lưới đầy ắp: +35 Lúa & +22 Đức Tin ngọc biển!",
+            effect: { grain: 35, mana: 22, devotion: +6 },
           },
         },
         pragmatic: {
@@ -853,8 +868,8 @@
             delayWaves: 1,
             kind: "boon",
             title: "🐚 HỔ PHÁCH BỜ CÁT",
-            desc: "Long diên hương dạt vào bờ giúp đảo thu thêm +18✦ Đức Tin & +18 Đức Tin.",
-            effect: { diamonds: 18, mana: 18 },
+            desc: "Long diên hương dạt vào bờ giúp đảo thu thêm +18 Đức Tin & +18 Đức Tin.",
+            effect: { festival: 13, mana: 18 },
           },
         },
         ruthless: {
@@ -872,8 +887,8 @@
             delayWaves: 2,
             kind: "twist",
             title: "🌊 CƠN GIẬN BIỂN SÂU",
-            desc: "Sóng lớn kéo 2 Hải Tặc theo mùi máu vào bờ (+18✦ Đức Tin chiến lợi phẩm).",
-            effect: { spawnRaiders: 2, diamonds: 18, dread: +6 },
+            desc: "Sóng lớn kéo 2 Hải Tặc theo mùi máu vào bờ (+18 Đức Tin chiến lợi phẩm).",
+            effect: { spawnRaiders: 2, mana: 18, dread: +6 },
           },
         },
       },
@@ -924,7 +939,7 @@
         },
         ruthless: {
           title: "Nấu chảy lõi tượng lấy linh thạch",
-          tradeoff: "+42 Đá · +28% Linh Khí · Ép lao dịch 22s",
+          tradeoff: "+42 Đá · +28% Nộ · Ép lao dịch 22s",
           hiddenAlignment: -12,
           devotionDelta: -7,
           dreadDelta: +11,
@@ -937,7 +952,7 @@
             delayWaves: 2,
             kind: "unrest",
             title: "⚡ LỜI NGUYỀN TƯỢNG VỠ",
-            desc: "Gió biển rít quanh đền (-14 Đức Tin), nhưng vũ khí rèn từ tượng tăng +28% Linh Khí Sói!",
+            desc: "Gió biển rít quanh đền (-14 Đức Tin), nhưng vũ khí rèn từ tượng tăng +28% Nộ Sói!",
             effect: { mana: -14, ultCharge: 28, dread: +5 },
           },
         },
@@ -964,8 +979,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🌾 MÙA MÀNG ĐOÀN KẾT",
-            desc: "Nhờ sổ kho minh bạch, cả làng thu thêm +30 Lúa & +14✦ Đức Tin!",
-            effect: { grain: 30, diamonds: 14, devotion: +6 },
+            desc: "Nhờ sổ kho minh bạch, cả làng thu thêm +30 Lúa & +14 Đức Tin!",
+            effect: { grain: 30, mana: 14, devotion: +6 },
           },
         },
         pragmatic: {
@@ -1029,8 +1044,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🐾 MÓN QUÀ CỦA BẦY HOANG",
-            desc: "Sáng hôm sau đàn sói để lại bên rừng +24 Gỗ & +18✦ Đức Tin tinh thể hoang dã!",
-            effect: { wood: 24, diamonds: 18, healWolfPct: 25 },
+            desc: "Sáng hôm sau đàn sói để lại bên rừng +24 Gỗ & +18 Đức Tin tinh thể hoang dã!",
+            effect: { wood: 24, mana: 18, healWolfPct: 25 },
           },
         },
         pragmatic: {
@@ -1067,7 +1082,7 @@
             delayWaves: 2,
             kind: "twist",
             title: "🔥 BẢN LĨNH ĐẦU ĐÀN",
-            desc: "Khí thế độc tôn tiếp cho Sói +35% Linh Khí, nhưng dân làng rùng mình (+5 Khiếp Sợ).",
+            desc: "Khí thế độc tôn tiếp cho Sói +35% Nộ, nhưng dân làng rùng mình (+5 Khiếp Sợ).",
             effect: { ultCharge: 35, dread: +5 },
           },
         },
@@ -1113,13 +1128,13 @@
             delayWaves: 1,
             kind: "boon",
             title: "🛡 KHÍ GIỚI PHÁT HUY",
-            desc: "Thợ rèn tận dụng thép tốt chế tác thêm +16✦ Đức Tin & cổ vũ dân quân 18s.",
-            effect: { diamonds: 16, cheerSeconds: 18 },
+            desc: "Thợ rèn tận dụng thép tốt chế tác thêm +16 Đức Tin & cổ vũ dân làng 18s.",
+            effect: { mana: 16, cheerSeconds: 18 },
           },
         },
         ruthless: {
           title: "Tập kích cưỡng đoạt toàn bộ khoang vũ khí",
-          tradeoff: "+35 Đá · +35% Linh Khí · Ép lao dịch 24s",
+          tradeoff: "+35 Đá · +35% Nộ · Ép lao dịch 24s",
           hiddenAlignment: -14,
           devotionDelta: -8,
           dreadDelta: +14,
@@ -1132,8 +1147,8 @@
             delayWaves: 2,
             kind: "twist",
             title: "⚔ LÍNH ĐÁNH THUÊ TRẢ ĐŨA",
-            desc: "2 tay đánh thuê quay lại đòi nợ nhưng rơi ra +24✦ Đức Tin khi bị hạ!",
-            effect: { spawnRaiders: 2, diamonds: 24, dread: +6 },
+            desc: "2 tay đánh thuê quay lại đòi nợ nhưng rơi ra +24 Đức Tin khi bị hạ!",
+            effect: { spawnRaiders: 2, mana: 24, dread: +6 },
           },
         },
       },
@@ -1159,8 +1174,8 @@
             delayWaves: 2,
             kind: "blessing",
             title: "🪔 CHIẾC ĐÈN MỚI TỪ LÒNG BIẾT ƠN",
-            desc: "Cha mẹ em nhỏ rèn tặng chiếc đèn mới đẹp hơn xưa: +20✦ Đức Tin & +24 Đức Tin!",
-            effect: { diamonds: 20, mana: 24, devotion: +7 },
+            desc: "Cha mẹ em nhỏ rèn tặng chiếc đèn mới đẹp hơn xưa: +20 Đức Tin & +24 Đức Tin!",
+            effect: { festival: 14, mana: 24, devotion: +7 },
           },
         },
         pragmatic: {
@@ -1224,13 +1239,13 @@
             delayWaves: 2,
             kind: "blessing",
             title: "✨ TINH THỂ SAO BĂNG ÔN HÒA",
-            desc: "Sau khi ổn định, khu mỏ kết tinh 1 Thần Tích / +18★ Uy Danh & +24 Đá!",
-            effect: { lootRarity: "rare", stone: 24, devotion: +5 },
+            desc: "Sau khi ổn định, khu mỏ kết tinh 1 Thần Tích mới & +24 Đá!",
+            effect: { grantTrait: true, stone: 24, devotion: +5 },
           },
         },
         pragmatic: {
           title: "Để Sói tự tiếp cận hấp thụ thử linh khí",
-          tradeoff: "+3.5% Lớn · +28% Linh Khí",
+          tradeoff: "+3.5% Lớn · +28% Nộ",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: +2,
@@ -1262,194 +1277,8 @@
             delayWaves: 2,
             kind: "unrest",
             title: "🔥 DƯ CHẤN KHU MỎ",
-            desc: "Thợ mỏ bất bình vì bị ép quá sức (-7 Kính Yêu · +7 Khiếp Sợ), nhưng giữ lại +18✦ Đức Tin.",
-            effect: { devotion: -7, dread: +7, diamonds: 18 },
-          },
-        },
-      },
-    },
-    {
-      id: "wildfire_dry_season",
-      tag: "nature",
-      title: "🔥 CHÁY RỪNG MÙA HANH",
-      desc: "Nắng gắt làm rìa rừng Tây bốc khói nghi ngút! Ngài sẽ cứu lấy cánh rừng hay lợi dụng tro bụi để mở rộng đất canh tác?",
-      choices: {
-        compassionate: {
-          title: "☁ Ban Mưa dập lửa & giữ trọn rừng xanh",
-          tradeoff: "-15 Đức Tin · +30 Gỗ · +18★ Uy Danh · +6 Kính Yêu",
-          hiddenAlignment: +9,
-          devotionDelta: +6,
-          dreadDelta: -3,
-          traits: { kindness: +8, spirituality: +6 },
-          storyOutcome: "Cơn mưa thần kịp thời dập tắt đám cháy — dân làng cảm phục lòng nhân từ của Ngài!",
-          wolfMemory: "Ngài đã gọi mưa cứu cánh rừng phía Tây khỏi ngọn lửa mùa hanh.",
-          wolfTone: "compassionate",
-          echo: {
-            delayWaves: 1,
-            kind: "blessing",
-            title: "🌿 RỪNG NON HỒI SINH",
-            desc: "Cánh rừng được cứu nảy mầm rực rỡ, mang về +35 Gỗ & +24✦ Đức Tin!",
-            effect: { wood: 35, mana: 24, devotion: +4 },
-          },
-        },
-        pragmatic: {
-          title: "🪓 Đốn ranh cản lửa — thu gom gỗ cháy xém",
-          tradeoff: "+42 Gỗ · Không tốn Đức Tin · +2 Cần Mẫn",
-          hiddenAlignment: 0,
-          devotionDelta: +1,
-          dreadDelta: 0,
-          traits: { diligence: +7, autonomy: +3 },
-          storyOutcome: "Thợ rừng nhanh trí dựng đường băng cản lửa và thu về một mẻ gỗ lớn.",
-          wolfMemory: "Dân làng tự tay chặn đám cháy rừng bằng kỷ luật vững vàng.",
-          wolfTone: "pragmatic",
-          echo: {
-            delayWaves: 1,
-            kind: "boon",
-            title: "🪵 GỖ KHÔ DỰ TRỮ",
-            desc: "Gỗ thu hồi phơi khô rất bền, giúp thợ mộc làm việc hăng say 20s & +22 Gỗ!",
-            effect: { wood: 22, cheerSeconds: 20 },
-          },
-        },
-        ruthless: {
-          title: "🔥 Để lửa đốt quang & ép dân khai hoang gấp",
-          tradeoff: "+55 Lúa · +35 Gỗ · -6 Kính Yêu · +7 Khiếp Sợ",
-          hiddenAlignment: -10,
-          devotionDelta: -6,
-          dreadDelta: +7,
-          traits: { kindness: -8, diligence: +5 },
-          storyOutcome: "Tro bụi hóa thành đất mới màu mỡ tức thì, nhưng dân làng rùng mình trước sự lạnh lùng của Ngài.",
-          wolfMemory: "Ngài để ngọn lửa quét qua cánh rừng để ép dân mở rộng ruộng đồng.",
-          wolfTone: "ruthless",
-          echo: {
-            delayWaves: 1,
-            kind: "twist",
-            title: "🌋 MÙA MÀNG TRO BỤI",
-            desc: "Đất tro cho thu hoạch +40 Lúa nhưng lòng dân vẫn âm ỉ nỗi sợ.",
-            effect: { grain: 40, dread: +4, devotion: -3 },
-          },
-        },
-      },
-    },
-    {
-      id: "merchant_caravel_port",
-      tag: "economy",
-      title: "⛵ THƯƠNG THUYỀN CẬP CẢNG",
-      desc: "Một đoàn thương thuyền phương xa cập bờ mang theo lụa là, đá quý và tri thức biển cả. Bộ tộc chờ Thánh Chỉ của Ngài!",
-      choices: {
-        compassionate: {
-          title: "🏮 Mở tiệc hiếu khách & giao thương công bằng",
-          tradeoff: "+38✦ Đức Tin · +22★ Uy Danh · +5 Kính Yêu",
-          hiddenAlignment: +7,
-          devotionDelta: +5,
-          dreadDelta: -2,
-          traits: { kindness: +6, spirituality: +5 },
-          storyOutcome: "Tiếng lành về hòn đảo mến khách lan xa khắp đại dương!",
-          wolfMemory: "Đoàn thương thuyền rời đi trong lời ca tụng lòng hiếu khách của Đảo Thần Thoại.",
-          wolfTone: "compassionate",
-          echo: {
-            delayWaves: 1,
-            kind: "blessing",
-            title: "⛵ THƯƠNG HỘI KẾT GIAO",
-            desc: "Thương thuyền quay lại biếu đảo +35 Đá & +28✦ Đức Tin!",
-            effect: { stone: 35, mana: 28, devotion: +4 },
-          },
-        },
-        pragmatic: {
-          title: "⚖ Thu thuế cảng vừa phải & trao đổi vật liệu",
-          tradeoff: "+35 Đá · +30 Gỗ · +15✦ Đức Tin",
-          hiddenAlignment: 0,
-          devotionDelta: +2,
-          dreadDelta: 0,
-          traits: { diligence: +6, autonomy: +4 },
-          storyOutcome: "Hai bên trao đổi sòng phẳng — kho vật liệu của đảo đầy ắp!",
-          wolfMemory: "Phiên chợ cảng diễn ra công bằng và trật tự.",
-          wolfTone: "pragmatic",
-          echo: {
-            delayWaves: 1,
-            kind: "boon",
-            title: "📦 HÀNG HÓA DỒI DÀO",
-            desc: "Đoàn buôn gửi thêm +30 Gỗ & +25 Lúa làm quà giữ mối!",
-            effect: { wood: 30, grain: 25 },
-          },
-        },
-        ruthless: {
-          title: "⛓ Tịch thu toàn bộ kho hàng trên tàu!",
-          tradeoff: "+60 Gỗ · +50 Đá · -7 Kính Yêu · +8 Khiếp Sợ",
-          hiddenAlignment: -11,
-          devotionDelta: -7,
-          dreadDelta: +8,
-          traits: { kindness: -10, autonomy: +4 },
-          storyOutcome: "Đoàn thương nhân hoảng loạn nhổ neo tháo chạy, bỏ lại đầy ắp vật tư trên bãi cát!",
-          wolfMemory: "Ngài ra lệnh cướp sạch hàng hóa của đoàn thương thuyền cập cảng.",
-          wolfTone: "ruthless",
-          echo: {
-            delayWaves: 1,
-            kind: "twist",
-            title: "⛈ LỜI NGUYỀN THƯƠNG NHÂN",
-            desc: "Tin đồn về hòn đảo tàn bạo lan ra khiến lòng dân bất an (-4 Kính Yêu) nhưng kho vẫn dư +25 Đá.",
-            effect: { stone: 25, dread: +5, devotion: -4 },
-          },
-        },
-      },
-    },
-    {
-      id: "mild_village_fever",
-      tag: "trust",
-      title: "🤒 CƠN SỐT RỪNG TRONG LÀNG",
-      desc: "Sương lạnh giao mùa khiến nhiều dân làng lên cơn sốt nhẹ, công việc đình trệ. Ngài sẽ che chở hay thúc ép họ vượt qua?",
-      choices: {
-        compassionate: {
-          title: "🛡 Ban Đức Tin chữa lành & cho làng nghỉ ngơi",
-          tradeoff: "-20 Đức Tin · +8 Kính Yêu · +25★ Uy Danh",
-          hiddenAlignment: +10,
-          devotionDelta: +8,
-          dreadDelta: -4,
-          traits: { kindness: +9, spirituality: +7 },
-          storyOutcome: "Ánh sáng ấm áp xua tan cơn sốt — cả bộ tộc quỳ lạy dâng lời tạ ơn!",
-          wolfMemory: "Ngài đã dùng Thần Lực chữa lành cơn sốt cho toàn bộ dân làng.",
-          wolfTone: "compassionate",
-          echo: {
-            delayWaves: 1,
-            kind: "blessing",
-            title: "✨ SỨC SỐNG TRÀN TRỀ",
-            desc: "Dân làng khỏe mạnh hân hoan dâng +35✦ Đức Tin & làm việc hăng say 22s!",
-            effect: { mana: 35, cheerSeconds: 22, devotion: +5 },
-          },
-        },
-        pragmatic: {
-          title: "🌿 Chia thảo dược & luân phiên ca làm việc",
-          tradeoff: "-15 Lúa · +20✦ Đức Tin · +3 Kính Yêu",
-          hiddenAlignment: +2,
-          devotionDelta: +3,
-          dreadDelta: 0,
-          traits: { diligence: +6, kindness: +3 },
-          storyOutcome: "Nhờ sắp xếp hợp lý, cơn sốt qua nhanh mà nhịp sống đảo không bị đứt đoạn.",
-          wolfMemory: "Bộ tộc bình tĩnh vượt qua cơn sốt nhờ thảo dược và sự đoàn kết.",
-          wolfTone: "pragmatic",
-          echo: {
-            delayWaves: 1,
-            kind: "boon",
-            title: "🍵 THẢO DƯỢC CỔ TRUYỀN",
-            desc: "Dân làng tích lũy kinh nghiệm giữ sức khỏe: +20✦ Đức Tin & +15 Lễ Hội!",
-            effect: { mana: 20, festival: 15 },
-          },
-        },
-        ruthless: {
-          title: "🔥 Cô lập kẻ yếu — ép người khỏe tăng ca gấp đôi!",
-          tradeoff: "+40 Gỗ · +30 Đá · -7 Kính Yêu · +8 Khiếp Sợ",
-          hiddenAlignment: -10,
-          devotionDelta: -7,
-          dreadDelta: +8,
-          traits: { kindness: -9, diligence: +6 },
-          storyOutcome: "Sản lượng tăng vọt trong sự im lặng nặng nề của ngôi làng.",
-          wolfMemory: "Ngài lạnh lùng cô lập người ốm và ép dân khỏe tăng ca không nghỉ.",
-          wolfTone: "ruthless",
-          echo: {
-            delayWaves: 1,
-            kind: "twist",
-            title: "🌑 BÓNG ĐÈ LÒNG DÂN",
-            desc: "Dân làng vẫn e sợ uy quyền khắc nghiệt (+5 Khiếp Sợ) nhưng tích thêm +25 Lúa.",
-            effect: { grain: 25, dread: +5, devotion: -3 },
+            desc: "Thợ mỏ bất bình vì bị ép quá sức (-7 Kính Yêu · +7 Khiếp Sợ), nhưng giữ lại +18 Đức Tin.",
+            effect: { devotion: -7, dread: +7, mana: 18 },
           },
         },
       },
@@ -1746,7 +1575,7 @@
     const isFollowup = Boolean(FATE_FOLLOWUP_DILEMMAS.some((d) => d.id === dilemma.id));
     const causeOrigin =
       (meta && meta.causeOrigin) ||
-      `Đợt ${baseWave} · ${cleanTitle}: "${cleanChoice}"`;
+      `${formatCauseStamp(baseWave, meta && meta.calendar)} · ${cleanTitle}: "${cleanChoice}"`;
     const omenHint =
       (meta && meta.omenHint) ||
       choice.echo.omenHint ||
@@ -1779,7 +1608,7 @@
       id: "pack_sentinel",
       icon: "🛡",
       name: "Bản Năng Hộ Đàn",
-      desc: "Đòn đánh của Sói tự phát hào quang che chở, hồi sức cho Dân Quân xung quanh.",
+      desc: "Đòn đánh của Sói tự phát hào quang che chở, hồi sức cho dân làng xung quanh.",
     },
     storm_born: {
       id: "storm_born",
@@ -1812,7 +1641,9 @@
     const delay = Math.max(1, Math.min(3, Math.floor(Number(echoSpec.delayWaves) || 1)));
     const sourceKey = String(echoSpec.source || "dynamic_fate");
     const branchKey = String(echoSpec.branch || "fate");
-    const causeOrigin = echoSpec.causeOrigin ? String(echoSpec.causeOrigin) : `Đợt ${baseWave} · Duyên nghiệp Thiên Ý`;
+    const causeOrigin = echoSpec.causeOrigin
+      ? String(echoSpec.causeOrigin)
+      : `${formatCauseStamp(baseWave, echoSpec.calendar)} · Duyên nghiệp Thiên Ý`;
     const omenHint = echoSpec.omenHint
       ? String(echoSpec.omenHint)
       : buildDefaultOmenHint(echoSpec.kind || "boon", branchKey, sourceKey);
@@ -1852,7 +1683,7 @@
     const ignoredCount = Math.max(1, Math.floor(Number(ctx && ctx.ignoredCount) || 1));
 
     if (outcome === "good") {
-      const origin = `Đợt ${stamp} · Ngài đã đáp ứng lời thỉnh cầu của ${vName}`;
+      const origin = `${formatCauseStamp(stamp)} · Ngài đã đáp ứng lời thỉnh cầu của ${vName}`;
       const variants = [
         {
           id: `echo_pet_good_gift_${stamp}_${kind}`,
@@ -1865,7 +1696,7 @@
           omenHint: `Dân ${vName} đang lặng lẽ tìm món lễ vật dọc bãi biển để tạ ơn Ngài...`,
           title: "🎁 DƯ ÂM LÒNG BIẾT ƠN",
           desc: `${vName} từng được Ngài cứu giúp nay tìm thấy cổ vật ven bờ dâng lên Đền Thờ!`,
-          effect: { lootRarity: "rare", diamonds: 14, devotion: +5 },
+          effect: { grantTrait: true, mana: 14, devotion: +5 },
         },
         {
           id: `echo_pet_good_feast_${stamp}_${kind}`,
@@ -1905,11 +1736,11 @@
         delayWaves: rand() < 0.5 ? 1 : 2,
         priority: 2,
         kind: "unrest",
-        causeOrigin: `Đợt ${stamp} · Ngài cưỡng thu trước lời cầu xin của ${vName}`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Ngài cưỡng thu trước lời cầu xin của ${vName}`,
         omenHint: `Nỗi uất ức của ${vName} đang âm thầm lan qua những ánh nhìn e dè trong làng...`,
         title: "🥀 DƯ ÂM OÁN THÁN",
         desc: `${vName} mang nỗi uất ức sau lần bị cưỡng thu — lời thì thầm bất an lan khắp làng, nhưng chiến khí Sói dâng cao.`,
-        effect: { devotion: -6, dread: +7, ultCharge: 22, diamonds: 10 },
+        effect: { devotion: -6, dread: +7, ultCharge: 22, mana: 10 },
       };
     }
 
@@ -1922,7 +1753,7 @@
         delayWaves: 1,
         priority: 3,
         kind: "twist",
-        causeOrigin: `Đợt ${stamp} · Ngài nhiều lần phớt lờ lời cầu cứu của dân (${vName})`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Ngài nhiều lần phớt lờ lời cầu cứu của dân (${vName})`,
         omenHint: `Có ánh lửa lạ nhóm lên ngoài bãi cát — dân tuyệt vọng đang cầu khẩn biển cả...`,
         title: "🌑 DÂN TỰ CẦU KHẨN BIỂN CẢ",
         desc: `Bị bỏ mặc hết lần này tới lần khác, ${vName} lén đốt lửa cầu biển — làm giảm Đức Tin và thu hút 1 Hải Tặc trinh sát dạt bờ!`,
@@ -1936,7 +1767,7 @@
       delayWaves: 1,
       priority: 2,
       kind: "unrest",
-      causeOrigin: `Đợt ${stamp} · Ngài để lời thỉnh cầu của ${vName} trôi qua trong im lặng`,
+      causeOrigin: `${formatCauseStamp(stamp)} · Ngài để lời thỉnh cầu của ${vName} trôi qua trong im lặng`,
       omenHint: `Tiếng thở dài của ${vName} đang làm lòng tin quanh xóm chùng xuống...`,
       title: "😔 TIẾNG THỞ DÀI TRONG LÀNG",
       desc: `${vName} lặng lẽ tự xoay xở khi Thần quay đi — dân làng bắt đầu hoài nghi sự che chở của Đền Thờ.`,
@@ -1960,7 +1791,7 @@
           delayWaves: rand() < 0.5 ? 1 : 2,
           priority: 1,
           kind: "blessing",
-          causeOrigin: `Đợt ${stamp} · Thánh Chỉ đồng ý cho Sói "${actLabel}"`,
+          causeOrigin: `${formatCauseStamp(stamp)} · Thánh Chỉ đồng ý cho Sói "${actLabel}"`,
           omenHint: `Thói quen lành của Sói đang khiến dân làng ngày càng quấn quýt hơn...`,
           title: "🐾 THÓI QUEN LÀNH BÉN RỄ",
           desc: `Dân làng mến Sói hơn sau Thánh Chỉ "${actLabel}" — không khí quanh Đền Thờ ấm áp rộn ràng!`,
@@ -1974,11 +1805,11 @@
         delayWaves: rand() < 0.5 ? 1 : 2,
         priority: 2,
         kind: "twist",
-        causeOrigin: `Đợt ${stamp} · Thánh Chỉ cho phép Sói "${actLabel}"`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Thánh Chỉ cho phép Sói "${actLabel}"`,
         omenHint: `Bản năng hung hãn vừa được Ngài cho phép đang khuấy động chiến khí trên đảo...`,
         title: "🔥 BẢN NĂNG DỮ TRỖI DẬY",
         desc: `Thánh Chỉ cho phép "${actLabel}" khiến dân e dè dạt ra, đổi lại Sói hung hãn hơn và tha về chiến lợi phẩm!`,
-        effect: { devotion: -4, dread: +6, ultCharge: 28, diamonds: 12 },
+        effect: { devotion: -4, dread: +6, ultCharge: 28, mana: 12 },
       };
     }
 
@@ -1991,7 +1822,7 @@
           delayWaves: 1,
           priority: 1,
           kind: "boon",
-          causeOrigin: `Đợt ${stamp} · Thánh Chỉ nghiêm cấm Sói "${actLabel}"`,
+          causeOrigin: `${formatCauseStamp(stamp)} · Thánh Chỉ nghiêm cấm Sói "${actLabel}"`,
           omenHint: `Dân làng đang thở phào khi thấy Sói tuân giữ lệnh cấm của Ngài...`,
           title: "🕊 LÀNG AN TÂM TRƯỚC LỆNH CẤM",
           desc: `Biết Ngài đã nghiêm cấm "${actLabel}", dân làng yên lòng trở lại và dâng thêm Đức Tin.`,
@@ -2005,7 +1836,7 @@
         delayWaves: 1,
         priority: 1,
         kind: "unrest",
-        causeOrigin: `Đợt ${stamp} · Thánh Chỉ cấm Sói làm việc lành "${actLabel}"`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Thánh Chỉ cấm Sói làm việc lành "${actLabel}"`,
         omenHint: `Sói Thần đang lặng lẽ kìm nén nỗi bứt rứt sau lệnh cấm vừa qua...`,
         title: "🌫 SÓI KHÉP LÒNG VÌ LỆNH CẤM",
         desc: `Bị cấm "${actLabel}", Sói trở nên trầm lặng và giữ cơn bứt rứt thành chiến khí cho trận sau.`,
@@ -2014,7 +1845,7 @@
     }
 
     // choice === "free" (Tùy Thần Thú -> Thiên Cơ Ngẫu Nhiên)
-    const freeOrigin = `Đợt ${stamp} · Ngài trao quyền tự quyết cho Sói ở "${actLabel}"`;
+    const freeOrigin = `${formatCauseStamp(stamp)} · Ngài trao quyền tự quyết cho Sói ở "${actLabel}"`;
     const freePool = [
       {
         id: `echo_decree_free_find_${stamp}_${act}`,
@@ -2027,7 +1858,7 @@
         omenHint: `Được tự do dạo bước, Sói dường như đang đánh hơi thấy điều gì thú vị ngoài bãi cát...`,
         title: "✨ DƯ ÂM THIÊN CƠ: SÓI TỰ TẦM BẢO",
         desc: `Nhờ được Ngài trao quyền tự quyết ở "${actLabel}", Sói tự lần theo dấu gió biển và tha về kho báu nhỏ!`,
-        effect: { diamonds: 16, mana: 16 },
+        effect: { festival: 11, mana: 16 },
       },
       {
         id: `echo_decree_free_patrol_${stamp}_${act}`,
@@ -2281,7 +2112,7 @@
         delayWaves: 1,
         priority: 3,
         kind: "twist",
-        causeOrigin: `Đợt ${stamp} · Ngài nhiều lần giữ im lặng trước "${cleanTitle}"`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Ngài nhiều lần giữ im lặng trước "${cleanTitle}"`,
         omenHint: "Một vài bóng người lén nhóm lửa tín hiệu ngoài bãi đá giữa đêm...",
         title: "⚓ DƯ ÂM IM LẶNG: GIAO KÈO BÓNG TỐI",
         desc: `Sau nhiều lần Thần im lặng trước "${title}", vài kẻ trong làng lén trao đổi với Hải Tặc — kéo 1 tên trinh sát dạt bờ!`,
@@ -2297,7 +2128,7 @@
         delayWaves: 1,
         priority: 2,
         kind: "twist",
-        causeOrigin: `Đợt ${stamp} · Ngài giữ im lặng trước "${cleanTitle}"`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Ngài giữ im lặng trước "${cleanTitle}"`,
         omenHint: "Dân làng đang tự nhóm họp chia việc mà chẳng ngước nhìn lên Đền Thờ...",
         title: "🪵 DƯ ÂM IM LẶNG: DÂN TỰ LẬP XA ĐỀN",
         desc: `Vì Thần không lên tiếng ở "${title}", dân tự gom gỗ lúa tự xoay xở nhưng lòng tin vào Đền Thờ phai nhạt đi.`,
@@ -2311,7 +2142,7 @@
       delayWaves: 1,
       priority: 2,
       kind: "unrest",
-      causeOrigin: `Đợt ${stamp} · Ngài giữ im lặng trước "${cleanTitle}"`,
+      causeOrigin: `${formatCauseStamp(stamp)} · Ngài giữ im lặng trước "${cleanTitle}"`,
       omenHint: "Tiếng tranh cãi nhỏ vẫn còn âm ỉ quanh sân làng từ biến cố vừa qua...",
       title: "🌫 DƯ ÂM IM LẶNG: BẤT ĐỒNG TRONG LÀNG",
       desc: `Sự im lặng trước "${title}" khiến dân tranh cãi kéo dài, giảm Đức Tin dâng về Đền Thờ.`,
@@ -2337,11 +2168,11 @@
         delayWaves: 1,
         priority: 3,
         kind: "unrest",
-        causeOrigin: `Đợt ${stamp} · Bàn Tay Thần gieo uy áp (${reason})`,
+        causeOrigin: `${formatCauseStamp(stamp)} · Bàn Tay Thần gieo uy áp (${reason})`,
         omenHint: "Dân làng lặng lẽ cúi đầu gom lễ vật mỗi khi bóng mây sẫm kéo qua đảo...",
         title: titles[tier - 1] || titles[0],
-        desc: "Nỗi sợ hãi trước uy lực trực tiếp của Ngài khiến dân vội nộp cống phẩm (+18✦ Đức Tin, Sói +28% Linh Khí), nhưng oán khí âm ỉ trong lòng dân!",
-        effect: { diamonds: 18, ultCharge: 28, devotion: -7, dread: +8, grantResentfulMark: true },
+        desc: "Nỗi sợ hãi trước uy lực trực tiếp của Ngài khiến dân vội nộp cống phẩm (+18 Đức Tin, Sói +28% Nộ), nhưng oán khí âm ỉ trong lòng dân!",
+        effect: { mana: 18, ultCharge: 28, devotion: -7, dread: +8, grantResentfulMark: true },
       };
     }
 
@@ -2357,7 +2188,7 @@
       delayWaves: 1,
       priority: 3,
       kind: "blessing",
-      causeOrigin: `Đợt ${stamp} · Bàn Tay Thần chăm sóc trực tiếp (${reason})`,
+      causeOrigin: `${formatCauseStamp(stamp)} · Bàn Tay Thần chăm sóc trực tiếp (${reason})`,
       omenHint: "Hơi ấm từ những lần Ngài tự tay chăm sóc đang hóa thành lòng thành kính quanh Đền...",
       title: mercyTitles[tier - 1] || mercyTitles[0],
       desc: "Dân làng ghi tạc sự chăm chút trực tiếp của Ngài: tự sửa sang Đền Thờ (+70 HP), dâng +26 Mana & +1 dân mang Dấu Sùng Kính!",
@@ -2376,16 +2207,16 @@
       return {
         kind: "devoted_lantern",
         title: "🏮 GIAO ƯỚC SÙNG KÍNH: ĐÊM HOA ĐĂNG",
-        desc: "Lòng tin rực sáng khắp đảo! Dân tự thắp đèn cầu phúc (+10✦ Đức Tin, +24 Mana, +15 Lễ Hội & 1 dân nhận Dấu Sùng Kính).",
-        effect: { diamonds: 10, mana: 24, festival: 15, grantDevotedMark: true },
+        desc: "Lòng tin rực sáng khắp đảo! Dân tự thắp đèn cầu phúc (+10 Đức Tin, +24 Mana, +15 Lễ Hội & 1 dân nhận Dấu Sùng Kính).",
+        effect: { festival: 8, mana: 24, festival: 15, grantDevotedMark: true },
       };
     }
     if (drd >= 75) {
       return {
         kind: "dread_tribute",
         title: "⚡ GIAO ƯỚC ÁP BỨC: CỐNG VẬT TRONG SỢ HÃI",
-        desc: "Dân run sợ nộp cống phẩm (+18✦ Đức Tin, Sói +35% Linh Khí) nhưng lòng oán hận dâng cao & làm động biển ngoài khơi!",
-        effect: { diamonds: 18, ultCharge: 35, grantResentfulMark: true, spawnRaiders: 1 },
+        desc: "Dân run sợ nộp cống phẩm (+18 Đức Tin, Sói +35% Nộ) nhưng lòng oán hận dâng cao & làm động biển ngoài khơi!",
+        effect: { mana: 18, ultCharge: 35, grantResentfulMark: true, spawnRaiders: 1 },
       };
     }
     if (dev <= 28) {
@@ -2434,7 +2265,7 @@
             kind: "blessing",
             title: "🗺 BẢN ĐỒ HẢI TRÌNH CỔ VẬT",
             desc: "Đồng minh biển cả gửi về rương báu Sử Thi & gỗ tốt sửa sang bến cảng!",
-            effect: { lootRarity: "epic", wood: 32, devotion: +5 },
+            effect: { grantTrait: true, wood: 32, devotion: +5 },
           },
         },
         pragmatic: {
@@ -2451,13 +2282,13 @@
             delayWaves: 2,
             kind: "boon",
             title: "⚓ THƯƠNG CẢNG SẦM UẤT",
-            desc: "Tiếng lành về phiên chợ công bằng mang thêm 18✦ Đức Tin & 24 Lúa về đảo.",
-            effect: { diamonds: 18, grain: 24, devotion: +3 },
+            desc: "Tiếng lành về phiên chợ công bằng mang thêm 18 Đức Tin & 24 Lúa về đảo.",
+            effect: { mana: 18, grain: 24, devotion: +3 },
           },
         },
         ruthless: {
           title: "⚔ Khẳng định chủ quyền & thu thuế hải trình",
-          tradeoff: "+45 Gỗ · +35% Linh Khí Sói · Ép lao dịch 24s",
+          tradeoff: "+45 Gỗ · +35% Nộ Sói · Ép lao dịch 24s",
           hiddenAlignment: -10,
           devotionDelta: -5,
           dreadDelta: +8,
@@ -2469,8 +2300,8 @@
             delayWaves: 1,
             kind: "twist",
             title: "🏴‍☠️ TIẾNG ĐỒN VỀ HÒN ĐẢO SẮT THÉP",
-            desc: "Hải tặc kiêng dè nhưng 1 tên liều mạng lẻn tới thám thính (+16✦ Đức Tin cống vật từ kho).",
-            effect: { diamonds: 16, dread: +5, spawnRaiders: 1 },
+            desc: "Hải tặc kiêng dè nhưng 1 tên liều mạng lẻn tới thám thính (+16 Đức Tin cống vật từ kho).",
+            effect: { mana: 16, dread: +5, spawnRaiders: 1 },
           },
         },
       },
@@ -2523,8 +2354,8 @@
             delayWaves: 2,
             kind: "boon",
             title: "🛡 ẤN KÝ CỔ TỰ PHÁT UY",
-            desc: "Đá khắc cổ ngữ bền bỉ vượt mong đợi: +18✦ Đức Tin & sửa +80 HP Đền Thờ.",
-            effect: { diamonds: 18, altarHeal: 80 },
+            desc: "Đá khắc cổ ngữ bền bỉ vượt mong đợi: +18 Đức Tin & sửa +80 HP Đền Thờ.",
+            effect: { mana: 18, altarHeal: 80 },
           },
         },
         ruthless: {
@@ -2541,7 +2372,7 @@
             delayWaves: 1,
             kind: "twist",
             title: "⚡ DƯ CHẤN CUỒNG KHÍ CỔ TỰ",
-            desc: "Sóng xung kích cổ tự làm Đền Thờ hao 12 Mana nhưng bồi thêm +30% Linh Khí cho Sói!",
+            desc: "Sóng xung kích cổ tự làm Đền Thờ hao 12 Mana nhưng bồi thêm +30% Nộ cho Sói!",
             effect: { mana: -12, ultCharge: 30, dread: +4 },
           },
         },
@@ -2575,7 +2406,7 @@
         },
         pragmatic: {
           title: "⚖ Để Sói tự đáp lời theo bản năng Thiên Ý",
-          tradeoff: "Sói +3.5% Trưởng Thành · +30% Linh Khí · Tích thêm Mầm Dã Tính",
+          tradeoff: "Sói +3.5% Trưởng Thành · +30% Nộ · Tích thêm Mầm Dã Tính",
           hiddenAlignment: 0,
           devotionDelta: +2,
           dreadDelta: 0,
@@ -2587,8 +2418,8 @@
             delayWaves: 1,
             kind: "blessing",
             title: "✨ DƯ ÂM HUYẾT MẠCH TỰ DO",
-            desc: "Bản năng thức tỉnh mang về 1 Thần Tích & +16✦ Đức Tin từ mỏm đá ngoài khơi!",
-            effect: { lootRarity: "epic", diamonds: 16 },
+            desc: "Bản năng thức tỉnh mang về 1 Thần Tích quý & +16 Đức Tin từ mỏm đá ngoài khơi!",
+            effect: { grantTrait: true, mana: 16 },
           },
         },
         ruthless: {
@@ -2605,8 +2436,8 @@
             delayWaves: 1,
             kind: "twist",
             title: "🩸 UY ÁP VƯƠNG LANG",
-            desc: "Chiến khí Sói luôn rực cháy (+30% Linh Khí & +18✦ Đức Tin) dù dân làng có phần e ngại.",
-            effect: { ultCharge: 30, diamonds: 18, dread: +4 },
+            desc: "Chiến khí Sói luôn rực cháy (+30% Nộ & +18 Đức Tin) dù dân làng có phần e ngại.",
+            effect: { ultCharge: 30, mana: 18, dread: +4 },
           },
         },
       },
@@ -2641,8 +2472,8 @@
             delayWaves: 1,
             kind: "blessing",
             title: "📦 CHUYẾN TÀU TIẾP TẾ ĐỒNG MINH",
-            desc: "Thương Hội gửi tặng +22✦ Đức Tin, +30 Gỗ & +18★ Uy Danh cho đảo!",
-            effect: { diamonds: 22, wood: 30, lootRarity: "rare", devotion: +4 },
+            desc: "Thương Hội gửi tặng +22 Đức Tin, +30 Gỗ & 1 Thần Tích mới cho đảo!",
+            effect: { mana: 22, wood: 30, grantTrait: true, devotion: +4 },
           },
         },
         pragmatic: {
@@ -2659,13 +2490,13 @@
             delayWaves: 2,
             kind: "boon",
             title: "💰 CỔ TỨC THƯƠNG HỘI",
-            desc: "Tuyến hàng hải ổn định mang về +20✦ Đức Tin & +20 Mana cho Đền Thờ.",
-            effect: { diamonds: 20, mana: 20 },
+            desc: "Tuyến hàng hải ổn định mang về +20 Đức Tin & +20 Mana cho Đền Thờ.",
+            effect: { festival: 14, mana: 20 },
           },
         },
         ruthless: {
           title: "⚔ Tịch thu phần hàng quý làm thuế bảo hộ",
-          tradeoff: "+45 Gỗ · +35 Đá · +30% Linh Khí Sói · Ép lao dịch 24s",
+          tradeoff: "+45 Gỗ · +35 Đá · +30% Nộ Sói · Ép lao dịch 24s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +7,
@@ -2677,8 +2508,8 @@
             delayWaves: 1,
             kind: "twist",
             title: "⚓ LỆNH CẤM VẬN TRÊN BIỂN",
-            desc: "Thương Hội cảnh báo hải tặc về đảo — kéo 1 trinh sát tới nhưng Sói thu thêm +18✦ Đức Tin chiến lợi phẩm.",
-            effect: { diamonds: 18, dread: +4, spawnRaiders: 1 },
+            desc: "Thương Hội cảnh báo hải tặc về đảo — kéo 1 trinh sát tới nhưng Sói thu thêm +18 Đức Tin chiến lợi phẩm.",
+            effect: { mana: 18, dread: +4, spawnRaiders: 1 },
           },
         },
       },
@@ -2713,8 +2544,8 @@
             delayWaves: 1,
             kind: "blessing",
             title: "🐚 QUÀ TẶNG TỪ ĐÁY ĐẠI DƯƠNG",
-            desc: "Thủy triều dâng 1 Thần Tích / +25★ Uy Danh & +24 Mana lên bãi cát!",
-            effect: { lootRarity: "epic", mana: 24, devotion: +5 },
+            desc: "Thủy triều dâng 1 Thần Tích quý & +24 Mana lên bãi cát!",
+            effect: { grantTrait: true, mana: 24, devotion: +5 },
           },
         },
         pragmatic: {
@@ -2730,9 +2561,9 @@
           echo: {
             delayWaves: 2,
             kind: "boon",
-            title: "✨ TINH THỂ TRIỀU CƯỜNG",
-            desc: "Bãi đá kết tinh thêm +20✦ Đức Tin & dân làm việc hứng khởi 20s.",
-            effect: { diamonds: 20, cheerSeconds: 20 },
+            title: "✦ TINH THỂ ĐỨC TIN TRIỀU CƯỜNG",
+            desc: "Bãi đá kết tinh thêm +20 Đức Tin & dân làm việc hứng khởi 20s.",
+            effect: { mana: 20, cheerSeconds: 20 },
           },
         },
         ruthless: {
@@ -2749,8 +2580,8 @@
             delayWaves: 1,
             kind: "twist",
             title: "🌊 SÓNG DỮ PHẢN PHỆ",
-            desc: "Biển gầm làm hao 10 Mana Đền Thờ nhưng đẩy chiến khí Sói lên +30% Linh Khí & +16✦ Đức Tin!",
-            effect: { mana: -10, ultCharge: 30, diamonds: 16, dread: +5 },
+            desc: "Biển gầm làm hao 10 Mana Đền Thờ nhưng đẩy chiến khí Sói lên +30% Nộ & +16 Đức Tin!",
+            effect: { mana: -10, ultCharge: 30, festival: 11, dread: +5 },
           },
         },
       },
@@ -2785,8 +2616,8 @@
             delayWaves: 1,
             kind: "blessing",
             title: "⚔ LỜI THỀ HỘ VỆ BIỂN KHƠI",
-            desc: "Đội hộ vệ rèn tặng Sói 1 Thần Tích / +18★ Uy Danh & +20 Lễ Hội cho làng!",
-            effect: { lootRarity: "rare", festival: 20, devotion: +4 },
+            desc: "Đội hộ vệ rèn tặng Sói 1 Thần Tích mới & +20 Lễ Hội cho làng!",
+            effect: { grantTrait: true, festival: 20, devotion: +4 },
           },
         },
         pragmatic: {
@@ -2803,8 +2634,8 @@
             delayWaves: 2,
             kind: "boon",
             title: "⚒ LÒ RÈN CỦNG CỐ",
-            desc: "Thép rèn dôi dư mang về +20✦ Đức Tin & sửa +70 HP Đền Thờ.",
-            effect: { diamonds: 20, altarHeal: 70 },
+            desc: "Thép rèn dôi dư mang về +20 Đức Tin & sửa +70 HP Đền Thờ.",
+            effect: { mana: 20, altarHeal: 70 },
           },
         },
         ruthless: {
@@ -2821,8 +2652,8 @@
             delayWaves: 1,
             kind: "twist",
             title: "🏴‍☠️ TIẾNG VANG CHIẾN THUYỀN",
-            desc: "Tàn dư đánh thuê bỏ trốn dẫn theo 1 Hải Tặc trinh sát nhưng để lại +20✦ Đức Tin!",
-            effect: { diamonds: 20, spawnRaiders: 1, dread: +4 },
+            desc: "Tàn dư đánh thuê bỏ trốn dẫn theo 1 Hải Tặc trinh sát nhưng để lại +20 Đức Tin!",
+            effect: { mana: 20, spawnRaiders: 1, dread: +4 },
           },
         },
       },
@@ -2857,14 +2688,14 @@
       id: "forged_pact",
       icon: "⚖",
       name: "Khế Ước Bền Vững",
-      desc: "Di tích thực dụng: +15% Đức Tin cầu nguyện & giảm 10% Mana phép Mưa/Sét.",
+      desc: "Di tích thực dụng: +15% Đức Tin chiến lợi phẩm & giảm 10% Đức Tin phép Mưa/Sét.",
       buffs: { diamondMult: 1.15, spellCostReducePct: 10 },
     },
     iron_scar: {
       id: "iron_scar",
       icon: "🔥",
       name: "Vết Sẹo Sắt Thép",
-      desc: "Di tích thiết huyết: Sói +10% ATK & +12% tốc tích Nộ (Đền hồi HP chậm nhẹ).",
+      desc: "Di tích thiết huyết: Sói +10% ATK & +12% tốc tích Linh Khí (Đền hồi HP chậm nhẹ).",
       buffs: { wolfAtkMult: 1.1, ultGainMult: 1.12, altarRegenMult: 0.85 },
     },
   };
@@ -2910,7 +2741,7 @@
         value: val,
         icon: "🌊",
         label: "Hải Ân",
-        desc: "Biển cả ôn hòa: lộc biển dạt bờ dày hơn, Kraken ít quấy phá hơn & tăng +15% Đức Tin.",
+        desc: "Biển cả ôn hòa: báu vật dạt bờ dày hơn, Kraken ít quấy phá hơn & tăng nhẹ Đức Tin biển cả.",
         treasureCadenceMult: 0.78,
         krakenStalkMult: 1.25,
         diamondMult: 1.0,
@@ -2923,7 +2754,7 @@
         value: val,
         icon: "⛈",
         label: "Hải Nộ",
-        desc: "Biển cả ghi thù: Kraken rình rập sớm hơn nhưng đánh lui hải thú thưởng đậm +25% Đức Tin & Uy Danh.",
+        desc: "Biển cả ghi thù: Kraken rình rập sớm hơn nhưng đẩy lùi quái biển thưởng đậm +20% Đức Tin & Uy Danh.",
         treasureCadenceMult: 1.0,
         krakenStalkMult: 0.72,
         diamondMult: 1.2,
@@ -2968,7 +2799,7 @@
             delayWaves: 1,
             kind: "blessing",
             title: "💛 LÒNG TRUNG THÀNH BẤT DIỆT",
-            desc: `Sau khi được Ngài bao dung gỡ khóa "${cleanLabel}", Sói hồi 40% Sức Khỏe & dân làng dâng +24 Đức Tin!`,
+            desc: `Sau khi được Ngài bao dung gỡ khóa "${cleanLabel}", Sói hồi 40% HP & dân làng dâng +24 Mana!`,
             effect: { healWolfPct: 40, mana: 24, devotion: +5 },
           },
         },
@@ -2986,26 +2817,26 @@
             delayWaves: 1,
             kind: "boon",
             title: "🐾 KỶ LUẬT TRONG TIN TƯỞNG",
-            desc: "Sói tuân lệnh êm thấm, mang về +25 Đức Tin & +25% Linh Khí sẵn sàng hộ đảo!",
-            effect: { mana: 25, ultCharge: 25 },
+            desc: "Sói tuân lệnh êm thấm, mang về +18 Đức Tin & +25% Nộ sẵn sàng nghênh chiến!",
+            effect: { mana: 18, ultCharge: 25 },
           },
         },
         ruthless: {
           title: "🔥 Trấn áp uy quyền — không dung thứ phá giới!",
-          tradeoff: "Giữ lệnh cấm sắt thép · +35% Linh Khí · Sói +3% Trưởng Thành · Ép lao dịch 22s",
+          tradeoff: "Giữ lệnh cấm sắt thép · +35% Nộ · Sói +3% Trưởng Thành · Ép lao dịch 22s",
           hiddenAlignment: -9,
           devotionDelta: -5,
           dreadDelta: +8,
           traits: { kindness: -10, diligence: +6, autonomy: -8 },
-          storyOutcome: "Sói cúi gầm trước uy áp tuyệt đối — cơn bứt rứt hóa thành khí thế sắc lạnh!",
+          storyOutcome: "Sói cúi gầm trước uy áp tuyệt đối — cơn bứt rứt hóa thành chiến khí sắc lạnh!",
           wolfMemory: "Ta từng thử vượt ranh giới và phải cúi đầu trước uy quyền tuyệt đối của Ngài.",
           wolfTone: "ruthless",
           echo: {
             delayWaves: 1,
             kind: "twist",
             title: "🔥 BÓNG TỐI TRONG ÁNH MẮT SÓI",
-            desc: "Sói trở nên uy áp lạ thường (+30% Linh Khí & +20★ Uy Danh) nhưng dân làng thêm phần e sợ.",
-            effect: { ultCharge: 30, impressiveness: 20, dread: +5, devotion: -3 },
+            desc: "Sói trở nên hung dữ lạ thường (+30% Nộ & +16 Đức Tin) nhưng dân làng thêm phần e sợ.",
+            effect: { ultCharge: 30, mana: 16, dread: +5, devotion: -3 },
           },
         },
       },
@@ -3020,7 +2851,7 @@
       color: "#ffe27a",
       epilogue:
         "Qua mọi cơn sóng dữ, lòng từ bi của Ngài và Sói Thần đã biến hòn đảo thành miền đất hứa ngập tràn ánh sáng và đức tin tuyệt đối.",
-      endlessBuffText: "Phúc Lành Vĩnh Viễn: +15% hồi Đức Tin & +35% tốc độ tu sửa Đền Thờ.",
+      endlessBuffText: "Phúc Lành Vĩnh Viễn (Vô Tận): +15% hồi Đức Tin & +35% hồi HP Đền Thờ.",
       buffs: { faithRegenMult: 1.15, altarRegenMult: 1.35 },
     },
     obsidian_dominion: {
@@ -3029,8 +2860,8 @@
       title: "Đế Chế Hắc Triều",
       color: "#ff7259",
       epilogue:
-        "Không một thế lực biển cả nào dám chống lại hòn đảo sắt thép này — bộ tộc phủ phục dưới uy quyền của Ngài và Sói Thần Bạo Chúa.",
-      endlessBuffText: "Phúc Lành Vĩnh Viễn: Sói tăng mạnh uy lực & +15% tốc tích Linh Khí.",
+        "Không một thế lực biển cả nào dám chống lại hòn đảo sắt thép này — bộ tộc phủ phục dưới uy quyền của Ngài và nanh vuốt Bạo Chúa.",
+      endlessBuffText: "Thần Tích Vĩnh Viễn: Sói +12% ATK & +15% tốc tích Linh Khí.",
       buffs: { wolfAtkMult: 1.12, ultGainMult: 1.15 },
     },
     wild_providence: {
@@ -3040,8 +2871,8 @@
       color: "#7ef2ff",
       epilogue:
         "Ngài trao quyền tự quyết cho Thiên Ý và Sói Thần — để bản năng hoang dã tự viết nên một huyền thoại độc nhất vô nhị giữa đại dương.",
-      endlessBuffText: "Phúc Lành Vĩnh Viễn: +20% Lộc Biển trôi dạt & +12% Đức Tin khi dân cầu nguyện.",
-      buffs: { rareLuckBonus: 0.2, faithRegenMult: 1.12 },
+      endlessBuffText: "Phúc Lành Vĩnh Viễn: Sói tăng tốc học phép & báu vật biển dạt bờ dồi dào hơn.",
+      buffs: { rareLuckBonus: 0.2, diamondMult: 1.12 },
     },
     iron_republic: {
       id: "iron_republic",
@@ -3049,9 +2880,9 @@
       title: "Liên Minh Tự Lực",
       color: "#a8e6cf",
       epilogue:
-        "Giữa công bằng và thử thách, bộ tộc đã trưởng thành bản lĩnh — sánh vai cùng Sói Thần vun đắp đảo mà chẳng cần khuất phục ai.",
-      endlessBuffText: "Phúc Lành Vĩnh Viễn: Dân làng +15% tốc độ lao động & +10% sản lượng thu hoạch.",
-      buffs: { workSpeedMult: 1.15, faithRegenMult: 1.08 },
+        "Giữa công bằng và thử thách, bộ tộc đã trưởng thành bản lĩnh — sánh vai cùng Sói Thần bảo vệ đảo mà chẳng cần khuất phục ai.",
+      endlessBuffText: "Phúc Lành Vĩnh Viễn: Dân làng +15% tốc độ lao động & +10% Đức Tin lễ vật.",
+      buffs: { workSpeedMult: 1.15, diamondMult: 1.1 },
     },
     silent_veil: {
       id: "silent_veil",
@@ -3060,7 +2891,7 @@
       color: "#c5a8ff",
       epilogue:
         "Nhiều lần Ngài chọn lặng im trên tầng mây — dân làng tự vượt qua hoài nghi để tồn tại, dệt nên truyền thuyết về Vị Thần Thầm Lặng.",
-      endlessBuffText: "Phúc Lành Vĩnh Viễn: Giảm 15% hồi chiêu Phép Mưa/Sét & +12% hồi Đức Tin.",
+      endlessBuffText: "Thần Tích Vĩnh Viễn: Giảm 15% hồi chiêu Phép Mưa/Sét & +12% hồi Đức Tin.",
       buffs: { spellCdMult: 0.85, faithRegenMult: 1.12 },
     },
     mythic_harmony: {
@@ -3069,9 +2900,9 @@
       title: "Hòn Đảo Huyền Thoại",
       color: "#9bf5c2",
       epilogue:
-        "Nhân từ, thực dụng và dã tính hòa quyện cân bằng — hòn đảo bước vào kỷ nguyên thịnh vượng như một khúc sử thi sống động giữa biển trời.",
-      endlessBuffText: "Phúc Lành Vĩnh Viễn: +12% hồi Đức Tin & dân làng +10% tốc độ lao động.",
-      buffs: { faithRegenMult: 1.12, workSpeedMult: 1.1 },
+        "Nhân từ, thực dụng và dã tính hòa quyện cân bằng — hòn đảo bước vào kỷ nguyên vĩnh cửu như một khúc sử thi sống động giữa biển trời.",
+      endlessBuffText: "Phúc Lành Vĩnh Viễn: +10% hồi Đức Tin & +10% tốc độ phát triển Uy Danh.",
+      buffs: { faithRegenMult: 1.1, diamondMult: 1.1 },
     },
   };
 

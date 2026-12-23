@@ -265,6 +265,8 @@
             wolfMemories: Array.isArray(c.wolfMemories) ? c.wolfMemories.slice(0, 5) : [],
             observedActs: c.observedActs || { nurture: 0, wrath: 0, pet: 0, slap: 0 },
             activeArchetypeId: c.activeArchetypeId || "origin",
+            shapingInteractions: Math.max(0, Math.floor(Number(c.shapingInteractions) || 0)),
+            learnedHabits: c.learnedHabits ? { gather: Math.round(c.learnedHabits.gather || 0), inspire: Math.round(c.learnedHabits.inspire || 0) } : { gather: 0, inspire: 0 },
             spellKnowledge: c.spellKnowledge,
             apexUpgrades: c.apexUpgrades || { hp: 0, atk: 0, speed: 0, magic: 0, defense: 0 },
             apexActualSpentDiamonds: Math.max(0, Math.round(Number(c.apexActualSpentDiamonds) || 0)),
@@ -349,6 +351,8 @@
             timeMode: this.timeMode || "auto",
             guideDismissed: Boolean(this.guideDismissed),
             victoryShown: Boolean(this.victoryShown),
+            civilizationVictoryShown: Boolean(this.civilizationVictoryShown),
+            pilgrimShipCooldown: Number(Math.max(0, Number(this.pilgrimShipCooldown) || 0).toFixed(1)),
             freeBlessingDraws: Math.max(0, Math.floor(this.freeBlessingDraws || 0)),
             manualBlessingDraws: Math.max(0, Math.floor(this.manualBlessingDraws || 0)),
             manualBlessingDrawsThisWave: Math.max(0, Math.floor(this.manualBlessingDrawsThisWave || 0)),
@@ -686,6 +690,19 @@
               : { nurture: 0, wrath: 0, pet: 0, slap: 0 };
           if (typeof data.creature.activeArchetypeId === "string") {
             c.activeArchetypeId = data.creature.activeArchetypeId;
+          }
+          if (Number.isFinite(Number(data.creature.shapingInteractions))) {
+            c.shapingInteractions = Math.max(0, Math.floor(Number(data.creature.shapingInteractions)));
+          } else if (c.activeArchetypeId && c.activeArchetypeId !== "origin") {
+            c.shapingInteractions = 3;
+          }
+          if (data.creature.learnedHabits && typeof data.creature.learnedHabits === "object") {
+            c.learnedHabits = {
+              gather: Math.max(0, Math.min(100, Math.round(Number(data.creature.learnedHabits.gather) || 0))),
+              inspire: Math.max(0, Math.min(100, Math.round(Number(data.creature.learnedHabits.inspire) || 0))),
+            };
+          } else {
+            c.learnedHabits = { gather: 0, inspire: 0 };
           }
           if (data.creature.spellKnowledge) {
             c.spellKnowledge = Object.assign({ rain: 0, lightning: 0, shield: 0 }, data.creature.spellKnowledge);
@@ -1035,6 +1052,12 @@
           }
           if (typeof data.meta.guideDismissed === "boolean") this.guideDismissed = data.meta.guideDismissed;
           if (typeof data.meta.victoryShown === "boolean") this.victoryShown = data.meta.victoryShown;
+          if (typeof data.meta.civilizationVictoryShown === "boolean") {
+            this.civilizationVictoryShown = data.meta.civilizationVictoryShown;
+          }
+          if (Number.isFinite(Number(data.meta.pilgrimShipCooldown))) {
+            this.pilgrimShipCooldown = Math.max(0, Number(data.meta.pilgrimShipCooldown));
+          }
           if (Number.isFinite(data.meta.freeBlessingDraws)) {
             this.freeBlessingDraws = Math.max(0, Math.floor(data.meta.freeBlessingDraws));
           }
@@ -1356,6 +1379,9 @@
       this.tutorialStep = this.tutorialDone ? 0 : 1;
       this._tutorialRainRecentTimer = 0;
       this.victoryShown = false;
+      this.civilizationVictoryShown = false;
+      this.pilgrimShip = null;
+      this.pilgrimShipCooldown = 45;
       this._lastWaitingDecree = false;
       this.autoSaveTimer = 0;
       this.lastSavedAt = null;

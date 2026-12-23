@@ -1449,12 +1449,14 @@ test("Gói B: Transcendent cards, new blessing effects (ult_haste/burn/frost/com
   assert.ok(wolf.maxHp >= Math.round(baseHp * 1.07), "2 stacks of transcend_power boost maxHp by ~8%");
   assert.ok(wolf.atk >= Math.round(baseAtk * 1.07), "2 stacks of transcend_power boost atk by ~8%");
 
-  // 2. Transcendent Vault (Ân Sủng Cổ Thần) grants +60 Đức Tin & +25 Uy Danh (pure Godgame, no RPG Diamonds/items)
-  const beforeFaith = village.faith || 0;
+  // 2. Transcendent Vault grants +45 Diamonds + 1 Epic/Mythic item
+  const beforeEss = wolf.equipment.essence;
+  const beforeInv = wolf.equipment.inventory.length;
   const vRes = wolf.addBlessing("transcend_vault", village);
   assert.equal(vRes.ok, true);
-  assert.equal(vRes.faithGain, 60);
-  assert.ok((village.faith || 0) >= Math.min(village.maxFaith || 999, beforeFaith + 60), "transcend_vault grants +60 Đức Tin");
+  assert.equal(wolf.equipment.essence, beforeEss + 45);
+  assert.equal(wolf.equipment.inventory.length, beforeInv + 1);
+  assert.ok(["epic", "mythic"].includes(vRes.item.rarity), "transcend_vault item must be epic or mythic");
 
   // 3. Transcendent Revive restores 100% Wolf HP, 100% Altar HP, and 100% Ult Charge
   wolf.hp = 10;
@@ -3743,11 +3745,11 @@ test("Gói B: New Blessings (Undying Will lethal save, Corpse Blast AoE, Soul Ha
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
   assert.equal(htmlSrc.includes('id="btnWolfSkillE"') || htmlSrc.includes('id="btnWolfSkillT"'), false, "Dead #btnWolfSkillE and #btnWolfSkillT removed from index.html");
-  assert.equal(htmlSrc.includes('id="mindBlessingsSection"'), false, "Dead #mindBlessingsSection removed from index.html");
+  assert.ok(htmlSrc.includes("/15</span>"), "index.html displays /15 blessing cap");
   assert.ok(/bw2pixel-cache-v(2[6-9]|[3-9]\d)/.test(swSrc), "sw.js cache bumped to v26+");
 });
 
-test("Mana Overflow to Uy Danh, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
+test("Mana Overflow to Diamonds, Early Wave Rewards (<=15s included), and East Quarry 1v1 Arena Spot", () => {
   const sb = loadBrowserScripts([
     "js/blessings.js",
     "js/entities.js",
@@ -3771,24 +3773,23 @@ test("Mana Overflow to Uy Danh, Early Wave Rewards (<=15s included), and East Qu
   const village = new VillageManager(altar, null);
   const wolf = new Creature(1440, 900);
 
-  // 1. addMana with overflowToDiamond converts overflow >= 8 into Uy Danh (floor(overflow / 8))
+  // 1. addMana with overflowToDiamond converts overflow >= 5 into Diamonds (floor(overflow / 5))
   village.maxMana = 300;
   village.mana = 290;
-  const impBefore = village.petitionImpressivenessBonus || 0;
+  wolf.equipment.essence = 10;
   texts.length = 0;
   const res1 = village.addMana(35, { overflowToDiamond: true, creature: wolf, particles });
   assert.equal(village.mana, 300, "Mana clamps to maxMana");
   assert.equal(res1.overflow, 25, "Overflow is 25");
-  assert.equal(res1.convertedDiamonds, 0, "Overflow no longer awards Diamonds");
-  assert.equal(res1.convertedImp, 3, "25 overflow Mana converts to 3 Uy Danh");
-  assert.equal(village.petitionImpressivenessBonus, impBefore + 3, "Uy Danh increased by 3");
-  assert.ok(texts.some((t) => t.includes("+3★ Uy Danh") && t.includes("Đức Tin tràn đầy")), "Floating conversion text spawned");
+  assert.equal(res1.convertedDiamonds, 5, "25 overflow Mana converts to 5 Diamonds");
+  assert.equal(wolf.equipment.essence, 15, "Wolf Diamonds increased by 5");
+  assert.ok(texts.some((t) => t.includes("+5💎") && t.includes("Quy đổi Mana tràn")), "Floating conversion text spawned");
 
-  // Passive addMana (without overflowToDiamond) must NOT convert overflow into Uy Danh
+  // Passive addMana (without overflowToDiamond) must NOT convert overflow into Diamonds
   village.mana = 300;
-  const impMid = village.petitionImpressivenessBonus;
+  wolf.equipment.essence = 15;
   village.addMana(50);
-  assert.equal(village.petitionImpressivenessBonus, impMid, "Passive addMana does not convert overflow into Uy Danh");
+  assert.equal(wolf.equipment.essence, 15, "Passive addMana does not convert overflow into Diamonds");
 
   // 2. callWaveNow awards Diamonds even when countdown <= 15, reduces Wolf skill CDs by 6s, adds +10 G/Đ/L, conditional +12M
   const island = {
@@ -4348,10 +4349,14 @@ test("54. UiHudMixin extracted cleanly into js/ui_hud.js with 35 methods & pure 
   assert.equal(mockHudGame.isCompactMobileHud(), false, "1280x720 desktop is not compact mobile HUD");
   assert.equal(mockHudGame.isLandscapeRailHud(), false, "1280x720 desktop is not landscape rail HUD");
 
-  // 2) getManualBlessingCost (stubbed to 0 after replacing Cổ Ngữ with 12 Thần Tích)
+  // 2) getManualBlessingCost
   const c0 = mockHudGame.getManualBlessingCost();
   assert.equal(c0.mana, 0, "Manual blessing draw costs 0 mana");
-  assert.equal(c0.essence, 0, "Manual blessing draw costs 0 essence");
+  assert.equal(c0.essence, 25, "First manual blessing draw costs 25 essence");
+  mockHudGame.manualBlessingDraws = 2;
+  const c2 = mockHudGame.getManualBlessingCost();
+  assert.equal(c2.mana, 0);
+  assert.equal(c2.essence, Math.round(25 * Math.pow(1.3, 2)));
 
   // 3) getGuideStep
   assert.equal(mockHudGame.getGuideStep(), 2, "Returns active tutorial step 2");
@@ -5250,10 +5255,11 @@ test("63) Endless Challenge Cards: 4 cards, pincer + 5-wave expiry, relentless_s
   village.update(1.0, null, wolf, [], null);
   assert.equal(altar.hp, hpBefore, "no_retreat pauses building/Altar auto-regen");
 
-  // 6. Static modal, cache bump & script version guardrails (Phương án A: #challengeDraftModal removed)
+  // 6. Static modal, cache bump & script version guardrails
   const htmlSrc = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const swSrc = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.equal(htmlSrc.includes('id="challengeDraftModal"'), false, "Dead #challengeDraftModal removed from index.html");
+  assert.ok(htmlSrc.includes('id="challengeDraftModal"'), "index.html contains #challengeDraftModal");
+  assert.ok(htmlSrc.includes('id="btnSkipChallengeDraft"'), "index.html contains #btnSkipChallengeDraft");
   assert.ok(/js\/combat\.js\?v=(2[8-9]|[3-9]\d)/.test(htmlSrc), "index.html bumped combat.js to v=28+");
   assert.ok(/js\/main\.js\?v=(4[8-9]|[5-9]\d)/.test(htmlSrc), "index.html bumped main.js to v=48+");
   assert.ok(/bw2pixel-cache-v(4[5-9]|[5-9]\d)/.test(swSrc), "sw.js bumped CACHE_NAME to v45+");
@@ -6757,7 +6763,7 @@ test("78. Random Providence Phase 3: Fate Follow-up chains, 6 Island Endings, En
   const fQueued = SoulSystem.queueDelayedEcho(fQueue, "shipwreck_return", "compassionate", 4);
   assert.ok(fQueued && fQueued.triggerWave === 5, "queueDelayedEcho supports FATE_FOLLOWUP_DILEMMAS");
   const fPopped = SoulSystem.popDueDelayedEcho(fQueue, 5);
-  assert.ok(fPopped && fPopped.effect.lootRarity === "epic", "popDueDelayedEcho resolves follow-up echo");
+  assert.ok(fPopped && fPopped.effect && (fPopped.effect.grantTrait || fPopped.effect.mana > 0), "popDueDelayedEcho resolves follow-up echo");
 
   // 2. All 6 Island Endings resolve distinctly based on run history
   assert.equal(Object.keys(ISLAND_ENDINGS).length, 6, "Exactly 6 ISLAND_ENDINGS exported");
@@ -6834,7 +6840,7 @@ test("79. Causality Package A: causeOrigin, spoiler-free omenHint, priority 1/wa
   const qKarma = SoulSystem.queueDynamicEcho(queue, wrathSpec, 2); // priority 3, triggerWave 3
 
   assert.ok(qPet.causeOrigin && qPet.causeOrigin.includes("An"), "Petition echo carries villager causeOrigin");
-  assert.ok(qDilemma.causeOrigin && qDilemma.causeOrigin.includes("Đợt 2"), "Dilemma echo carries wave causeOrigin");
+  assert.ok(qDilemma.causeOrigin && qDilemma.causeOrigin.includes("Năm"), "Dilemma echo carries calendar causeOrigin");
   assert.ok(qKarma.causeOrigin && qKarma.causeOrigin.includes("giáng sét"), "Karma echo carries action causeOrigin");
 
   for (const item of [qPet, qDilemma, qKarma]) {
@@ -6853,7 +6859,7 @@ test("79. Causality Package A: causeOrigin, spoiler-free omenHint, priority 1/wa
 
   const pop2 = SoulSystem.popDueDelayedEcho(queue, 5);
   assert.equal(pop2.sourceDilemmaId, "shipwreck", "Priority 2 Grey Dilemma pops second");
-  assert.ok(pop2.causeOrigin && pop2.causeOrigin.includes("Đợt 2"), "Popped dilemma echo preserves causeOrigin");
+  assert.ok(pop2.causeOrigin && pop2.causeOrigin.includes("Năm"), "Popped dilemma echo preserves calendar causeOrigin");
 
   const pop3 = SoulSystem.popDueDelayedEcho(queue, 5);
   assert.equal(pop3.sourceDilemmaId, "petition_good", "Priority 1 Petition pops third");
@@ -7464,12 +7470,12 @@ test("82) Post-d49f199 Audit: Apex free-milestone refund exploit fix, Rival boss
   const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
 
   assert.ok(
-    mainSrc.includes('else if (qId === "mystic_seeker"') && mainSrc.includes("Linh Hồn Thông Tuệ: +8 Đức Tin"),
+    mainSrc.includes('else if (qId === "mystic_seeker"') && mainSrc.includes("Tín Đồ Cổ Ngữ: +8 Mana"),
     "js/main.js wires mystic_seeker quirk gameplay effect"
   );
   assert.ok(
-    mainSrc.includes("🏆 BÌNH YÊN TRỞ LẠI: +30✦ Đức Tin!"),
-    "js/main.js awards pure Godgame Đức Tin instead of Endless RPG diamonds"
+    mainSrc.includes("Math.max(0, clearedNum - 10)"),
+    "js/main.js scales Endless wave reward smoothly for wave 11+"
   );
   assert.ok(
     creatureSrc.includes("const targetIsBoss =") &&
@@ -8259,7 +8265,7 @@ test("87) Commit 1 Cleanup: 1-way legacy save migration, dead RPG/Wave DOM remov
 
   const migratedOptIn = Object.assign({}, legacySave, { godgameMigrated: true, peacePause: false });
   assert.equal(game.loadProgress(migratedOptIn), true);
-  assert.equal(game.peacePause, true, "Phương án A keeps peaceful Godgame mode locked on without TD wave timers");
+  assert.equal(game.peacePause, false, "Post-migration save respects player opting back into raids");
 
   wolf._calendarLabel = "Năm 2 · Mùa Hạ";
   wolf.rememberEvent("Bảo vệ dân làng an toàn", "warm", 0);
@@ -8270,7 +8276,7 @@ test("87) Commit 1 Cleanup: 1-way legacy save migration, dead RPG/Wave DOM remov
   assert.equal(uiSrc.includes("Đợt ${m.wave}") || uiSrc.includes("Đợt ${ch.wave}"), false, "ui_hud.js no longer renders Đợt X in Wolf memories or Chronicle");
 });
 
-test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, single Bước 1/4, Khen/Phạt & Oracle overlap guards, v72+ cache", () => {
+test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, single Bước 1/4, Khen/Phạt & Oracle overlap guards, v72 cache", () => {
   const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
   const css = fs.readFileSync(path.resolve(process.cwd(), "style.css"), "utf8");
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
@@ -8328,191 +8334,152 @@ test("88) Commit 2: Canvas HUD 1:1 CSS scale, zero Niềm Tin, grain 🌾 icon, 
     "Coarse-pointer touch targets enforce >= 44x44px"
   );
 
-  // 6. Cache busting bumped to v72+ / style v29
-  assert.ok(html.includes("style.css?v=29") && /js\/main\.js\?v=(7[2-9]|[8-9]\d)/.test(html), "index.html bumped style.css?v=29 and main.js?v=72+");
+  // 6. Cache busting bumped to v72+ / style v29+
+  assert.ok(/style\.css\?v=(29|[3-9]\d)/.test(html) && /js\/main\.js\?v=(7[2-9]|[8-9]\d)/.test(html), "index.html bumped style.css?v=29+ and main.js?v=72+");
   assert.match(sw, /bw2pixel-cache-v(7[2-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v72+");
 });
 
-test("89) Phương án A Pure Godgame: zero RPG Diamonds/Cổ Ngữ/TD Waves UI, Lighthouse building, Civilization Honor & Sức Khỏe/Thể Chất/Linh Khí HUD", () => {
-  const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
-  const uiSrc = fs.readFileSync(path.resolve(process.cwd(), "js/ui_hud.js"), "utf8");
+test("89) P0 Cleanup + 4 Godgame Features: Desire Flags, Tactile Wolf Pet/Slap & Village Habits, 4 Eras & Pilgrim Ship, Strong Good/Evil Visuals", () => {
+  const sb = loadBrowserScripts([
+    "js/godgame_systems.js",
+    "js/soul_system.js",
+    "js/blessings.js",
+    "js/entities.js",
+    "js/village.js",
+    "js/equipment.js",
+    "js/combat.js",
+    "js/creature.js",
+    "js/save_system.js",
+  ]);
+  const { GodgameSystems, SoulSystem, Creature } = sb.BW2;
+
+  // 1. P0 Cleanup: newborn Wolf stays neutral "origin" across all random rolls until player interacts
+  for (const r of [0.05, 0.3, 0.55, 0.85]) {
+    const id = SoulSystem.rollNewIslandIdentity(() => r);
+    const newborn = new Creature(600, 600);
+    newborn.shiftPersonality(id.personalityShift);
+    assert.equal(newborn.getArchetype().id, "origin", `Newborn wolf starts as Khởi Nguyên (r=${r})`);
+  }
+  const shapedWolf = new Creature(600, 600);
+  shapedWolf.personality = { kindness: 80, diligence: 70, autonomy: 50, spirituality: 75 };
+  shapedWolf.shapingInteractions = 1;
+  assert.notEqual(shapedWolf.getArchetype().id, "origin", "Wolf unlocks archetype once shaped by player");
+
+  // 2. P0 Cleanup: zero leftover diamond/gear/Wave-0 leaks in soul_system.js & Summer copy in main.js
   const soulSrc = fs.readFileSync(path.resolve(process.cwd(), "js/soul_system.js"), "utf8");
-  const villageSrc = fs.readFileSync(path.resolve(process.cwd(), "js/village.js"), "utf8");
-  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-
-  // 1. Removed dead RPG/TD DOM panels & buttons
-  for (const removedId of ["mindBlessingsSection", "btnPeacePause", "challengeDraftModal"]) {
-    assert.equal(html.includes(`id="${removedId}"`), false, `Removed RPG/TD DOM #${removedId} from index.html`);
-  }
-
-  // 2. Lighthouse (Hải Đăng) replaces Tháp Canh while keeping "tower" type key for legacy saves
-  assert.ok(html.includes("🗼 Hải Đăng"), "index.html build button shows 🗼 Hải Đăng");
-  assert.equal(html.includes("🗼 Tháp Canh"), false, "index.html no longer shows 🗼 Tháp Canh");
-  assert.ok(villageSrc.includes('name: "Hải Đăng"'), "BUILDING_DEFS.tower renamed to Hải Đăng");
-
-  // 3. Godgame HUD terminology: Sức Khỏe, Thể Chất, Linh Khí (no NỘ!, no raw ATK/HP labels, no 10-wave TD victory)
-  assert.ok(html.includes('<span class="combat-lbl">Sức Khỏe</span>'), "Mind drawer shows Sức Khỏe");
-  assert.ok(html.includes('<span class="combat-lbl">Thể Chất</span>'), "Mind drawer shows Thể Chất");
-  assert.equal(uiSrc.includes('"NỘ!"'), false, "Top HUD wolf tag no longer displays NỘ!");
-  assert.ok(html.includes("VINH DANH VĂN MINH ĐẢO THẦN THOẠI"), "#victoryModal reframed to Civilization Honor");
-  assert.equal(html.includes("qua 10 đợt Hải Quái"), false, "#victoryModal removes 10-wave TD copy");
-
-  // 4. Zero 💎 / Ấn Ký in soul_system.js & sw.js bumped to v73+
-  assert.equal(/💎|Kim Cương|Ấn Ký/.test(soulSrc), false, "soul_system.js has zero Diamond/Ấn Ký remnants");
-  assert.match(sw, /bw2pixel-cache-v(7[3-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v73+");
-});
-
-test("90) Fix FishSchool starvation bug: fishSchoolTimer ticks independently of Event Pacer and prioritizes Tutorial Step 4/4", () => {
   const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
-  const idx = mainSrc.indexOf("const hasActiveBossOrKraken = Boolean(this.waves.getActiveBoss()");
-  assert.ok(idx > 0, "Found FishSchool update block in js/main.js");
-  const block = mainSrc.slice(idx, idx + 900);
-  assert.equal(
-    block.includes('else if (!hasActiveBossOrKraken && this.canTriggerPacedEvent("fish_school"))'),
-    false,
-    "fishSchoolTimer is no longer gated behind canTriggerPacedEvent before counting down"
-  );
-  assert.ok(
-    block.includes("const isStep4 = this.tutorialStep === 4 && !this.tutorialDone;") &&
-      block.includes("if (isStep4 && nextTimer > 6) nextTimer = 6;") &&
-      block.includes("if (this.fishSchoolTimer <= 0 && canSpawnFish)"),
-    "fishSchoolTimer ticks independently and prioritizes Tutorial Step 4/4 within 6s"
-  );
-});
-
-test("91) Phase 2 Living Village: night rest cycle, Tribe Prayer Requests, cached Organic Footpaths, Alignment Architecture & v74 cache", () => {
-  const entitiesSrc = fs.readFileSync(path.resolve(process.cwd(), "js/entities.js"), "utf8");
-  const villageSrc = fs.readFileSync(path.resolve(process.cwd(), "js/village.js"), "utf8");
-  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
-  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-
-  // 1. Night rest cycle & prayer emotes in Villager.update
-  assert.ok(
-    entitiesSrc.includes("const isNightVillager = Boolean(") &&
-      entitiesSrc.includes('this.showEmote("💤"') &&
-      entitiesSrc.includes('this.showEmote("🏠?"') &&
-      entitiesSrc.includes("if (ctxObj && ctxObj.activePrayer && !this.isChild"),
-    "Villager.update implements night house rest, homeless indicator, and active prayer emotes"
-  );
-
-  // 2. Alignment Architecture overlays in Building.render
-  assert.ok(
-    villageSrc.includes("const isGoodArch = bAlign >= 25;") &&
-      villageSrc.includes('ctx.fillStyle = "#ffe27a"') &&
-      villageSrc.includes('ctx.fillStyle = "#ff4b36"'),
-    "Building.render renders Good golden/flower and Evil obsidian/brazier architecture overlays"
-  );
-
-  // 3. Tribe Prayer Requests & Organic Footpaths in main.js
-  assert.ok(
-    mainSrc.includes("evaluateNextTribePrayer()") &&
-      mainSrc.includes("updateTribePrayer(dt)") &&
-      mainSrc.includes("fulfillTribePrayer(triggerKind)") &&
-      mainSrc.includes("renderTribePrayerBubble(ctx)") &&
-      mainSrc.includes("renderOrganicVillageTrails(ctx, evilRatio = 0)"),
-    "main.js implements Tribe Prayer Requests and cached Organic Village Footpaths"
-  );
-  assert.ok(
-    mainSrc.includes('this.fulfillTribePrayer("rain")') &&
-      mainSrc.includes('this.fulfillTribePrayer("house")') &&
-      mainSrc.includes('this.fulfillTribePrayer("blessing")'),
-    "Player God actions fulfill active Tribe Prayer Requests"
-  );
-  assert.match(sw, /bw2pixel-cache-v(7[4-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v74+");
-});
-
-test("92) Phase 3 Emergent Creature AI: observeGodHabit, drought Rain auto-cast, child play, auto-fish, Altar showcase & Good/Evil aura visuals", () => {
-  const sb = loadBrowserScripts(["js/blessings.js", "js/entities.js", "js/village.js", "js/equipment.js", "js/combat.js", "js/creature.js"]);
-  const { Creature, TownAltar, VillageManager } = sb.BW2;
-  const altar = new TownAltar(1000, 700, {});
-  const village = new VillageManager(altar, {});
-  const wolf = new Creature(1040, 720);
-
-  // 1. Habit memory increments cleanly
-  wolf.observeGodHabit("buildHelp");
-  wolf.observeGodHabit("rainNurture");
-  wolf.observeGodHabit("fireWrath");
-  assert.equal(wolf.godHabits.buildHelp, 1);
-  assert.equal(wolf.godHabits.rainNurture, 1);
-  assert.equal(wolf.godHabits.fireWrath, 1);
-
-  // 2. Emergent drought Rain auto-cast when spellKnowledge.rain >= 50
-  wolf.spellKnowledge.rain = 60;
-  let rainCalled = false;
-  const didRain = wolf.tryEmergentCreatureBehavior({
-    village,
-    villagers: [],
-    weatherKind: "drought",
-    onWolfCastRain: () => {
-      rainCalled = true;
-    },
-  });
-  assert.equal(didRain, true);
-  assert.equal(rainCalled, true, "Wolf autonomously casts learned Rain during drought");
-
-  // 3. Emergent child play accelerates child growth & shifts village devotion
-  const child = { alive: true, isChild: true, name: "Bé An", x: 1060, y: 720, childAgeTimer: 18, showEmote() {} };
-  const didPlay = wolf.tryEmergentCreatureBehavior({ village, villagers: [child], weatherKind: "sunny" });
-  assert.equal(didPlay, true);
-  assert.ok(child.childAgeTimer < 18, "Playing with child accelerates child growth");
-
-  // 4. Alignment Evolution Visuals in Creature.render
-  const creatureSrc = fs.readFileSync(path.resolve(process.cwd(), "js/creature.js"), "utf8");
-  assert.ok(
-    creatureSrc.includes("if (alignVal >= 30)") && creatureSrc.includes("else if (alignVal <= -30)"),
-    "Creature.render draws Good divine halo & Evil crimson ember visuals"
-  );
-});
-
-test("93) Phase 4 World Cycle & Ascension: 4 Civilization Eras, 3 Natural Island Events, ascendToNewIsland keeping Wolf & v75 cache", () => {
-  const sb = loadBrowserScripts(["js/soul_system.js", "js/blessings.js", "js/entities.js", "js/village.js"]);
-  const { VillageManager, TownAltar, SoulSystem } = sb.BW2;
-  const altar = new TownAltar(1000, 700, {});
-  const village = new VillageManager(altar, {});
-
-  // 1. 4 Civilization Eras progression
-  assert.equal(village.getCivilizationEra().era, 1, "Starts in Era 1 (Bộ Lạc Sơ Khai)");
-  village.petitionImpressivenessBonus = 100;
-  assert.equal(village.getCivilizationEra().era, 2, "Reaches Era 2 (Làng Biển Thịnh Vượng) at 120★+");
-  village.petitionImpressivenessBonus = 260;
-  assert.equal(village.getCivilizationEra().era, 3, "Reaches Era 3 (Thánh Địa Đảo) at 280★+");
-  village.petitionImpressivenessBonus = 540;
-  const era4 = village.getCivilizationEra();
-  assert.equal(era4.era, 4, "Reaches Era 4 (Đế Chế Huyền Thoại) at 550★+");
-  assert.equal(era4.canAscend, true, "Era 4 unlocks New Island Ascension");
-
-  // 2. 3 Natural Island Events present in SoulSystem.GREY_DILEMMAS
-  const ids = new Set((SoulSystem.GREY_DILEMMAS || []).map((d) => d.id));
-  for (const id of ["wildfire_dry_season", "merchant_caravel_port", "mild_village_fever"]) {
-    assert.ok(ids.has(id), `GREY_DILEMMAS includes natural Godgame event ${id}`);
-  }
-
-  // 3. Ascension button, ascendToNewIsland, biome persistence & v75 cache
   const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
-  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
-  const saveSrc = fs.readFileSync(path.resolve(process.cwd(), "js/save_system.js"), "utf8");
   const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-  assert.ok(html.includes('id="btnAscendNewIsland"'), "index.html contains #btnAscendNewIsland");
-  assert.ok(mainSrc.includes("ascendToNewIsland()") && mainSrc.includes('this.islandBiome === "frost"'), "main.js implements ascendToNewIsland and Frost/Volcanic biome rendering");
-  assert.ok(saveSrc.includes("ascensionCount:") && saveSrc.includes("islandBiome:"), "save_system.js persists ascensionCount and islandBiome");
-  assert.match(sw, /bw2pixel-cache-v(7[5-9]|[8-9]\d)/, "sw.js bumped to bw2pixel-cache-v75+");
+  assert.equal(/💎|Ấn Ký|lootRarity|diamonds:/.test(soulSrc), false, "js/soul_system.js has zero diamond/gear leaks");
+  assert.equal(/Đợt \$\{/.test(soulSrc), false, "js/soul_system.js uses Năm/Mùa calendar instead of Đợt X");
+  assert.equal(mainSrc.includes("Kim Cương Chợ"), false, "Summer season banner uses Đức Tin Chợ instead of Kim Cương Chợ");
+  assert.equal(html.includes("Có Ấn Ký mới"), false, "#wolfTagAlertDot tooltip cleaned of Ấn Ký");
+  assert.equal(GodgameSystems.formatCalendarStamp(2, 1), "Năm 2 · Mùa Hạ");
+
+  // 3. Feature 1: Village Desire Flags (priority order, max 3, horizontal de-overlap)
+  const desires = GodgameSystems.computeVillageDesires({
+    grain: 8,
+    pop: 10,
+    popCap: 10,
+    wood: 10,
+    stone: 10,
+    mana: 15,
+    maxMana: 120,
+    hasPendingBlueprints: true,
+    altar: { x: 600, y: 500 },
+    buildings: [
+      { type: "granary", constructed: true, x: 605, y: 510 },
+      { type: "house", constructed: true, x: 610, y: 505 },
+      { type: "temple", constructed: true, x: 615, y: 505 },
+    ],
+  });
+  assert.equal(desires.length, 3, "Desire flags capped at 3");
+  assert.equal(desires[0].id, "desire_food", "Food hunger is top priority");
+  assert.equal(desires[0].urgent, true, "Critically low grain is marked urgent");
+  assert.equal(desires[1].id, "desire_housing", "Housing shortage is second priority");
+  assert.ok(Math.abs(desires[0].x - desires[1].x) >= 64, "Adjacent desire flags de-overlap horizontally");
+
+  // 4. Feature 2: Tactile Wolf Petting (rub) / Reprimand (fast downward swipe) & Village Habit Learning
+  const petTracker = GodgameSystems.createWolfTouchTracker(100, 100, 0);
+  let petRes = null;
+  const rubPts = [
+    [122, 102, 50],
+    [98, 104, 110],
+    [126, 101, 170],
+    [95, 103, 230],
+    [124, 100, 290],
+  ];
+  for (const [x, y, t] of rubPts) {
+    const r = GodgameSystems.updateWolfTouchTracker(petTracker, x, y, t, true);
+    if (r && r.kind === "pet") petRes = r;
+  }
+  assert.equal(petRes && petRes.kind, "pet", "Back-and-forth rubbing triggers tactile pet");
+
+  const slapTracker = GodgameSystems.createWolfTouchTracker(100, 100, 0);
+  const slapRes = GodgameSystems.updateWolfTouchTracker(slapTracker, 104, 162, 70, true);
+  assert.equal(slapRes && slapRes.kind, "slap", "Fast downward swipe triggers tactile reprimand");
+
+  const habitWolf = new Creature(600, 600);
+  habitWolf.observeGodHandDeed("gather", 650, 610, null, null);
+  assert.equal(habitWolf.learnedHabits.gather, 34, "1st gather demo teaches 34%");
+  habitWolf._lastHabitObserveMs = 0;
+  habitWolf.observeGodHandDeed("gather", 650, 610, null, null);
+  habitWolf._lastHabitObserveMs = 0;
+  habitWolf.observeGodHandDeed("gather", 650, 610, null, null);
+  assert.equal(habitWolf.learnedHabits.gather, 100, "3rd gather demo masters habit at 100%");
+  habitWolf._lastHabitObserveMs = 0;
+  habitWolf.observeGodHandDeed("inspire", 620, 610, null, null);
+  assert.equal(habitWolf.learnedHabits.inspire, 34, "Inspire disciple demo teaches 34%");
+  assert.ok(habitWolf.shapingInteractions >= 4, "Observing deeds increments shapingInteractions");
+
+  // 5. Feature 3: Civilization Eras, Pilgrim/Tribute Sailboat & Victory eligibility
+  const era1 = GodgameSystems.evaluateCivilizationEra({ impressiveness: 50, hasWonder: false, influenceTier: 1, alignment: 0 });
+  assert.equal(era1.eraIndex, 1);
+  assert.equal(era1.isVictoryEligible, false);
+
+  const era4Good = GodgameSystems.evaluateCivilizationEra({ impressiveness: 680, hasWonder: true, influenceTier: 4, alignment: 62 });
+  assert.equal(era4Good.eraIndex, 4);
+  assert.equal(era4Good.isVictoryEligible, true, "650★ + Wonder + Tier 4 unlocks Civilization Victory");
+  assert.equal(era4Good.victoryPath.id, "sanctuary", "Good alignment resolves Sanctuary victory path");
+
+  const era4Evil = GodgameSystems.evaluateCivilizationEra({ impressiveness: 680, hasWonder: true, influenceTier: 4, alignment: -62 });
+  assert.equal(era4Evil.victoryPath.id, "dominion", "Evil alignment resolves Dominion victory path");
+
+  const era4Bal = GodgameSystems.evaluateCivilizationEra({ impressiveness: 680, hasWonder: true, influenceTier: 4, alignment: 5 });
+  assert.equal(era4Bal.victoryPath.id, "balance", "Neutral alignment resolves Balance victory path");
+
+  assert.equal(GodgameSystems.shouldSpawnPilgrimShip({ impressiveness: 80, cooldown: 0 }), false, "No pilgrim ship below 120★");
+  assert.equal(GodgameSystems.shouldSpawnPilgrimShip({ impressiveness: 140, cooldown: 0, pop: 5, popCap: 10 }), true, "Pilgrim ship spawns at >= 120★");
+  assert.equal(
+    GodgameSystems.shouldSpawnPilgrimShip({ impressiveness: 140, cooldown: 0, hasKraken: true, pop: 5, popCap: 10 }),
+    false,
+    "Pilgrim ship waits when Kraken is active"
+  );
+  const evilShip = GodgameSystems.createPilgrimShip({ alignment: -40 });
+  assert.equal(evilShip.kind, "tribute", "Evil islands receive Tribute ships");
+  const goodShip = GodgameSystems.createPilgrimShip({ alignment: 45 });
+  assert.equal(goodShip.kind, "pilgrim", "Good/Neutral islands receive Pilgrim ships");
+
+  // 6. Feature 4: Strong Good/Evil Visual Profile thresholds
+  const pGood = GodgameSystems.getAlignmentVisualProfile(70);
+  assert.equal(pGood.strongGood, true);
+  assert.equal(pGood.templeStyle, "radiant");
+  assert.equal(pGood.wolfStyle, "angelic");
+
+  const pEvil = GodgameSystems.getAlignmentVisualProfile(-70);
+  assert.equal(pEvil.strongEvil, true);
+  assert.equal(pEvil.templeStyle, "obsidian");
+  assert.equal(pEvil.wolfStyle, "infernal");
+
+  const pMid = GodgameSystems.getAlignmentVisualProfile(0);
+  assert.equal(pMid.templeStyle, "neutral");
+  assert.equal(pMid.wolfStyle, "neutral");
+
+  // 7. Cache bump verification
+  assert.ok(html.includes("js/godgame_systems.js?v=1") && html.includes("js/main.js?v=73") && html.includes("style.css?v=30"));
+  assert.match(sw, /bw2pixel-cache-v73/);
 });
 
-test("94) Final Ấn Ký / LootDrop Purge: zero new LootDrop spawns, zero RPG pickup/salvage text, v76 cache", () => {
-  const mainSrc = fs.readFileSync(path.resolve(process.cwd(), "js/main.js"), "utf8");
-  const creatureSrc = fs.readFileSync(path.resolve(process.cwd(), "js/creature.js"), "utf8");
-  const blessingsSrc = fs.readFileSync(path.resolve(process.cwd(), "js/blessings.js"), "utf8");
-  const sw = fs.readFileSync(path.resolve(process.cwd(), "sw.js"), "utf8");
-
-  assert.equal(mainSrc.includes("new LootDrop("), false, "js/main.js has zero new LootDrop() spawns");
-  assert.equal(mainSrc.includes("Rớt Ấn Ký"), false, "js/main.js has zero Rớt Ấn Ký floating/log text");
-  assert.equal(mainSrc.includes("Tự rã"), false, "js/main.js has zero Tự rã RPG salvage text");
-  assert.equal(mainSrc.includes("🎒 Đã cất vào Kho"), false, "js/main.js has zero RPG inventory pickup text");
-  assert.ok(mainSrc.includes("🏺 Cổ Vật Biển:"), "collectLootItem converts any stray legacy drop into Đức Tin & Uy Danh");
-  assert.equal(creatureSrc.includes("KHO BÁU CỔ THẦN! +45💎"), false, "creature.js transcend_vault no longer grants RPG Diamonds/items");
-  assert.equal(blessingsSrc.includes("tỉ lệ rớt Ấn Ký"), false, "blessings.js loot_luck no longer mentions Ấn Ký drops");
-  assert.match(sw, /bw2pixel-cache-v76/, "sw.js bumped to bw2pixel-cache-v76");
-});
 
 
 

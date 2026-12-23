@@ -554,6 +554,9 @@
       this.forbidDecreeCount = 0;
       this._isNightNow = false;
       this.activeArchetypeId = "origin";
+      this.shapingInteractions = 0; // Đếm số tương tác định hình của người chơi (Khen/Phạt/Thỉnh Ý/Phép)
+      this.learnedHabits = { gather: 0, inspire: 0 }; // Thói quen việc làng học qua nhìn Bàn Tay Thần (0..100%)
+      this._observeHabitCd = 0;
       this.archetypeAuraTimer = 0;
       this.lastStepHalf = 0;
       this.activeIslandAction = null; // { action, targetPoint, targetEntity }
@@ -2899,6 +2902,10 @@
     /** Tính Hình Thái Tính Cách đang kích hoạt (5 Hình Thái cốt lõi + Khởi Nguyên) */
     getArchetype() {
       const p = this.personality || { kindness: 50, diligence: 50, autonomy: 50, spirituality: 50 };
+      // Sói mới sinh luôn khởi đầu ở trạng thái Khởi Nguyên (tờ giấy trắng) cho tới khi người chơi thực sự tương tác định hình
+      if ((this.shapingInteractions || 0) < 1 && this.activeArchetypeId === "origin" && (this.growth || 0) < 15) {
+        return ARCHETYPES.origin;
+      }
       const scores = {
         guardian:
           Math.max(0, p.kindness - 50) * 1.15 +
@@ -2924,7 +2931,7 @@
         scores[this.activeArchetypeId] += 4;
       }
       let bestId = "origin";
-      let bestScore = 12; // Ngưỡng thức tỉnh (~2-3 Thánh Chỉ cùng hướng là bắt đầu lộ rõ Hình Thái!)
+      let bestScore = 15; // Ngưỡng thức tỉnh (~2-3 lần định hình cùng hướng là bắt đầu lộ rõ Hình Thái!)
       for (const [id, sc] of Object.entries(scores)) {
         if (sc >= bestScore) {
           bestScore = sc;
@@ -3539,6 +3546,7 @@
       }
 
       const inCombatLock = Boolean(this.waveCombatLock || this.aiState === "COMBAT");
+      this.shapingInteractions = (this.shapingInteractions || 0) + 1;
 
       // Chỉ đánh thức / quay đầu / tạm dừng quan sát khi KHÔNG đang trong đợt chiến đấu!
       if (!inCombatLock) {
@@ -5807,6 +5815,7 @@
       if (dist > 320) return false;
 
       this._observeBuildCd = 4.0;
+      this.shapingInteractions = (this.shapingInteractions || 0) + 1;
       this.everydayState = null;
       this.bond = Math.min(100, (this.bond || 0) + 4);
       this.mood = Math.min(100, (this.mood || 0) + 5);
@@ -5820,6 +5829,63 @@
       }
       this.pushLog("💡 Quan sát Thần giúp xây công trình -> +Thiện cảm & chạy tới phụ xây ngay!");
       return true;
+    }
+
+    /**
+     * Sói quan sát Bàn Tay Thần làm mẫu việc làng trong bán kính <= 340px:
+     * - "gather": Thả Gỗ / Đá / Lúa vào Kho Lúa hoặc Đền Thờ -> học thói quen tự gom tài nguyên
+     * - "inspire": Nhấc-thả dân đổi nghề -> học thói quen tuần tra cổ vũ dân lao động
+     */
+    observeGodHandDeed(kind, sx, sy, particles, sfx) {
+      if (kind !== "gather" && kind !== "inspire") return false;
+      if (this.isStunned() || this.waveCombatLock || this.aiState === "COMBAT") return false;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (this._lastHabitObserveMs && now - this._lastHabitObserveMs < 2400) return false;
+      const dist = Math.hypot((sx || this.x) - this.x, (sy || this.y) - this.y);
+      if (dist > 340) return false;
+
+      if (!this.learnedHabits) this.learnedHabits = { gather: 0, inspire: 0 };
+      const prev = Math.max(0, Math.min(100, Number(this.learnedHabits[kind]) || 0));
+      this._lastHabitObserveMs = now;
+      this.shapingInteractions = (this.shapingInteractions || 0) + 1;
+
+      const next = Math.min(100, prev >= 100 ? 100 : prev + 34);
+      this.learnedHabits[kind] = next;
+      this.bond = Math.min(100, (this.bond || 0) + 3);
+      this.mood = Math.min(100, (this.mood || 0) + 4);
+
+      if (kind === "gather") {
+        this.weights.HELP_VILLAGE = Math.min(3.0, Number(((this.weights.HELP_VILLAGE || 1.2) + 0.16).toFixed(2)));
+        this.shiftPersonality({ diligence: 3 }, particles, null);
+      } else {
+        this.weights.ENTERTAIN_VILLAGERS = Math.min(3.0, Number(((this.weights.ENTERTAIN_VILLAGERS || 1.0) + 0.16).toFixed(2)));
+        this.shiftPersonality({ kindness: 3 }, particles, null);
+      }
+
+      const label = kind === "gather" ? "📦 Gom Tài Nguyên" : "🌾 Cổ Vũ Làng";
+      const masteredNow = prev < 100 && next >= 100;
+      this.currentThought = masteredNow
+        ? `✨ Đã thành thạo ${label} theo mẫu của Thần!`
+        : `👀 Đang học ${label} (${next}%) từ Bàn Tay Thần!`;
+
+      if (sfx) sfx.learn ? sfx.learn(true) : sfx.pet && sfx.pet();
+      if (particles) {
+        particles.spawnRing(this.x, this.y - 12, masteredNow ? 84 : 52, masteredNow ? "#ffe880" : "#8ef7c8");
+        particles.spawnText(
+          this.x,
+          this.y - this.drawHeight - 18,
+          masteredNow ? `✨ SÓI THÀNH THẠO ${label.toUpperCase()}!` : `👀 Học ${label} (${next}%)`,
+          masteredNow ? "#ffe880" : "#9ef7d4",
+          masteredNow ? 23 : 20
+        );
+      }
+      if (masteredNow) {
+        this.addGrowth(2.0, particles, null);
+        this.pushLog(`✨ Sói học xong thói quen ${label} (100%) nhờ quan sát Bàn Tay Thần làm mẫu!`);
+      } else if (prev < 100) {
+        this.pushLog(`👀 Sói quan sát Bàn Tay Thần -> tiến độ ${label}: ${next}%.`);
+      }
+      return { learned: true, kind, pct: next, masteredNow };
     }
 
     /** Nhận thấy người chơi ném gỗ/cây/đá ra bãi đất trống (120–420px) -> chạy đi nhặt chơi (Fetch!) */
@@ -5855,11 +5921,13 @@
 
     /** Tương tác VUỐT VE — Khí chất Thần Thú điềm tĩnh, gật đầu tôn kính thay vì nhảy nhót bắn tim */
     onPet(particles, sfx, extraCtx = {}) {
+      this.shapingInteractions = (this.shapingInteractions || 0) + 1;
       this.happyTimer = 0.85;
       this.playActionAnim("wolf_happy_pet", 1.05);
       this.mood = Math.min(100, this.mood + 10);
       this.bond = Math.min(100, this.bond + 8);
       this.shiftAlignment(+6, particles, sfx);
+      this.shiftPersonality({ kindness: 4 }, particles, null);
       this.observeGodHand("pet");
       this.rememberEvent("Được Ngài vuốt ve khích lệ", "warm", extraCtx.wave || 0);
       if (sfx) sfx.pet();
@@ -5898,6 +5966,7 @@
 
     /** Tương tác TÁT */
     onSlap(swipeVx, swipeVy, particles, sfx, triggerShake, extraCtx = {}) {
+      this.shapingInteractions = (this.shapingInteractions || 0) + 1;
       this.slapFlash = 0.34;
       this.happyTimer = 0;
       this.shameTimer = Math.max(this.shameTimer, 0.9);
@@ -5915,6 +5984,7 @@
       this.recoilVy = (swipeVy / spd) * 95;
 
       this.shiftAlignment(-10, particles, sfx);
+      this.shiftPersonality({ kindness: -4, diligence: 2 }, particles, null);
       this.observeGodHand("slap");
       this.rememberEvent("Bị Ngài đánh răn đe nặng tay", "fierce", extraCtx.wave || 0);
       if (sfx) sfx.slap();
@@ -10522,6 +10592,89 @@
 
       // Ánh chớp biến hình / bị tát đã được vẽ trực tiếp bằng lớp Additive trên sprite trong renderAnimatedWolf (bỏ ctx.filter nặng!)
       this.renderAnimatedWolf(ctx, assets, showDebug);
+
+      // Dấu ấn ngoại hình Thiện – Ác trực quan trên Sói Thần (vượt ±20 chuyển nhẹ, ±50 hiện rõ hào quang/sừng & mắt lửa!)
+      const gsAlign = global.BW2 && global.BW2.GodgameSystems;
+      const alignVis = gsAlign && typeof gsAlign.getAlignmentVisualProfile === "function"
+        ? gsAlign.getAlignmentVisualProfile(this.alignment)
+        : null;
+      if (alignVis && (alignVis.goodIntensity > 0.05 || alignVis.evilIntensity > 0.05)) {
+        const vh = this.getVisualHeight ? this.getVisualHeight() : (this.drawHeight || 110);
+        const faceDir = this.facing < 0 ? -1 : 1;
+        const headX = Math.round(this.x + faceDir * vh * 0.16);
+        const headY = Math.round(this.y - vh * 0.74);
+        const tA = this.animTime || 0;
+        ctx.save();
+        if (alignVis.goodIntensity > 0.05) {
+          const gi = alignVis.goodIntensity;
+          // Hào quang thánh thiện lơ lửng trên đầu Sói khi Thiện cao (>= +50 rõ nét)
+          if (alignVis.strongGood) {
+            const haloY = headY - Math.round(14 + Math.sin(tA * 3.5) * 2.5);
+            ctx.globalCompositeOperation = "lighter";
+            ctx.strokeStyle = `rgba(255, 238, 152, ${(0.55 + gi * 0.35).toFixed(2)})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(headX, haloY, 16, 5.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 255, 240, ${(0.45 + gi * 0.3).toFixed(2)})`;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(headX, haloY, 12, 3.6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          // Hạt ánh sáng vàng nhẹ bay lên quanh bộ lông trắng
+          ctx.globalCompositeOperation = "lighter";
+          const moteCount = alignVis.strongGood ? 5 : 2;
+          for (let m = 0; m < moteCount; m++) {
+            const ph = (tA * 0.65 + m * 0.23) % 1;
+            const mx = this.x + Math.sin(tA * 2.4 + m * 1.9) * (vh * 0.32);
+            const my = this.y - vh * (0.18 + ph * 0.72);
+            ctx.fillStyle = `rgba(255, 236, 148, ${((1 - ph) * (0.45 + gi * 0.4)).toFixed(2)})`;
+            ctx.fillRect(Math.round(mx), Math.round(my), 2.5, 2.5);
+          }
+        } else if (alignVis.evilIntensity > 0.05) {
+          const ei = alignVis.evilIntensity;
+          // Cặp sừng tối + mắt đỏ rực lửa khi Sói mang thiên hướng Ác cao (<= -50 rõ nét)
+          if (alignVis.strongEvil) {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = `rgba(38, 14, 24, ${(0.78 + ei * 0.2).toFixed(2)})`;
+            ctx.strokeStyle = `rgba(255, 78, 52, ${(0.55 + ei * 0.35).toFixed(2)})`;
+            ctx.lineWidth = 1.3;
+            for (const side of [-1, 1]) {
+              const bx = headX + side * 7;
+              const by = headY - 4;
+              ctx.beginPath();
+              ctx.moveTo(bx - side * 2, by + 3);
+              ctx.quadraticCurveTo(bx + side * 6, by - 9, bx + side * 12, by - 16);
+              ctx.quadraticCurveTo(bx + side * 3, by - 6, bx + side * 2, by + 2);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            }
+            // Đôi mắt đỏ rực lửa
+            ctx.globalCompositeOperation = "lighter";
+            const eyeGlow = 0.65 + Math.sin(tA * 7.5) * 0.22;
+            ctx.fillStyle = `rgba(255, 58, 36, ${eyeGlow.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(headX + faceDir * 6, headY + 4, 2.6, 0, Math.PI * 2);
+            ctx.arc(headX + faceDir * 1, headY + 5, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Tàn lửa đỏ-tím âm ỉ bốc lên quanh thân Sói Ác
+          ctx.globalCompositeOperation = "lighter";
+          const emberCount = alignVis.strongEvil ? 5 : 2;
+          for (let m = 0; m < emberCount; m++) {
+            const ph = (tA * 0.85 + m * 0.21) % 1;
+            const mx = this.x - faceDir * (6 + ph * 14) + Math.sin(tA * 3.8 + m * 2.2) * 14;
+            const my = this.y - vh * (0.14 + ph * 0.68);
+            ctx.fillStyle = m % 2 === 0
+              ? `rgba(255, 72, 42, ${((1 - ph) * (0.5 + ei * 0.4)).toFixed(2)})`
+              : `rgba(176, 56, 128, ${((1 - ph) * (0.42 + ei * 0.35)).toFixed(2)})`;
+            ctx.fillRect(Math.round(mx), Math.round(my), 2.5, 2.5);
+          }
+        }
+        ctx.restore();
+      }
 
       // Vệt chém bán nguyệt đổi màu theo hệ Ấn Ký & Chớp sáng Chí Mạng (X-slash + hit-flash)
       if (Array.isArray(this.slashArcs) && this.slashArcs.length > 0) {
