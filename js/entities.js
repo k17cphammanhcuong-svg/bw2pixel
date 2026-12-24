@@ -558,10 +558,9 @@
       this.workBoostTimer = 0;
       this.workBoostKind = null; // "cheer" (Thiện 1.35x) | "fear" (Ác 1.5x)
 
-      // Nghề nghiệp (Disciples): null | "lumberjack" | "miner" | "farmer" | "fisher" | "worshipper" | "builder"
+      // Nghề nghiệp (Disciples): null | "lumberjack" | "miner" | "farmer" | "worshipper" | "builder"
       this.profession = isChild ? null : (opts.profession || null);
-      this.discipleLockTimer = Number.isFinite(opts.discipleLockTimer) ? Math.max(0, opts.discipleLockTimer) : 0;
-      this.carrying = null; // null | "wood" | "grain" | "stone" | "fish"
+      this.carrying = null; // null | "wood" | "grain" | "stone"
 
       this.state = "IDLE";
       this.stateTimer = 0.6 + Math.random() * 1.8;
@@ -576,8 +575,6 @@
 
       // Cơ chế vào Nhà Dân sinh sản & hệ số tốc độ từ Trường Học
       this.inHouse = false;
-      this.harpyHideTimer = 0;
-      this._harpyShelterHouse = null;
       this.breedingState = null; // null | "GOING_TO_HOUSE" | "IN_HOUSE"
       this.breedingHouse = null;
       this.breedingPartner = null;
@@ -586,8 +583,6 @@
       this._schoolEmoteTimer = 6 + Math.random() * 8;
       this.creatureReactCooldown = 0;
       this.isStranded = false;
-      this.devotedMark = Boolean(opts.devotedMark); // Tín Đồ Hữu Duyên (+15% tốc độ lao động vĩnh viễn)
-      this.resentfulMark = Boolean(opts.resentfulMark); // Oán Ngầm (-10% tốc độ lao động)
     }
 
     cancelBreeding() {
@@ -634,12 +629,8 @@
     getWorkSpeedMult() {
       const schoolMult = this._schoolSpeedMult || 1;
       const starvingMult = this._starving ? 0.75 : 1;
-      const pulseMult = Number.isFinite(this._pulseWorkMult) ? this._pulseWorkMult : 1;
-      const omenMult = Number.isFinite(this._omenWorkMult) ? this._omenWorkMult : 1;
-      const fateMult = this.devotedMark ? 1.15 : this.resentfulMark ? 0.9 : 1;
-      const resentSpreadMult = (this._resentSlowTimer || 0) > 0 ? 0.85 : 1;
-      if (this.workBoostTimer <= 0) return schoolMult * starvingMult * pulseMult * omenMult * fateMult * resentSpreadMult;
-      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult * pulseMult * omenMult * fateMult * resentSpreadMult;
+      if (this.workBoostTimer <= 0) return schoolMult * starvingMult;
+      return (this.workBoostKind === "fear" ? 1.5 : 1.35) * schoolMult * starvingMult;
     }
 
     takeDamage(amount, particles, sfx) {
@@ -677,7 +668,6 @@
       if (!job || job === "idle") {
         if (!this.profession) return;
         this.profession = null;
-        this.discipleLockTimer = 0;
         this.carrying = null;
         this.workTarget = null;
         this.target = null;
@@ -693,11 +683,6 @@
       }
       if (!PROFESSION_INFO[job]) return;
       this.profession = job;
-      if (opts && Number.isFinite(opts.lockDuration) && opts.lockDuration > 0) {
-        this.discipleLockTimer = opts.lockDuration;
-      } else if (opts && opts.clearLock) {
-        this.discipleLockTimer = 0;
-      }
       this.carrying = null;
       this.workTarget = null;
       this.target = null;
@@ -806,23 +791,6 @@
         village && typeof village.getSchoolSpeedMult === "function" ? village.getSchoolSpeedMult() : 1;
       this._schoolSpeedMult = Math.max(1 + schoolBonus, villageSchoolMult);
       this._starving = Boolean(village && village.starving);
-      this._pulseWorkMult =
-        village && typeof village.getPulseState === "function" ? village.getPulseState().workRateMult : 1;
-      if ((this._resentSlowTimer || 0) > 0) {
-        this._resentSlowTimer = Math.max(0, this._resentSlowTimer - dt);
-      }
-      if ((this.discipleLockTimer || 0) > 0) {
-        this.discipleLockTimer = Math.max(0, this.discipleLockTimer - dt);
-      }
-      const vOmen = village && typeof village.getActiveOmen === "function" ? village.getActiveOmen() : null;
-      const vEndBuff = village && typeof village.getEndingBuffs === "function" ? village.getEndingBuffs() : null;
-      const vBoon = village && typeof village.getBoonBonuses === "function" ? village.getBoonBonuses() : null;
-      const omenWork = vOmen && Number.isFinite(vOmen.workSpeedMult) ? vOmen.workSpeedMult : 1;
-      const endWork = vEndBuff && Number.isFinite(vEndBuff.workSpeedMult) ? vEndBuff.workSpeedMult : 1;
-      const boonWork = vBoon && Number.isFinite(vBoon.workSpeedMult) ? vBoon.workSpeedMult : 1;
-      const alignVal = creature && Number.isFinite(creature.alignment) ? creature.alignment : 0;
-      const evilFearWorkMult = alignVal < 0 ? 1 + (Math.min(100, Math.abs(alignVal)) / 100) * 0.28 : 1.0;
-      this._omenWorkMult = omenWork * endWork * boonWork * evilFearWorkMult;
       const workDt = dt * this.getWorkSpeedMult();
       if (builtSchools && builtSchools.length > 0 && !this.isChild && !this.isHeld) {
         const nearSchool = builtSchools.some((sc) => Math.hypot(sc.x - this.x, sc.y - this.y) <= 135);
@@ -928,36 +896,6 @@
         }
       }
 
-      // Ẩn nấp tạm thời trong Nhà Dân khi tránh Yêu Điểu Hải Tặc (không ghi đè trạng thái sinh sản breedingHouse)
-      if (this.inHouse && !this.breedingHouse && this.breedingState !== "IN_HOUSE") {
-        if (this._harpyShelterHouse && !this._harpyShelterHouse.alive) {
-          this.harpyHideTimer = 0;
-          this.inHouse = false;
-          this._harpyShelterHouse = null;
-        } else {
-          if ((this.harpyHideTimer || 0) > 0) {
-            this.harpyHideTimer = Math.max(0, this.harpyHideTimer - dt);
-          }
-          const harpyStillNear = enemies.some(
-            (e) =>
-              e &&
-              e.alive &&
-              e.kind === "harpy_raider" &&
-              !e.isHeld &&
-              !e.isAirborne &&
-              e.carryingVillager !== this &&
-              Math.hypot(e.x - this.x, e.y - this.y) <= 180
-          );
-          if ((this.harpyHideTimer || 0) <= 0 && !harpyStillNear) {
-            this.inHouse = false;
-            this._harpyShelterHouse = null;
-          } else {
-            this.isMoving = false;
-            return;
-          }
-        }
-      }
-
       // Ưu tiên #1: Dân biết né Yêu Điểu Hải Tặc (harpy_raider <= 165px) -> hiện ⚠ & chạy nhanh về Tháp Canh -> Nhà Dân -> Đền Thờ
       if (enemies.length > 0 && !this.isKidnapped) {
         let harpyThreat = null;
@@ -995,11 +933,6 @@
             } else {
               this.isMoving = false;
               this.updateFacing(harpyThreat.x - this.x);
-              if (shelter.type === "house" && !this.breedingHouse && this.breedingState !== "IN_HOUSE") {
-                this.inHouse = true;
-                this.harpyHideTimer = 2.5;
-                this._harpyShelterHouse = shelter;
-              }
             }
           }
           return;
@@ -1030,33 +963,7 @@
             this.isMoving = true;
             this.updateFacing(Math.cos(angle) * spd);
           } else {
-            const cx = Number.isFinite(island.centerX) ? island.centerX : 1440;
-            const cy = Number.isFinite(island.centerY) ? island.centerY : 864;
-            const toCenterAng = Math.atan2(cy - this.y, cx - this.x);
-            const blendVx = Math.cos(toCenterAng) * 0.65 + Math.cos(angle) * 0.35;
-            const blendVy = Math.sin(toCenterAng) * 0.65 + Math.sin(angle) * 0.35;
-            const candidateAngles = [
-              Math.atan2(blendVy, blendVx),
-              angle + Math.PI / 3,
-              angle - Math.PI / 3,
-              toCenterAng,
-            ];
-            let moved = false;
-            for (const candAng of candidateAngles) {
-              const tx = this.x + Math.cos(candAng) * spd * dt;
-              const ty = this.y + Math.sin(candAng) * spd * dt;
-              if (island.isOnLand(tx, ty)) {
-                this.x = tx;
-                this.y = ty;
-                this.isMoving = true;
-                this.updateFacing(Math.cos(candAng) * spd);
-                moved = true;
-                break;
-              }
-            }
-            if (!moved) {
-              this.isMoving = false;
-            }
+            this.isMoving = false;
           }
           if (
             creature &&
@@ -1140,59 +1047,6 @@
           }
         }
         return;
-      }
-
-      // Giai đoạn 2 (Living Village): Chu kỳ nghỉ đêm trong nhà & biểu lộ Lời Khẩn Cầu Bộ Tộc
-      const isNightVillager = Boolean(ctxObj && ctxObj.sunState && (ctxObj.sunState.nightFactor > 0.52 || ctxObj.sunState.nightRatio > 0.42));
-      if (
-        isNightVillager &&
-        !this.isChild &&
-        !this.carrying &&
-        (!this.lockedJobTimer || this.lockedJobTimer <= 0) &&
-        (!this.profession || this.profession === "farmer" || this.profession === "lumberjack" || this.profession === "miner")
-      ) {
-        let restHouse = null;
-        let bestDist = Infinity;
-        if (village && Array.isArray(village.buildings)) {
-          for (const b of village.buildings) {
-            if (b && b.alive && b.built && b.type === "house") {
-              const d = Math.hypot(b.x - this.x, b.y + 14 - this.y);
-              if (d < bestDist) {
-                bestDist = d;
-                restHouse = b;
-              }
-            }
-          }
-        }
-        if (restHouse) {
-          const doorX = restHouse.x + ((this.id.charCodeAt(this.id.length - 1) || 3) % 2 === 0 ? -10 : 10);
-          const doorY = restHouse.y + 14;
-          if (Math.hypot(doorX - this.x, doorY - this.y) > 26) {
-            this.moveStep(doorX, doorY, this.speed * 0.85, dt, island);
-          } else {
-            this.isMoving = false;
-            this.hp = Math.min(this.maxHp, this.hp + dt * 2.5);
-            this._nightRestEmoteCd = Math.max(0, (this._nightRestEmoteCd || 0) - dt);
-            if (this._nightRestEmoteCd <= 0 && !this.emote) {
-              this._nightRestEmoteCd = 7 + Math.random() * 5;
-              this.showEmote("💤", "#b8dcff", 1.8);
-            }
-          }
-          return;
-        }
-        this._nightRestEmoteCd = Math.max(0, (this._nightRestEmoteCd || 0) - dt);
-        if (this._nightRestEmoteCd <= 0 && !this.emote) {
-          this._nightRestEmoteCd = 8 + Math.random() * 4;
-          this.showEmote("🏠?", "#ffb885", 2.0);
-        }
-      }
-
-      if (ctxObj && ctxObj.activePrayer && !this.isChild && (this.profession === "worshipper" || !this.profession)) {
-        this._prayerEmoteCd = Math.max(0, (this._prayerEmoteCd || 0) - dt);
-        if (this._prayerEmoteCd <= 0 && !this.emote) {
-          this._prayerEmoteCd = 9 + Math.random() * 6;
-          this.showEmote(`${ctxObj.activePrayer.icon || "✦"}?`, "#ffe888", 2.0);
-        }
       }
 
       // Tương tác 2 chiều chuẩn hóa Dân làng ↔ Thần Thú (có cooldown chống spam)
@@ -1286,7 +1140,7 @@
           const dropY = altar.y + 14;
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
-            village.addWood(25, { fromHarvest: true });
+            village.addWood(25);
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(altar.x, altar.y - 84, "+25 Gỗ", "#e8be72", 20);
           }
@@ -1355,7 +1209,7 @@
                 (b) => b && b.alive && b.built && (b.type === "school" || (b.type === "granary" && (b.level || 1) >= 2))
               );
             const stoneYield = hasStoneBonus ? Math.round(18 * 1.25) : 18;
-            village.addStone(stoneYield, { fromHarvest: true });
+            village.addStone(stoneYield);
             if (sfx) sfx.pickup();
             if (particles) {
               particles.spawnText(
@@ -1427,7 +1281,7 @@
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
             const gained = Math.round(20 * village.getGrainMultiplier());
-            village.addGrain(20, { fromHarvest: true });
+            village.addGrain(20);
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(depot.x, depot.y - 78, `+${gained} Lúa`, "#ffe27a", 20);
           }
@@ -1493,66 +1347,6 @@
         }
       }
 
-      /* -------------------- NGHỀ 2B: NGƯ DÂN (FISHER — ĐÁNH CÁ BẾN THUYỀN / BỜ BIỂN) -------------------- */
-      if (this.profession === "fisher") {
-        if (this.carrying === "fish") {
-          const granaries = village.buildings.filter((b) => b.alive && b.built && b.type === "granary");
-          const depot = granaries.length > 0 ? this.findNearest(granaries) : village.altar;
-          const dropX = depot.x + (this.x < depot.x ? -44 : 44);
-          const dropY = depot.y + 12;
-          if (this.moveStep(dropX, dropY, this.speed * 1.12, dt, island)) {
-            this.carrying = null;
-            const isWinter = village && village.seasonId === "winter";
-            const isSummer = village && village.seasonId === "summer";
-            const baseFish = isWinter ? 15 : isSummer ? 22 : 18;
-            const gained = village.addGrain(baseFish, { skipMultiplier: true });
-            if (sfx) sfx.pickup();
-            if (particles) particles.spawnText(depot.x, depot.y - 76, `🐟 +${gained || baseFish} Cá`, "#68e8d8", 19);
-            if (onResourceDeposited) onResourceDeposited("grain");
-          }
-          return;
-        }
-
-        // Tìm Bến Thuyền gần nhất, nếu chưa có thì ra bãi cát ven biển gần nhất
-        const docks = village.buildings.filter((b) => b.alive && b.built && b.type === "dock");
-        let spotX = this.x;
-        let spotY = this.y;
-        if (docks.length > 0) {
-          const dock = this.findNearest(docks);
-          spotX = dock.x + (this.id % 2 === 0 ? -24 : 24);
-          spotY = dock.y + 14;
-        } else {
-          const ang = Math.atan2(this.y - island.centerY, this.x - island.centerX);
-          const shoreAng = Number.isFinite(ang) ? ang : Math.PI * 0.35;
-          spotX = island.centerX + Math.cos(shoreAng) * island.radiusX * 0.82;
-          spotY = island.centerY + Math.sin(shoreAng) * island.radiusY * 0.82;
-        }
-
-        const distSpot = Math.hypot(spotX - this.x, spotY - this.y);
-        if (distSpot > 24) {
-          this.moveStep(spotX, spotY, this.speed * 1.05, dt, island);
-        } else {
-          this.isMoving = false;
-          this.workTick += workDt;
-          if (this.workTick >= 3.2) {
-            this.workTick = 0;
-            this.carrying = "fish";
-            if (particles) {
-              for (let i = 0; i < 5; i++) {
-                particles.spawn(this.x + (Math.random() - 0.5) * 18, this.y - 6, {
-                  vx: (Math.random() - 0.5) * 44,
-                  vy: -26 - Math.random() * 24,
-                  size: 3,
-                  color: i % 2 === 0 ? "#68e8d8" : "#d8fbff",
-                  life: 0.45,
-                });
-              }
-            }
-          }
-        }
-        return;
-      }
-
       /* -------------------- NGHỀ 3: TÍN ĐỒ CẦU NGUYỆN (WORSHIPPER) -------------------- */
       if (this.profession === "worshipper") {
         const altar = village.altar;
@@ -1570,9 +1364,7 @@
           this.workTick += dt;
           if (this.workTick >= 1.85) {
             this.workTick = 0;
-            const alignVal = creature && Number.isFinite(creature.alignment) ? creature.alignment : 0;
-            const goodFaithMult = alignVal > 0 ? 1 + (Math.min(100, alignVal) / 100) * 0.45 : 1.0;
-            const manaGain = Number((6 * 0.55 * goodFaithMult).toFixed(1));
+            const manaGain = Number((6 * 0.55).toFixed(1));
             village.addMana(manaGain);
             if (particles) {
               particles.spawn(this.x, this.y - this.drawHeight, {
@@ -1582,7 +1374,7 @@
                 color: "#7cf5ff",
                 life: 0.85,
               });
-              particles.spawnText(this.x, this.y - this.drawHeight - 16, `+${manaGain} Đức Tin`, "#7cf5ff", 18);
+              particles.spawnText(this.x, this.y - this.drawHeight - 16, `+${manaGain} Mana`, "#7cf5ff", 18);
             }
           }
         }
@@ -1600,7 +1392,7 @@
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
             const gained = Math.round(20 * village.getGrainMultiplier());
-            village.addGrain(20, { fromHarvest: true });
+            village.addGrain(20);
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(depot.x, depot.y - 78, `+${gained} Lúa`, "#ffe27a", 19);
           }
@@ -1612,7 +1404,7 @@
           const dropY = altar.y + 14;
           if (this.moveStep(dropX, dropY, this.speed * 1.15, dt, island)) {
             this.carrying = null;
-            village.addWood(25, { fromHarvest: true });
+            village.addWood(25);
             if (sfx) sfx.pickup();
             if (particles) particles.spawnText(altar.x, altar.y - 84, "+25 Gỗ", "#e8be72", 19);
           }
@@ -1798,17 +1590,6 @@
     render(ctx, assets, showDebug = false) {
       if (!this.alive || this.inHouse) return;
 
-      // Dấu ấn Nhân Quả (Tín Đồ Hữu Duyên: vòng vàng dịu; Oán Ngầm: vòng tím tro mờ)
-      if ((this.devotedMark || this.resentfulMark) && !this.isHeld && this.workBoostTimer <= 0) {
-        ctx.save();
-        ctx.strokeStyle = this.devotedMark ? "rgba(255, 226, 122, 0.55)" : "rgba(180, 110, 130, 0.42)";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.ellipse(Math.round(this.x), Math.round(this.y), 10, 4, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       // Vòng tăng tốc lao động khi được Sói Thiện cổ vũ hoặc Sói Ác thúc giục
       if (this.workBoostTimer > 0 && !this.isHeld) {
         ctx.save();
@@ -1855,8 +1636,8 @@
           ctx.imageSmoothingQuality = "high";
           ctx.fillStyle = "rgba(10, 18, 22, 0.85)";
           ctx.fillRect(ix - 7, iy - 7, 14, 14);
-          ctx.strokeStyle = this.discipleLockTimer > 0 ? "#ffe27a" : info.color;
-          ctx.lineWidth = this.discipleLockTimer > 0 ? 1.8 : 1;
+          ctx.strokeStyle = info.color;
+          ctx.lineWidth = 1;
           ctx.strokeRect(ix - 7, iy - 7, 14, 14);
           ctx.drawImage(icon.canvas, ix - 6, iy - 6, 12, 12);
           ctx.restore();
@@ -1928,13 +1709,12 @@
       this.windPhase = Math.random() * Math.PI * 2;
     }
 
-    update(dt, island, evilRatio, particles, sfx, onSplashInSea, seasonRegrowMult = 1) {
+    update(dt, island, evilRatio, particles, sfx, onSplashInSea) {
       if (!this.alive) return;
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.growScale < 1) {
         if (this.kind === "grain" && this.harvestRegrow) {
-          const regrowMult = Number.isFinite(seasonRegrowMult) && seasonRegrowMult > 0 ? seasonRegrowMult : 1;
-          this.growScale = Math.min(1, this.growScale + dt * 0.056 * regrowMult);
+          this.growScale = Math.min(1, this.growScale + dt * 0.056);
           if (this.growScale >= 1) this.harvestRegrow = false;
         } else {
           this.growScale = Math.min(1, this.growScale + dt * 1.45);
@@ -2039,7 +1819,7 @@
           ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
           ctx.textAlign = "center";
           ctx.fillStyle = "#ffe885";
-          ctx.fillText("🏺 LỘC BIỂN", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
+          ctx.fillText("💎 RƯƠNG BIỂN", Math.round(this.x), Math.round(this.y - this.z - this.drawHeight - 7));
           ctx.restore();
         } else if (this.kind === "kraken_meat") {
           ctx.save();

@@ -22,15 +22,14 @@
   };
 
   const MAX_TOTAL_POP = 45;
-  // Bước 3: Gỡ giới hạn cứng cho 7 công trình cơ bản (giới hạn tự nhiên bằng Vòng Ảnh Hưởng & chi phí lũy tiến +18%), chỉ giữ Tượng Thần duy nhất (1)
   const BUILDING_LIMITS = {
-    house: 99,
-    granary: 99,
-    dock: 99,
-    tower: 99,
-    shrine: 99,
-    market: 99,
-    school: 99,
+    house: 6,
+    granary: 3,
+    dock: 3,
+    tower: 4,
+    shrine: 3,
+    market: 3,
+    school: 2,
     wonder: 1,
   };
 
@@ -65,12 +64,12 @@
     },
     tower: {
       type: "tower",
-      name: "Hải Đăng",
+      name: "Tháp Canh",
       woodCost: 45,
       stoneCost: 25,
       manaCost: 0,
       popBonus: 0,
-      impressiveness: 32,
+      impressiveness: 28,
       w: 66,
       h: 92,
       solidRadius: 28,
@@ -82,7 +81,7 @@
     },
     shrine: {
       type: "shrine",
-      name: "Đài Thần",
+      name: "Đài Chiến Thần",
       woodCost: 35,
       stoneCost: 45,
       manaCost: 25,
@@ -160,7 +159,6 @@
     lumberjack: { label: "Thợ Chặt Gỗ", color: "#d9a466" },
     miner: { label: "Thợ Mỏ", color: "#b8dcf5" },
     farmer: { label: "Nông Dân", color: "#ffe27a" },
-    fisher: { label: "Ngư Dân", color: "#68e8d8" },
     worshipper: { label: "Tín Đồ Cầu Nguyện", color: "#7cf5ff" },
     builder: { label: "Thợ Xây", color: "#9ef5c8" },
   };
@@ -617,20 +615,6 @@
       ctx.fillRect(3, 1, 4, 1);
     });
 
-    // 6) Cá biển bạc - Ngư Dân (Đánh bắt ven bờ & Bến Thuyền)
-    s.icon_fisher = makeSprite(10, 10, (ctx) => {
-      ctx.fillStyle = "#5ee3f5";
-      ctx.fillRect(2, 3, 5, 4);
-      ctx.fillRect(7, 4, 2, 2);
-      ctx.fillStyle = "#a8f7ff";
-      ctx.fillRect(3, 4, 3, 2);
-      ctx.fillStyle = "#0e3b4e";
-      ctx.fillRect(3, 4, 1, 1);
-      ctx.fillStyle = "#3bb8d6";
-      ctx.fillRect(1, 3, 1, 1);
-      ctx.fillRect(1, 6, 1, 1);
-    });
-
     return s;
   }
 
@@ -669,8 +653,7 @@
     }
 
     takeDamage(amount, particles = null, sfx = null) {
-      const festMult = this.festivalHolyShield ? 0.75 : 1.0;
-      const dmg = Math.max(1, Math.round((Number(amount) || 0) * festMult));
+      const dmg = Math.max(1, Math.round(Number(amount) || 0));
       this.hp = Math.max(0, this.hp - dmg);
       this.hitFlash = 0.25;
       this.shakeTimer = 0.22;
@@ -696,12 +679,11 @@
       return this.y;
     }
 
-    render(ctx, time, isEvil, assets = null, sunState = null, evilRatio = 0, alignment = null) {
+    render(ctx, time, isEvil, assets = null, sunState = null, evilRatio = 0) {
       const shDx = sunState ? sunState.shadowDx : 14;
       const shDy = sunState ? sunState.shadowDy : 5;
       const shAlpha = sunState ? sunState.shadowAlpha : 0.34;
       const nightF = sunState ? sunState.nightFactor : 0;
-      const alignVal = Number.isFinite(alignment) ? alignment : (isEvil ? -Math.max(50, evilRatio * 100) : (1 - evilRatio) * 35);
 
       ctx.save();
       // Bóng đổ đồng bộ theo hướng nắng
@@ -765,102 +747,6 @@
         ctx.fillRect(Math.round(this.x - 4), Math.round(this.y - 74 + bob), 8, 12);
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(Math.round(this.x - 2), Math.round(this.y - 72 + bob), 4, 5);
-      }
-
-      // Dấu ấn Kiến Trúc Thiện – Ác trực quan quanh Đền Thờ (ngưỡng nổi bật ở ±50)
-      const gsAltar = global.BW2 && global.BW2.GodgameSystems;
-      const altarVis = gsAltar && typeof gsAltar.getAlignmentVisualProfile === "function"
-        ? gsAltar.getAlignmentVisualProfile(alignVal)
-        : null;
-      if (altarVis && (altarVis.goodIntensity > 0.08 || altarVis.evilIntensity > 0.08)) {
-        ctx.save();
-        const ax = Math.round(this.x);
-        const ay = Math.round(this.y);
-        if (altarVis.goodIntensity > 0.08) {
-          const gi = altarVis.goodIntensity;
-          // Hoa nở & thềm sáng ấm quanh bậc Đền khi Thiện cao (>= +50)
-          if (altarVis.strongGood) {
-            const flowerOffsets = [
-              { dx: -52, dy: 4, col: "#ffe57a" },
-              { dx: -38, dy: 12, col: "#ffb8d2" },
-              { dx: 38, dy: 12, col: "#a4f7c8" },
-              { dx: 52, dy: 4, col: "#ffe57a" },
-              { dx: -60, dy: -8, col: "#fff6d6" },
-              { dx: 60, dy: -8, col: "#ffb8d2" },
-            ];
-            for (let i = 0; i < flowerOffsets.length; i++) {
-              const f = flowerOffsets[i];
-              const sway = Math.sin(time * 2.6 + i) * 1.2;
-              ctx.fillStyle = "#4ea854";
-              ctx.fillRect(Math.round(ax + f.dx - 3), Math.round(ay + f.dy - 1), 7, 3);
-              ctx.fillStyle = f.col;
-              ctx.fillRect(Math.round(ax + f.dx - 1 + sway), Math.round(ay + f.dy - 4), 3, 3);
-            }
-            // Vòng hào quang nắng vàng sau đỉnh Đền Thờ
-            ctx.globalCompositeOperation = "lighter";
-            const sunPulse = 0.24 + Math.sin(time * 2.8) * 0.06;
-            const sg = ctx.createRadialGradient(ax, ay - 76, 6, ax, ay - 76, 54);
-            sg.addColorStop(0, `rgba(255, 242, 178, ${(sunPulse + gi * 0.24).toFixed(2)})`);
-            sg.addColorStop(0.55, `rgba(255, 214, 112, ${(sunPulse * 0.55).toFixed(2)})`);
-            sg.addColorStop(1, "rgba(255, 214, 112, 0)");
-            ctx.fillStyle = sg;
-            ctx.beginPath();
-            ctx.arc(ax, ay - 76, 54, 0, Math.PI * 2);
-            ctx.fill();
-            // Cánh hoa / hạt nắng bay nhẹ
-            for (let p = 0; p < 5; p++) {
-              const ph = (time * 0.35 + p * 0.21) % 1;
-              const px = ax + Math.sin(time * 1.9 + p * 1.7) * 52;
-              const py = ay - 12 - ph * 96;
-              ctx.fillStyle = `rgba(255, 240, 165, ${((1 - ph) * 0.65).toFixed(2)})`;
-              ctx.fillRect(Math.round(px), Math.round(py), 3, 3);
-            }
-          }
-        } else if (altarVis.evilIntensity > 0.08) {
-          const ei = altarVis.evilIntensity;
-          // Gai đá hắc diện thạch & đuốc lửa đỏ quanh thềm Đền khi Ác cao (<= -50)
-          if (altarVis.strongEvil) {
-            const spikeOffsets = [
-              { dx: -58, dy: 4, h: 24, dir: -1 },
-              { dx: -44, dy: 12, h: 16, dir: -1 },
-              { dx: 44, dy: 12, h: 16, dir: 1 },
-              { dx: 58, dy: 4, h: 24, dir: 1 },
-            ];
-            for (const sp of spikeOffsets) {
-              ctx.fillStyle = "#261824";
-              ctx.strokeStyle = "rgba(255, 76, 48, 0.52)";
-              ctx.lineWidth = 1.2;
-              ctx.beginPath();
-              ctx.moveTo(ax + sp.dx - 5, ay + sp.dy);
-              ctx.lineTo(ax + sp.dx + sp.dir * 5, ay + sp.dy - sp.h);
-              ctx.lineTo(ax + sp.dx + 5, ay + sp.dy);
-              ctx.closePath();
-              ctx.fill();
-              ctx.stroke();
-            }
-            // Ngọn lửa đỏ u ám rực trên đỉnh Đền Thờ + tàn tro bay lên
-            ctx.globalCompositeOperation = "lighter";
-            const ePulse = 0.28 + Math.sin(time * 5.2) * 0.09;
-            const eg = ctx.createRadialGradient(ax, ay - 72, 4, ax, ay - 72, 52);
-            eg.addColorStop(0, `rgba(255, 92, 46, ${(ePulse + ei * 0.28).toFixed(2)})`);
-            eg.addColorStop(0.55, `rgba(196, 38, 56, ${(ePulse * 0.52).toFixed(2)})`);
-            eg.addColorStop(1, "rgba(180, 24, 38, 0)");
-            ctx.fillStyle = eg;
-            ctx.beginPath();
-            ctx.arc(ax, ay - 72, 52, 0, Math.PI * 2);
-            ctx.fill();
-            for (let p = 0; p < 6; p++) {
-              const ph = (time * 0.65 + p * 0.17) % 1;
-              const px = ax + Math.sin(time * 3.4 + p * 1.9) * 48;
-              const py = ay - 8 - ph * 92;
-              ctx.fillStyle = p % 2 === 0
-                ? `rgba(255, 86, 46, ${((1 - ph) * 0.72).toFixed(2)})`
-                : `rgba(255, 178, 72, ${((1 - ph) * 0.58).toFixed(2)})`;
-              ctx.fillRect(Math.round(px), Math.round(py), 2.5, 2.5);
-            }
-          }
-        }
-        ctx.restore();
       }
       // Hào quang Lễ Hội Làng & vòng cổ ngữ vàng quanh Đền Thờ khi Lễ Hội đang diễn ra!
       if (this.festivalActive) {
@@ -969,26 +855,25 @@
       return {
         wood: Math.round((this.def.woodCost || 35) * (0.75 * mult)),
         stone: Math.round(Math.max(15, this.def.stoneCost || 20) * (0.8 * mult)),
-        mana: this.level >= 2 ? 35 : 0,
-        essence: 0,
+        essence: this.level >= 2 ? 10 : 0,
       };
     }
 
     upgrade(village, creature, particles, sfx) {
       if (!this.alive || !this.built || this.level >= this.maxLevel) return { ok: false, reason: "Đã đạt cấp tối đa!" };
       const cost = this.getUpgradeCost();
-      const manaNeed = cost.mana || 0;
-      if (village.wood < cost.wood || village.stone < cost.stone || (village.mana || 0) < manaNeed) {
+      const ess = creature && creature.equipment ? creature.equipment.essence : 0;
+      if (village.wood < cost.wood || village.stone < cost.stone || ess < cost.essence) {
         if (sfx) sfx.error();
         return {
           ok: false,
-          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${manaNeed ? ` · ${manaNeed} Đức Tin` : ""}!`,
+          reason: `Cần ${cost.wood} Gỗ · ${cost.stone} Đá${cost.essence ? ` · ${cost.essence}💎` : ""}!`,
         };
       }
       village.wood -= cost.wood;
       village.stone -= cost.stone;
-      if (manaNeed > 0) {
-        village.mana = Math.max(0, (village.mana || 0) - manaNeed);
+      if (cost.essence > 0 && creature && creature.equipment) {
+        creature.equipment.essence -= cost.essence;
       }
       this.level += 1;
       this.maxHp = Math.round(this.maxHp * 1.45);
@@ -1007,8 +892,7 @@
 
     takeDamage(amount, particles, sfx) {
       if (!this.alive || this.isRuin) return false;
-      const effAmount = this.festivalHolyShield ? Math.max(1, Math.round(amount * 0.75)) : amount;
-      this.hp = Math.max(0, this.hp - effAmount);
+      this.hp = Math.max(0, this.hp - amount);
       this.shakeTimer = 0.2;
       if (sfx) sfx.hit(false);
       if (particles) {
@@ -1221,9 +1105,9 @@
         }
       }
 
-      // Chợ Giao Thương định kỳ tạo Đức Tin, Tài Nguyên & Phúc Lành Lễ Hội cho Đế chế (Bước 1: bỏ Kim Cương)
+      // Chợ Giao Thương định kỳ tạo Kim Cương cho Đế chế (tăng mạnh theo Cấp 1-3, dân số & Cộng hưởng Nhà Dân)
       if (this.built && this.type === "market") {
-        const { villagers = [], sfx, village } = ctxObj;
+        const { creature, villagers = [], sfx, village } = ctxObj;
         const seasonMarketMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
         this.marketTimer -= dt * seasonMarketMult;
         if (this.marketTimer <= 0) {
@@ -1238,14 +1122,12 @@
           const popBonus = Math.min(10, Math.floor(alivePop / 5));
           const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
           const synBonus = syn ? syn.marketHouseBonus || 0 : 0;
-          const faithGain = (lv === 1 ? 6 : lv === 2 ? 10 : 15) + popBonus + synBonus * 2;
+          const diamonds = (lv === 1 ? 4 : lv === 2 ? 7 : 11) + popBonus + synBonus;
+          if (creature && creature.equipment) {
+            creature.equipment.essence = (creature.equipment.essence || 0) + diamonds;
+          }
           if (village) {
-            village.addMana(faithGain);
-            village.addWood(5 + lv * 3);
-            village.addStone(2 + lv);
-            if (typeof village.addFestivalBlessing === "function") {
-              village.addFestivalBlessing(3 + (synBonus > 0 ? 2 : 0), ctxObj);
-            }
+            village.addWood(4 + lv * 2);
           }
           if (sfx) sfx.pickup();
           if (particles) {
@@ -1253,8 +1135,8 @@
             particles.spawnText(
               this.x,
               this.y - this.h - 6,
-              synBonus > 0 ? `+${faithGain}✦ Phố Thương Mại` : `+${faithGain}✦ Chợ Giao Thương`,
-              "#ffe27a",
+              synBonus > 0 ? `+${diamonds}💎 Phố Thương Mại (+${synBonus})` : `+${diamonds}💎 Chợ Giao Thương`,
+              "#9be8ff",
               20
             );
           }
@@ -1274,15 +1156,10 @@
             this.dockTimer = lv === 1 ? 16 : lv === 2 ? 13 : 10;
             const syn = village && typeof village.getBuildingSynergy === "function" ? village.getBuildingSynergy(this) : null;
             const portMult = syn && syn.portBonus ? 1.25 : 1.0;
-            const seasonFishMult =
-              village && village.seasonId === "summer"
-                ? 1.25
-                : village && village.seasonId === "winter"
-                  ? 0.7
-                  : 1.0;
+            const seasonFishMult = village && village.seasonId === "summer" ? 1.25 : 1.0;
             const fishYield = Math.round((lv === 1 ? 12 : lv === 2 ? 18 : 26) * portMult * seasonFishMult);
             if (village) {
-              village.addGrain(fishYield, { skipMultiplier: true });
+              village.addGrain(fishYield);
               if (typeof village.addFestivalBlessing === "function") {
                 village.addFestivalBlessing(3.5, ctxObj);
               }
@@ -1298,7 +1175,7 @@
                 19
               );
             }
-            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +6 Đức Tin
+            // Cộng hưởng Bến Thuyền + Chợ Giao Thương: 30% cơ hội bán cá thu thêm +4 Đá hoặc +2 Kim Cương
             const hasMarket =
               village &&
               Array.isArray(village.buildings) &&
@@ -1306,16 +1183,16 @@
             if (hasMarket) {
               const rand = typeof ctxObj.rng === "function" ? ctxObj.rng : Math.random;
               if (rand() < 0.3) {
-                const tradeStone = rand() < 0.5;
+                const tradeStone = rand() < 0.5 || !(ctxObj.creature && ctxObj.creature.equipment);
                 if (tradeStone) {
                   village.addStone(4);
                   if (particles) {
                     particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +4 Đá", "#c5e4ff", 16);
                   }
                 } else {
-                  village.addMana(6);
+                  ctxObj.creature.equipment.essence = (ctxObj.creature.equipment.essence || 0) + 2;
                   if (particles) {
-                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +6✦ Đức Tin", "#9be8ff", 16);
+                    particles.spawnText(this.x + 10, this.y - this.h - 28, "⛵🤝 Bán cá Chợ: +2💎", "#9be8ff", 16);
                   }
                 }
               }
@@ -1325,13 +1202,13 @@
       }
     }
 
-    render(ctx, time, assets = null, sunState = null, evilRatio = 0, village = null, alignment = null) {
+    render(ctx, time, assets = null, sunState = null, evilRatio = 0) {
       if (!this.alive) return;
       const shakeX = this.shakeTimer > 0 ? Math.sin(this.shakeTimer * 90) * 2.5 : 0;
       const shDx = sunState ? sunState.shadowDx : 12;
       const shDy = sunState ? sunState.shadowDy : 4;
       const shAlpha = sunState ? sunState.shadowAlpha : 0.32;
-      const alignVal = Number.isFinite(alignment) ? alignment : (evilRatio > 0.5 ? -evilRatio * 100 : (1 - evilRatio) * 35);
+      const nightF = sunState ? sunState.nightFactor : 0;
 
       ctx.save();
       // Bóng đổ nghiêng đồng bộ theo hướng nắng (kéo dài vào Hoàng hôn)
@@ -1476,6 +1353,46 @@
             ctx.restore();
           }
 
+          // Ánh đèn cửa sổ ấm áp & tinh thể công trình chỉ bật dịu vào Ban đêm (tắt hoàn toàn ban ngày)
+          if ((this.type === "house" || this.type === "market" || this.type === "school") && nightF > 0.22) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const flicker = 0.88 + Math.sin(time * 6 + this.x) * 0.12;
+            const gx = Math.round(this.x + (this.type === "house" ? 12 : 0));
+            const gy = Math.round(this.y - 26);
+            const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, 26);
+            const warmCol =
+              this.type === "school"
+                ? `rgba(136, 232, 255, ${(nightF * 0.32 * flicker).toFixed(2)})`
+                : `rgba(255, 206, 98, ${(nightF * 0.34 * flicker).toFixed(2)})`;
+            g.addColorStop(0, warmCol);
+            g.addColorStop(1, "rgba(255, 160, 48, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(gx, gy, 26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (nightF > 0.22 && (this.type === "tower" || this.type === "shrine" || this.type === "wonder")) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            const cy = this.type === "tower" ? this.y - drawH + 14 : this.type === "wonder" ? this.y - drawH + 38 : this.y - drawH + 28;
+            const pulse = (0.26 + Math.sin(time * 3.8 + this.x) * 0.06) * nightF;
+            const r = this.type === "wonder" ? 28 : 18;
+            const g = ctx.createRadialGradient(Math.round(this.x), Math.round(cy), 2, Math.round(this.x), Math.round(cy), r);
+            if (evilRatio > 0.5) {
+              g.addColorStop(0, `rgba(255, 120, 48, ${Math.min(0.4, pulse).toFixed(2)})`);
+              g.addColorStop(1, "rgba(255, 64, 24, 0)");
+            } else {
+              g.addColorStop(0, `rgba(124, 245, 255, ${Math.min(0.4, pulse).toFixed(2)})`);
+              g.addColorStop(1, "rgba(124, 245, 255, 0)");
+            }
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(Math.round(this.x), Math.round(cy), r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
           if (this.type === "tower" && (this.wolfBoostTimer || 0) > 0) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
@@ -1500,45 +1417,6 @@
             this.w,
             this.h
           );
-        }
-
-        // Dấu ấn kiến trúc Thiện – Ác lên Nhà Dân & Công trình đã xây khi |alignment| >= 50
-        const gsBld = global.BW2 && global.BW2.GodgameSystems;
-        const bldVis = gsBld && typeof gsBld.getAlignmentVisualProfile === "function"
-          ? gsBld.getAlignmentVisualProfile(alignVal)
-          : null;
-        if (bldVis && (bldVis.strongGood || bldVis.strongEvil) && this.type !== "dock") {
-          const bx0 = Math.round(this.x + shakeX);
-          const by0 = Math.round(this.y);
-          ctx.save();
-          if (bldVis.strongGood) {
-            // Khóm hoa cỏ tươi quanh hiên nhà + đốm nắng vàng ấm áp
-            ctx.fillStyle = "#52b359";
-            ctx.fillRect(bx0 - 22, by0 - 3, 8, 3);
-            ctx.fillRect(bx0 + 14, by0 - 3, 8, 3);
-            ctx.fillStyle = "#ffe57a";
-            ctx.fillRect(bx0 - 20, by0 - 6, 3, 3);
-            ctx.fillStyle = "#ffb8d2";
-            ctx.fillRect(bx0 + 16, by0 - 6, 3, 3);
-            const ph = (time * 0.45 + bx0 * 0.01) % 1;
-            ctx.globalCompositeOperation = "lighter";
-            ctx.fillStyle = `rgba(255, 240, 168, ${((1 - ph) * 0.55).toFixed(2)})`;
-            ctx.fillRect(Math.round(bx0 + Math.sin(time * 2 + bx0) * 14), Math.round(by0 - 36 - ph * 26), 2.5, 2.5);
-          } else if (bldVis.strongEvil) {
-            // Đuốc sắt lửa đỏ hai bên cửa + gai đá tối
-            for (const side of [-1, 1]) {
-              const tx = bx0 + side * 22;
-              const ty = by0 - 4;
-              ctx.fillStyle = "#2b1d28";
-              ctx.fillRect(tx - 2, ty - 11, 4, 11);
-              const flick = Math.sin(time * 13 + bx0 + side) * 1.5;
-              ctx.fillStyle = "#ff4e2e";
-              ctx.fillRect(tx - 2, Math.round(ty - 15 - flick), 4, 5);
-              ctx.fillStyle = "#ffd15c";
-              ctx.fillRect(tx - 1, Math.round(ty - 14 - flick * 0.6), 2, 3);
-            }
-          }
-          ctx.restore();
         }
 
         // Thuyền đánh cá mini tự lượn vòng ngoài khơi cạnh Bến Thuyền
@@ -1567,161 +1445,6 @@
           ctx.fillRect(Math.round(bx + 1), Math.round(by - 14 + bob), 8, 9);
           ctx.fillStyle = "#d94c38";
           ctx.fillRect(Math.round(bx + 1), Math.round(by - 15 + bob), 5, 2);
-          ctx.restore();
-        }
-
-        // Hiệu ứng thị giác đỉnh Kỳ Quan cho Thánh Tích Endless (🔥 Lò Đúc Cổ Thần & 🗼 Hải Đăng Thiên Nhãn)
-        if (this.type === "wonder" && village && typeof village.hasWonderRelic === "function") {
-          const peakX = Math.round(this.x + shakeX);
-          const peakY = Math.round(this.y - 116);
-          const t = time || 0;
-          if (village.hasWonderRelic("ancient_forge")) {
-            ctx.save();
-            const flick = Math.sin(t * 11 + this.x) * 2.2;
-            const flameH = 14 + flick;
-            ctx.fillStyle = "#ff9c3b";
-            ctx.beginPath();
-            ctx.moveTo(peakX - 7, peakY + 2);
-            ctx.quadraticCurveTo(peakX - 5, peakY - flameH * 0.7, peakX + Math.sin(t * 8) * 1.5, peakY - flameH);
-            ctx.quadraticCurveTo(peakX + 5, peakY - flameH * 0.7, peakX + 7, peakY + 2);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = "#ffe880";
-            ctx.beginPath();
-            ctx.moveTo(peakX - 3.5, peakY + 1);
-            ctx.quadraticCurveTo(peakX - 2, peakY - flameH * 0.48, peakX, peakY - flameH * 0.68);
-            ctx.quadraticCurveTo(peakX + 2, peakY - flameH * 0.48, peakX + 3.5, peakY + 1);
-            ctx.closePath();
-            ctx.fill();
-            for (let k = 0; k < 2; k++) {
-              const ph = (t * 1.15 + k * 0.5) % 1;
-              ctx.globalAlpha = 1 - ph;
-              ctx.fillStyle = k === 0 ? "#ffe880" : "#ff9c3b";
-              ctx.fillRect(Math.round(peakX + Math.sin(t * 5 + k * 3) * 6), Math.round(peakY - 8 - ph * 18), 2, 2);
-            }
-            ctx.restore();
-          }
-          if (village.hasWonderRelic("celestial_beacon")) {
-            ctx.save();
-            ctx.translate(peakX, peakY - 4);
-            ctx.rotate(t * 1.4);
-            ctx.strokeStyle = "#7cf5ff";
-            ctx.lineWidth = 2.2;
-            ctx.setLineDash([7, 5]);
-            ctx.beginPath();
-            ctx.arc(0, 0, 20, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillStyle = "#ffe880";
-            ctx.globalAlpha = 0.75 + Math.sin(t * 4.5) * 0.25;
-            ctx.beginPath();
-            ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-
-        // Hiệu ứng thị giác đỉnh Kỳ Quan cho Thánh Tích Endless (🔥 Lò Đúc Cổ Thần & 🗼 Hải Đăng Thiên Nhãn)
-        if (this.type === "wonder" && village && typeof village.hasWonderRelic === "function") {
-          const peakX = Math.round(this.x + shakeX);
-          const peakY = Math.round(this.y - 116);
-          const t = time || 0;
-          if (village.hasWonderRelic("ancient_forge")) {
-            ctx.save();
-            const flick = Math.sin(t * 11 + this.x) * 2.2;
-            const flameH = 14 + flick;
-            ctx.fillStyle = "#ff9c3b";
-            ctx.beginPath();
-            ctx.moveTo(peakX - 7, peakY + 2);
-            ctx.quadraticCurveTo(peakX - 5, peakY - flameH * 0.7, peakX + Math.sin(t * 8) * 1.5, peakY - flameH);
-            ctx.quadraticCurveTo(peakX + 5, peakY - flameH * 0.7, peakX + 7, peakY + 2);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = "#ffe880";
-            ctx.beginPath();
-            ctx.moveTo(peakX - 3.5, peakY + 1);
-            ctx.quadraticCurveTo(peakX - 2, peakY - flameH * 0.48, peakX, peakY - flameH * 0.68);
-            ctx.quadraticCurveTo(peakX + 2, peakY - flameH * 0.48, peakX + 3.5, peakY + 1);
-            ctx.closePath();
-            ctx.fill();
-            for (let k = 0; k < 2; k++) {
-              const ph = (t * 1.15 + k * 0.5) % 1;
-              ctx.globalAlpha = 1 - ph;
-              ctx.fillStyle = k === 0 ? "#ffe880" : "#ff9c3b";
-              ctx.fillRect(Math.round(peakX + Math.sin(t * 5 + k * 3) * 6), Math.round(peakY - 8 - ph * 18), 2, 2);
-            }
-            ctx.restore();
-          }
-          if (village.hasWonderRelic("celestial_beacon")) {
-            ctx.save();
-            ctx.translate(peakX, peakY - 4);
-            ctx.rotate(t * 1.4);
-            ctx.strokeStyle = "#7cf5ff";
-            ctx.lineWidth = 2.2;
-            ctx.setLineDash([7, 5]);
-            ctx.beginPath();
-            ctx.arc(0, 0, 20, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillStyle = "#ffe880";
-            ctx.globalAlpha = 0.75 + Math.sin(t * 4.5) * 0.25;
-            ctx.beginPath();
-            ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-
-        // Giai đoạn 2: Kiến trúc biến đổi theo trục Thiện ↔ Ác (nhẹ FPS: chỉ vài fillRect)
-        const bAlign =
-          village && Number.isFinite(village._alignment)
-            ? village._alignment
-            : evilRatio > 0.35
-            ? -evilRatio * 100
-            : 0;
-        if (
-          Math.abs(bAlign) >= 25 &&
-          (this.type === "house" ||
-            this.type === "shrine" ||
-            this.type === "granary" ||
-            this.type === "market" ||
-            this.type === "school" ||
-            this.type === "tower" ||
-            this.type === "wonder")
-        ) {
-          const isGoodArch = bAlign >= 25;
-          const archAlpha = Math.min(0.92, (Math.abs(bAlign) - 20) / 55);
-          const bx = Math.round(this.x + shakeX);
-          const baseY = Math.round(this.y);
-          const halfW = Math.max(16, Math.round(this.w * 0.32));
-          ctx.save();
-          ctx.globalAlpha = archAlpha;
-          if (isGoodArch) {
-            // Thiện: viền vàng mái + cụm hoa nhỏ ven chân công trình
-            ctx.fillStyle = "#ffe27a";
-            ctx.fillRect(bx - halfW + 4, Math.round(baseY - this.h * 0.56), (halfW - 4) * 2, 2);
-            ctx.fillStyle = "#62d68a";
-            ctx.fillRect(bx - halfW - 3, baseY - 3, 7, 3);
-            ctx.fillRect(bx + halfW - 4, baseY - 3, 7, 3);
-            ctx.fillStyle = "#ffe888";
-            ctx.fillRect(bx - halfW - 1, baseY - 4, 2, 2);
-            ctx.fillStyle = "#ff9ecb";
-            ctx.fillRect(bx + halfW - 1, baseY - 4, 2, 2);
-          } else {
-            // Ác: viền đá hắc diện + 2 chậu lửa đỏ thẫm 2 bên cửa
-            ctx.fillStyle = "#261922";
-            ctx.fillRect(bx - halfW + 4, Math.round(baseY - this.h * 0.56), (halfW - 4) * 2, 2);
-            const fl = Math.sin((time || 0) * 10 + this.x) > 0 ? 1 : 0;
-            ctx.fillStyle = "#3a232b";
-            ctx.fillRect(bx - halfW - 3, baseY - 5, 5, 5);
-            ctx.fillRect(bx + halfW - 2, baseY - 5, 5, 5);
-            ctx.fillStyle = "#ff4b36";
-            ctx.fillRect(bx - halfW - 2, baseY - 8 - fl, 3, 3 + fl);
-            ctx.fillRect(bx + halfW - 1, baseY - 8 - fl, 3, 3 + fl);
-            ctx.fillStyle = "#ffb85c";
-            ctx.fillRect(bx - halfW - 1, baseY - 7, 1, 2);
-            ctx.fillRect(bx + halfW, baseY - 7, 1, 2);
-          }
           ctx.restore();
         }
 
@@ -1784,81 +1507,10 @@
       this.festivalsHeld = 0;
       this._apexSpellCostReducePct = 0;
       this._apexHarvestBonusPct = 0;
-      this._doctrine = null;
-      this._doctrineHarvestBonusPct = 0;
       this.seasonId = "spring";
       this.militaryTechLv = 0;
-      this.wonderRelics = [];
       this.grainUpkeepTimer = 0;
       this.starving = false;
-      this.villagePulse = { devotion: 55, dread: 15 };
-      this.tribeTraitId = null;
-      this.activeOmenId = null;
-      this.islandEndingId = null;
-      this.islandBoons = [];
-    }
-
-    getActiveOmen() {
-      if (!this.activeOmenId) return null;
-      const ss = global.BW2 && global.BW2.SoulSystem;
-      return ss && ss.SEASONAL_OMENS && ss.SEASONAL_OMENS[this.activeOmenId] ? ss.SEASONAL_OMENS[this.activeOmenId] : null;
-    }
-
-    getEndingBuffs() {
-      if (!this.islandEndingId) return null;
-      const ss = global.BW2 && global.BW2.SoulSystem;
-      const ending = ss && ss.ISLAND_ENDINGS ? ss.ISLAND_ENDINGS[this.islandEndingId] : null;
-      return ending && ending.buffs ? ending.buffs : null;
-    }
-
-    getBoonBonuses() {
-      const ss = global.BW2 && global.BW2.SoulSystem;
-      if (ss && typeof ss.computeIslandBoonBonuses === "function") {
-        return ss.computeIslandBoonBonuses(this.islandBoons);
-      }
-      return { faithRegenMult: 1, workSpeedMult: 1, diamondMult: 1, spellCostReducePct: 0, wolfAtkMult: 1, ultGainMult: 1, altarRegenMult: 1 };
-    }
-
-    getPulseState() {
-      const ss = global.BW2 && global.BW2.SoulSystem;
-      if (ss && typeof ss.computeVillagePulseState === "function") {
-        return ss.computeVillagePulseState(this.villagePulse, { festivalActive: (this.festivalTimer || 0) > 0 });
-      }
-      const p = this.villagePulse || { devotion: 55, dread: 15 };
-      return {
-        devotion: p.devotion,
-        dread: p.dread,
-        moodId: "harmonious",
-        label: "Bình Ổn",
-        color: "#c8dce6",
-        workRateMult: 1.0,
-        faithRateMult: 1.0,
-        hint: "",
-      };
-    }
-
-    shiftPulse(devDelta, dreadDelta, doctrine = null) {
-      const ss = global.BW2 && global.BW2.SoulSystem;
-      const doc = doctrine || this._doctrine || null;
-      const omen = this.getActiveOmen();
-      const pMult = omen && Number.isFinite(omen.pulseImpactMult) ? omen.pulseImpactMult : 1.0;
-      const scaleDelta = (d) => {
-        const n = Number(d) || 0;
-        if (n === 0 || pMult === 1) return n;
-        const scaled = Math.round(n * pMult);
-        return scaled === 0 ? (n > 0 ? 1 : -1) : scaled;
-      };
-      const effDev = scaleDelta(devDelta);
-      const effDread = scaleDelta(dreadDelta);
-      if (ss && typeof ss.shiftVillagePulse === "function") {
-        this.villagePulse = ss.shiftVillagePulse(this.villagePulse, effDev, effDread, doc);
-      } else {
-        const p = this.villagePulse || { devotion: 55, dread: 15 };
-        p.devotion = Math.max(0, Math.min(100, Math.round(p.devotion + effDev)));
-        p.dread = Math.max(0, Math.min(100, Math.round(p.dread + effDread)));
-        this.villagePulse = p;
-      }
-      return this.getPulseState();
     }
 
     /** Cộng/trừ điểm Phúc Lành Lễ Hội (đạt 100% sẽ tự mở Lễ Hội Làng quanh Đền Thờ!) */
@@ -1872,7 +1524,7 @@
       return false;
     }
 
-    /** Kích hoạt Lễ Hội Làng 22 giây quanh Đền Thờ: x2 Đức Tin, tăng Uy Danh & dâng Mâm Lễ Vật cho Sói! */
+    /** Kích hoạt Lễ Hội Làng 22 giây quanh Đền Thờ: x2 Niềm Tin, dâng Kim Cương & Mâm Lễ Vật cho Sói! */
     startFestival(ctx = {}) {
       const { creature, particles, sfx, onSpawnFeast } = ctx;
       this.festivalTimer = 22.0;
@@ -1887,12 +1539,14 @@
         ctx.onFestivalStarted();
       }
 
-      this.addMana(22);
-      this.petitionImpressivenessBonus = Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0)) + 10;
+      this.addMana(18);
+      if (creature && creature.equipment) {
+        creature.equipment.essence = (creature.equipment.essence || 0) + 8;
+      }
       if (creature) {
         creature.addGrowth(1.5, particles, null);
         if (typeof creature.pushLog === "function") {
-          creature.pushLog("🏮 Lễ Hội Làng bùng nổ quanh Đền Thờ! Dân dâng Đức Tin, Uy Danh & Mâm Lễ Vật.");
+          creature.pushLog("🏮 Lễ Hội Làng bùng nổ quanh Đền Thờ! Dân dâng Niềm Tin, Kim Cương & Mâm Lễ Vật.");
         }
       }
       if (sfx) sfx.victory();
@@ -1912,7 +1566,7 @@
         particles.spawnText(
           this.altar.x,
           this.altar.y - 116,
-          "🏮 LỄ HỘI LÀNG TẠ ƠN! (x2 ĐỨC TIN · +10★ UY DANH · MÂM LỄ VẬT)",
+          "🏮 LỄ HỘI LÀNG TẠ ƠN! (x2 NIỀM TIN · +8💎 · MÂM LỄ VẬT)",
           "#ffe880",
           27
         );
@@ -1922,7 +1576,7 @@
       }
     }
 
-    /** Tính chi tiết trần Tinh Thần Lực (Đức Tin) động theo Đền, Đài Thần, Kỳ Quan và Cấp Sói */
+    /** Tính chi tiết trần Tinh Thần Lực (Niềm Tin) động theo Đền, Đài Thần, Kỳ Quan và Cấp Sói */
     getMaxManaBreakdown(creature = null) {
       const base = this.baseMaxMana || 250;
       let shrineBonus = 0;
@@ -1952,8 +1606,7 @@
             Math.max(0, Math.floor(creature.apexUpgrades.hp || 0)) +
             Math.max(0, Math.floor(creature.apexUpgrades.atk || 0)) +
             Math.max(0, Math.floor(creature.apexUpgrades.speed || 0)) +
-            Math.max(0, Math.floor(creature.apexUpgrades.magic || 0)) +
-            Math.max(0, Math.floor(creature.apexUpgrades.defense || 0));
+            Math.max(0, Math.floor(creature.apexUpgrades.magic || 0));
           apexBonus = totalApex * 20;
         }
       }
@@ -1972,11 +1625,6 @@
         this._apexSpellCostReducePct = Math.min(40, Math.max(0, Number(apex.spellCostReducePct) || 0));
         this._apexHarvestBonusPct = Math.max(0, Number(apex.harvestBonusPct) || 0);
       }
-      if (creature && typeof creature.getAlignmentDoctrine === "function") {
-        const doctrine = creature.getAlignmentDoctrine();
-        this._doctrine = doctrine;
-        this._doctrineHarvestBonusPct = doctrine ? Math.max(0, Number(doctrine.harvestBonusPct) || 0) : 0;
-      }
       return this.maxMana;
     }
 
@@ -1993,113 +1641,6 @@
         }
       }
       return cap;
-    }
-
-    hasWonderRelic(id) {
-      return Array.isArray(this.wonderRelics) && this.wonderRelics.includes(id);
-    }
-
-    getUnlockedWonderRelicSlots(waveNumber = 0) {
-      const w = Math.max(0, Math.floor(Number(waveNumber) || 0));
-      if (w < 15 || this.getBuiltCount("wonder") <= 0) return 0;
-      if (w >= 25) return 2;
-      return 1;
-    }
-
-    getNextWonderRelicCost() {
-      const count = Array.isArray(this.wonderRelics) ? this.wonderRelics.length : 0;
-      if (count >= 2) return null;
-      const table = [
-        { wood: 600, stone: 450, grain: 800 },
-        { wood: 1100, stone: 850, grain: 1400 },
-      ];
-      const raw = table[count];
-      const maxAllowed = Math.floor(this.getResourceCap() * 0.92);
-      return {
-        wood: Math.min(maxAllowed, raw.wood),
-        stone: Math.min(maxAllowed, raw.stone),
-        grain: Math.min(maxAllowed, raw.grain),
-      };
-    }
-
-    getSwapWonderRelicCost() {
-      const cap = Math.floor(this.getResourceCap() * 0.92);
-      return {
-        wood: Math.min(cap, 350),
-        stone: Math.min(cap, 250),
-        grain: Math.min(cap, 450),
-      };
-    }
-
-    unlockWonderRelic(relicId, waveNumber = 0, particles = null, sfx = null) {
-      const def = WONDER_RELICS[relicId];
-      if (!def) return { ok: false, reason: "Thánh Tích không hợp lệ." };
-      if (!Array.isArray(this.wonderRelics)) this.wonderRelics = [];
-      if (this.wonderRelics.includes(relicId)) {
-        return { ok: false, reason: "Thánh Tích này đã được khắc!" };
-      }
-      const slots = this.getUnlockedWonderRelicSlots(waveNumber);
-      if (this.wonderRelics.length >= slots) {
-        if (this.wonderRelics.length >= 2) {
-          return { ok: false, reason: "Đã khắc tối đa 2/3 Thánh Tích! Hãy dùng nút Đổi Thánh Tích để thay đổi build." };
-        }
-        const nextWave = this.wonderRelics.length === 0 ? 15 : 25;
-        return { ok: false, reason: `Cần Kỳ Quan và đạt Đợt ${nextWave} để mở thêm slot Thánh Tích!` };
-      }
-      const cost = this.getNextWonderRelicCost();
-      if (!cost) return { ok: false, reason: "Đã khắc tối đa 2/3 Thánh Tích Kỳ Quan!" };
-      if (this.wood < cost.wood || this.stone < cost.stone || this.grain < cost.grain) {
-        return {
-          ok: false,
-          reason: `Thiếu tài nguyên (${Math.floor(this.wood)}/${cost.wood}G · ${Math.floor(this.stone)}/${cost.stone}Đ · ${Math.floor(this.grain)}/${cost.grain}L)`,
-        };
-      }
-      this.wood -= cost.wood;
-      this.stone -= cost.stone;
-      this.grain -= cost.grain;
-      this.wonderRelics.push(relicId);
-      const wonder = this.buildings.find((b) => b && b.alive && b.built && b.type === "wonder") || this.altar;
-      if (sfx) {
-        if (typeof sfx.victory === "function") sfx.victory();
-        else if (typeof sfx.buildComplete === "function") sfx.buildComplete();
-      }
-      if (particles && wonder) {
-        particles.spawnRing(wonder.x, wonder.y - 16, 135, "#ffe880");
-        particles.spawnText(wonder.x, wonder.y - (wonder.h || 78) - 22, `✨ KHẮC THÁNH TÍCH: ${def.name}!`, "#ffe880", 23);
-      }
-      return { ok: true, relicId, total: this.wonderRelics.length, cost };
-    }
-
-    swapWonderRelic(oldId, newId, particles = null, sfx = null) {
-      const def = WONDER_RELICS[newId];
-      if (!def) return { ok: false, reason: "Thánh Tích mới không hợp lệ." };
-      if (!Array.isArray(this.wonderRelics)) this.wonderRelics = [];
-      const idx = this.wonderRelics.indexOf(oldId);
-      if (idx === -1) return { ok: false, reason: "Không tìm thấy Thánh Tích cần thay thế." };
-      if (this.wonderRelics.includes(newId)) {
-        return { ok: false, reason: "Thánh Tích này đã được kích hoạt!" };
-      }
-      const cost = this.getSwapWonderRelicCost();
-      if (this.wood < cost.wood || this.stone < cost.stone || this.grain < cost.grain) {
-        return {
-          ok: false,
-          reason: `Thiếu tài nguyên để đổi (${Math.floor(this.wood)}/${cost.wood}G · ${Math.floor(this.stone)}/${cost.stone}Đ · ${Math.floor(this.grain)}/${cost.grain}L)`,
-        };
-      }
-      this.wood -= cost.wood;
-      this.stone -= cost.stone;
-      this.grain -= cost.grain;
-      this.wonderRelics[idx] = newId;
-      const wonder = this.buildings.find((b) => b && b.alive && b.built && b.type === "wonder") || this.altar;
-      if (sfx) {
-        if (typeof sfx.victory === "function") sfx.victory();
-        else if (typeof sfx.buildComplete === "function") sfx.buildComplete();
-      }
-      if (particles && wonder) {
-        particles.spawnRing(wonder.x, wonder.y - 16, 135, "#7cf5ff");
-        particles.spawnText(wonder.x, wonder.y - (wonder.h || 78) - 22, `🔄 ĐỔI THÁNH TÍCH: ${def.name}!`, "#7cf5ff", 23);
-      }
-      return { ok: true, oldId, newId, cost };
     }
 
     clampResources() {
@@ -2127,36 +1668,16 @@
       };
     }
 
-    getMaxMilitaryTechLevel() {
-      return 12;
-    }
-
     getMilitaryTechMult() {
       return 1 + Math.max(0, Math.floor(this.militaryTechLv || 0)) * 0.15;
     }
 
     canAffordMilitaryTech() {
-      if (Math.max(0, Math.floor(this.militaryTechLv || 0)) >= this.getMaxMilitaryTechLevel()) return false;
       const c = this.getMilitaryTechCost();
       return this.wood >= c.wood && this.stone >= c.stone && this.grain >= c.grain;
     }
 
     upgradeMilitaryTech(particles = null, sfx = null) {
-      const maxLv = this.getMaxMilitaryTechLevel();
-      const curLv = Math.max(0, Math.floor(this.militaryTechLv || 0));
-      if (curLv >= maxLv) {
-        if (sfx) sfx.error();
-        if (particles && this.altar) {
-          particles.spawnText(
-            this.altar.x,
-            this.altar.y - 96,
-            `⚔ Rèn Quân Đảo đã đạt cấp tối đa (Lv.${maxLv})!`,
-            "#ffe27a",
-            20
-          );
-        }
-        return { ok: false, maxed: true, level: curLv };
-      }
       const c = this.getMilitaryTechCost();
       if (this.wood < c.wood || this.stone < c.stone || this.grain < c.grain) {
         if (sfx) sfx.error();
@@ -2174,7 +1695,7 @@
       this.wood = Math.max(0, this.wood - c.wood);
       this.stone = Math.max(0, this.stone - c.stone);
       this.grain = Math.max(0, this.grain - c.grain);
-      this.militaryTechLv = curLv + 1;
+      this.militaryTechLv = Math.max(0, Math.floor(this.militaryTechLv || 0)) + 1;
       const pct = Math.round((this.getMilitaryTechMult() - 1) * 100);
       if (sfx && typeof sfx.buildDone === "function") sfx.buildDone();
       else if (sfx && typeof sfx.growUp === "function") sfx.growUp();
@@ -2275,31 +1796,14 @@
       return visibleAlive + reserve;
     }
 
-    /** Tính & đồng bộ toàn bộ Cộng Hưởng Quy Hoạch Làng + Hào Quang Quy Hoạch (Bước 3) */
+    /** Tính & đồng bộ toàn bộ Cộng Hưởng Quy Hoạch Làng */
     refreshSynergies() {
       if (global.BW2Blessings && typeof global.BW2Blessings.computeBuildingSynergies === "function") {
         this.synergies = global.BW2Blessings.computeBuildingSynergies(this.buildings, this.altar);
       } else {
-        this.synergies = { byId: {}, links: [], academyManaRegen: 0, academyLearnBonus: 0, portGranaryBonus: 0, martialGarrisonCount: 0 };
-      }
-      if (global.BW2Blessings && typeof global.BW2Blessings.computePlanningAura === "function") {
-        this.planningAura = global.BW2Blessings.computePlanningAura(this.buildings, this.altar);
-      } else {
-        this.planningAura = {
-          mode: "balanced",
-          label: "Quy hoạch Hài Hòa",
-          faithRegenMult: 1.0,
-          impressBonus: 0,
-          towerDmgMult: 1.0,
-          alignmentDriftPerMin: 0,
-        };
+        this.synergies = { byId: {}, links: [], academyManaRegen: 0, academyLearnBonus: 0, portGranaryBonus: 0 };
       }
       return this.synergies;
-    }
-
-    getPlanningAura() {
-      if (!this.planningAura) this.refreshSynergies();
-      return this.planningAura;
     }
 
     getBuildingSynergy(bld) {
@@ -2346,7 +1850,7 @@
       return Math.min(2.75, 1 + bonus + acadBonus);
     }
 
-    /** Tổng Độ tráng lệ / Uy Danh ★ (Impressiveness) của đế chế */
+    /** Tổng Độ tráng lệ (Impressiveness) của đế chế */
     getImpressiveness() {
       let score = this.baseImpressiveness + Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0));
       for (const b of this.buildings) {
@@ -2354,12 +1858,6 @@
           const lvl = b.level || 1;
           score += Math.round(b.def.impressiveness * (1 + (lvl - 1) * 0.45));
         }
-      }
-      if (this.planningAura && Number.isFinite(this.planningAura.impressBonus)) {
-        score += Math.max(0, Math.round(this.planningAura.impressBonus));
-      }
-      if (Number.isFinite(this._alignment) && this._alignment > 0) {
-        score += Math.round((Math.min(100, this._alignment) / 100) * 40);
       }
       return score;
     }
@@ -2371,97 +1869,18 @@
       return IMPRESSIVENESS_MILESTONES.filter((m) => imp >= m && !claimed.has(m));
     }
 
-    /** Bước 1: 4 Tầng Vòng Ảnh Hưởng theo Uy Danh ★ (0 / 180 / 380 / 650) */
-    getInfluenceTier() {
-      const imp = this.getImpressiveness();
-      let tier = 1;
-      let label = "Làng Khởi Nguyên";
-      let nextReq = 180;
-      if (imp >= 650) {
-        tier = 4;
-        label = "Chủ Quyền Toàn Đảo";
-        nextReq = null;
-      } else if (imp >= 380) {
-        tier = 3;
-        label = "Thánh Địa Phồn Vinh";
-        nextReq = 650;
-      } else if (imp >= 180) {
-        tier = 2;
-        label = "Lãnh Địa Mở Rộng";
-        nextReq = 380;
-      }
-      return { tier, label, nextReq, impressiveness: imp };
-    }
-
-    /** Giai đoạn 4: 4 Kỷ Nguyên Văn Minh (Bộ Lạc Sơ Khai -> Làng Biển Thịnh Vượng -> Thánh Địa Đảo -> Đế Chế Huyền Thoại) */
-    getCivilizationEra() {
-      const imp = this.getImpressiveness();
-      if (imp >= 550) {
-        return { era: 4, id: "mythic_empire", icon: "👑", name: "Đế Chế Huyền Thoại", nextReq: null, workMult: 1.22, faithMult: 1.22, canAscend: true, impressiveness: imp };
-      }
-      if (imp >= 280) {
-        return { era: 3, id: "island_sanctuary", icon: "⛩", name: "Thánh Địa Đảo", nextReq: 550, workMult: 1.14, faithMult: 1.15, canAscend: false, impressiveness: imp };
-      }
-      if (imp >= 120) {
-        return { era: 2, id: "prosperous_port", icon: "⛵", name: "Làng Biển Thịnh Vượng", nextReq: 280, workMult: 1.08, faithMult: 1.08, canAscend: false, impressiveness: imp };
-      }
-      return { era: 1, id: "primal_tribe", icon: "🏕", name: "Bộ Lạc Sơ Khai", nextReq: 120, workMult: 1.0, faithMult: 1.0, canAscend: false, impressiveness: imp };
-    }
-
-    /** Bán kính Vòng Ảnh Hưởng thực tế trên bản đồ (mở rộng mượt theo Uy Danh ★ qua 4 tầng) */
-    getInfluenceRadii() {
-      const tierInfo = this.getInfluenceTier();
-      const imp = tierInfo.impressiveness;
-      // Tầng 1: 580x360 -> Tầng 2 (180★): 780x480 -> Tầng 3 (380★): 980x590 -> Tầng 4 (650★): 1160x685
-      const frac = Math.max(0, Math.min(1, imp / 650));
-      const rx = Math.round(560 + frac * 600);
-      const ry = Math.round(350 + frac * 335);
-      return {
-        tier: tierInfo.tier,
-        tierName: tierInfo.label,
-        nextThreshold: tierInfo.nextReq,
-        impressiveness: imp,
-        rx,
-        ry,
-      };
-    }
-
-    /** Kiểm tra tọa độ (x, y) có nằm trong Vòng Ảnh Hưởng hiện tại quanh Đền Thờ không */
-    isInsideInfluence(x, y, centerX = null, centerY = null) {
-      const cx = Number.isFinite(centerX) ? centerX : this.altar ? this.altar.x : 1440;
-      const cy = Number.isFinite(centerY) ? centerY : this.altar ? this.altar.y : 881;
-      const { rx, ry } = this.getInfluenceRadii();
-      if (rx <= 0 || ry <= 0) return true;
-      const dx = (x - cx) / rx;
-      const dy = (y - cy) / ry;
-      return dx * dx + dy * dy <= 1.0;
-    }
-
     /** Hệ số mở rộng Vòng ảnh hưởng theo Độ tráng lệ (tăng rõ rệt khi có Kỳ quan!) */
     getInfluenceScale() {
       const imp = this.getImpressiveness();
-      return Math.min(1.35, 0.92 + (imp / 650) * 0.43);
-    }
-
-    /** Bước 3: Chi phí xây dựng lũy tiến (+18% mỗi công trình cùng loại đã có; riêng Kỳ Quan giữ giá gốc) */
-    getBuildingCost(type) {
-      const def = BUILDING_DEFS[type];
-      if (!def) return null;
-      const count = this.getBuildingCount(type);
-      const mult = type === "wonder" ? 1 : Math.pow(1.18, Math.max(0, count));
-      return {
-        wood: Math.round((def.woodCost || 0) * mult),
-        stone: Math.round((def.stoneCost || 0) * mult),
-        mana: Math.round((def.manaCost || 0) * mult),
-        count,
-        scalePct: Math.round((mult - 1) * 100),
-      };
+      // Từ 0.94 (cơ bản) mở rộng dần lên tới 1.18 khi xây nhiều công trình & Kỳ quan
+      return Math.min(1.18, 0.92 + (imp / 600) * 0.24);
     }
 
     canAffordBuilding(type) {
-      const cost = this.getBuildingCost(type);
-      if (!cost) return false;
-      return this.wood >= cost.wood && this.stone >= cost.stone && this.mana >= cost.mana;
+      const def = BUILDING_DEFS[type];
+      if (!def) return false;
+      const stoneNeed = def.stoneCost || 0;
+      return this.wood >= def.woodCost && this.stone >= stoneNeed && this.mana >= def.manaCost;
     }
 
     placeBlueprint(type, x, y, particles, sfx) {
@@ -2475,22 +1894,22 @@
         }
         return false;
       }
-      const cost = this.getBuildingCost(type);
+      const stoneNeed = def.stoneCost || 0;
       if (!this.canAffordBuilding(type)) {
         if (sfx) sfx.error();
         if (particles) {
           const parts = [];
-          if (cost.wood > 0) parts.push(`${cost.wood} Gỗ`);
-          if (cost.stone > 0) parts.push(`${cost.stone} Đá`);
-          if (cost.mana > 0) parts.push(`${cost.mana} Đức Tin`);
+          if (def.woodCost > 0) parts.push(`${def.woodCost} Gỗ`);
+          if (stoneNeed > 0) parts.push(`${stoneNeed} Đá`);
+          if (def.manaCost > 0) parts.push(`${def.manaCost} Mana`);
           particles.spawnText(x, y - 28, `Cần ${parts.join(" + ")}!`, "#ff7c61", 20);
         }
         return null;
       }
 
-      this.wood -= cost.wood;
-      this.stone -= cost.stone;
-      this.mana -= cost.mana;
+      this.wood -= def.woodCost;
+      this.stone -= stoneNeed;
+      this.mana -= def.manaCost;
 
       const bld = new Building({
         type,
@@ -2572,12 +1991,7 @@
     getSpellCost(spellKey) {
       const base = SPELL_COSTS[spellKey] ?? 0;
       if (base <= 0) return 0;
-      const omen = this.getActiveOmen();
-      const boon = this.getBoonBonuses();
-      const isCoreSpell = spellKey === "rain" || spellKey === "lightning";
-      const omenSpellReduce = omen && Number.isFinite(omen.spellCostReducePct) && isCoreSpell ? omen.spellCostReducePct : 0;
-      const boonSpellReduce = boon && Number.isFinite(boon.spellCostReducePct) && isCoreSpell ? boon.spellCostReducePct : 0;
-      const reducePct = Math.min(50, Math.max(0, (Number(this._apexSpellCostReducePct) || 0) + omenSpellReduce + boonSpellReduce));
+      const reducePct = Math.min(40, Math.max(0, Number(this._apexSpellCostReducePct) || 0));
       return Math.max(1, Math.round(base * (1 - reducePct / 100)));
     }
 
@@ -2599,36 +2013,22 @@
       return true;
     }
 
-    getDoctrineHarvestMult(opts = null) {
-      if (opts && opts.skipMultiplier) return 1;
-      const doc = this._doctrine;
-      if (!doc || !doc.harvestBonusPct) return 1;
-      if (doc.id === "evil") return 1 + Math.max(0, Number(doc.harvestBonusPct) || 0) / 100;
-      if (doc.id === "neutral" && opts && opts.fromHarvest) {
-        return 1 + Math.max(0, Number(doc.harvestBonusPct) || 0) / 100;
-      }
-      return 1;
-    }
-
     addWood(amount, opts = null) {
       const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
-      const docMult = this.getDoctrineHarvestMult(opts);
-      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult * docMult;
+      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
       const cap = this.getResourceCap();
       this.wood = Math.min(cap, Math.max(0, this.wood + Math.round(amount * mult)));
     }
 
     addStone(amount, opts = null) {
-      const docMult = this.getDoctrineHarvestMult(opts);
-      const mult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * docMult;
+      const mult = opts && opts.skipMultiplier ? 1 : 1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100;
       const cap = this.getResourceCap();
       this.stone = Math.min(cap, Math.max(0, this.stone + Math.round(amount * mult)));
     }
 
     addGrain(amount, opts = null) {
       const seasonMult = opts && opts.skipMultiplier ? 1 : this.seasonId === "autumn" ? 1.3 : 1;
-      const docMult = this.getDoctrineHarvestMult(opts);
-      const harvestMult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult * docMult;
+      const harvestMult = opts && opts.skipMultiplier ? 1 : (1 + Math.max(0, Number(this._apexHarvestBonusPct) || 0) / 100) * seasonMult;
       const mult = opts && opts.skipMultiplier ? 1 : this.getGrainMultiplier() * harvestMult;
       const cap = this.getResourceCap();
       this.grain = Math.min(cap, Math.max(0, this.grain + Math.round(amount * mult)));
@@ -2637,49 +2037,32 @@
 
     addMana(amount, opts = null) {
       const gain = Number(amount) || 0;
-      let convertedImp = 0;
+      let convertedDiamonds = 0;
       const overflow = Math.max(0, this.mana + gain - this.maxMana);
-      if (opts && opts.overflowToDiamond && overflow >= 8) {
-        convertedImp = Math.max(1, Math.min(8, Math.floor(overflow / 8)));
-        this.petitionImpressivenessBonus = (this.petitionImpressivenessBonus || 0) + convertedImp;
+      if (opts && opts.overflowToDiamond && overflow >= 5 && opts.creature && opts.creature.equipment) {
+        convertedDiamonds = Math.max(1, Math.floor(overflow / 5));
+        opts.creature.equipment.essence = (opts.creature.equipment.essence || 0) + convertedDiamonds;
         const particles = opts.particles || null;
         if (particles && typeof particles.spawnText === "function") {
-          const tx = this.altar ? this.altar.x : (opts.creature && opts.creature.x) || 0;
-          const ty = this.altar ? this.altar.y - 116 : ((opts.creature && opts.creature.y) || 0) - 96;
-          particles.spawnText(tx, ty, `+${convertedImp}★ Uy Danh (Đức Tin tràn đầy)`, "#ffe885", 20);
+          const tx = this.altar ? this.altar.x : opts.creature.x || 0;
+          const ty = this.altar ? this.altar.y - 116 : (opts.creature.y || 0) - 96;
+          particles.spawnText(tx, ty, `+${convertedDiamonds}💎 (Quy đổi Mana tràn)`, "#9be8ff", 21);
         }
       }
       this.mana = Math.min(this.maxMana, Math.max(0, this.mana + gain));
-      return { overflow, convertedDiamonds: 0, convertedImp };
+      return { overflow, convertedDiamonds };
     }
 
     update(dt, particles, creature = null, villagers = [], sfx = null, onSpawnFeast = null, weatherKind = "sunny", seasonId = null) {
       if (seasonId) this.seasonId = seasonId;
-      if (creature) {
-        this.recalculateMaxMana(creature);
-        this._alignment = Number.isFinite(creature.alignment) ? Math.max(-100, Math.min(100, creature.alignment)) : 0;
-        if (Math.abs(this._alignment) >= 18) {
-          this._alignPulseTimer = (this._alignPulseTimer || 0) + dt;
-          if (this._alignPulseTimer >= 14.0) {
-            this._alignPulseTimer = 0;
-            const doc = typeof creature.getAlignmentDoctrine === "function" ? creature.getAlignmentDoctrine() : null;
-            if (this._alignment > 0) this.shiftPulse(+1, -1, doc);
-            else this.shiftPulse(-1, +1, doc);
-          }
-        }
-      }
+      if (creature) this.recalculateMaxMana(creature);
       const syn = this.refreshSynergies();
-      const endingBuff = this.getEndingBuffs();
-      const boonBuff = this.getBoonBonuses();
       if (this.altar) {
         this.altar.syncMaxHp(this.buildings);
         if (this.altar.hitFlash > 0) this.altar.hitFlash = Math.max(0, this.altar.hitFlash - dt);
         if (this.altar.shakeTimer > 0) this.altar.shakeTimer = Math.max(0, this.altar.shakeTimer - dt);
-        const blockBuildingRegen = Boolean(this._activeChallenge && this._activeChallenge.disableBuildingRegen);
-        if (!blockBuildingRegen && this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
-          const endAltarMult = endingBuff && Number.isFinite(endingBuff.altarRegenMult) ? endingBuff.altarRegenMult : 1.0;
-          const boonAltarMult = boonBuff && Number.isFinite(boonBuff.altarRegenMult) ? boonBuff.altarRegenMult : 1.0;
-          const altarRegen = (this.festivalTimer > 0 ? 14 : 3.2) * endAltarMult * boonAltarMult;
+        if (this.altar.hp > 0 && this.altar.hp < this.altar.maxHp && this.altar.hitFlash <= 0) {
+          const altarRegen = this.festivalTimer > 0 ? 14 : 3.2;
           this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + altarRegen * dt);
         }
       }
@@ -2695,43 +2078,7 @@
       const academyRegen = syn ? syn.academyManaRegen || 0 : 0;
       const apexRegen = creature && typeof creature.isApexUnlocked === "function" && creature.isApexUnlocked() ? 1.5 : 0;
       const festMult = this.festivalTimer > 0 ? 2.0 : 1.0;
-      const docManaMult =
-        this._doctrine && Number.isFinite(this._doctrine.manaRegenMult) ? this._doctrine.manaRegenMult : 1.0;
-      const pulseState = this.getPulseState();
-      const pulseFaithMult = pulseState && Number.isFinite(pulseState.faithRateMult) ? pulseState.faithRateMult : 1.0;
-      const devotionDoctrineMult =
-        this._doctrine &&
-        Number.isFinite(this._doctrine.devotionFaithBonusPct) &&
-        this._doctrine.devotionFaithBonusPct > 0 &&
-        pulseState &&
-        pulseState.devotion >= 60
-          ? 1 + this._doctrine.devotionFaithBonusPct / 100
-          : 1.0;
-      const activeOmen = this.getActiveOmen();
-      const omenFaithMult = activeOmen && Number.isFinite(activeOmen.faithRegenMult) ? activeOmen.faithRegenMult : 1.0;
-      const endFaithMult = endingBuff && Number.isFinite(endingBuff.faithRegenMult) ? endingBuff.faithRegenMult : 1.0;
-      const boonFaithMult = boonBuff && Number.isFinite(boonBuff.faithRegenMult) ? boonBuff.faithRegenMult : 1.0;
-      let devotedOmenRegen = 0;
-      if (activeOmen && Number.isFinite(activeOmen.devotedFaithBonus) && Array.isArray(villagers)) {
-        const devotedCnt = villagers.filter((v) => v && v.alive && v.devotedMark).length;
-        devotedOmenRegen = Math.min(2.1, devotedCnt * activeOmen.devotedFaithBonus);
-      }
-      if (this.festivalTimer > 0 && this.villagePulse && this.villagePulse.dread > 10) {
-        this.villagePulse.dread = Math.max(10, this.villagePulse.dread - 0.65 * dt);
-      }
-      this.addMana(
-        ((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) *
-          0.55 *
-          festMult *
-          docManaMult *
-          pulseFaithMult *
-          devotionDoctrineMult *
-          omenFaithMult *
-          endFaithMult *
-          boonFaithMult +
-          devotedOmenRegen) *
-          dt
-      );
+      this.addMana((1.2 + wonderRate + shrineRate + academyRegen + apexRegen) * 0.55 * festMult * dt);
 
       // Tiêu thụ Lúa nuôi dân định kỳ mỗi 15 giây (Mùa Đông tốn hơn; cạn Lúa -> đói lương thực, làm chậm -25%)
       const totalPopUpkeep = this.getTotalPop(villagers);
@@ -2780,11 +2127,13 @@
         this.festivalOfferingTick -= dt;
         if (this.festivalOfferingTick <= 0 && this.altar) {
           this.festivalOfferingTick = 4.6;
-          this.addMana(12);
-          this.petitionImpressivenessBonus = Math.max(0, Math.floor(this.petitionImpressivenessBonus || 0)) + 3;
+          this.addMana(10);
+          if (creature && creature.equipment) {
+            creature.equipment.essence = (creature.equipment.essence || 0) + 4;
+          }
           if (particles) {
             particles.spawnRing(this.altar.x, this.altar.y - 10, 96, "#ffe27a");
-            particles.spawnText(this.altar.x, this.altar.y - 98, "🏮 Cống phẩm Lễ Hội: +12 Đức Tin · +3★", "#ffe27a", 21);
+            particles.spawnText(this.altar.x, this.altar.y - 98, "🏮 Cống phẩm Lễ Hội: +10 Niềm Tin · +4💎", "#ffe27a", 21);
           }
         }
         if (this.festivalTimer <= 0 && particles && this.altar) {
@@ -2798,60 +2147,16 @@
         }
       }
 
-      // Học thuyết Thánh Đảo / Trung Lập: tự hồi máu công trình & Đền Thờ + Khiên Lễ Hội -25% sát thương
-      const activeDoctrine =
-        creature && typeof creature.getAlignmentDoctrine === "function" ? creature.getAlignmentDoctrine() : this._doctrine;
-      const holyFestShield = Boolean(this.festivalTimer > 0 && activeDoctrine && activeDoctrine.festivalReducePct > 0);
-      if (this.altar) {
-        this.altar.festivalHolyShield = holyFestShield;
-      }
-      const disableBuildingRegen = Boolean(this._activeChallenge && this._activeChallenge.disableBuildingRegen);
-      const regenPct = disableBuildingRegen
-        ? 0
-        : activeDoctrine && activeDoctrine.buildingRegenPct > 0
-          ? this.festivalTimer > 0
-            ? 2.5
-            : activeDoctrine.buildingRegenPct
-          : 0;
-      if (regenPct > 0 && this.altar && this.altar.hp > 0 && this.altar.hp < this.altar.maxHp) {
-        this.altar.hp = Math.min(this.altar.maxHp, this.altar.hp + (regenPct / 100) * this.altar.maxHp * dt);
-      }
-
       for (const b of this.buildings) {
-        if (b.alive) {
-          b.festivalHolyShield = holyFestShield;
-          if (regenPct > 0 && b.built && !b.isRuin && b.hp > 0 && b.hp < b.maxHp) {
-            b.hp = Math.min(b.maxHp, b.hp + (regenPct / 100) * b.maxHp * dt);
-          }
-          b.update(dt, particles, bCtx);
-        }
+        if (b.alive) b.update(dt, particles, bCtx);
       }
       this.buildings = this.buildings.filter((b) => b.alive);
     }
   }
 
-  const WONDER_RELICS = {
-    eternal_frost: {
-      id: "eternal_frost",
-      name: "❄️ Sương Giá Vĩnh Cửu",
-      desc: "Làm dịu cơn cuồng nộ của Kraken & Hải Thú (-18% tốc độ di chuyển & tấn công)",
-    },
-    ancient_forge: {
-      id: "ancient_forge",
-      name: "🔥 Lò Đúc Cổ Thần",
-      desc: "+20% tốc độ xây dựng & +25% sản lượng Gỗ/Đá toàn đảo",
-    },
-    celestial_beacon: {
-      id: "celestial_beacon",
-      name: "🗼 Hải Đăng Thiên Nhãn",
-      desc: "Kỳ Quan tỏa Thánh Quang dẫn đường (+25% hồi Đức Tin & soi sáng toàn bờ biển ban đêm)",
-    },
-  };
-
   const IMPRESSIVENESS_MILESTONES = [300, 600, 1000, 1500, 2200, 3000];
 
   global.BW2 = global.BW2 || {};
-  global.BW2.WONDER_RELICS = WONDER_RELICS;
   global.BW2.IMPRESSIVENESS_MILESTONES = IMPRESSIVENESS_MILESTONES;
   global.BW2.SPELL_COSTS = SPELL_COSTS;
   global.BW2.MAX_TOTAL_POP = MAX_TOTAL_POP;

@@ -1012,17 +1012,16 @@ button:focus-visible {
   position: absolute;
   top: calc(var(--hud-top-h) + 8px);
   left: max(12px, env(safe-area-inset-left));
-  z-index: 22;
+  z-index: 18;
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  row-gap: 4px;
-  column-gap: 5px;
-  box-sizing: border-box;
-  max-width: calc(100vw - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
-  overflow: visible;
+  flex-wrap: nowrap;
+  gap: 5px;
+  max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right)));
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 4px 7px;
-  transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui), max-width 180ms var(--ease-ui);
+  transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui);
 }
 
 .workforce-rail::-webkit-scrollbar {
@@ -1030,7 +1029,7 @@ button:focus-visible {
 }
 
 .game-viewport.drawer-open .workforce-rail {
-  max-width: calc(100vw - var(--drawer-w, 384px) - max(28px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
+  max-width: calc(100vw - var(--drawer-w, 384px) - 24px);
 }
 
 .workforce-toggle-btn {
@@ -1076,14 +1075,9 @@ button:focus-visible {
   transform: rotate(180deg);
 }
 
-.workforce-rail:not(.is-collapsed) {
-  z-index: 26;
-}
-
 .workforce-rail.is-collapsed {
   padding: 3px 5px;
   gap: 0;
-  flex-wrap: nowrap;
 }
 
 .workforce-rail.is-collapsed .workforce-items {
@@ -4729,23 +4723,24 @@ button:focus-visible {
   line-height: 1;
 }
 
-/* Thẻ Tình Huống Lưỡng Nan Vùng Xám (3 lựa chọn trung tính, ẩn nhãn Thiện/Ác) */
+/* Thẻ Sự Kiện Đảo Chọn Thiện / Ác */
 .moral-event-card {
   position: absolute;
   top: calc(var(--hud-top-h) + var(--wf-h) + 10px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(520px, calc(100vw - 24px));
+  width: min(460px, calc(100vw - 24px));
   z-index: 27;
-  padding: 14px 16px;
-  border-color: rgba(227, 193, 122, 0.72);
+  padding: 13px 15px;
+  border-color: var(--imperial-gold);
   box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.18),
+    inset 0 1px 0 rgba(255, 240, 200, 0.24),
     inset 0 -2px 0 rgba(0, 0, 0, 0.65),
-    0 16px 38px rgba(0, 0, 0, 0.8);
+    0 14px 36px rgba(0, 0, 0, 0.78),
+    0 0 22px rgba(240, 202, 107, 0.22);
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .moral-head {
@@ -4757,7 +4752,7 @@ button:focus-visible {
 
 .moral-title {
   font-family: var(--font-display);
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: var(--imperial-gold);
   letter-spacing: 0.03em;
@@ -4767,20 +4762,20 @@ button:focus-visible {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-size: 0.76rem;
-  color: #cfdbe6;
+  color: #9be8ff;
 }
 
 .moral-desc {
   margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.46;
-  color: #e6eff5;
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: #e2f2f7;
 }
 
 .moral-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .moral-btn {
@@ -4789,117 +4784,40 @@ button:focus-visible {
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
-  min-height: 46px;
-  padding: 8px 12px;
+  min-height: 48px;
+  padding: 7px 10px;
   text-align: left;
   white-space: normal;
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, background-color 140ms ease;
 }
 
 .moral-btn strong {
-  font-size: 0.8rem;
-  line-height: 1.24;
-  color: #f4efe3;
+  font-size: 0.78rem;
+  line-height: 1.2;
 }
 
 .moral-btn small {
-  font-size: 0.7rem;
-  color: #b8cad6;
-  line-height: 1.24;
+  font-size: 0.68rem;
+  opacity: 0.9;
+  line-height: 1.2;
 }
 
-/* 3 nút đồng nhất trung tính — không lộ màu Thiện/Ác */
-.moral-choice {
-  background: linear-gradient(180deg, rgba(31, 41, 52, 0.94) 0%, rgba(20, 27, 36, 0.96) 100%);
-  border-color: rgba(182, 198, 212, 0.34);
-  color: #eef4f8;
+.moral-good {
+  background: linear-gradient(180deg, #1b5748 0%, #11382f 100%);
+  border-color: #79f2b8;
+  color: #e8fff5;
 }
 
-.moral-choice:hover,
-.moral-choice:focus-visible {
-  background: linear-gradient(180deg, rgba(44, 54, 66, 0.96) 0%, rgba(27, 35, 46, 0.98) 100%);
-  border-color: rgba(240, 202, 107, 0.85);
-  transform: translateY(-1px);
-}
-
-/* Chỉ báo Nhịp Tim Làng & Bản sắc / Ký ức Sói (chữ sạch, không pill) */
-.hud-pulse-meta {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #c8dce6;
-  white-space: nowrap;
-  padding-left: 6px;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.mind-soul-meta {
-  font-size: 0.74rem;
-  line-height: 1.38;
-  color: #d6e4ee;
-  padding: 4px 0 2px;
-}
-
-.mind-pulse-line {
-  font-size: 0.72rem;
-  font-weight: 600;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding-top: 5px;
-}
-
-.mind-memory-list {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.mind-memory-list li {
-  font-size: 0.74rem;
-  line-height: 1.36;
-  color: #dbe7f0;
-  padding: 4px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.mind-memory-list li:last-child {
-  border-bottom: none;
-}
-
-.mind-memory-list .mem-wave {
-  font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
-  color: var(--imperial-gold);
-  font-weight: 600;
-}
-
-.mind-memory-list .mem-empty {
-  color: #93aab8;
-  font-style: italic;
-}
-
-.mind-foreshadow {
-  margin: 6px 0 4px;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: rgba(255, 226, 122, 0.08);
-  border-left: 2px solid rgba(255, 226, 122, 0.65);
-  color: #f4df9e;
-  font-size: 0.74rem;
-  font-style: italic;
-  line-height: 1.38;
+.moral-evil {
+  background: linear-gradient(180deg, #68251e 0%, #421512 100%);
+  border-color: #ff8c70;
+  color: #ffece6;
 }
 
 @media (max-width: 920px) {
   .moral-event-card {
-    top: calc(var(--hud-top-h) + 52px);
+    top: calc(var(--hud-top-h) + 56px);
     width: calc(100vw - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right)));
     padding: 10px 12px;
-  }
-
-  .hud-pulse-meta {
-    display: none;
   }
 }
 
@@ -4910,14 +4828,14 @@ button:focus-visible {
 
   .moral-event-card {
     top: calc(var(--hud-top-h) + 6px);
-    width: min(460px, calc(100vw - 160px));
+    width: min(420px, calc(100vw - 180px));
     padding: 8px 11px;
-    gap: 5px;
+    gap: 6px;
   }
 
   .moral-btn {
-    min-height: 40px;
-    padding: 5px 9px;
+    min-height: 44px;
+    padding: 5px 8px;
   }
 }
 
@@ -6323,1148 +6241,5 @@ body[data-orientation-locked="true"] .portrait-lock-overlay {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-/* ==================== POPOVER KINH TẾ ĐỀN THỜ & TỐI ƯU IPHONE 11 NGANG ==================== */
-.altar-econ-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-#commandDock.command-dock.has-altar-popover-open,
-#commandDock.command-dock:has(#altarEconomyPopover:not(.hidden)) {
-  overflow: visible !important;
-}
-
-.command-dock.is-tray-open .dock-tab-panels {
-  transform: none;
-}
-
-.altar-econ-popover {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 85;
-  background: rgba(16, 22, 30, 0.97);
-  border: 1px solid rgba(255, 215, 110, 0.5);
-  border-radius: 10px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 185px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
-}
-
-.altar-econ-popover.is-fixed-pos {
-  position: fixed;
-}
-
-.altar-econ-popover.hidden {
-  display: none;
-}
-
-.altar-econ-popover .mythic-btn {
-  width: 100%;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 5px 9px;
-  white-space: nowrap;
-}
-
-#btnAltarEconomyMenu.has-ready {
-  box-shadow: 0 0 0 1px rgba(255, 226, 122, 0.65), 0 0 10px rgba(255, 212, 102, 0.28);
-}
-
-@media (pointer: coarse) and (max-height: 460px), (max-width: 932px) and (max-height: 440px) {
-  .zoom-cluster {
-    display: none !important;
-  }
-
-  .altar-econ-popover {
-    bottom: calc(100% + 6px);
-    padding: 5px;
-    gap: 4px;
-    min-width: 170px;
-  }
-
-  .altar-econ-popover .mythic-btn {
-    min-height: 30px;
-    padding: 4px 8px;
-    font-size: 11px;
-  }
-}
-
-/* ==================== THÁNH TÍCH KỲ QUAN & GIÁO LÝ THIỆN/ÁC ==================== */
-#buildingUpgradePopup:has(#buWonderRelics:not(.hidden)) {
-  width: 264px;
-  max-height: calc(100dvh - 86px);
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.bu-wonder-relics {
-  margin-top: 7px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(240, 202, 107, 0.28);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.bu-wonder-relics.hidden {
-  display: none;
-}
-
-.bu-relic-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #ffe28a;
-  letter-spacing: 0.03em;
-}
-
-.bu-relic-header small {
-  color: #9cecff;
-  font-family: var(--font-num);
-}
-
-.bu-relic-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 5px 7px;
-  border-radius: 6px;
-  background: rgba(10, 22, 32, 0.72);
-  border: 1px solid rgba(124, 245, 255, 0.18);
-}
-
-.bu-relic-row.is-owned {
-  border-color: rgba(126, 255, 180, 0.48);
-  background: rgba(14, 38, 30, 0.74);
-}
-
-.bu-relic-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.bu-relic-name {
-  font-size: 0.73rem;
-  color: #f6f8fa;
-  line-height: 1.2;
-}
-
-.bu-relic-desc {
-  font-size: 0.66rem;
-  color: #b7d2de;
-  line-height: 1.25;
-}
-
-.bu-relic-btn {
-  width: 100%;
-  min-height: 26px;
-  padding: 3px 7px;
-  font-size: 0.68rem;
-  line-height: 1.15;
-}
-
-.bu-relic-btn.is-dim {
-  opacity: 0.68;
-}
-
-.bu-relic-tag {
-  display: inline-block;
-  align-self: flex-start;
-  font-size: 0.66rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.bu-relic-tag.is-owned {
-  color: #88ffba;
-  background: rgba(40, 128, 80, 0.28);
-  border: 1px solid rgba(136, 255, 186, 0.35);
-}
-
-.bu-relic-tag.is-locked {
-  color: #b8c6cf;
-  background: rgba(40, 52, 64, 0.55);
-  border: 1px solid rgba(160, 180, 196, 0.22);
-}
-
-.mind-doctrine-badge {
-  margin: 4px 0 6px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 0.71rem;
-  font-weight: 600;
-  line-height: 1.3;
-  border: 1px solid rgba(155, 195, 215, 0.3);
-  background: rgba(18, 30, 42, 0.78);
-  color: #d7ebf4;
-}
-
-.mind-doctrine-badge.is-good {
-  border-color: rgba(255, 224, 120, 0.58);
-  background: rgba(54, 46, 18, 0.62);
-  color: #fff2b8;
-}
-
-.mind-doctrine-badge.is-evil {
-  border-color: rgba(255, 114, 114, 0.62);
-  background: rgba(58, 16, 22, 0.68);
-  color: #ffc8c8;
-}
-
-/* Nút Tua Tốc Độ (1x / 1.5x / 2x) gọn trên thanh HUD trên cùng */
-.btn-top-icon {
-  min-width: 48px;
-  padding: 5px 8px;
-  margin-right: 4px;
-  font-size: 0.76rem;
-  font-family: var(--font-num);
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-#btnGameSpeed.is-active {
-  border-color: #ffe27a;
-  background: linear-gradient(180deg, rgba(112, 82, 24, 0.92), rgba(66, 46, 12, 0.96));
-  color: #fff2b3;
-  box-shadow: 0 0 10px rgba(255, 226, 122, 0.35);
-}
-
-#btnGameSpeed.is-boss-throttled {
-  border-color: #ff9c54;
-  background: linear-gradient(180deg, rgba(118, 42, 20, 0.94), rgba(68, 22, 12, 0.96));
-  color: #ffe2c4;
-  box-shadow: 0 0 10px rgba(255, 132, 68, 0.45);
-}
-
-@media (pointer: coarse) and (max-height: 460px), (max-width: 932px) and (max-height: 440px) {
-  .btn-top-icon {
-    min-width: 44px;
-    margin-right: 5px;
-    padding: 4px 7px;
-    font-size: 0.7rem;
-  }
-}
-
-/* ==================== SỔ TAY THẦN CHỦ (?) & TUTORIAL TƯƠNG TÁC 5 BƯỚC ==================== */
-.btn-handbook {
-  position: relative;
-  min-width: 44px;
-  min-height: 44px;
-  font-weight: 800;
-  font-size: 0.95rem;
-  color: #ffe899;
-  border-color: rgba(240, 200, 108, 0.72);
-}
-
-/* Mở rộng vùng chạm ẩn >=44x44px ngay cả trên thanh HUD ngang siêu gọn của iPhone 11 */
-@media (max-width: 932px) and (max-height: 440px) {
-  .hud-action-btns .btn-handbook {
-    min-width: 34px;
-    min-height: 30px;
-  }
-
-  .hud-action-btns .btn-handbook::after {
-    content: "";
-    position: absolute;
-    inset: -7px -5px;
-  }
-}
-
-.handbook-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
-    max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
-  background: rgba(5, 13, 22, 0.76);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  pointer-events: auto;
-  touch-action: none;
-}
-
-.handbook-backdrop.hidden {
-  display: none;
-}
-
-.handbook-card {
-  width: min(520px, 92%);
-  max-width: 92%;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(180deg, rgba(16, 33, 49, 0.98), rgba(9, 20, 32, 0.99));
-  border: 1.5px solid rgba(235, 198, 114, 0.65);
-  border-radius: 14px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 236, 178, 0.2);
-  color: #eef5fc;
-  overflow: hidden;
-  pointer-events: auto;
-}
-
-.handbook-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  background: rgba(8, 19, 30, 0.78);
-  border-bottom: 1px solid rgba(235, 198, 114, 0.28);
-  flex-shrink: 0;
-}
-
-.handbook-title {
-  margin: 0;
-  font-family: "Philosopher", "Playfair Display", serif;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: #ffe28a;
-  letter-spacing: 0.02em;
-}
-
-.handbook-close-btn {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  border: 1px solid rgba(235, 198, 114, 0.45);
-  background: rgba(24, 46, 66, 0.85);
-  color: #f6efe0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.handbook-close-btn:active {
-  transform: scale(0.95);
-}
-
-.handbook-content {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.handbook-section {
-  border: 1px solid rgba(130, 196, 224, 0.28);
-  border-radius: 10px;
-  background: rgba(12, 27, 42, 0.76);
-  overflow: hidden;
-}
-
-.handbook-section[open] {
-  border-color: rgba(240, 200, 108, 0.52);
-  background: rgba(17, 36, 54, 0.86);
-}
-
-.handbook-summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 11px 12px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #ffe69a;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  user-select: none;
-}
-
-.handbook-summary::-webkit-details-marker {
-  display: none;
-}
-
-.handbook-summary::after {
-  content: "▸";
-  font-size: 13px;
-  color: #9ed7f0;
-  transition: transform 0.16s ease;
-}
-
-.handbook-section[open] .handbook-summary::after {
-  transform: rotate(90deg);
-  color: #ffe28a;
-}
-
-.handbook-body {
-  padding: 0 12px 12px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: #dce9f5;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.handbook-body p {
-  margin: 0;
-}
-
-.handbook-body strong {
-  color: #fff2c6;
-}
-
-.handbook-tip {
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: rgba(242, 196, 92, 0.13);
-  border-left: 3px solid #f2c45c;
-  color: #fff0c2;
-}
-
-.handbook-footer {
-  padding: 10px 14px;
-  border-top: 1px solid rgba(235, 198, 114, 0.25);
-  background: rgba(8, 19, 30, 0.78);
-  display: flex;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.handbook-restart-btn {
-  min-height: 44px;
-  width: 100%;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-/* ==================== TUTORIAL OVERLAY (NON-BLOCKING) ==================== */
-.tutorial-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 82;
-  pointer-events: none;
-  display: flex;
-  justify-content: center;
-  padding: 0 10px;
-}
-
-.tutorial-overlay.hidden {
-  display: none;
-}
-
-.tutorial-overlay.pos-top {
-  align-items: flex-start;
-  padding-top: calc(var(--hud-top-safe, 54px) + 4px);
-}
-
-.tutorial-overlay.pos-top-center {
-  align-items: flex-start;
-  padding-top: calc(var(--hud-top-safe, 54px) + 6px);
-}
-
-.tutorial-overlay.pos-center {
-  align-items: center;
-  padding-top: 0;
-}
-
-.tutorial-card {
-  pointer-events: auto;
-  width: min(520px, 90%);
-  max-width: 90%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  background: linear-gradient(180deg, rgba(14, 31, 47, 0.94), rgba(8, 20, 33, 0.96));
-  border: 1.5px solid rgba(245, 209, 118, 0.8);
-  border-radius: 12px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 14px rgba(245, 209, 118, 0.24);
-  color: #eef6ff;
-}
-
-.tutorial-overlay.pos-top .tutorial-card,
-.tutorial-overlay.pos-top-center .tutorial-card {
-  max-height: 90px;
-}
-
-.tutorial-overlay.pos-center .tutorial-card {
-  width: min(440px, 90%);
-  flex-direction: column;
-  align-items: stretch;
-  text-align: center;
-  padding: 14px 16px;
-  gap: 12px;
-}
-
-.tutorial-body {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tutorial-badge {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: #ffe28a;
-  text-transform: uppercase;
-}
-
-.tutorial-text {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.35;
-  color: #eaf3fb;
-}
-
-.tutorial-text strong {
-  color: #ffe899;
-}
-
-.tutorial-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.tutorial-btn-skip,
-.tutorial-btn-next,
-.tutorial-btn-start {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.tutorial-btn-skip {
-  background: rgba(24, 44, 62, 0.88);
-  border-color: rgba(154, 198, 224, 0.45);
-  color: #cde2f4;
-}
-
-.tutorial-overlay.pos-center .tutorial-btn-start {
-  width: 100%;
-  font-size: 14px;
-}
-
-.tutorial-btn-skip.hidden,
-.tutorial-btn-next.hidden,
-.tutorial-btn-start.hidden {
-  display: none;
-}
-
-@keyframes tutorialPulseRing {
-  0%,
-  100% {
-    box-shadow: 0 0 0 2px rgba(255, 226, 122, 0.92), 0 0 14px rgba(255, 226, 122, 0.65);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba(124, 245, 255, 0.92), 0 0 22px rgba(124, 245, 255, 0.8);
-  }
-}
-
-.tutorial-pulse {
-  animation: tutorialPulseRing 1.15s ease-in-out infinite !important;
-  border-color: #ffe27a !important;
-}
-
-/* ==================== HD-2D HUD & MODAL CARD POLISH ==================== */
-.hud-top-bar {
-  background-color: rgba(16, 25, 32, 0.92);
-  border-color: rgba(196, 159, 98, 0.72);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 198, 0.26),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
-    0 6px 20px rgba(0, 0, 0, 0.48);
-}
-
-.empire-strip {
-  background: rgba(11, 18, 24, 0.88);
-  border-color: rgba(227, 193, 122, 0.28);
-}
-
-.res-val,
-.record-stat-val,
-.wave-badge,
-.hud-num,
-.mini-meter-val {
-  font-variant-numeric: tabular-nums;
-}
-
-@keyframes hd2dModalEnter {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.overlay-panel:not(.hidden) > .records-card,
-.overlay-panel:not(.hidden) > .victory-card,
-.overlay-panel:not(.hidden) > .oracle-modal,
-.overlay-panel:not(.hidden) > .blessing-draft-card,
-.overlay-panel:not(.hidden) > .save-choice-card {
-  animation: hd2dModalEnter 175ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.blessing-card,
-.endless-challenge-card,
-.record-stat-box,
-.records-arch-item,
-.eq-item-card {
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, border-color 160ms ease;
-}
-
-.blessing-card:hover,
-.endless-challenge-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--bronze-bright);
-}
-
-.blessing-card:active,
-.endless-challenge-card:active,
-.mythic-btn:active {
-  transform: scale(0.98);
-}
-
-.records-card {
-  border-color: rgba(227, 193, 122, 0.78);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 212, 0.24),
-    0 18px 44px rgba(0, 0, 0, 0.72);
-}
-
-.record-stat-box {
-  background: linear-gradient(180deg, rgba(24, 37, 47, 0.92), rgba(14, 23, 30, 0.96));
-  border: 1px solid rgba(227, 193, 122, 0.24);
-}
-
-.settings-item {
-  min-height: 40px;
-  transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
-}
-
-@media (pointer: coarse) {
-  .settings-item,
-  .records-close-btn,
-  .victory-btn {
-    min-height: 44px;
-  }
-  .hud-top-bar {
-    padding: 4px 8px;
-    gap: 6px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overlay-panel:not(.hidden) > .records-card,
-  .overlay-panel:not(.hidden) > .victory-card,
-  .overlay-panel:not(.hidden) > .oracle-modal,
-  .overlay-panel:not(.hidden) > .blessing-draft-card,
-  .overlay-panel:not(.hidden) > .save-choice-card {
-    animation: none;
-  }
-  .blessing-card,
-  .endless-challenge-card,
-  .mythic-btn {
-    transition: none;
-  }
-}
-
-.dock-sep {
-  width: 1px;
-  height: 24px;
-  background: rgba(255, 224, 130, 0.28);
-  align-self: center;
-  flex-shrink: 0;
-  margin: 0 2px;
-}
-
-@media (pointer: coarse) and (max-height: 460px) {
-  .wolf-mini-skills-row {
-    display: none !important;
-  }
-}
-
-/* ==================== GODGAME SPECS 1-3 UI COMPONENTS ==================== */
-.workforce-rail.is-collapsed .workforce-label {
-  display: none;
-}
-
-.spells-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.spells-grid-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.fill-spell-shield {
-  background: linear-gradient(90deg, #43d69c 0%, #9fffe0 100%);
-}
-
-/* Soft Leash (Dây Xích Mềm) in Mind Drawer */
-.leash-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.leash-btn {
-  min-height: 36px;
-  padding: 5px 8px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  justify-content: center;
-  background: rgba(18, 28, 36, 0.92);
-  border: 1px solid rgba(227, 193, 122, 0.28);
-  color: #d6e4ec;
-}
-
-.leash-btn.is-active {
-  background: linear-gradient(180deg, #5d4621 0%, #3a2b14 100%);
-  border-color: var(--imperial-gold);
-  color: #fff5d4;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 196, 0.25);
-}
-
-/* Divine Traits (Thần Tích) Chips */
-.traits-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.trait-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  font-size: 0.73rem;
-  font-weight: 600;
-  color: #f6efe0;
-  background: rgba(16, 25, 32, 0.94);
-  border: 1px solid rgba(240, 202, 107, 0.55);
-  border-radius: 5px;
-  line-height: 1.2;
-}
-
-/* Wolf Feedback Pill (Khen / Phạt 6.5s — zero backdrop-filter, >= 44x44 touch targets) */
-.wolf-feedback-pill {
-  position: absolute;
-  bottom: calc(var(--hud-bottom-h) + 14px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 26;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  max-width: calc(100vw - 24px);
-  padding: 6px 8px 6px 12px;
-  background: linear-gradient(180deg, #272017 0%, #15110c 100%);
-  border: 1.5px solid var(--imperial-gold);
-  border-radius: 8px;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.2), 0 8px 24px rgba(0, 0, 0, 0.72);
-  pointer-events: auto;
-  touch-action: manipulation;
-}
-
-.wolf-fb-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 118px;
-  max-width: 220px;
-}
-
-.wolf-fb-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--ink-parchment);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.wolf-fb-bar {
-  display: block;
-  width: 100%;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.wolf-fb-fill {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, #ffe27a 0%, #7cf5ff 100%);
-  transition: width 90ms linear;
-}
-
-.wolf-fb-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.wolf-fb-btn {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 6px 12px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  white-space: nowrap;
-  touch-action: manipulation;
-}
-
-.wolf-fb-praise {
-  background: linear-gradient(180deg, #266a54 0%, #164436 100%);
-  border-color: #7df5b8;
-  color: #ebfff5;
-}
-
-.wolf-fb-punish {
-  background: linear-gradient(180deg, #7a2922 0%, #4b1713 100%);
-  border-color: #ff9c8a;
-  color: #fff0ec;
-}
-
-@media (pointer: coarse) {
-  .leash-btn {
-    min-height: 44px;
-    font-size: 0.78rem;
-  }
-}
-
-@media (max-width: 920px), (max-height: 540px) {
-  .wolf-feedback-pill {
-    bottom: calc(var(--hud-bottom-h) + 10px);
-    padding: 5px 6px 5px 10px;
-    gap: 8px;
-  }
-  .wolf-fb-info {
-    min-width: 96px;
-    max-width: 156px;
-  }
-  .wolf-fb-btn {
-    padding: 6px 10px;
-    font-size: 0.76rem;
-  }
-}
-
-/* ==================== BƯỚC 5: DỌN THOÁNG HUD, CHỈ BÁO THIỆN-ÁC & VÁ 3 LỖI HIỂN THỊ ==================== */
-.hud-align-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(227, 193, 122, 0.34);
-  background: rgba(14, 24, 32, 0.78);
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #efe1bc;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.hud-align-pill.is-good {
-  border-color: rgba(124, 236, 255, 0.62);
-  background: rgba(16, 42, 54, 0.86);
-  color: #c8f7ff;
-}
-
-.hud-align-pill.is-evil {
-  border-color: rgba(255, 118, 86, 0.65);
-  background: rgba(54, 18, 18, 0.88);
-  color: #ffc1b0;
-}
-
-.hud-align-ico {
-  line-height: 1;
-  font-size: 0.82rem;
-}
-
-.hud-align-track {
-  position: relative;
-  display: inline-block;
-  width: 34px;
-  height: 5px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #e85138 0%, #dfc078 50%, #74e8ff 100%);
-  opacity: 0.88;
-}
-
-.hud-align-dot {
-  position: absolute;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ffffff;
-  border: 1.5px solid #0b1620;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.65);
-  transition: left 200ms ease;
-}
-
-.hud-utility-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px;
-  border-radius: 10px;
-  background: rgba(12, 21, 28, 0.56);
-  border: 1px solid rgba(227, 193, 122, 0.22);
-}
-
-.handbook-close-btn svg {
-  display: block;
-  flex-shrink: 0;
-}
-
-/* Đảm bảo thanh Nhân lực không bao giờ bị cắt mép phải khi mở Tâm Trí Sói ở cả desktop & mobile */
-.game-viewport.drawer-open .workforce-rail.is-expanded,
-.game-viewport.drawer-open .workforce-rail:not(.is-collapsed) {
-  max-width: calc(100vw - var(--drawer-w, 384px) - max(24px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
-  overflow-x: visible;
-  z-index: 26;
-}
-
-.workforce-rail:not(.is-collapsed) .workforce-items {
-  max-width: 100%;
-}
-
-/* Mobile-first: mọi nút tiện ích & tương tác trên màn hình cảm ứng đạt tối thiểu vùng chạm 44x44px */
-@media (pointer: coarse) {
-  .hud-utility-group .mythic-btn,
-  .hud-action-btns .wolf-focus-btn,
-  .res-tag-toggle,
-  .workforce-toggle-btn {
-    position: relative;
-    min-width: 44px;
-    min-height: 44px;
-    touch-action: manipulation;
-  }
-
-  .hud-utility-group {
-    gap: 5px;
-    padding: 2px 3px;
-  }
-}
-
-/* iPhone ngang siêu gọn (<= 932x440px): giữ hình thức gọn thoáng không che đảo, mở rộng hitbox ẩn đủ 44x44px cho mọi nút */
-@media (max-width: 932px) and (max-height: 440px) {
-  .hud-utility-group {
-    gap: 6px;
-    padding: 1px 3px;
-  }
-
-  .hud-utility-group .mythic-btn,
-  .hud-action-btns .wolf-focus-btn,
-  .hud-top-bar .res-tag-toggle,
-  .workforce-toggle-btn {
-    position: relative;
-    min-width: 34px;
-    min-height: 30px;
-  }
-
-  .hud-utility-group .mythic-btn::after,
-  .hud-action-btns .wolf-focus-btn::after,
-  .hud-top-bar .res-tag-toggle::after,
-  .workforce-toggle-btn::after {
-    content: "";
-    position: absolute;
-    inset: -7px -5px;
-  }
-
-  .game-viewport.drawer-open .workforce-rail,
-  .game-viewport.drawer-open .workforce-rail.is-expanded {
-    max-width: calc(100vw - var(--drawer-w, 384px) - max(18px, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)));
-  }
-}
-
-@media (max-width: 760px) {
-  .hud-align-track {
-    display: none;
-  }
-}
-
-/* ==================== COMMIT 2: CHỐNG ĐÈ CHỒNG HUD, ORACLE/KINH TẾ & TỐI ƯU CHẠM 44PX ==================== */
-/* Đảm bảo dải tài nguyên không bao giờ tràn đè sang nút Thần Thú (#wolfTagGroup) ở mọi độ rộng desktop */
-.hud-top-bar {
-  gap: 8px;
-}
-
-.hud-top-bar .empire-strip {
-  min-width: 0;
-  flex: 1 1 auto;
-  justify-content: safe center;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.hud-top-bar .empire-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.hud-top-bar .hud-pulse-meta {
-  flex: 0 0 auto;
-  padding-right: 6px;
-}
-
-.hud-top-bar .hud-zone-actions {
-  flex: 0 0 auto;
-  position: relative;
-  z-index: 2;
-}
-
-@media (max-width: 1460px) and (min-width: 921px) {
-  .hud-top-bar {
-    padding: 4px 10px;
-    gap: 6px;
-  }
-
-  .hud-top-bar .brand-title {
-    display: none;
-  }
-
-  .hud-top-bar .res-metric {
-    padding: 3px 6px;
-    gap: 4px;
-  }
-
-  .hud-top-bar .hud-align-track {
-    width: 24px;
-  }
-}
-
-@media (max-width: 1180px) and (min-width: 921px) {
-  .hud-top-bar .res-label {
-    display: none;
-  }
-
-  .hud-top-bar .hud-align-track {
-    display: none;
-  }
-}
-
-/* Đảm bảo menu con Kinh Tế (#altarEconomyPopover) luôn nổi trên và không bị #oracleModal che khuất */
-#commandDock.command-dock.has-altar-popover-open,
-#commandDock.command-dock:has(#altarEconomyPopover:not(.hidden)) {
-  z-index: 44;
-}
-
-.game-viewport.altar-popover-open .oracle-modal,
-.game-viewport:has(#altarEconomyPopover:not(.hidden)) .oracle-modal {
-  bottom: calc(var(--hud-bottom-h) + 132px);
-}
-
-@media (max-height: 460px) {
-  .game-viewport.altar-popover-open .oracle-modal,
-  .game-viewport:has(#altarEconomyPopover:not(.hidden)) .oracle-modal {
-    top: calc(var(--hud-top-h) + 6px);
-    bottom: auto;
-  }
-}
-
-/* Nút Tuyệt Kỹ Hình Thái gọn trong bảng Tâm Trí Sói Thần */
-.arch-ult-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.arch-ult-row .arch-ult {
-  flex: 1 1 150px;
-}
-
-#btnMindWolfUlt {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: 4px 10px;
-  font-size: 0.74rem;
-  white-space: nowrap;
-}
-
-#btnMindWolfUlt.is-ready {
-  box-shadow: 0 0 0 1px rgba(255, 226, 122, 0.9), 0 0 14px rgba(255, 212, 92, 0.45);
-  animation: ultPulse 1.2s ease-in-out infinite;
-}
-
-/* Mọi nút tương tác chính trên thiết bị cảm ứng đạt tối thiểu 44x44px */
-@media (pointer: coarse) {
-  .oracle-btn,
-  .wolf-fb-btn,
-  .altar-econ-popover .mythic-btn,
-  #btnMindWolfUlt,
-  .dock-tab-btn,
-  #btnTouchHand,
-  #btnPeacePause,
-  #btnMind,
-  #btnAltarEconomyMenu,
-  #btnFestival {
-    min-width: 44px;
-    min-height: 44px;
-    touch-action: manipulation;
-  }
-}
-
-@media (pointer: coarse) and (max-height: 460px) {
-  .hud-top-bar .hud-utility-group .mythic-btn,
-  .hud-top-bar .hud-action-btns .wolf-focus-btn,
-  .hud-top-bar .res-tag-toggle,
-  .hud-top-bar #btnMind,
-  .workforce-toggle-btn {
-    position: relative;
-    min-width: 44px;
-    min-height: 36px;
-  }
-
-  .hud-top-bar .hud-utility-group .mythic-btn::after,
-  .hud-top-bar .hud-action-btns .wolf-focus-btn::after,
-  .hud-top-bar .res-tag-toggle::after,
-  .hud-top-bar #btnMind::after,
-  .workforce-toggle-btn::after {
-    content: "";
-    position: absolute;
-    inset: -5px -4px;
   }
 }

@@ -21,47 +21,6 @@
     return { canvas: c, width: w, height: h, bbox: { x: 0, y: 0, w, h } };
   }
 
-  let WET_DROPLET_SPRITE = null;
-  function getWetDropletSprite() {
-    if (WET_DROPLET_SPRITE) return WET_DROPLET_SPRITE;
-    let c = null;
-    let ctx = null;
-    try {
-      c = createOffscreen(10, 12);
-      ctx = c && typeof c.getContext === "function" ? c.getContext("2d") : null;
-    } catch (_) {
-      c = null;
-      ctx = null;
-    }
-    if (!ctx && typeof document !== "undefined" && typeof document.createElement === "function") {
-      c = document.createElement("canvas");
-      c.width = 10;
-      c.height = 12;
-      ctx = typeof c.getContext === "function" ? c.getContext("2d") : null;
-    }
-    if (!ctx) return null;
-    ctx.imageSmoothingEnabled = false;
-    // Viền xanh đậm tạo độ tương phản rõ trên mọi nền
-    ctx.fillStyle = "#0e5a7a";
-    ctx.fillRect(4, 0, 2, 2);
-    ctx.fillRect(3, 2, 4, 2);
-    ctx.fillRect(2, 4, 6, 2);
-    ctx.fillRect(1, 6, 8, 4);
-    ctx.fillRect(2, 10, 6, 2);
-    // Thân giọt nước xanh lam sáng
-    ctx.fillStyle = "#5be4ff";
-    ctx.fillRect(4, 2, 2, 2);
-    ctx.fillRect(3, 4, 4, 2);
-    ctx.fillRect(2, 6, 6, 4);
-    ctx.fillRect(3, 10, 4, 1);
-    // Phản chiếu sáng
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(3, 6, 1, 2);
-    ctx.fillRect(4, 5, 1, 1);
-    WET_DROPLET_SPRITE = c;
-    return c;
-  }
-
   /* ==========================================================================
    * 1. BỘ SPRITE PIXEL ART 3 LOẠI QUÁI XÂM LĂNG
    * ========================================================================== */
@@ -674,28 +633,28 @@
     raider: {
       kind: "raider",
       name: "Yêu Tinh Hải Tặc",
-      drawHeight: 32,
+      drawHeight: 24,
       maxHp: 46,
       atk: 8,
       speed: 62,
       attackRange: 30,
       attackCadence: 1.1,
       pickable: true,
-      pickRadius: 24,
+      pickRadius: 22,
       manaReward: 8,
       shadowScale: 0.44,
     },
     brute: {
       kind: "brute",
       name: "Chiến Binh Cua Đá",
-      drawHeight: 54,
+      drawHeight: 46,
       maxHp: 135,
       atk: 16,
       speed: 39,
       attackRange: 48,
       attackCadence: 1.45,
       pickable: false,
-      pickRadius: 34,
+      pickRadius: 32,
       manaReward: 16,
       shadowScale: 0.48,
     },
@@ -716,21 +675,21 @@
     devourer: {
       kind: "devourer",
       name: "Hải Quái Ăn Thịt",
-      drawHeight: 44,
+      drawHeight: 38,
       maxHp: 98,
       atk: 14,
       speed: 58,
       attackRange: 30,
       attackCadence: 1.05,
       pickable: false,
-      pickRadius: 32,
+      pickRadius: 30,
       manaReward: 22,
       shadowScale: 0.48,
     },
     rival_tiger: {
       kind: "rival_tiger",
       name: "🔥 Hổ Lửa Vô Diện",
-      drawHeight: 158,
+      drawHeight: 156,
       maxHp: 440,
       atk: 28,
       speed: 56,
@@ -759,14 +718,14 @@
       kind: "harpy_raider",
       name: "🦅 Yêu Điểu Hải Tặc",
       isFlying: true,
-      drawHeight: 48,
+      drawHeight: 42,
       maxHp: 68,
       atk: 10,
       speed: 108,
       attackRange: 30,
       attackCadence: 1.25,
       pickable: false,
-      pickRadius: 36,
+      pickRadius: 34,
       manaReward: 14,
       shadowScale: 0.36,
     },
@@ -774,21 +733,21 @@
       kind: "pirate_shaman",
       name: "🧙 Pháp Sư Hải Tặc",
       isShaman: true,
-      drawHeight: 42,
+      drawHeight: 38,
       maxHp: 94,
       atk: 9,
       speed: 58,
       attackRange: 175,
       attackCadence: 1.5,
       pickable: true,
-      pickRadius: 28,
+      pickRadius: 26,
       manaReward: 18,
       shadowScale: 0.46,
     },
     rival_shadow_wolf: {
       kind: "rival_shadow_wolf",
       name: "🌑 Sói Bóng Đêm",
-      drawHeight: 150,
+      drawHeight: 138,
       maxHp: 560,
       atk: 30,
       speed: 68,
@@ -802,7 +761,7 @@
     rival_storm_hawk: {
       kind: "rival_storm_hawk",
       name: "⚡ Ưng Bão Thần",
-      drawHeight: 158,
+      drawHeight: 148,
       maxHp: 540,
       atk: 27,
       speed: 64,
@@ -816,7 +775,7 @@
     rival_stone_turtle: {
       kind: "rival_stone_turtle",
       name: "🪨 Huyền Vũ Thạch Quy",
-      drawHeight: 158,
+      drawHeight: 156,
       maxHp: 740,
       atk: 26,
       speed: 34,
@@ -830,7 +789,7 @@
     rival_crimson_boar: {
       kind: "rival_crimson_boar",
       name: "🐗 Huyết Trư Cổ Thú",
-      drawHeight: 156,
+      drawHeight: 154,
       maxHp: 650,
       atk: 31,
       speed: 52,
@@ -903,62 +862,6 @@
     },
   };
 
-  const MILESTONE_BOSSES = {
-    dread_admiral: {
-      id: "dread_admiral",
-      name: "☠️ Hải Tặc Vương Hắc Triều",
-      short: "Hải Tặc Vương",
-      badgeId: "milestone_admiral",
-      tint: "#ff5c7a",
-      hpMult: 1.45,
-      atkMult: 1.25,
-    },
-    abyssal_leviathan: {
-      id: "abyssal_leviathan",
-      name: "❄️ Cự Thú Băng Hải",
-      short: "Cự Thú Băng",
-      badgeId: "milestone_leviathan",
-      tint: "#6ce6ff",
-      hpMult: 1.65,
-      atkMult: 1.15,
-    },
-    void_archmage: {
-      id: "void_archmage",
-      name: "🔥 Pháp Sư Hư Không",
-      short: "Pháp Sư Hư Không",
-      badgeId: "milestone_archmage",
-      tint: "#c084fc",
-      hpMult: 1.35,
-      atkMult: 1.3,
-    },
-  };
-
-  const MILESTONE_BOSS_ORDER = ["dread_admiral", "abyssal_leviathan", "void_archmage"];
-
-  const ENEMY_ASSET_KEYS = Object.freeze({
-    dread_admiral: "boss_dread_admiral",
-    abyssal_leviathan: "boss_abyssal_leviathan",
-    void_archmage: "boss_void_archmage",
-    raider: "enemy_raider",
-    brute: "enemy_brute",
-    devourer: "enemy_devourer",
-    harpy_raider: "enemy_harpy_raider",
-    pirate_shaman: "enemy_pirate_shaman",
-    boss: "enemy_boss",
-    rival_tiger: "rival_tiger",
-    rival_bear: "rival_bear",
-    rival_storm_hawk: "rival_storm_hawk",
-    rival_stone_turtle: "rival_stone_turtle",
-    rival_crimson_boar: "rival_crimson_boar",
-  });
-
-  function getMilestoneBossForWave(w) {
-    const waveNum = Math.floor(Number(w) || 0);
-    if (waveNum < 20 || waveNum % 10 !== 0) return null;
-    const idx = (Math.floor(waveNum / 10) - 2) % 3;
-    return MILESTONE_BOSSES[MILESTONE_BOSS_ORDER[idx]] || null;
-  }
-
   class Enemy extends Entity {
     constructor(opts) {
       const def = ENEMY_DEFS[opts.kind] || ENEMY_DEFS.raider;
@@ -1018,27 +921,14 @@
       this.shamanShieldTimer = 0;
 
       this.hitFlash = 0;
-      this.lungeTimer = 0;
-      this.recoilTimer = 0;
-      this.recoilDir = -1;
       this.stunTimer = 0;
       this.slowTimer = 0;
       this.atkDebuffTimer = 0;
       this.atkDebuffPct = 0;
       this.wetTimer = 0;
-      this.waveModifierId = opts.waveModifierId || null;
       this.aggroWolfTimer = 0;
       this.knockVx = 0;
       this.knockVy = 0;
-
-      // Đại Boss Mốc 10 Đợt (W20 / W30 / W40+ lặp vòng)
-      this.milestoneBossId = opts.milestoneBossId || null;
-      this.iceShieldHp = 0;
-      this.iceShieldTimer = 0;
-      this._iceShieldStage = 0; // 0 -> chưa bật, 1 -> đã bật mốc 60%, 2 -> đã bật mốc 30%
-      this.milestoneSkillCd = 11.0;
-      this.speedBoostTimer = 0;
-      this.pendingMilestoneSummons = false;
 
       // Kỹ năng cổ ngữ có tín hiệu báo trước cho Boss Hải Quái & 6 Thần Thú Địch
       this.isRivalBeast = RIVAL_BEAST_KINDS.includes(def.kind);
@@ -1066,23 +956,7 @@
     }
 
     isBossLike() {
-      return this.kind === "boss" || this.isRivalBeast || Boolean(this.milestoneBossId);
-    }
-
-    getEnemyAssetKey() {
-      if (this.milestoneBossId && ENEMY_ASSET_KEYS[this.milestoneBossId]) {
-        return ENEMY_ASSET_KEYS[this.milestoneBossId];
-      }
-      return ENEMY_ASSET_KEYS[this.kind] || null;
-    }
-
-    getRenderSprite(assets) {
-      const key = this.getEnemyAssetKey();
-      if (key && assets && typeof assets.get === "function") {
-        const hi = assets.get(key);
-        if (hi && hi.canvas) return hi;
-      }
-      return super.getRenderSprite(assets);
+      return this.kind === "boss" || this.isRivalBeast;
     }
 
     releaseKidnappedVillager(opts = {}) {
@@ -1119,16 +993,10 @@
     interruptBossCast(ctx = {}) {
       if (!this.isBossLike() || !this.bossCastState || !this.alive) return false;
       const { particles, sfx, village } = ctx;
-      const prevCast = this.bossCastState;
       this.bossCastState = null;
       this.bossCastTimer = 0;
       this.bossSkillCooldown = 9.5;
-      if (prevCast === "fleet_barrage" || prevCast === "void_portal") {
-        this.milestoneSkillCd = Math.max(this.milestoneSkillCd || 0, prevCast === "void_portal" ? 14.0 : 12.0);
-        this.stunTimer = Math.max(this.stunTimer, 3.0);
-      } else {
-        this.stunTimer = Math.max(this.stunTimer, 2.2);
-      }
+      this.stunTimer = Math.max(this.stunTimer, 2.2);
       const bonusDmg = Math.max(25, Math.round(this.maxHp * 0.08));
       this.hp = Math.max(1, this.hp - bonusDmg);
       if (village) village.addMana(18);
@@ -1157,35 +1025,6 @@
       return true;
     }
 
-    _checkAbyssalIceShield(particles = null, sfx = null) {
-      if (this.milestoneBossId !== "abyssal_leviathan" || !this.alive || this.hp <= 0) return false;
-      const hpRatio = this.hp / Math.max(1, this.maxHp);
-      let triggered = false;
-      if (hpRatio <= 0.3 && this._iceShieldStage < 2) {
-        this._iceShieldStage = 2;
-        triggered = true;
-      } else if (hpRatio <= 0.6 && this._iceShieldStage < 1) {
-        this._iceShieldStage = 1;
-        triggered = true;
-      }
-      if (triggered) {
-        this.iceShieldHp = Math.max(1, Math.round(this.maxHp * 0.18));
-        this.iceShieldTimer = 8.0;
-        if (sfx) sfx.warHorn();
-        if (particles) {
-          particles.spawnRing(this.x, this.y - 16, 165, "#7cf5ff");
-          particles.spawnText(
-            this.x,
-            this.y - this.drawHeight - 30,
-            "❄️ GIÁP BĂNG HẢI! (Dùng Sét/Thiên Thạch ×2 để phá!)",
-            "#7cf5ff",
-            24
-          );
-        }
-      }
-      return triggered;
-    }
-
     takeDamage(amount, opts = {}) {
       if (!this.alive) return false;
       const {
@@ -1197,7 +1036,6 @@
         slowDuration = 0,
         slowPct = 0,
         source = "wolf",
-        isLightning = false,
         village = null,
         creature = null,
         attacker = null,
@@ -1273,77 +1111,10 @@
           }
         }
       }
-      let modAmount = amount;
-      // Combo Mưa + Sét: kẻ địch đang Ướt nhận +30% sát thương từ Sét
-      const lightningHit = source === "lightning" || isLightning === true;
-      if ((this.wetTimer || 0) > 0 && lightningHit) {
-        modAmount *= 1.3;
-        if (particles) {
-          particles.spawnText(this.x, this.y - (this.drawHeight || 30) - 24, "⚡ DẪN ĐIỆN!", "#7cf5ff", 17);
-        }
-      }
-      // Đột biến Đợt Quái: Giáp Thép (-25% Vật lý · +25% Phép)
-      if (this.waveModifierId === "iron_carapace") {
-        if (source === "wolf" || source === "militia" || source === "tower") {
-          modAmount *= 0.75;
-        } else if (source === "lightning" || source === "meteor" || source === "spell" || isLightning === true) {
-          modAmount *= 1.25;
-        }
-      }
-      let effAmount = Math.max(1, Math.round(modAmount * shieldMult));
-      // Giáp Băng Cự Thú Băng Hải (abyssal_leviathan): Vật lý -50%, Sét/Thiên Thạch ×2 phá giáp tức thì
-      if (this.iceShieldHp > 0 && this.iceShieldTimer > 0) {
-        const isPhysIceHit = source === "wolf" || source === "militia" || source === "tower";
-        const isIceBreaker = source === "lightning" || isLightning === true || source === "meteor";
-        const iceMult = isIceBreaker ? 2.0 : isPhysIceHit ? 0.5 : 1.0;
-        const shieldDmg = Math.max(1, Math.round(effAmount * iceMult));
-        if (shieldDmg >= this.iceShieldHp) {
-          const overflow = Math.max(0, Math.round((shieldDmg - this.iceShieldHp) / iceMult));
-          this.iceShieldHp = 0;
-          this.iceShieldTimer = 0;
-          if (particles) {
-            particles.spawnRing(this.x, this.y - 16, 145, "#7cf5ff");
-            if (typeof particles.spawnIceShatter === "function") {
-              particles.spawnIceShatter(this.x, this.y - this.z - this.drawHeight * 0.45, 18);
-            } else if (typeof particles.spawnBurst === "function") {
-              particles.spawnBurst(this.x, this.y - this.z - this.drawHeight * 0.45, 16, ["#dffcff", "#7cf5ff", "#38b6ff"], 135);
-            }
-            if (typeof particles.spawnGroundDecal === "function") {
-              particles.spawnGroundDecal(this.x, this.y, { kind: "frost", radius: 96, duration: 1.5 });
-            }
-            particles.spawnText(this.x, this.y - this.drawHeight - 28, "💥 VỠ GIÁP BĂNG!", "#7cf5ff", 24);
-          }
-          if (typeof opts.onHitStop === "function") {
-            opts.onHitStop(0.048);
-          } else if (global.BW2 && typeof global.BW2.triggerHitStop === "function") {
-            global.BW2.triggerHitStop(0.048);
-          }
-          effAmount = overflow;
-        } else {
-          this.iceShieldHp -= shieldDmg;
-          if (particles) {
-            particles.spawnText(
-              this.x,
-              this.y - this.drawHeight - 22,
-              isIceBreaker ? `⚡ PHÁ GIÁP -${shieldDmg}` : `❄️ GIÁP BĂNG -${shieldDmg}`,
-              "#7cf5ff",
-              20
-            );
-          }
-          effAmount = 0;
-        }
-      }
-
-      if (effAmount > 0) {
-        this.hp = Math.max(0, this.hp - effAmount);
-      }
+      const effAmount = Math.max(1, Math.round(amount * shieldMult));
+      this.hp = Math.max(0, this.hp - effAmount);
       this.hitFlash = 0.22;
-      this.recoilTimer = 0.13;
-      this.recoilDir = opts.knockVx ? (opts.knockVx >= 0 ? 1 : -1) : -(this.facing || 1);
       this.shakeTimer = 0.18;
-
-      // Cự Thú Băng Hải (abyssal_leviathan): tự dựng Giáp Băng ở mốc <= 60% và <= 30% HP
-      this._checkAbyssalIceShield(particles, sfx);
 
       // Pha 2 (HP <= 50%): Boss Hải Quái gọi viện binh / 6 Thần Thú Địch bùng nổ Cuồng Nộ!
       if (this.isBossLike() && !this.phase2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
@@ -1387,15 +1158,13 @@
 
       if (sfx) sfx.hit(this.isBossLike() || effAmount >= 28);
       if (particles) {
-        if (effAmount > 0) {
-          particles.spawnText(
-            this.x + (Math.random() - 0.5) * 18,
-            this.y - this.z - this.drawHeight - 4,
-            `-${Math.round(effAmount)}`,
-            source === "tower" ? "#aef7ff" : source === "militia" ? "#9ef5c8" : "#ffd257",
-            this.isBossLike() ? 24 : 19
-          );
-        }
+        particles.spawnText(
+          this.x + (Math.random() - 0.5) * 18,
+          this.y - this.z - this.drawHeight - 4,
+          `-${Math.round(effAmount)}`,
+          source === "tower" ? "#aef7ff" : source === "militia" ? "#9ef5c8" : "#ffd257",
+          this.isBossLike() ? 24 : 19
+        );
         for (let i = 0; i < (this.isBossLike() ? 10 : 5); i++) {
           particles.spawn(this.x + (Math.random() - 0.5) * 18, this.y - this.z - this.drawHeight * 0.45, {
             vx: (Math.random() - 0.5) * 120,
@@ -1544,7 +1313,7 @@
       let bestV = null;
       let bestVD = 320;
       for (const v of villagers) {
-        if (!v.alive || v.isHeld || v.isAirborne || v.inHouse) continue;
+        if (!v.alive || v.isHeld || v.isAirborne) continue;
         const d = Math.hypot(v.x - this.x, v.y - this.y);
         if (d < bestVD) {
           bestVD = d;
@@ -1596,8 +1365,6 @@
       if (!this.alive) return;
 
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
-      if (this.lungeTimer > 0) this.lungeTimer = Math.max(0, this.lungeTimer - dt);
-      if (this.recoilTimer > 0) this.recoilTimer = Math.max(0, this.recoilTimer - dt);
       if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       if (this.aggroWolfTimer > 0) this.aggroWolfTimer = Math.max(0, this.aggroWolfTimer - dt);
@@ -1627,14 +1394,6 @@
       if (this.shadowFrenzyTimer > 0) this.shadowFrenzyTimer = Math.max(0, this.shadowFrenzyTimer - dt);
       if (this.reflectShieldTimer > 0) this.reflectShieldTimer = Math.max(0, this.reflectShieldTimer - dt);
       if (this.shamanShieldTimer > 0) this.shamanShieldTimer = Math.max(0, this.shamanShieldTimer - dt);
-      if (this.iceShieldTimer > 0) {
-        this.iceShieldTimer = Math.max(0, this.iceShieldTimer - dt);
-        if (this.iceShieldTimer <= 0) this.iceShieldHp = 0;
-      }
-      if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
-      if (this.milestoneBossId === "abyssal_leviathan") {
-        this._checkAbyssalIceShield(particles, sfx);
-      }
       if (this.shamanBeamTimer > 0) {
         this.shamanBeamTimer = Math.max(0, this.shamanBeamTimer - dt);
         if (this.shamanBeamTimer <= 0) this.shamanBeamTargets = [];
@@ -1659,20 +1418,8 @@
           return;
         }
 
-        const hasWonderFrostFly = Boolean(
-          village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
-        );
         const frostMultFly = this.frostSlowTimer > 0 ? Math.max(0.4, 1 - (this.frostSlowPct || 0) / 100) : 1;
-        const wetSlowFly = (this.wetTimer || 0) > 0 ? 0.85 : 1.0;
-        const modSpeedFly = this.waveModifierId === "swift_tide" ? 1.25 : 1.0;
-        const flySpeed =
-          this.speed *
-          (this.slowTimer > 0 ? 0.55 : 1) *
-          frostMultFly *
-          wetSlowFly *
-          (hasWonderFrostFly ? 0.82 : 1.0) *
-          modSpeedFly *
-          (this.speedBoostTimer > 0 ? 1.2 : 1.0);
+        const flySpeed = this.speed * (this.slowTimer > 0 ? 0.55 : 1) * frostMultFly;
 
         if (this.carryingVillager) {
           const v = this.carryingVillager;
@@ -1770,13 +1517,11 @@
             this.isMoving = true;
             this.updateFacing(dx);
           } else if (this.attackCooldown <= 0) {
-            this.attackCooldown = this.attackCadence * (hasWonderFrostFly ? 1.12 : 1.0);
-            this.lungeTimer = 0.18;
-            const harpyAtk = Math.max(1, Math.round(this.atk * (this.waveModifierId === "blood_frenzy" ? 1.18 : 1.0)));
+            this.attackCooldown = this.attackCadence;
             if (fallbackTarget === creature) {
-              creature.takeDamage(harpyAtk, { particles, sfx, attacker: this, village });
+              creature.takeDamage(this.atk, { particles, sfx, attacker: this, village });
             } else if (village && village.altar && typeof village.altar.takeDamage === "function") {
-              village.altar.takeDamage(harpyAtk, particles, null);
+              village.altar.takeDamage(this.atk, particles, null);
             }
           }
         }
@@ -1903,7 +1648,7 @@
               particles.spawnText(
                 this.x,
                 this.y - this.drawHeight - 20,
-                `🩸 HẢI QUÁI ĂN THỊT ${victim.name || "DÂN LÀNG"}! (-12 Đức Tin)`,
+                `🩸 HẢI QUÁI ĂN THỊT ${victim.name || "DÂN LÀNG"}! (-12 Niềm Tin)`,
                 "#ff5c6c",
                 22
               );
@@ -1930,7 +1675,7 @@
       // Pha 2: Truy tìm mục tiêu & Tấn công (kèm kỹ năng cổ ngữ cho Boss & Thần Thú Địch + buff Đêm Huyết Nguyệt)
       const isBloodMoon = ctxObj.weatherKind === "bloodmoon";
       this._bloodMoonActive = isBloodMoon;
-      const bmAtkMult = (isBloodMoon ? 1.35 : 1.0) * (this.waveModifierId === "blood_frenzy" ? 1.18 : 1.0);
+      const bmAtkMult = isBloodMoon ? 1.35 : 1.0;
       const bmSpdMult = isBloodMoon ? 1.25 : 1.0;
       const chosen = this.findTarget(creature, villagers, village, resources, ctxObj.militia || []);
       if (!chosen || !chosen.target) {
@@ -2001,7 +1746,6 @@
           if (this.bossCastTimer <= 0) {
             const castKind = this.bossCastState;
             this.bossCastState = null;
-            this.lungeTimer = 0.18;
             this.bossSkillCooldown = this.isRivalBeast ? 6.6 + Math.random() * 1.8 : 8.4 + Math.random() * 2.0;
             const skillAtk = Math.round(this.atk * bmAtkMult);
             const auraWeakenPctSkill =
@@ -2174,84 +1918,6 @@
                   creature.enemySlowPct = 30;
                 }
               }
-            } else if (castKind === "fleet_barrage") {
-              // ☠️ Hải Tặc Vương Hắc Triều — Loạt Đại Bác Hắc Triều: AOE lên Sói/làng + buff +20% tốc chạy (4s) cho quái đồng minh
-              const barrageR = 260;
-              this.milestoneSkillCd = 12.0;
-              this.bossSkillCooldown = Math.max(this.bossSkillCooldown || 0, 4.0);
-              if (triggerShake) triggerShake(14, 0.36);
-              if (sfx) sfx.thunder();
-              if (particles) {
-                particles.spawnRing(this.x, this.y - 10, barrageR, "#ff5c7a");
-                particles.spawnText(
-                  this.x,
-                  this.y - this.drawHeight - 26,
-                  "☠️ LOẠT ĐẠI BÁC HẮC TRIỀU! (+20% Tốc Quái 4s)",
-                  "#ff5c7a",
-                  26
-                );
-              }
-              if (village && village.buildings) {
-                for (const b of village.buildings) {
-                  if (b.alive && Math.hypot(b.x - this.x, b.y - this.y) <= barrageR) {
-                    b.takeDamage(Math.round(skillAtk * 0.8 * skillAuraMult), particles, null);
-                  }
-                }
-              }
-              if (Array.isArray(villagers)) {
-                for (const v of villagers) {
-                  if (v && v.alive && !v.isHeld && !v.isAirborne && !v.inHouse && Math.hypot(v.x - this.x, v.y - this.y) <= barrageR) {
-                    v.takeDamage(Math.round(skillAtk * 0.7 * skillAuraMult), particles, null);
-                  }
-                }
-              }
-              if (creature && !creature.isStunned() && Math.hypot(creature.x - this.x, creature.y - this.y) <= barrageR + 18) {
-                creature.takeDamage(Math.round(skillAtk * 0.9 * skillAuraMult), {
-                  particles,
-                  sfx: null,
-                  triggerShake: null,
-                  attacker: this,
-                  village,
-                  onEnemyKilled: ctxObj.onEnemyKilled,
-                  onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
-                });
-              }
-              const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
-              for (const ally of allyPool) {
-                if (ally && ally.alive && Math.hypot(ally.x - this.x, ally.y - this.y) <= 340) {
-                  ally.speedBoostTimer = Math.max(ally.speedBoostTimer || 0, 4.0);
-                }
-              }
-              this.speedBoostTimer = Math.max(this.speedBoostTimer || 0, 4.0);
-            } else if (castKind === "void_portal") {
-              // 🔥 Pháp Sư Hư Không — Cổng Hư Không: mở cổng triệu hồi Yêu Điểu & Pháp Sư (trần 9 quái phụ) + làm chậm Dân Quân
-              this.milestoneSkillCd = 14.0;
-              this.bossSkillCooldown = Math.max(this.bossSkillCooldown || 0, 4.0);
-              const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
-              const activeAllies = allyPool.filter((a) => a && a.alive && a !== this).length;
-              if (activeAllies < 9) {
-                this.pendingMilestoneSummons = true;
-              }
-              if (sfx) sfx.warHorn();
-              if (particles) {
-                particles.spawnRing(this.x, this.y - 12, 220, "#c084fc");
-                particles.spawnText(
-                  this.x,
-                  this.y - this.drawHeight - 28,
-                  activeAllies < 9
-                    ? "🔥 CỔNG HƯ KHÔNG! TRIỆU HỒI YÊU ĐIỂU & PHÁP SƯ!"
-                    : "🔥 SÓNG HƯ KHÔNG! LÀM CHẬM DÂN QUÂN!",
-                  "#c084fc",
-                  24
-                );
-              }
-              if (Array.isArray(ctxObj.militia)) {
-                for (const m of ctxObj.militia) {
-                  if (m && m.alive && Math.hypot(m.x - this.x, m.y - this.y) <= 280) {
-                    m.voidSlowTimer = Math.max(m.voidSlowTimer || 0, 3.5);
-                  }
-                }
-              }
             } else {
               if (this.kind === "boss") this.pendingSummons += 2;
               this.bossShieldTimer = 5.4;
@@ -2277,56 +1943,9 @@
                 );
               }
             }
-            if (this.milestoneBossId && castKind !== "fleet_barrage" && castKind !== "void_portal") {
-              this.milestoneSkillCd = Math.max(this.milestoneSkillCd || 0, 4.0);
-            }
           }
           return;
         }
-
-        // Kỹ năng riêng của 3 Đại Boss Mốc 10 Đợt (khi không đang niệm chiêu khác)
-        if (this.milestoneBossId === "dread_admiral") {
-          this.milestoneSkillCd -= dt;
-          if (this.milestoneSkillCd <= 0) {
-            this.milestoneSkillCd = 12.0;
-            this.bossCastState = "fleet_barrage";
-            this.bossCastDuration = 2.5;
-            this.bossCastTimer = 2.5;
-            this.isMoving = false;
-            if (sfx) sfx.warHorn();
-            if (particles) {
-              particles.spawnText(
-                this.x,
-                this.y - this.drawHeight - 28,
-                "☠️ HẢI TẶC VƯƠNG NẠP ĐẠI BÁC! (Sét/Thiên Thạch để ngắt)",
-                "#ff5c7a",
-                22
-              );
-            }
-            return;
-          }
-        } else if (this.milestoneBossId === "void_archmage") {
-          this.milestoneSkillCd -= dt;
-          if (this.milestoneSkillCd <= 0) {
-            this.milestoneSkillCd = 14.0;
-            this.bossCastState = "void_portal";
-            this.bossCastDuration = 2.2;
-            this.bossCastTimer = 2.2;
-            this.isMoving = false;
-            if (sfx) sfx.warHorn();
-            if (particles) {
-              particles.spawnText(
-                this.x,
-                this.y - this.drawHeight - 28,
-                "🔥 PHÁP SƯ HƯ KHÔNG MỞ CỔNG! (Sét/Thiên Thạch để ngắt)",
-                "#c084fc",
-                22
-              );
-            }
-            return;
-          }
-        }
-
         this.bossSkillCooldown -= dt;
         if (this.bossSkillCooldown <= 0 && chosen.dist <= 340) {
           this.bossSkillToggle = (this.bossSkillToggle + 1) % 2;
@@ -2385,22 +2004,8 @@
       const t = chosen.target;
       const extraRadius = chosen.kind === "building" ? (t.solidRadius || 28) * 0.75 : chosen.kind === "wolf" ? 44 : 12;
       const reach = this.attackRange + extraRadius;
-      const hasWonderFrost = Boolean(
-        village && typeof village.hasWonderRelic === "function" && village.hasWonderRelic("eternal_frost")
-      );
-      const wonderFrostCdMult = hasWonderFrost ? 1.12 : 1.0;
       const frostMult = this.frostSlowTimer > 0 ? Math.max(0.35, 1 - (this.frostSlowPct || 0) / 100) : 1;
-      const wetSlowMult = (this.wetTimer || 0) > 0 ? 0.85 : 1.0;
-      const modSpeedMult = this.waveModifierId === "swift_tide" ? 1.25 : 1.0;
-      const effSpeed =
-        this.speed *
-        (this.slowTimer > 0 ? 0.52 : 1) *
-        frostMult *
-        wetSlowMult *
-        bmSpdMult *
-        (hasWonderFrost ? 0.82 : 1.0) *
-        modSpeedMult *
-        (this.speedBoostTimer > 0 ? 1.2 : 1.0);
+      const effSpeed = this.speed * (this.slowTimer > 0 ? 0.52 : 1) * frostMult * bmSpdMult;
 
       // Hành vi hỗ trợ hậu phương của Pháp Sư Hải Tặc (pirate_shaman): giữ tầm 150–210px & hồi +14% HP + khiên -25% ST mỗi 5.5s
       if (this.isShaman && this.hasLanded) {
@@ -2424,8 +2029,7 @@
             this.shamanBeamTargets = candidates;
             this.shamanBeamTimer = 1.3;
             for (const ally of candidates) {
-              const healPct = typeof ally.isBossLike === "function" && ally.isBossLike() ? 0.045 : 0.14;
-              const healAmt = Math.max(6, Math.round(ally.maxHp * healPct));
+              const healAmt = Math.max(6, Math.round(ally.maxHp * 0.14));
               ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
               ally.shamanShieldTimer = Math.max(ally.shamanShieldTimer || 0, 3.5);
               if (particles) {
@@ -2507,50 +2111,18 @@
             this.updateFacing(dxT);
             return;
           }
-          // Bị chặn bởi mép nước: trượt dọc trục hoặc lùi vào tâm đảo, tuyệt đối không bắn xuyên màn hình!
-          if (island.isOnLand(ax, this.y)) {
-            this.x = ax;
-            this.isMoving = true;
-            this.updateFacing(dxT);
-            return;
-          }
-          if (island.isOnLand(this.x, ay)) {
-            this.y = ay;
-            this.isMoving = true;
-            this.updateFacing(dxT);
-            return;
-          }
-          const cx = island.centerX || 1440;
-          const cy = island.centerY || 864;
-          const dcx = cx - this.x;
-          const dcy = cy - this.y;
-          const dcl = Math.hypot(dcx, dcy) || 1;
-          const sx = this.x + (dcx / dcl) * effSpeed * dt;
-          const sy = this.y + (dcy / dcl) * effSpeed * dt;
-          if (island.isOnLand(sx, sy)) {
-            this.x = sx;
-            this.y = sy;
-            this.isMoving = true;
-            this.updateFacing(dcx);
-          } else {
-            this.isMoving = false;
-          }
-          return;
         }
         this.isMoving = false;
         this.updateFacing(dxT);
-        const maxShamanAttackRange = Math.max(desiredMax + 15, this.attackRange || 175);
-        if (distT > maxShamanAttackRange) return;
         if (this.attackCooldown <= 0) {
           const frostAtkMultS = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
-          this.attackCooldown = (this.attackCadence / frostAtkMultS) * wonderFrostCdMult;
-          this.lungeTimer = 0.18;
+          this.attackCooldown = this.attackCadence / frostAtkMultS;
           const atkDebuffMultS = this.atkDebuffTimer > 0 ? Math.max(0.5, 1 - (this.atkDebuffPct || 30) / 100) : 1;
           const effAtk = Math.max(1, Math.round(this.atk * bmAtkMult * atkDebuffMultS));
           if (chosen.kind === "wolf") {
             creature.takeDamage(effAtk, { particles, sfx, triggerShake, attacker: this, village, onEnemyKilled: ctxObj.onEnemyKilled });
           } else if (chosen.kind === "militia") {
-            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0, village);
+            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
           } else if (chosen.kind === "building") {
             t.takeDamage(effAtk, particles, sfx);
           }
@@ -2586,7 +2158,7 @@
         this.updateFacing(t.x - this.x);
         if (this.attackCooldown <= 0) {
           const frostAtkMult = this.frostSlowTimer > 0 ? Math.max(0.5, 1 - (this.frostSlowPct || 0) / 100) : 1;
-          const baseCd = ((this.shadowFrenzyTimer > 0 ? this.attackCadence / 1.4 : this.attackCadence) / frostAtkMult) * wonderFrostCdMult;
+          const baseCd = (this.shadowFrenzyTimer > 0 ? this.attackCadence / 1.4 : this.attackCadence) / frostAtkMult;
           const allyPool = Array.isArray(ctxObj.allies) ? ctxObj.allies : Array.isArray(ctxObj.enemies) ? ctxObj.enemies : [];
           let crowdExtraCd = 0;
           if (chosen.kind === "wolf" && !this.isBossLike() && creature) {
@@ -2609,7 +2181,6 @@
             }
           }
           this.attackCooldown = baseCd + crowdExtraCd;
-          this.lungeTimer = 0.18;
           this.hitCount += 1;
           const auraWeakenPct =
             creature &&
@@ -2633,7 +2204,7 @@
               onDuelWolfDefeated: ctxObj.onDuelWolfDefeated,
             });
           } else if (chosen.kind === "militia") {
-            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0, village);
+            t.takeDamage(effAtk, particles, sfx, creature ? creature.alignment : 0);
           } else if (chosen.kind === "villager") {
             if (this.kind === "devourer" && !this.devourTarget && t.alive && !t.isHeld && !t.isAirborne) {
               this.devourTarget = t;
@@ -2741,14 +2312,6 @@
 
     render(ctx, assets, showDebug = false) {
       if (!this.alive && !(this.isDuelBoss && this.duelFadeAlpha > 0.02)) return;
-      if (assets) this._lastAssets = assets;
-      const lungeP = Math.max(0, Math.min(1, (this.lungeTimer || 0) / 0.18));
-      const recoilP = Math.max(0, Math.min(1, (this.recoilTimer || 0) / 0.13));
-      const animShiftX = Math.sin(lungeP * Math.PI) * (this.facing || 1) * 9 + recoilP * (this.recoilDir || -1) * 6;
-      const animTilt = Math.sin(lungeP * Math.PI) * (this.facing || 1) * 0.12 - recoilP * (this.recoilDir || -1) * 0.14;
-      const animScaleX = 1 + Math.sin(lungeP * Math.PI) * 0.08 - recoilP * 0.06;
-      const animScaleY = 1 - Math.sin(lungeP * Math.PI) * 0.06 + recoilP * 0.07;
-      const hasAnimPose = lungeP > 0 || recoilP > 0;
       const useFade = this.isDuelBoss && this.duelFadeAlpha < 0.999;
       if (useFade) {
         ctx.save();
@@ -2808,11 +2371,10 @@
           ctx.setLineDash([]);
           ctx.restore();
         }
-        const mBossMeta = this.milestoneBossId ? MILESTONE_BOSSES[this.milestoneBossId] : null;
         if (this.bossCastState && this.bossCastState !== "storm_dive" && this.bossCastState !== "boar_charge") {
           const prog = Math.max(0, Math.min(1, 1 - this.bossCastTimer / Math.max(0.1, this.bossCastDuration)));
-          const maxR = this.bossCastState === "tide_call" || this.bossCastState === "reflect_shell" || this.bossCastState === "shadow_howl" ? 145 : this.bossCastState === "fleet_barrage" ? 245 : 205;
-          const col = mBossMeta ? mBossMeta.tint : rivalMeta ? rivalMeta.color : this.bossCastState === "tidal_slam" ? "#ff3b6b" : "#b85cff";
+          const maxR = this.bossCastState === "tide_call" || this.bossCastState === "reflect_shell" || this.bossCastState === "shadow_howl" ? 145 : 205;
+          const col = rivalMeta ? rivalMeta.color : this.bossCastState === "tidal_slam" ? "#ff3b6b" : "#b85cff";
           const sec = rivalMeta ? rivalMeta.secondary : "#ffffff";
           if (global.BW2 && typeof global.BW2.drawArcaneRuneCircle === "function") {
             global.BW2.drawArcaneRuneCircle(ctx, this.x, this.y - 4, maxR, this.animTime * 2.2, {
@@ -2834,7 +2396,7 @@
         }
 
         const pulse = 1 + Math.sin(this.animTime * 3.6) * 0.08;
-        const r = Math.round((mBossMeta ? 114 : 92) * pulse);
+        const r = Math.round(92 * pulse);
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         const g = ctx.createRadialGradient(Math.round(this.x), Math.round(this.y - 8), 8, Math.round(this.x), Math.round(this.y - 8), r);
@@ -2851,34 +2413,6 @@
         ctx.ellipse(Math.round(this.x), Math.round(this.y - 6), r, Math.round(r * 0.44), 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-
-        // Hào quang nền & ấn ký HD-2D đặc trưng của 3 Đại Boss Mốc 10 Đợt
-        if (mBossMeta) {
-          ctx.save();
-          const cxB = Math.round(this.x);
-          const cyB = Math.round(this.y - 3);
-          const rxB = Math.round(this.drawHeight * 0.56);
-          const ryB = Math.round(rxB * 0.44);
-          const rotPulse = this.animTime * 1.4;
-          ctx.strokeStyle = mBossMeta.tint;
-          ctx.globalAlpha = 0.62 + Math.sin(this.animTime * 4.5) * 0.16;
-          ctx.lineWidth = 2.6;
-          ctx.setLineDash([10, 6]);
-          ctx.lineDashOffset = -this.animTime * 28;
-          ctx.beginPath();
-          ctx.ellipse(cxB, cyB, rxB, ryB, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          // 4 điểm sáng xoay quanh ấn ký chân Đại Boss
-          ctx.fillStyle = "#ffffff";
-          for (let k = 0; k < 4; k++) {
-            const a = rotPulse + (Math.PI * 0.5) * k;
-            const gx = Math.round(cxB + Math.cos(a) * rxB);
-            const gy = Math.round(cyB + Math.sin(a) * ryB);
-            ctx.fillRect(gx - 2, gy - 2, 4, 4);
-          }
-          ctx.restore();
-        }
       }
 
       // Vẽ riêng cho 🌑 Sói Bóng Đêm từ sprite sheet Sói 4 chân (wolf_good_master) — cache trước strip 4x2 nhỏ để mượt 60FPS & không lag filter mỗi khung hình
@@ -2891,56 +2425,32 @@
         const ch = quadWolfSheet.height / rows;
         const drawH = this.drawHeight;
         const drawW = Math.round(drawH * (cw / ch));
-        let shadowStrip = quadWolfSheet._shadowWolfStripV2;
+        let shadowStrip = quadWolfSheet._shadowWolfStrip;
         if (!shadowStrip && typeof document !== "undefined" && document.createElement) {
-          const cellW = 148;
-          const cellH = Math.max(68, Math.round(cellW * (ch / cw)));
+          const cellW = 144;
+          const cellH = Math.max(64, Math.round(cellW * (ch / cw)));
           shadowStrip = document.createElement("canvas");
           shadowStrip.width = cellW * 4;
           shadowStrip.height = cellH * 2;
           const sctx = shadowStrip.getContext("2d");
-          // Tạo lớp thân đã nhuộm tím hắc ám và lớp bóng viền đen Hi-Bit 1px để khớp nét 5 Thần Thú Địch
-          const tinted = document.createElement("canvas");
-          tinted.width = shadowStrip.width;
-          tinted.height = shadowStrip.height;
-          const tctx = tinted.getContext("2d");
-          const outline = document.createElement("canvas");
-          outline.width = shadowStrip.width;
-          outline.height = shadowStrip.height;
-          const octx = outline.getContext("2d");
-          if (sctx && tctx && octx) {
+          if (sctx) {
             sctx.imageSmoothingEnabled = false;
-            tctx.imageSmoothingEnabled = false;
-            octx.imageSmoothingEnabled = false;
-            tctx.filter = "brightness(0.64) contrast(1.36) saturate(1.48) hue-rotate(232deg)";
+            sctx.filter = "brightness(0.42) contrast(1.45) hue-rotate(225deg)";
             for (let r = 0; r < 2; r++) {
               for (let c = 0; c < 4; c++) {
-                tctx.drawImage(quadWolfSheet, c * cw, r * ch, cw, ch, c * cellW + 2, r * cellH + 2, cellW - 4, cellH - 4);
+                sctx.drawImage(quadWolfSheet, c * cw, r * ch, cw, ch, c * cellW, r * cellH, cellW, cellH);
               }
             }
-            tctx.filter = "none";
-            // Phủ lớp tím hoàng hôn nhẹ source-atop để giữ rõ từng nét lông pixel & tương thích cả Safari/iOS
-            tctx.globalCompositeOperation = "source-atop";
-            tctx.fillStyle = "rgba(62, 22, 114, 0.28)";
-            tctx.fillRect(0, 0, tinted.width, tinted.height);
-            tctx.globalCompositeOperation = "source-over";
-
-            // Tạo mask viền đen 1px kiểu Hi-Bit quanh thân Sói Bóng Đêm
-            octx.drawImage(tinted, 0, 0);
-            octx.globalCompositeOperation = "source-in";
-            octx.fillStyle = "#090510";
-            octx.fillRect(0, 0, outline.width, outline.height);
-            octx.globalCompositeOperation = "source-over";
-
-            sctx.drawImage(outline, -1, 0);
-            sctx.drawImage(outline, 1, 0);
-            sctx.drawImage(outline, 0, -1);
-            sctx.drawImage(outline, 0, 1);
-            sctx.drawImage(tinted, 0, 0);
+            sctx.filter = "none";
+            // Phủ nhẹ lớp tím tối source-atop để tương thích cả Safari/iOS không hỗ trợ ctx.filter
+            sctx.globalCompositeOperation = "source-atop";
+            sctx.fillStyle = "rgba(42, 10, 74, 0.32)";
+            sctx.fillRect(0, 0, shadowStrip.width, shadowStrip.height);
+            sctx.globalCompositeOperation = "source-over";
           }
           shadowStrip._cellW = cellW;
           shadowStrip._cellH = cellH;
-          quadWolfSheet._shadowWolfStripV2 = shadowStrip;
+          quadWolfSheet._shadowWolfStrip = shadowStrip;
         }
         ctx.save();
         const row = this.isMoving ? 1 : 0;
@@ -2953,11 +2463,7 @@
         ctx.ellipse(px, Math.round(this.y + 3), Math.round(drawW * 0.36), Math.round(drawW * 0.15), 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.translate(px + animShiftX, py);
-        if (hasAnimPose) {
-          ctx.rotate(animTilt);
-          ctx.scale(animScaleX, animScaleY);
-        }
+        ctx.translate(px, py);
         if (this.facing < 0) ctx.scale(-1, 1);
         if (shadowStrip && shadowStrip._cellW) {
           ctx.drawImage(
@@ -2989,59 +2495,33 @@
         ctx.fillRect(Math.round(drawW * 0.16), Math.round(-drawH * 0.58), 2, 2);
         ctx.restore();
       } else if (this.isFlying) {
-        // Vẽ Quái Bay Bắt Dân (harpy_raider): bóng mờ bên dưới + chuyển động chao cánh mượt cho sprite Hi-Bit
+        // Vẽ Quái Bay Bắt Dân (harpy_raider): bóng mờ bên dưới + cánh vỗ theo animTime + dân làng vùng vẫy dưới móng
         ctx.save();
         const px = Math.round(this.x);
         const py = Math.round(this.y);
         const flyY = Math.round(this.y - this.z);
-        const hasHiHarpy = Boolean(assets && typeof assets.get === "function" && assets.get("enemy_harpy_raider"));
-        ctx.fillStyle = "rgba(12, 16, 28, 0.34)";
+        ctx.fillStyle = "rgba(12, 16, 28, 0.36)";
         ctx.beginPath();
-        ctx.ellipse(px, py + 2, hasHiHarpy ? 20 : 18, hasHiHarpy ? 8 : 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + 2, 18, 8, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const flap = Math.sin(this.animTime * 11);
-        if (!hasHiHarpy) {
-          // Dự phòng khi chưa tải sprite Hi-Bit: vẽ cánh vector cũ
-          const wingY = flyY - this.drawHeight * 0.62 + flap * 7;
-          ctx.strokeStyle = "#5a3c8c";
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(px - 8, flyY - this.drawHeight * 0.58);
-          ctx.quadraticCurveTo(px - 22, wingY - 8, px - 30, wingY + flap * 5);
-          ctx.moveTo(px + 8, flyY - this.drawHeight * 0.58);
-          ctx.quadraticCurveTo(px + 22, wingY - 8, px + 30, wingY + flap * 5);
-          ctx.stroke();
-          ctx.save();
-          if (hasAnimPose) {
-            ctx.translate(px + animShiftX, flyY);
-            ctx.rotate(animTilt);
-            ctx.scale(animScaleX, animScaleY);
-            ctx.translate(-px, -flyY);
-          }
-          super.render(ctx, assets, showDebug);
-          ctx.restore();
-        } else {
-          // Nhịp vỗ cánh nhẹ theo trục dọc & nghiêng nhẹ khi lượn trên không + Lao Đánh / Giật Lùi
-          const hoverY = Math.round(flap * 3.5);
-          ctx.save();
-          ctx.translate(px + animShiftX, flyY + hoverY);
-          ctx.rotate(flap * 0.045 * (this.facing >= 0 ? 1 : -1) + animTilt);
-          if (hasAnimPose) ctx.scale(animScaleX, animScaleY);
-          ctx.translate(-px, -flyY);
-          super.render(ctx, assets, showDebug);
-          ctx.restore();
-        }
+        // Hiệu ứng vỗ cánh động theo animTime
+        const flap = Math.sin(this.animTime * 14);
+        const wingY = flyY - this.drawHeight * 0.62 + flap * 7;
+        ctx.strokeStyle = "#5a3c8c";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(px - 8, flyY - this.drawHeight * 0.58);
+        ctx.quadraticCurveTo(px - 22, wingY - 8, px - 30, wingY + flap * 5);
+        ctx.moveTo(px + 8, flyY - this.drawHeight * 0.58);
+        ctx.quadraticCurveTo(px + 22, wingY - 8, px + 30, wingY + flap * 5);
+        ctx.stroke();
+
         if (this.hitFlash > 0) {
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = Math.min(0.62, (this.hitFlash / 0.22) * 0.62);
-          ctx.fillStyle = "#fff4d6";
-          ctx.beginPath();
-          ctx.ellipse(px, flyY - Math.round(this.drawHeight * 0.48), Math.round(this.drawHeight * 0.34), Math.round(this.drawHeight * 0.34), 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          ctx.filter = "brightness(2.3) saturate(1.5)";
         }
+        super.render(ctx, assets, showDebug);
+        ctx.filter = "none";
 
         // Vẽ nhãn cảnh báo khi đang quắp dân
         if (this.carryingVillager && this.carryingVillager.alive) {
@@ -3057,26 +2537,10 @@
         ctx.restore();
       } else {
         ctx.save();
-        if (hasAnimPose) {
-          const ax = Math.round(this.x);
-          const ay = Math.round(this.y - this.z);
-          ctx.translate(ax + animShiftX, ay);
-          ctx.rotate(animTilt);
-          ctx.scale(animScaleX, animScaleY);
-          ctx.translate(-ax, -ay);
+        if (this.hitFlash > 0) {
+          ctx.filter = "brightness(2.3) saturate(1.5)";
         }
         super.render(ctx, assets, showDebug);
-        if (this.hitFlash > 0) {
-          const flashRatio = Math.min(1, this.hitFlash / 0.22);
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = flashRatio * 0.52;
-          ctx.fillStyle = "#fff5dc";
-          const rxF = Math.max(12, Math.round(this.drawHeight * 0.36));
-          const ryF = Math.max(14, Math.round(this.drawHeight * 0.42));
-          ctx.beginPath();
-          ctx.ellipse(Math.round(this.x), Math.round(this.y - this.z - this.drawHeight * 0.48), rxF, ryF, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
         ctx.restore();
       }
 
@@ -3162,8 +2626,7 @@
       if (this.hp < this.maxHp || this.isBossLike() || this.kind === "devourer" || this.isFlying) {
         const isBig = this.isBossLike();
         const rivalMeta = RIVAL_BEAST_META[this.kind] || null;
-        const mBossMeta = this.milestoneBossId ? MILESTONE_BOSSES[this.milestoneBossId] : null;
-        const bw = isBig ? (mBossMeta ? 142 : 124) : this.kind === "brute" ? 42 : this.kind === "devourer" ? 44 : this.isFlying ? 36 : 28;
+        const bw = isBig ? 124 : this.kind === "brute" ? 42 : this.kind === "devourer" ? 44 : this.isFlying ? 36 : 28;
         const bh = isBig ? 8 : 5;
         const bx = Math.round(this.x - bw / 2);
         const by = Math.round(this.y - this.z - this.drawHeight - (isBig ? 16 : 9));
@@ -3172,28 +2635,17 @@
         ctx.save();
         ctx.fillStyle = "rgba(10, 12, 18, 0.9)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-        ctx.fillStyle = mBossMeta
-          ? mBossMeta.tint
-          : rivalMeta
-            ? rivalMeta.color
-            : this.kind === "boss"
-              ? "#ff4275"
-              : this.kind === "devourer"
-                ? "#ff3b5c"
-                : this.isFlying
-                  ? "#b67dff"
-                  : "#ff5938";
+        ctx.fillStyle = rivalMeta
+          ? rivalMeta.color
+          : this.kind === "boss"
+            ? "#ff4275"
+            : this.kind === "devourer"
+              ? "#ff3b5c"
+              : this.isFlying
+                ? "#b67dff"
+                : "#ff5938";
         ctx.fillRect(bx, by, Math.round(bw * ratio), bh);
-        if (mBossMeta) {
-          const title = `👑 ${mBossMeta.short}`;
-          ctx.font = '800 13px "Be Vietnam Pro", sans-serif';
-          ctx.textAlign = "center";
-          ctx.strokeStyle = "rgba(10, 12, 18, 0.95)";
-          ctx.lineWidth = 3.5;
-          ctx.strokeText(title, Math.round(this.x), by - 6);
-          ctx.fillStyle = mBossMeta.tint;
-          ctx.fillText(title, Math.round(this.x), by - 6);
-        } else if (this.isRivalBeast) {
+        if (this.isRivalBeast) {
           const title = this.isDuelBoss ? `⚔ ${this.def.name} (1v1)` : this.def.name;
           ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
           ctx.textAlign = "center";
@@ -3206,52 +2658,15 @@
         ctx.restore();
       }
 
-      // Hiệu ứng trực quan Quái đang bị ƯỚT (Dẫn Điện +30% ST Sét): vòng gợn nước chân + 3 giọt nước rơi quanh thân
-      if ((this.wetTimer || 0) > 0) {
+      // Biểu tượng giọt nước khi quái bị ƯỚT (dẫn Sét 1.5x & Sét Lan)
+      if (this.wetTimer > 0) {
         ctx.save();
-        const rFoot = Math.max(14, (this.drawWidth || 32) * 0.48);
-        const ripplePulse = 0.92 + Math.sin((this.animTime || 0) * 6.5) * 0.08;
-        ctx.strokeStyle = "rgba(104, 224, 255, 0.45)";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(
-          Math.round(this.x),
-          Math.round(this.y + 2),
-          Math.round(rFoot * 0.9 * ripplePulse),
-          Math.round(rFoot * 0.36 * ripplePulse),
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.stroke();
-
-        const hBody = Math.max(26, this.drawHeight || 36);
-        const dropSpanX = Math.max(10, rFoot * 0.65);
-        for (let k = 0; k < 3; k++) {
-          const cyc = ((this.animTime || 0) * 2.8 + k * 0.33) % 1;
-          const dx = Math.round(this.x + (k - 1) * dropSpanX + Math.sin((this.animTime || 0) * 4 + k * 2.1) * 2);
-          const dy = Math.round(this.y - this.z - hBody * 0.92 + cyc * hBody * 0.88);
-          ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.92;
-          ctx.fillStyle = "#7cf5ff";
-          ctx.fillRect(dx - 1, dy - 2, 3, 5);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(dx - 1, dy - 1, 1, 2);
-        }
-        ctx.globalAlpha = 1;
-
         const bob = Math.sin(this.animTime * 8) * 2;
-        const wx = Math.round(this.x + (this.isBossLike() ? 66 : 18));
         const wy = Math.round(this.y - this.z - this.drawHeight - (this.isBossLike() ? 30 : 18) + bob);
-        const dropSpr = getWetDropletSprite();
-        if (dropSpr) {
-          ctx.drawImage(dropSpr, wx - 5, wy - 10, 10, 12);
-        } else {
-          ctx.fillStyle = "#7cf5ff";
-          ctx.fillRect(wx - 2, wy - 7, 4, 6);
-          ctx.fillRect(wx - 1, wy - 9, 2, 2);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(wx - 1, wy - 5, 1, 2);
-        }
+        ctx.font = '700 13px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#7cf5ff";
+        ctx.fillText("💧", Math.round(this.x + (this.isBossLike() ? 66 : 18)), wy);
         ctx.restore();
       }
 
@@ -3273,66 +2688,6 @@
         ctx.restore();
       }
 
-      // Khiên lăng kính tinh thể băng 2 tầng HD-2D (#7cf5ff) của Cự Thú Băng Hải khi có Giáp Băng
-      if (this.iceShieldHp > 0 && this.iceShieldTimer > 0) {
-        ctx.save();
-        const cxI = Math.round(this.x);
-        const cyI = Math.round(this.y - this.z - this.drawHeight * 0.48);
-        const pulseI = 1 + Math.sin(this.animTime * 6.2) * 0.035;
-        const rxI = Math.round(Math.max(66, this.drawHeight * 0.48) * pulseI);
-        const ryI = Math.round(Math.max(58, this.drawHeight * 0.44) * pulseI);
-        const rotInner = this.animTime * 0.55;
-
-        // Lớp nền lục giác băng trong suốt + viền sáng tinh thể
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const ang = (Math.PI / 3) * i - Math.PI / 6;
-          const vx = cxI + Math.cos(ang) * rxI;
-          const vy = cyI + Math.sin(ang) * ryI;
-          if (i === 0) ctx.moveTo(vx, vy);
-          else ctx.lineTo(vx, vy);
-        }
-        ctx.closePath();
-        ctx.fillStyle = "rgba(108, 230, 255, 0.16)";
-        ctx.fill();
-        ctx.strokeStyle = "#7cf5ff";
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
-
-        // Lớp lăng kính xoay bên trong + ánh tinh thể 6 đỉnh
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const ang = (Math.PI / 3) * i + rotInner;
-          const vx = cxI + Math.cos(ang) * (rxI * 0.82);
-          const vy = cyI + Math.sin(ang) * (ryI * 0.82);
-          if (i === 0) ctx.moveTo(vx, vy);
-          else ctx.lineTo(vx, vy);
-        }
-        ctx.closePath();
-        ctx.strokeStyle = "rgba(220, 252, 255, 0.58)";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        ctx.fillStyle = "#e6fcff";
-        for (let i = 0; i < 6; i++) {
-          const ang = (Math.PI / 3) * i - Math.PI / 6;
-          const vx = Math.round(cxI + Math.cos(ang) * rxI);
-          const vy = Math.round(cyI + Math.sin(ang) * ryI);
-          ctx.fillRect(vx - 3, vy - 3, 6, 6);
-        }
-
-        // Nhãn số giáp băng rõ ràng (non-hue-only affordance)
-        ctx.font = '700 12px "Be Vietnam Pro", sans-serif';
-        ctx.textAlign = "center";
-        ctx.strokeStyle = "rgba(6, 20, 34, 0.94)";
-        ctx.lineWidth = 3.2;
-        const shLbl = `❄ GIÁP BĂNG ${Math.round(this.iceShieldHp)} · DÙNG SÉT ×2`;
-        ctx.strokeText(shLbl, cxI, cyI - ryI - 8);
-        ctx.fillStyle = "#b8f7ff";
-        ctx.fillText(shLbl, cxI, cyI - ryI - 8);
-        ctx.restore();
-      }
-
       // Nhãn tụ lực Boss / 6 Thần Thú Địch
       if (this.isBossLike() && this.bossCastState) {
         ctx.save();
@@ -3348,8 +2703,6 @@
           boar_charge: "HÚC CUỒNG NỘ",
           tidal_slam: "THỦY TRIỀU",
           tide_call: "TRIỆU HỒI",
-          fleet_barrage: "ĐẠI BÁC HẮC TRIỀU",
-          void_portal: "CỔNG HƯ KHÔNG",
         };
         const castName = castMap[this.bossCastState] || "KỸ NĂNG";
         const castLbl = this.isDuelBoss
@@ -3404,10 +2757,10 @@
       this.hpPct = Number.isFinite(opts.hpPct)
         ? Math.max(0, opts.hpPct)
         : lvl >= 3
-          ? 0.03
+          ? 0.045
           : lvl === 2
-            ? 0.022
-            : 0.015;
+            ? 0.032
+            : 0.02;
       this.slowDuration = Number.isFinite(opts.slowDuration) ? opts.slowDuration : 1.8;
       this.slowPct = Number.isFinite(opts.slowPct) ? opts.slowPct : 25;
       this.alive = true;
@@ -3521,84 +2874,12 @@
   /* ==========================================================================
    * 4. TRÌNH QUẢN LÝ ĐỢT XÂM LĂNG VEN BIỂN (WAVE MANAGER)
    * ========================================================================== */
-  const WAVE_MODIFIERS = {
-    swift_tide: {
-      id: "swift_tide",
-      name: "⚡ Bão Tốc",
-      short: "⚡ Bão Tốc (+25% tốc)",
-      speedMult: 1.25,
-    },
-    iron_carapace: {
-      id: "iron_carapace",
-      name: "🛡 Giáp Thép",
-      short: "🛡 Giáp Thép (-25% Vật lý · +25% Phép)",
-      physMult: 0.75,
-      spellMult: 1.25,
-    },
-    dark_skies: {
-      id: "dark_skies",
-      name: "🦅 Bầu Trời Đen",
-      short: "🦅 Bầu Trời Đen (Đông Harpy & Pháp Sư)",
-    },
-    blood_frenzy: {
-      id: "blood_frenzy",
-      name: "🩸 Huyết Cuồng",
-      short: "🩸 Huyết Cuồng (+18% ATK · +35% 💎)",
-      atkMult: 1.18,
-      diamondMult: 1.35,
-    },
-  };
-
-  const ENDLESS_CHALLENGES = {
-    dual_tide: {
-      id: "dual_tide",
-      name: "⚔️ Song Triều Đổ Bộ",
-      short: "⚔️ Song Triều",
-      risk: "Mọi đợt đều đổ bộ gọng kìm từ 2 bãi biển",
-      reward: "+45% Kim Cương thưởng dọn đợt",
-      diamondMult: 1.45,
-      forcePincer: true,
-    },
-    ocean_bloodlust: {
-      id: "ocean_bloodlust",
-      name: "🩸 Khát Máu Đại Dương",
-      short: "🩸 Khát Máu",
-      risk: "Quái +20% HP & +25% ATK",
-      reward: "×2 tỷ lệ rớt đồ Sử Thi / Thần Thoại từ Boss & Brute",
-      hpMult: 1.2,
-      atkMult: 1.25,
-      rareDropMult: 2.0,
-    },
-    relentless_storm: {
-      id: "relentless_storm",
-      name: "⚡ Bão Tố Không Nghỉ",
-      short: "⚡ Bão Tố",
-      risk: "Nghỉ giữa đợt rút còn 45s",
-      reward: "-25% hồi chiêu Phép Thần & Kỹ năng Sói · +30% Kim Cương",
-      countdownCap: 45,
-      cooldownMult: 0.75,
-      diamondMult: 1.3,
-    },
-    no_retreat: {
-      id: "no_retreat",
-      name: "🌑 Trận Chiến Không Lùi",
-      short: "🌑 Không Lùi",
-      risk: "Công trình ngừng tự hồi máu",
-      reward: "Sói nhận +25% ATK & +30% tốc đánh",
-      disableBuildingRegen: true,
-      wolfAtkMult: 1.25,
-      wolfAtkSpeedMult: 1.3,
-    },
-  };
-
   class WaveManager {
     constructor(island) {
       this.island = island;
       this.sprites = createEnemySprites();
       this.enemies = [];
       this.seaPredators = []; // Quái Biển Ăn Thịt nổi lên ngẫu nhiên ngoài đợt sóng chính
-      this.deathGhosts = []; // Dư ảnh hạ gục (ngã nghiêng + mờ dần) tách riêng khỏi danh sách địch sống
-      this._assets = null;
       this.predatorTimer = 150.0; // Thời gian khởi đầu bình yên trước lần đầu Hải Quái rình bờ
 
       this.waveNumber = 0;
@@ -3613,10 +2894,6 @@
       this.warningTimer = 0;
       this.activeBeach = null;
       this.secondaryBeach = null;
-      this.activeModifier = null;
-      this._lastModifierId = null;
-      this.activeChallengeId = null;
-      this.challengeWavesLeft = 0;
 
       const cx = island.centerX;
       const cy = island.centerY;
@@ -3686,70 +2963,18 @@
       return this.difficulty === "nightmare" ? 1.35 : 1.0;
     }
 
-    getActiveChallenge() {
-      if (this.activeChallengeId && this.challengeWavesLeft > 0) {
-        return ENDLESS_CHALLENGES[this.activeChallengeId] || null;
-      }
-      return null;
-    }
-
-    setChallenge(id, waves = 5) {
-      if (!id || !ENDLESS_CHALLENGES[id]) {
-        this.activeChallengeId = null;
-        this.challengeWavesLeft = 0;
-        return null;
-      }
-      this.activeChallengeId = id;
-      this.challengeWavesLeft = Math.max(1, Math.floor(waves));
-      return ENDLESS_CHALLENGES[id];
-    }
-
-    rollChallengeChoices(count = 3) {
-      const allKeys = Object.keys(ENDLESS_CHALLENGES);
-      const targetCount = Math.min(allKeys.length, Math.max(1, Math.floor(count || 3)));
-      const shuffle = (arr) => {
-        const a = arr.slice();
-        for (let i = a.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          const tmp = a[i];
-          a[i] = a[j];
-          a[j] = tmp;
-        }
-        return a;
-      };
-      const others = shuffle(allKeys.filter((k) => k !== this.activeChallengeId));
-      const ordered = this.activeChallengeId && ENDLESS_CHALLENGES[this.activeChallengeId]
-        ? others.concat([this.activeChallengeId])
-        : others;
-      return ordered.slice(0, targetCount).map((k) => ENDLESS_CHALLENGES[k]);
-    }
-
     isPincerWave(w = this.waveNumber) {
-      const ch = this.getActiveChallenge();
-      if (ch && ch.forcePincer) return true;
       return w >= 6 && w % 2 === 0;
     }
 
-    getMilestoneBossForWave(w = this.waveNumber) {
-      return getMilestoneBossForWave(w);
-    }
-
-    /** Thời gian bình yên giữa 2 đợt: Chuẩn 140-155s (W1-10) / 90-105s (Endless W11+); Ác Mộng sàn 48s giữ mở 1v1 */
+    /** Thời gian bình yên giữa 2 đợt: chế độ Chuẩn 140-155s (kiểu B&W2); chế độ Ác Mộng giữ nhịp nhanh dồn dập */
     getNextWaveCountdown(clearedWave = this.waveNumber) {
       const w = Math.max(0, Math.floor(Number(clearedWave) || 0));
-      let res;
       if (this.difficulty !== "nightmare") {
-        res = w < 10 ? Math.min(155.0, 140.0 + (w % 4) * 5.0) : Math.min(105.0, 90.0 + (w % 4) * 5.0);
-      } else if (w < 4) {
-        res = 80.0;
-      } else {
-        res = Math.max(48.0, Math.round(64 - (w - 4) * 4));
+        return Math.min(155.0, 140.0 + (w % 4) * 5.0);
       }
-      const ch = this.getActiveChallenge();
-      if (ch && ch.countdownCap) {
-        res = Math.min(res, ch.countdownCap);
-      }
-      return res;
+      if (w < 4) return 80.0;
+      return Math.max(32.0, Math.round(64 - (w - 4) * 5));
     }
 
     pickBeach() {
@@ -3908,31 +3133,13 @@
       this.activeBeach = primaryBeach;
       this.secondaryBeach = secondaryBeach;
 
-      // Đột biến Đợt Quái Endless từ Wave 12+ (tránh trùng đợt ngay trước đó)
-      if (w >= 12) {
-        const allMods = Object.values(WAVE_MODIFIERS);
-        const pool = allMods.filter((m) => m.id !== this._lastModifierId);
-        const picked = pool[Math.floor(Math.random() * pool.length)] || allMods[0];
-        this.activeModifier = picked;
-        this._lastModifierId = picked ? picked.id : null;
-      } else {
-        this.activeModifier = null;
-      }
-
       const diffMult = this.getDifficultyMult();
-      const wLin = Math.min(w, 10);
       const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
       const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
       const endlessBossAtkMult = w > 10 ? Math.pow(1.095, w - 10) : 1.0;
-      const activeCh = this.getActiveChallenge();
-      const rawHpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
-      const rawBaseAtkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * diffMult;
-      const chHpMult = activeCh && activeCh.hpMult ? activeCh.hpMult : 1.0;
-      const chAtkMult = activeCh && activeCh.atkMult ? activeCh.atkMult : 1.0;
-      const hpScale = rawHpScale * chHpMult;
-      const baseAtkScale = rawBaseAtkScale * chAtkMult;
-      const mBoss = this.getMilestoneBossForWave(w);
-      const isBossWave = w % 3 === 0 || w === 10 || Boolean(mBoss);
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessHpMult * diffMult;
+      const baseAtkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * diffMult;
+      const isBossWave = w % 3 === 0 || w === 10;
 
       const roster = [];
       let bossKind = "boss";
@@ -3966,13 +3173,9 @@
         bossKind = "boss";
         roster.push("boss", "rival_tiger", "raider", "raider", "raider", "brute", "brute");
       } else if (isBossWave) {
-        // Chế độ Vô Tận (> Đợt 10): Đại Boss Mốc 10 Đợt (W20/W30/W40+...) hoặc luân phiên Sứ Giả Thần Thú Địch & Hải Quái Cự Thú
-        if (mBoss) {
-          bossKind = "boss";
-        } else {
-          const cycle = Math.floor(w / 3) % 3;
-          bossKind = cycle === 1 ? "rival_tiger" : cycle === 2 ? "rival_bear" : "boss";
-        }
+        // Chế độ Vô Tận (> Đợt 10): Luân phiên Sứ Giả Thần Thú Địch & Hải Quái Cự Thú
+        const cycle = Math.floor(w / 3) % 3;
+        bossKind = cycle === 1 ? "rival_tiger" : cycle === 2 ? "rival_bear" : "boss";
         roster.push(bossKind);
         for (let i = 0; i < Math.min(5, 2 + Math.floor(w / 3)); i++) roster.push("raider");
         for (let i = 0; i < Math.min(3, Math.floor(w / 3)); i++) roster.push("brute");
@@ -3995,12 +3198,6 @@
         hasShamanInWave = true;
       }
 
-      // Đột biến Bầu Trời Đen: thêm +2 Yêu Điểu & +1 Pháp Sư Hải Tặc
-      if (this.activeModifier && this.activeModifier.id === "dark_skies") {
-        roster.push("harpy_raider", "harpy_raider", "pirate_shaman");
-        hasShamanInWave = true;
-      }
-
       const isBossKind = (k) => k === "boss" || RIVAL_BEAST_KINDS.includes(k);
       const primaryRoster = [];
       const secondaryRoster = [];
@@ -4019,45 +3216,24 @@
         primaryRoster.push(...roster);
       }
 
-      const activeModId = this.activeModifier ? this.activeModifier.id : null;
-      let milestoneBossAssigned = false;
-
       const spawnGroupAtBeach = (group, targetBeach) => {
         group.forEach((kind, idx) => {
           const spreadAngle = (idx - (group.length - 1) / 2) * 0.28;
           const sx = targetBeach.spawnX + Math.sin(spreadAngle) * 78 + (Math.random() - 0.5) * 26;
           const sy = targetBeach.spawnY + Math.cos(spreadAngle) * 18 + (Math.random() - 0.5) * 16;
-          const ssWave = global.BW2 && global.BW2.SoulSystem;
-          const omenWave =
-            this.activeOmenId && ssWave && ssWave.SEASONAL_OMENS ? ssWave.SEASONAL_OMENS[this.activeOmenId] : null;
-          const omenAtkMult = omenWave && Number.isFinite(omenWave.enemyAtkMult) ? omenWave.enemyAtkMult : 1.0;
-          const assignMilestone = Boolean(mBoss && !milestoneBossAssigned && isBossKind(kind));
-          // Đại Boss mốc 10 đợt (W20/W30/W40...) không bị nhân chồng debuff tăng HP/ATK từ Thẻ Thử Thách 5 đợt
-          const unitHpScale = assignMilestone ? rawHpScale * Math.min(1.0, chHpMult) : hpScale;
-          const unitBaseAtkScale = assignMilestone ? rawBaseAtkScale * Math.min(1.0, chAtkMult) : baseAtkScale;
-          const enemyAtkScale = unitBaseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult) * omenAtkMult;
+          const enemyAtkScale = baseAtkScale * (isBossKind(kind) ? endlessBossAtkMult : endlessRegularAtkMult);
           const enemy = new Enemy({
             kind,
             x: sx,
             y: sy,
-            hpScale: unitHpScale,
+            hpScale,
             atkScale: enemyAtkScale,
-            waveModifierId: activeModId,
-            milestoneBossId: assignMilestone ? mBoss.id : null,
             sprites: this.sprites,
             landingTarget: {
               x: targetBeach.inlandX + (Math.random() - 0.5) * 90,
               y: targetBeach.inlandY + (Math.random() - 0.5) * 55,
             },
           });
-          if (assignMilestone) {
-            milestoneBossAssigned = true;
-            enemy.maxHp = Math.round(enemy.maxHp * mBoss.hpMult);
-            enemy.hp = enemy.maxHp;
-            enemy.atk = Math.round(enemy.atk * mBoss.atkMult);
-            enemy.drawHeight = Math.round(enemy.drawHeight * 1.28);
-            enemy.name = mBoss.name;
-          }
           enemy.spawnBeachId = targetBeach.id || null;
           this.enemies.push(enemy);
         });
@@ -4074,20 +3250,8 @@
       if (particles) {
         const isTiger = isBossWave && bossKind === "rival_tiger";
         const isBear = isBossWave && bossKind === "rival_bear";
-        const ringCol = mBoss
-          ? mBoss.tint
-          : isGrandTrial
-            ? "#ff5277"
-            : isTiger
-              ? "#ff7a38"
-              : isBear
-                ? "#66e8ff"
-                : isBossWave
-                  ? "#ff3b6b"
-                  : "#ff6838";
-        const bannerTxt = mBoss
-          ? `👑 ĐẠI BOSS ĐỢT ${w}: ${mBoss.name.toUpperCase()} ĐỔ BỘ!`
-          : isGrandTrial
+        const ringCol = isGrandTrial ? "#ff5277" : isTiger ? "#ff7a38" : isBear ? "#66e8ff" : isBossWave ? "#ff3b6b" : "#ff6838";
+        const bannerTxt = isGrandTrial
           ? `🔥 ĐẠI THỬ THÁCH ĐỢT ${w}!`
           : isTiger
           ? `🔥 ĐỢT ${w}: SỨ GIẢ THẦN THÚ ĐỊCH — HỔ LỬA VÔ DIỆN ĐỔ BỘ!`
@@ -4098,13 +3262,13 @@
               : isBossWave
                 ? `⚠ ĐỢT ${w}: BOSS HẢI QUÁI CỰ THÚ ĐỔ BỘ!`
               : `⚠ ĐỢT ${w} ĐỔ BỘ TẠI ${primaryBeach.name.toUpperCase()}!`;
-        particles.spawnRing(primaryBeach.spawnX, primaryBeach.spawnY, mBoss ? 255 : isGrandTrial ? 230 : isBossWave ? 200 : 135, mBoss ? mBoss.tint : "#ff3b5c");
+        particles.spawnRing(primaryBeach.spawnX, primaryBeach.spawnY, isGrandTrial ? 230 : isBossWave ? 200 : 135, "#ff3b5c");
         particles.spawnText(
           primaryBeach.inlandX,
           primaryBeach.inlandY - 56,
           bannerTxt,
           ringCol,
-          mBoss ? 32 : isGrandTrial ? 31 : isBossWave ? 29 : 26
+          isGrandTrial ? 31 : isBossWave ? 29 : 26
         );
         if (secondaryBeach && secondaryRoster.length > 0) {
           particles.spawnRing(secondaryBeach.spawnX, secondaryBeach.spawnY, 175, "#ff3b5c");
@@ -4137,16 +3301,7 @@
         }
       }
       if (typeof onWaveStarted === "function") {
-        onWaveStarted(w, {
-          isGrandTrial,
-          isBossWave,
-          bossKind,
-          milestoneBoss: mBoss,
-          isPincer,
-          primaryBeach,
-          secondaryBeach,
-          modifier: this.activeModifier,
-        });
+        onWaveStarted(w, { isGrandTrial, isBossWave, bossKind, isPincer, primaryBeach, secondaryBeach });
       }
     }
 
@@ -4178,12 +3333,11 @@
     /** Triệu hồi 1–2 Hải Quái con lên bờ khi Kraken Cuồng Nộ tung Đập Sóng Đại Dương */
     spawnKrakenMinions(shoreX, shoreY, count = 1, particles = null) {
       const w = Math.max(1, this.waveNumber || 1);
-      const wLin = Math.min(w, 10);
       const diffMult = this.getDifficultyMult();
       const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
       const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
-      const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
-      const atkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * endlessRegularAtkMult * diffMult;
+      const hpScale = (1 + (w - 1) * 0.14 + Math.max(0, w - 4) * 0.14) * endlessHpMult * diffMult;
+      const atkScale = (1 + (w - 1) * 0.06 + Math.max(0, w - 4) * 0.10) * endlessRegularAtkMult * diffMult;
       const spawned = [];
       for (let i = 0; i < count; i++) {
         const ang = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.6;
@@ -4218,82 +3372,12 @@
       return spawned;
     }
 
-    spawnDeathGhost(e) {
-      if (!e || e._deathGhostSpawned) return;
-      e._deathGhostSpawned = true;
-      if (e._lastAssets && !this._assets) this._assets = e._lastAssets;
-      const isBig = Boolean((e.isBossLike && e.isBossLike()) || e.kind === "boss" || e.milestoneBossId);
-      const dur = isBig ? 0.52 : 0.28;
-      const spriteKey =
-        typeof e.getEnemyAssetKey === "function" ? e.getEnemyAssetKey() : ENEMY_ASSET_KEYS[e.kind] || null;
-      const drawH = e.drawHeight || 48;
-      let drawW = e.drawWidth || drawH;
-      const activeAssets = this._assets || (global.__bw2Game && global.__bw2Game.assets) || null;
-      const spr =
-        (spriteKey && activeAssets && typeof activeAssets.get === "function" ? activeAssets.get(spriteKey) : null) ||
-        e.customSprite ||
-        null;
-      if (!e.drawWidth && spr) {
-        const bw = spr.bbox ? spr.bbox.w : spr.width || (spr.canvas && spr.canvas.width) || 0;
-        const bh = spr.bbox ? spr.bbox.h : spr.height || (spr.canvas && spr.canvas.height) || 0;
-        if (bw > 0 && bh > 0) drawW = Math.round(drawH * (bw / bh));
-      }
-      if (this.deathGhosts.length >= 18) {
-        this.deathGhosts.shift();
-      }
-      this.deathGhosts.push({
-        x: e.x,
-        y: e.y - (e.z || 0),
-        facing: e.facing || 1,
-        drawHeight: drawH,
-        drawWidth: drawW,
-        spriteKey,
-        fallbackSprite: e.customSprite || null,
-        timer: dur,
-        maxTime: dur,
-        isBig,
-      });
-    }
-
-    reset() {
-      this.enemies = [];
-      this.seaPredators = [];
-      this.deathGhosts = [];
-      this.waveNumber = 0;
-      this.wavesCleared = 0;
-      this.totalKilled = 0;
-      this.state = "COUNTDOWN";
-      this.warningTimer = 0;
-      this.activeBeach = null;
-      this.secondaryBeach = null;
-      this.activeModifier = null;
-      this.activeChallengeId = null;
-      this.challengeWavesLeft = 0;
-    }
-
-    update(dt, ctxObj = {}) {
+    update(dt, ctxObj) {
       const { village, creature, villagers, particles, sfx, onWaveCleared, onWaveStarted } = ctxObj;
-      if (ctxObj && ctxObj.assets && !this._assets) this._assets = ctxObj.assets;
-
-      // Cập nhật hiệu ứng Hạ Gục (deathGhosts) độc lập, tự xóa khi hết thời gian
-      if (this.deathGhosts.length > 0) {
-        for (let i = this.deathGhosts.length - 1; i >= 0; i--) {
-          const g = this.deathGhosts[i];
-          g.timer -= dt;
-          if (g.timer <= 0) {
-            this.deathGhosts.splice(i, 1);
-          }
-        }
-      }
 
       // Cập nhật Hải Quái Ăn Thịt ngẫu nhiên ven biển (độc lập với đợt sóng chính)
       for (const p of this.seaPredators) {
         if (p.alive) p.update(dt, ctxObj);
-      }
-      for (const p of this.seaPredators) {
-        if (p && !p.alive && !p._deathGhostSpawned) {
-          this.spawnDeathGhost(p);
-        }
       }
       const prevPredLen = this.seaPredators.length;
       this.seaPredators = this.seaPredators.filter((p) => p.alive);
@@ -4365,13 +3449,10 @@
             if (e.kind === "boss" && e.pendingSummons > 0) {
               const count = e.pendingSummons;
               e.pendingSummons = 0;
-              const w = Math.max(1, this.waveNumber || 1);
-              const wLin = Math.min(w, 10);
               const diffMult = this.getDifficultyMult();
-              const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
-              const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
-              const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
-              const atkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * endlessRegularAtkMult * diffMult;
+              const endlessMult = this.waveNumber > 10 ? Math.pow(1.11, this.waveNumber - 10) : 1.0;
+              const hpScale = (1 + (this.waveNumber - 1) * 0.14 + Math.max(0, this.waveNumber - 4) * 0.14) * endlessMult * diffMult;
+              const atkScale = (1 + (this.waveNumber - 1) * 0.06 + Math.max(0, this.waveNumber - 4) * 0.10) * endlessMult * diffMult;
               for (let k = 0; k < count; k++) {
                 const ang = (Math.PI * 2 * k) / count;
                 let rx = e.x + Math.cos(ang) * 76;
@@ -4400,53 +3481,9 @@
                 spawnedExtras.push(minion);
               }
             }
-            if (e.pendingMilestoneSummons) {
-              e.pendingMilestoneSummons = false;
-              const summonKinds = ["harpy_raider", "harpy_raider", "pirate_shaman"];
-              const w = Math.max(1, this.waveNumber || 1);
-              const wLin = Math.min(w, 10);
-              const diffMult = this.getDifficultyMult();
-              const endlessHpMult = w > 10 ? Math.pow(1.11, w - 10) : 1.0;
-              const endlessRegularAtkMult = w > 10 ? Math.pow(1.075, w - 10) : 1.0;
-              const hpScale = (1 + (wLin - 1) * 0.14 + Math.max(0, wLin - 4) * 0.14) * endlessHpMult * diffMult;
-              const atkScale = (1 + (wLin - 1) * 0.06 + Math.max(0, wLin - 4) * 0.10) * endlessRegularAtkMult * diffMult;
-              summonKinds.forEach((sKind, k) => {
-                const ang = (Math.PI * 2 * k) / summonKinds.length;
-                let rx = e.x + Math.cos(ang) * 74;
-                let ry = e.y + Math.sin(ang) * 48;
-                if (ctxObj.island && !ctxObj.island.isOnLand(rx, ry)) {
-                  const midX = e.x + Math.cos(ang) * 30;
-                  const midY = e.y + Math.sin(ang) * 20;
-                  if (ctxObj.island.isOnLand(midX, midY)) {
-                    rx = midX;
-                    ry = midY;
-                  } else {
-                    rx = e.x;
-                    ry = e.y;
-                  }
-                }
-                const minion = new Enemy({
-                  kind: sKind,
-                  x: rx,
-                  y: ry,
-                  hpScale,
-                  atkScale,
-                  sprites: this.sprites,
-                  landingTarget: { x: rx, y: ry },
-                });
-                minion.hasLanded = true;
-                spawnedExtras.push(minion);
-                if (particles) particles.spawnRing(rx, ry, 52, "#c084fc");
-              });
-            }
           }
         }
         if (spawnedExtras.length > 0) this.enemies.push(...spawnedExtras);
-        for (const e of this.enemies) {
-          if (e && !e.alive && !e._deathGhostSpawned) {
-            this.spawnDeathGhost(e);
-          }
-        }
         const prevLen = this.enemies.length;
         this.enemies = this.enemies.filter((e) => e.alive);
         if (this.enemies.length < prevLen) {
@@ -4456,7 +3493,7 @@
         if (this.enemies.length === 0) {
           this.wavesCleared += 1;
           const w = this.waveNumber;
-          const isBossWave = w % 3 === 0 || w === 10 || Boolean(this.getMilestoneBossForWave(w));
+          const isBossWave = w % 3 === 0 || w === 10;
           const bonusWood = (isBossWave ? 40 : 20) + w * 4;
           const bonusStone = (isBossWave ? 30 : 15) + w * 3;
           const bonusMana = (isBossWave ? 30 : 18) + w * 2;
@@ -4483,70 +3520,16 @@
             );
           }
 
-          const clearedModifier = this.activeModifier;
-          const clearedChallenge = this.getActiveChallenge();
-          if (this.challengeWavesLeft > 0) {
-            this.challengeWavesLeft -= 1;
-            if (this.challengeWavesLeft <= 0) {
-              this.challengeWavesLeft = 0;
-              this.activeChallengeId = null;
-            }
-          }
           this.state = "COUNTDOWN";
           this.countdown = this.getNextWaveCountdown(this.waveNumber);
           this.activeBeach = null;
           this.secondaryBeach = null;
-          this.activeModifier = null;
-          if (onWaveCleared) onWaveCleared(this.waveNumber, { modifier: clearedModifier, challenge: clearedChallenge });
+          if (onWaveCleared) onWaveCleared(this.waveNumber);
         }
       }
     }
 
-    renderDeathGhosts(ctx, assets = null) {
-      if (!ctx || !this.deathGhosts || this.deathGhosts.length === 0) return;
-      const activeAssets = assets || this._assets || (global.__bw2Game && global.__bw2Game.assets) || null;
-      for (const g of this.deathGhosts) {
-        if (!g || g.timer <= 0) continue;
-        const p = Math.max(0, Math.min(1, g.timer / Math.max(0.01, g.maxTime)));
-        const fallProg = 1 - p;
-        const spr =
-          (g.spriteKey && activeAssets && typeof activeAssets.get === "function" ? activeAssets.get(g.spriteKey) : null) ||
-          g.fallbackSprite ||
-          null;
-        const srcCanvas = spr && (spr.canvas || spr.image || (spr.width > 0 ? spr : null));
-        ctx.save();
-        ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = p * 0.85;
-        ctx.translate(Math.round(g.x), Math.round(g.y));
-        ctx.rotate((g.facing || 1) * fallProg * 0.95);
-        ctx.scale(1 + fallProg * 0.08, Math.max(0.25, 1 - fallProg * 0.65));
-
-        if (srcCanvas) {
-          const drawH = g.drawHeight || 48;
-          const bx = spr.bbox ? spr.bbox.x : 0;
-          const by = spr.bbox ? spr.bbox.y : 0;
-          const bw = spr.bbox ? spr.bbox.w : spr.width || srcCanvas.naturalWidth || srcCanvas.width || 32;
-          const bh = spr.bbox ? spr.bbox.h : spr.height || srcCanvas.naturalHeight || srcCanvas.height || 32;
-          const drawW = g.drawWidth || Math.round(drawH * (bw / Math.max(1, bh)));
-          if (g.facing < 0) ctx.scale(-1, 1);
-          ctx.drawImage(srcCanvas, bx, by, bw, bh, Math.round(-drawW * 0.5), Math.round(-drawH * 0.92), drawW, drawH);
-        } else {
-          const puffR = Math.max(4, Math.round((g.isBig ? 26 : 15) * p));
-          ctx.fillStyle = g.isBig ? "#d8b4fe" : "#cbd5e1";
-          ctx.beginPath();
-          ctx.arc(0, Math.round(-(g.drawHeight || 32) * 0.35), puffR, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-    }
-
-    render(ctx, assets = null) {
-      this.renderDeathGhosts(ctx, assets);
-    }
-
-    renderWarningBeacon(ctx, time, assets = null) {
-      this.renderDeathGhosts(ctx, assets);
+    renderWarningBeacon(ctx, time) {
       if (this.state !== "WARNING" || !this.activeBeach) return;
       const targets = this.secondaryBeach ? [this.activeBeach, this.secondaryBeach] : [this.activeBeach];
       const pulse = 0.5 + Math.sin(time * 8) * 0.5;
@@ -4629,8 +3612,6 @@
       this.baseAtk = 14;
       this.scaledAtk = 14;
       this.attackCooldown = 0;
-      this.holyFervorTimer = 0;
-      this.voidSlowTimer = 0;
       this.hitFlash = 0;
       this.patrolAngle = slotIndex * ((Math.PI * 2) / 6);
       this.alignmentMode = "neutral"; // "good" | "neutral" | "evil"
@@ -4643,18 +3624,11 @@
       const techMult = village && typeof village.getMilitaryTechMult === "function"
         ? village.getMilitaryTechMult()
         : 1;
-      const apex = creature && typeof creature.getApexBonuses === "function" ? creature.getApexBonuses() : null;
-      const endlessHpResonance = 1 + (((apex && apex.endlessMaxHpPct) || 0) * 0.35) / 100;
-      const endlessAtkResonance = 1 + (((apex && apex.endlessAtkPct) || 0) * 0.35) / 100;
       const waveLv = Math.max(0, Math.floor(waveNumber || 0));
       const wolfHpShare = creature && Number.isFinite(creature.maxHp) ? creature.maxHp * 0.18 : 0;
       const wolfAtkShare = creature && Number.isFinite(creature.atk) ? creature.atk * 0.14 : 0;
-      const nextMaxHp = Math.round(
-        (this.baseMaxHp + bStats.hpBonus + waveLv * 18 + wolfHpShare) * techMult * endlessHpResonance
-      );
-      const nextAtk = Math.round(
-        (this.baseAtk + bStats.atkBonus + waveLv * 2.6 + wolfAtkShare) * techMult * endlessAtkResonance
-      );
+      const nextMaxHp = Math.round((this.baseMaxHp + bStats.hpBonus + waveLv * 18 + wolfHpShare) * techMult);
+      const nextAtk = Math.round((this.baseAtk + bStats.atkBonus + waveLv * 2.6 + wolfAtkShare) * techMult);
       if (nextMaxHp > this.maxHp) {
         this.hp = Math.min(nextMaxHp, this.hp + (nextMaxHp - this.maxHp));
       }
@@ -4663,13 +3637,12 @@
       this.scaledAtk = nextAtk;
     }
 
-    takeDamage(amount, particles, sfx, alignment = 0, village = null) {
+    takeDamage(amount, particles, sfx, alignment = 0) {
       if (!this.alive) return false;
-      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% ST; đứng gần Tháp Canh / Sói Thần: giảm thêm 30% ST; Lễ Hội Thánh Đảo: -25% ST!
+      // Sói Thiện (>= 20): Khiên Quang Minh giảm 25% ST; đứng gần Tháp Canh / Sói Thần: giảm thêm 30% ST!
       const shieldMult = alignment >= 20 ? 0.75 : 1.0;
       const auraMult = this._nearDefenseAura ? 0.7 : 1.0;
-      const festHolyMult = (village && village.festivalTimer > 0 && alignment >= 30) || this._festivalHolyShield ? 0.75 : 1.0;
-      const dmg = Math.max(1, Math.round(amount * shieldMult * auraMult * festHolyMult));
+      const dmg = Math.max(1, Math.round(amount * shieldMult * auraMult));
       this.hp = Math.max(0, this.hp - dmg);
       this.hitFlash = 0.2;
       if (sfx) sfx.hit(false);
@@ -4694,8 +3667,6 @@
       this.animTime += dt;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-      if (this.holyFervorTimer > 0) this.holyFervorTimer = Math.max(0, this.holyFervorTimer - dt);
-      if (this.voidSlowTimer > 0) this.voidSlowTimer = Math.max(0, this.voidSlowTimer - dt);
 
       const alignment = creature ? creature.alignment : 0;
       const isGood = alignment >= 20;
@@ -4726,7 +3697,7 @@
 
       // Sói Thiện: Hồi máu khi đứng gần Đền Thờ hoặc Tháp Canh
       if (isGood && this.hp < this.maxHp && Math.hypot(this.x - anchor.x, this.y - anchor.y) <= 220) {
-        this.hp = Math.min(this.maxHp, this.hp + Math.max(4.5, this.maxHp * 0.015) * dt);
+        this.hp = Math.min(this.maxHp, this.hp + 4.5 * dt);
       }
 
       // Tìm kẻ địch gần nhất để chặn đánh (Sói Ác: Tiên Phong Cuồng Nộ tầm phát hiện xa hơn & chạy nhanh hơn!)
@@ -4734,7 +3705,7 @@
       let target = null;
       let bestD = detectRange;
       for (const e of enemies) {
-        if (!e || !e.alive || e.isHeld || e.isAirborne || e.isFlying) continue;
+        if (!e || !e.alive || e.isHeld || e.isAirborne) continue;
         const d = Math.hypot(e.x - this.x, e.y - this.y);
         if (d < bestD) {
           bestD = d;
@@ -4742,7 +3713,7 @@
         }
       }
 
-      const moveSpd = this.speed * (isEvil ? 1.24 : 1.0) * (this.voidSlowTimer > 0 ? 0.75 : 1.0);
+      const moveSpd = this.speed * (isEvil ? 1.24 : 1.0);
       if (target) {
         const reach = 30 + (target.isBossLike && target.isBossLike() ? 32 : 0);
         if (bestD > reach) {
@@ -4761,8 +3732,7 @@
           this.isMoving = false;
           this.updateFacing(target.x - this.x);
           if (this.attackCooldown <= 0) {
-            const fervorDiv = (this.holyFervorTimer || 0) > 0 ? 1.2 : 1.0;
-            this.attackCooldown = (isEvil ? 0.72 : 0.92) / fervorDiv;
+            this.attackCooldown = isEvil ? 0.72 : 0.92;
             const allyMult =
               creature && typeof creature.getApexBonuses === "function"
                 ? 1 + (creature.getApexBonuses().allyDmgBonusPct || 0) / 100
@@ -4821,15 +3791,8 @@
         ctx.ellipse(Math.round(this.x), Math.round(this.y - 2), 14, 7, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+      if (this.hitFlash > 0) ctx.filter = "brightness(2)";
       super.render(ctx, assets, showDebug);
-      if (this.hitFlash > 0) {
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = Math.min(0.45, this.hitFlash * 2.2);
-        ctx.fillStyle = "#e6f6ff";
-        ctx.beginPath();
-        ctx.ellipse(Math.round(this.x), Math.round(this.y - this.drawHeight * 0.45), 10, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
       ctx.restore();
 
       if (this.hp < this.maxHp) {
@@ -5001,9 +3964,7 @@
       this.sizeScale = Math.min(1.65, Number((1 + elapsedMinutes * 0.035 + killedCount * 0.08).toFixed(2)));
       const baseHp = 520 + this.waveNumber * 120 + killedCount * 280;
       const scaleByWolf = Math.round((opts.creatureAtk || 25) * 18 + (opts.creatureMaxHp || 180) * 1.35);
-      const endlessBossFloor =
-        this.waveNumber > 10 ? Math.round(560 * 3.1 * Math.pow(1.11, this.waveNumber - 10) * 0.85) : 0;
-      this.maxHp = Math.round(Math.max(baseHp, scaleByWolf, endlessBossFloor) * this.difficultyMult * this.sizeScale);
+      this.maxHp = Math.round(Math.max(baseHp, scaleByWolf) * this.difficultyMult * this.sizeScale);
       this.hp = this.maxHp;
       this.alive = true;
       this.defeated = false;
@@ -5018,7 +3979,6 @@
       this.slamCooldown = 7.5;
       this.slamWindupTimer = 0;
       this.slamWindupDuration = 1.4;
-      this.slamImpactTimer = 0;
       this.animTime = 0;
       this.drawHeight = Math.round(148 * this.sizeScale);
       this._metHandled = false;
@@ -5197,7 +4157,6 @@
       this.animTime += dt;
       if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
       if (this.stunTimer > 0) this.stunTimer = Math.max(0, this.stunTimer - dt);
-      if (this.slamImpactTimer > 0) this.slamImpactTimer = Math.max(0, this.slamImpactTimer - dt);
 
       if (this.phase === "telegraph") {
         this.telegraphTimer -= dt;
@@ -5220,9 +4179,6 @@
           if (particles) {
             particles.spawnRing(this.waterX, this.waterY, 165, "#8b5cf6");
             particles.spawnText(this.waterX, this.waterY - 96, "🐙 KRAKEN ĐẠI DƯƠNG TRỒI LÊN!", "#d8b4fe", 26);
-            if (particles.protonLightning && typeof particles.protonLightning.emitKrakenSplash === "function") {
-              particles.protonLightning.emitKrakenSplash(this.waterX, this.waterY);
-            }
           }
 
           if (creature && !this._metHandled) {
@@ -5350,11 +4306,7 @@
             }
             if (this.slamWindupTimer <= 0) {
               this.slamWindupTimer = 0;
-              this.slamImpactTimer = 0.38;
               this.slamCooldown = 7.5;
-              if (particles && particles.protonLightning && typeof particles.protonLightning.emitKrakenSplash === "function") {
-                particles.protonLightning.emitKrakenSplash(this.shoreX, this.shoreY);
-              }
               const slamDmg = Math.round(Math.max(48, (creature.maxHp || 200) * 0.22) * (this.difficultyMult || 1));
               const reachMult = this.getReachMult();
               if (distWolf <= Math.round(240 * reachMult)) {
@@ -5452,88 +4404,7 @@
       return true;
     }
 
-    /** Vẽ xúc tu phân đốt động học (10-12 đốt) có viền tối, sống lưng sáng và giác hút đồng bộ bảng màu kraken.webp */
-    drawKinematicTentacle(ctx, pts, baseR, opts = {}) {
-      if (!Array.isArray(pts) || pts.length < 2) return;
-      const n = pts.length;
-      const enraged = Boolean(opts.enraged);
-      const outlineCol = enraged ? "#1a0818" : "#091826";
-      const bodyCol = enraged ? "#5c1f48" : "#175066";
-      const ridgeCol = enraged ? "#a8386b" : "#2e8fa3";
-      const suckerCol = enraged ? "#f2c2d4" : "#bcdad2";
-      const suckerSide = opts.suckerSide || 0;
-
-      const radii = new Array(n);
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1);
-        radii[i] = Math.max(2.2, baseR * Math.pow(1 - t, 1.15));
-      }
-
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      // Lớp 1: Viền tối nối liền & từng đốt (r + 2.2)
-      ctx.strokeStyle = outlineCol;
-      ctx.fillStyle = outlineCol;
-      for (let i = 0; i < n; i++) {
-        const p = pts[i];
-        const rOut = radii[i] + 2.2;
-        if (i < n - 1) {
-          const pNext = pts[i + 1];
-          ctx.lineWidth = rOut * 2;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(pNext.x, pNext.y);
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, rOut, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Lớp 2: Thân màu chính (r) + sống lưng sáng lệch nhẹ lên trên (r * 0.45)
-      ctx.strokeStyle = bodyCol;
-      ctx.fillStyle = bodyCol;
-      for (let i = 0; i < n; i++) {
-        const p = pts[i];
-        const r = radii[i];
-        if (i < n - 1) {
-          const pNext = pts[i + 1];
-          ctx.lineWidth = r * 2;
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(pNext.x, pNext.y);
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.fillStyle = ridgeCol;
-      for (let i = 0; i < n - 1; i++) {
-        const p = pts[i];
-        const r = radii[i];
-        ctx.beginPath();
-        ctx.arc(p.x - suckerSide * r * 0.14, p.y - r * 0.34, Math.max(1.2, r * 0.45), 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Lớp 3: Giác hút kem nhạt ở các đốt lẻ lệch về phía dưới/trong đốt (r * 0.36)
-      ctx.fillStyle = suckerCol;
-      for (let i = 1; i < n - 1; i += 2) {
-        const p = pts[i];
-        const r = radii[i];
-        ctx.beginPath();
-        ctx.arc(p.x + suckerSide * r * 0.28, p.y + r * 0.42, Math.max(1.2, r * 0.36), 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-
-    render(ctx, creature = null, assets = null) {
+    render(ctx, creature = null) {
       if (!this.alive) return;
       const cx = Math.round(this.waterX);
       const cy = Math.round(this.waterY);
@@ -5664,312 +4535,124 @@
         ctx.restore();
       }
 
-      // 2. Thân / Đầu Kraken Hybrid (sprite pixel-art RGBA + không dùng ctx.filter nặng máy trên iOS)
+      // 2. Thân / Đầu Kraken khổng lồ màu tím mực đậm nửa chìm nửa nổi (phóng to theo sizeScale)
       const riseOffset = (1 - sinkRatio) * 58 * sc;
       const bob = Math.sin(this.animTime * 2.8) * 4;
       const bodyX = cx;
       const bodyY = cy - Math.round(26 * sc) + bob + riseOffset;
-      const isSlamming = (this.slamWindupTimer || 0) > 0;
-      const isImpact = (this.slamImpactTimer || 0) > 0;
-      const isStunned = (this.stunTimer || 0) > 0;
 
-      const krakenSprite = assets && typeof assets.get === "function" ? assets.get("kraken") : null;
-      if (krakenSprite && krakenSprite.canvas) {
-        const bobY = Math.sin(this.animTime * 2.8) * 5 * sc;
-        const breath = Math.sin(this.animTime * 3.4) * 0.032;
-        const scaleX = (isImpact ? 1.12 : isSlamming ? 0.93 : 1 + breath) * (this.enraged ? 1.05 : 1);
-        const scaleY = (isImpact ? 0.88 : isSlamming ? 1.12 : 1 - breath) * (this.enraged ? 1.05 : 1);
-        const liftY = isSlamming ? -12 * sc : isImpact ? 5 * sc : 0;
-        const shakeX = isSlamming
-          ? Math.sin(this.animTime * 38) * 3.2
-          : isStunned
-            ? Math.sin(this.animTime * 18) * 2.2
-            : 0;
-        const tilt = Math.sin(this.animTime * 1.9) * 0.042 + (isStunned ? 0.08 : 0);
-        const drawSize = Math.round(208 * visualScale);
-
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.translate(cx + shakeX, cy + 12 * visualScale + bobY + liftY + riseOffset);
-        ctx.rotate(tilt);
-        ctx.scale(scaleX, scaleY);
-
-        if (this.enraged) {
-          ctx.fillStyle = "rgba(220, 48, 92, 0.28)";
-          ctx.beginPath();
-          ctx.ellipse(0, -drawSize * 0.34, drawSize * 0.44, drawSize * 0.36, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.drawImage(krakenSprite.canvas, -drawSize * 0.5, -drawSize * 0.82, drawSize, drawSize);
-
-        if ((this.hitFlash || 0) > 0) {
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = Math.min(0.58, this.hitFlash * 2.6);
-          ctx.drawImage(krakenSprite.canvas, -drawSize * 0.5, -drawSize * 0.82, drawSize, drawSize);
-        }
-        ctx.restore();
-      } else {
-        // Fallback đầu procedural cũ khi ảnh chưa tải (đã loại bỏ hoàn toàn ctx.filter)
-        const headCol = this.hitFlash > 0 ? "#7c4aa8" : isStunned ? "#295878" : this.enraged ? "#4c1738" : "#2b104d";
-        const hiCol = this.hitFlash > 0 ? "#c084fc" : isStunned ? "#5aa8c8" : this.enraged ? "#80285c" : "#5b2491";
-
-        ctx.fillStyle = headCol;
-        ctx.strokeStyle = "#16072b";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.ellipse(bodyX, bodyY - 12 * sc, 62 * visualScale, 54 * visualScale, 0, Math.PI, Math.PI * 2);
-        ctx.lineTo(bodyX + 66 * visualScale, bodyY + 18 * visualScale);
-        ctx.ellipse(bodyX, bodyY + 18 * visualScale, 66 * visualScale, 24 * visualScale, 0, 0, Math.PI);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = hiCol;
-        ctx.beginPath();
-        ctx.ellipse(bodyX - 14 * visualScale, bodyY - 32 * visualScale, 26 * visualScale, 16 * visualScale, -0.22, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#7e3bc4";
-        ctx.fillRect(Math.round(bodyX - 24 * visualScale), Math.round(bodyY - 40 * visualScale), Math.round(10 * sc), Math.round(6 * sc));
-        ctx.fillRect(Math.round(bodyX + 18 * visualScale), Math.round(bodyY - 28 * visualScale), Math.round(8 * sc), Math.round(6 * sc));
-
-        const eyeLookX = creature ? Math.max(-4, Math.min(4, (creature.x - bodyX) * 0.025)) : 0;
-        const eyeLookY = creature ? Math.max(-2, Math.min(3, (creature.y - bodyY) * 0.02)) : 0;
-        const eyeY = bodyY - 6 * visualScale;
-        for (const side of [-1, 1]) {
-          const ex = bodyX + side * 24 * visualScale;
-          ctx.fillStyle = "rgba(255, 214, 68, 0.35)";
-          ctx.beginPath();
-          ctx.arc(ex, eyeY, 14 * visualScale, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = "#ffe047";
-          ctx.beginPath();
-          ctx.ellipse(ex, eyeY, 9.5 * visualScale, 7.5 * visualScale, side * 0.18, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = "#140621";
-          ctx.fillRect(Math.round(ex + eyeLookX - 2 * sc), Math.round(eyeY + eyeLookY - 5 * sc), Math.round(4 * sc), Math.round(10 * sc));
-        }
-
-        ctx.strokeStyle = "rgba(196, 245, 255, 0.78)";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.ellipse(bodyX, bodyY + 22 * visualScale, 72 * visualScale, 23 * visualScale, 0, 0.08, Math.PI - 0.08);
-        ctx.stroke();
+      if (this.hitFlash > 0) {
+        ctx.filter = "brightness(2.1) saturate(1.4)";
+      } else if (this.stunTimer > 0) {
+        ctx.filter = "hue-rotate(150deg) brightness(1.3)";
       }
 
-      // 3. Lớp Xúc Tu Chiến Đấu Động Học phía trước (phân đốt + giác hút đồng bộ màu)
-      const tentBaseY = cy + 10 * visualScale + riseOffset;
-      const tentOpts = { enraged: this.enraged };
+      // 4 xúc tu lớn uốn lượn vươn vào mép bờ theo Math.sin
+      const dxShore = sx - bodyX;
+      const dyShore = sy - bodyY;
+      const baseAng = Math.atan2(dyShore, dxShore);
+      const tentacleCount = 4;
+      for (let i = 0; i < tentacleCount; i++) {
+        const spread = (i - (tentacleCount - 1) / 2) * 0.42;
+        const tAng = baseAng + spread;
+        const len = (118 + (i % 2) * 28) * visualScale;
+        const sway = Math.sin(this.animTime * (this.stunTimer > 0 ? 18 : 4.6) + i * 1.45) * 22 * sc;
+        const perpX = -Math.sin(tAng);
+        const perpY = Math.cos(tAng);
 
-      // 3a) 2 xúc tu sườn (trái/phải): 10 đốt uốn chữ S bằng sóng sin trễ pha + vòng bọt trắng ở gốc chạm mặt biển
-      for (const side of [-1, 1]) {
-        const rootX = cx + side * 72 * visualScale;
-        const rootY = tentBaseY + 2 * visualScale;
-
-        const sidePts = [];
-        const segs = 10;
-        for (let i = 0; i < segs; i++) {
-          const u = i / (segs - 1);
-          const wave = Math.sin(this.animTime * 3.8 - i * 0.48 + side * 1.4);
-          const curl = u > 0.65 ? (u - 0.65) * 32 * visualScale : 0;
-          const px = rootX + side * (u * 58 * visualScale - curl * 0.45) + wave * (5 + u * 16) * visualScale;
-          const py = rootY - u * 74 * visualScale + Math.cos(this.animTime * 3.1 - i * 0.42 + side) * (3 + u * 8) * visualScale + curl * 0.45;
-          sidePts.push({ x: px, y: py });
+        const p0x = bodyX + Math.cos(tAng) * 34 * sc;
+        const p0y = bodyY + 18 * sc + Math.sin(tAng) * 16 * sc;
+        let p2x = bodyX + Math.cos(tAng) * len + perpX * sway;
+        let p2y = bodyY + 14 * sc + Math.sin(tAng) * len * 0.72 + perpY * sway * 0.6;
+        if (this.grabActive && creature && (i === 1 || i === 2)) {
+          p2x = creature.x + (i === 1 ? -14 : 14);
+          p2y = creature.y - 16 + Math.sin(this.animTime * 9 + i) * 5;
         }
-        this.drawKinematicTentacle(ctx, sidePts, 9.5 * visualScale, { enraged: this.enraged, suckerSide: -side });
+        const p1x = (p0x + p2x) * 0.5 + perpX * sway * 0.9;
+        const p1y = (p0y + p2y) * 0.5 - 24 * sc + perpY * sway * 0.45;
 
-        // Vòng bọt biển trắng ôm gốc xúc tu chạm mặt nước
-        ctx.save();
-        ctx.strokeStyle = "rgba(220, 250, 255, 0.85)";
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.ellipse(Math.round(rootX), Math.round(rootY + 4), 14 * visualScale, 5.5 * visualScale, 0, 0.05, Math.PI - 0.05);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // 3b) 2 xúc tu chiến đấu phía trước hướng về (sx, sy) theo 3 pha: Idle / Tụ lực Đập Sóng / Vừa Đập Sóng
-      const dxShore = sx - cx;
-      const dyShore = sy - tentBaseY;
-      const shoreLen = Math.hypot(dxShore, dyShore) || 1;
-      const dirX = dxShore / shoreLen;
-      const dirY = dyShore / shoreLen;
-      const perpX = -dirY;
-      const perpY = dirX;
-
-      if (isSlamming) {
-        const sProg = Math.max(0, Math.min(1, 1 - this.slamWindupTimer / Math.max(0.1, this.slamWindupDuration || 1.4)));
-        for (const side of [-1, 1]) {
-          const rootX = cx + side * 40 * visualScale;
-          const rootY = tentBaseY - 1 * visualScale;
-          const fPts = [];
-          const segs = 11;
-          const vib = Math.sin(this.animTime * 34 + side * 1.3) * 4 * sc;
-          const peakX = cx + side * (50 + sProg * 14) * visualScale + vib;
-          const peakY = cy - (95 + sProg * 22) * sc + riseOffset;
-          for (let i = 0; i < segs; i++) {
-            const u = i / (segs - 1);
-            const archX = side * Math.sin(u * Math.PI) * 26 * visualScale;
-            const tipCurlX = u > 0.72 ? -side * Math.pow((u - 0.72) / 0.28, 2) * 20 * visualScale : 0;
-            const tipCurlY = u > 0.72 ? Math.pow((u - 0.72) / 0.28, 2) * 14 * visualScale : 0;
-            const sway = Math.sin(this.animTime * 14 - i * 0.55 + side) * (2.5 + u * 5) * sc;
-            fPts.push({
-              x: rootX + (peakX - rootX) * u + archX + tipCurlX + sway,
-              y: rootY + (peakY - rootY) * u + tipCurlY,
-            });
-          }
-          this.drawKinematicTentacle(ctx, fPts, 10.5 * visualScale, { enraged: this.enraged, suckerSide: -side });
-
-          // Chấm sáng cảnh báo ở đầu xúc tu đang tụ lực Đập Sóng
-          const tip = fPts[fPts.length - 1];
-          const glowCol = this.enraged ? "#ff5c7a" : "#7cf5ff";
-          const orbR = (5.5 + Math.sin(this.animTime * 24 + side) * 2.0) * sc;
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.fillStyle = this.enraged ? "rgba(255, 92, 122, 0.42)" : "rgba(124, 245, 255, 0.42)";
-          ctx.beginPath();
-          ctx.arc(tip.x, tip.y, orbR * 2.1, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = glowCol;
-          ctx.beginPath();
-          ctx.arc(tip.x, tip.y, orbR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath();
-          ctx.arc(tip.x, tip.y, orbR * 0.45, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      } else if (isImpact) {
-        const impFrac = Math.max(0, Math.min(1, this.slamImpactTimer / 0.38));
-        const whipProg = 1 - impFrac;
-        for (const side of [-1, 1]) {
-          const rootX = cx + side * 38 * visualScale;
-          const rootY = tentBaseY - 1 * visualScale;
-          const targetX = sx + side * 24 * sc;
-          const targetY = sy + 4;
-          const fPts = [];
-          const segs = 11;
-          for (let i = 0; i < segs; i++) {
-            const u = i / (segs - 1);
-            const bow = Math.sin(u * Math.PI) * (18 * impFrac) * sc;
-            const bendSide = side * Math.sin(u * Math.PI) * 18 * visualScale;
-            fPts.push({
-              x: rootX + (targetX - rootX) * u + bendSide,
-              y: rootY + (targetY - rootY) * u - bow,
-            });
-          }
-          this.drawKinematicTentacle(ctx, fPts, 11 * visualScale, { enraged: this.enraged, suckerSide: -side });
-
-          // Vệt chém cong mờ theo đường vụt xuống bờ
-          ctx.save();
-          ctx.lineCap = "round";
-          ctx.strokeStyle = this.enraged
-            ? `rgba(255, 132, 168, ${(0.62 * impFrac).toFixed(2)})`
-            : `rgba(160, 245, 255, ${(0.65 * impFrac).toFixed(2)})`;
-          ctx.lineWidth = (10 + 8 * impFrac) * sc;
-          ctx.beginPath();
-          ctx.moveTo(cx + side * 42 * visualScale, cy - 68 * sc + riseOffset);
-          ctx.quadraticCurveTo(
-            (cx + targetX) * 0.5 + side * 38 * sc,
-            (cy + targetY) * 0.5 - 46 * sc,
-            targetX,
-            targetY
-          );
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Vòng sóng nước vỡ tung tại (sx, sy)
-        ctx.save();
-        const splashR = (38 + whipProg * 88) * sc;
-        ctx.strokeStyle = `rgba(176, 248, 255, ${(0.85 * impFrac).toFixed(2)})`;
-        ctx.lineWidth = (3.5 + 2.5 * impFrac);
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 2, splashR, splashR * 0.52, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.65 * impFrac).toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy + 2, splashR * 0.65, splashR * 0.34, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        // Pha thường (idle): 2 xúc tu trước uốn lượn mềm hướng vào bờ, chóp cuộn nhẹ
-        const reach = Math.min(shoreLen * 0.62, 108 * visualScale);
-        for (const side of [-1, 1]) {
-          const rootX = cx + side * 38 * visualScale;
-          const rootY = tentBaseY + 2 * visualScale;
-          const fPts = [];
-          const segs = 10;
-          for (let i = 0; i < segs; i++) {
-            const u = i / (segs - 1);
-            const sway = Math.sin(this.animTime * (isStunned ? 15 : 4.2) - i * 0.52 + side * 1.1) * (4 + u * 14) * visualScale;
-            const spread = side * (12 + u * 26) * visualScale;
-            const lift = -Math.sin(u * Math.PI) * 18 * visualScale;
-            const curlX = u > 0.72 ? -side * Math.pow((u - 0.72) / 0.28, 2) * 14 * visualScale : 0;
-            const curlY = u > 0.72 ? -Math.pow((u - 0.72) / 0.28, 2) * 10 * visualScale : 0;
-            fPts.push({
-              x: rootX + dirX * reach * u + perpX * (spread + sway) + curlX,
-              y: rootY + dirY * reach * u + perpY * (spread * 0.55 + sway * 0.6) + lift + curlY,
-            });
-          }
-          this.drawKinematicTentacle(ctx, fPts, 9.8 * visualScale, { enraged: this.enraged, suckerSide: -side });
-        }
-      }
-
-      // 3c) Xúc tu Quấn Sói (11 đốt từ (cx, cy + 6) tới thân Sói + 2 vòng xoắn ốc siết ngang co bóp)
-      if (this.grabActive && creature && creature.alive) {
-        const startX = cx;
-        const startY = cy + 6 + riseOffset;
-        const endX = creature.x;
-        const endY = creature.y - 26;
-        const gPts = [];
-        const segs = 11;
-        for (let i = 0; i < segs; i++) {
-          const u = i / (segs - 1);
-          const wave = Math.sin(this.animTime * 6.5 - i * 0.55) * Math.sin(u * Math.PI) * 16 * sc;
-          const archY = -Math.sin(u * Math.PI) * 24 * sc;
-          gPts.push({
-            x: startX + (endX - startX) * u + wave,
-            y: startY + (endY - startY) * u + archY,
-          });
-        }
-        this.drawKinematicTentacle(ctx, gPts, 10.5 * visualScale, tentOpts);
-
-        // 2 vòng xoắn ốc siết ngang thân Sói co bóp theo Math.sin(animTime * 8)
-        const squeeze = 1 + Math.sin(this.animTime * 8) * 0.09;
-        const coilRx = 26 * squeeze;
-        const coilRy = 9 * squeeze;
-        ctx.save();
+        // Viền tối xúc tu
         ctx.lineCap = "round";
-        for (let band = 0; band < 2; band++) {
-          const byCoil = endY + (band === 0 ? -7 : 7);
-          const tiltCoil = band === 0 ? 0.16 : -0.14;
-          ctx.strokeStyle = this.enraged ? "#1a0818" : "#091826";
-          ctx.lineWidth = 11;
-          ctx.beginPath();
-          ctx.ellipse(endX, byCoil, coilRx, coilRy, tiltCoil, Math.PI, Math.PI * 2);
-          ctx.stroke();
+        ctx.strokeStyle = "#1d0c36";
+        ctx.lineWidth = 22 * visualScale;
+        ctx.beginPath();
+        ctx.moveTo(p0x, p0y);
+        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+        ctx.stroke();
 
-          ctx.strokeStyle = this.enraged ? "#5c1f48" : "#175066";
-          ctx.lineWidth = 7;
+        // Thân xúc tu tím mực đậm
+        ctx.strokeStyle = "#4c1d7a";
+        ctx.lineWidth = 15 * visualScale;
+        ctx.beginPath();
+        ctx.moveTo(p0x, p0y);
+        ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+        ctx.stroke();
+
+        // Giác hút tím sáng dọc theo xúc tu
+        ctx.fillStyle = "#c084fc";
+        for (let k = 1; k <= 4; k++) {
+          const t = k / 5;
+          const omt = 1 - t;
+          const qx = omt * omt * p0x + 2 * omt * t * p1x + t * t * p2x;
+          const qy = omt * omt * p0y + 2 * omt * t * p1y + t * t * p2y;
           ctx.beginPath();
-          ctx.ellipse(endX, byCoil, coilRx, coilRy, tiltCoil, Math.PI, Math.PI * 2);
-          ctx.stroke();
+          ctx.arc(qx, qy + 3, 3.2 * visualScale, 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.restore();
       }
+
+      // Đầu / thân tròn khổng lồ nửa chìm nửa nổi
+      ctx.fillStyle = "#2b104d";
+      ctx.strokeStyle = "#16072b";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(bodyX, bodyY - 12 * sc, 62 * visualScale, 54 * visualScale, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(bodyX + 66 * visualScale, bodyY + 18 * visualScale);
+      ctx.ellipse(bodyX, bodyY + 18 * visualScale, 66 * visualScale, 24 * visualScale, 0, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Mảng khối ánh sáng pixel trên chỏm đầu
+      ctx.fillStyle = "#5b2491";
+      ctx.beginPath();
+      ctx.ellipse(bodyX - 14 * visualScale, bodyY - 32 * visualScale, 26 * visualScale, 16 * visualScale, -0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#7e3bc4";
+      ctx.fillRect(Math.round(bodyX - 24 * visualScale), Math.round(bodyY - 40 * visualScale), Math.round(10 * sc), Math.round(6 * sc));
+      ctx.fillRect(Math.round(bodyX + 18 * visualScale), Math.round(bodyY - 28 * visualScale), Math.round(8 * sc), Math.round(6 * sc));
+
+      // 2 mắt vàng phát sáng dữ tợn
+      const eyeLookX = creature ? Math.max(-4, Math.min(4, (creature.x - bodyX) * 0.025)) : 0;
+      const eyeLookY = creature ? Math.max(-2, Math.min(3, (creature.y - bodyY) * 0.02)) : 0;
+      const eyeY = bodyY - 6 * visualScale;
+      for (const side of [-1, 1]) {
+        const ex = bodyX + side * 24 * visualScale;
+        ctx.fillStyle = "rgba(255, 214, 68, 0.35)";
+        ctx.beginPath();
+        ctx.arc(ex, eyeY, 14 * visualScale, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffe047";
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY, 9.5 * visualScale, 7.5 * visualScale, side * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Con ngươi dọc màu đen
+        ctx.fillStyle = "#140621";
+        ctx.fillRect(Math.round(ex + eyeLookX - 2 * sc), Math.round(eyeY + eyeLookY - 5 * sc), Math.round(4 * sc), Math.round(10 * sc));
+      }
+
+      // Vòng bọt nước trắng ôm quanh chân đầu Kraken (hiệu ứng nửa chìm nửa nổi)
+      ctx.filter = "none";
+      ctx.strokeStyle = "rgba(196, 245, 255, 0.78)";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(bodyX, bodyY + 22 * visualScale, 72 * visualScale, 23 * visualScale, 0, 0.08, Math.PI - 0.08);
+      ctx.stroke();
 
       // Thanh HP Kraken, vòng cảnh báo Đập Sóng & nhãn cứu Sói khi đang quấn
       if (this.phase === "active") {
-        const bw = 152;
-        const bh = 9;
-        const bx = bodyX - bw / 2;
-        const by = bodyY - Math.round((krakenSprite && krakenSprite.canvas ? 116 : 76) * sc);
-
         if (this.slamWindupTimer > 0) {
           const prog = Math.max(0, Math.min(1, 1 - this.slamWindupTimer / Math.max(0.1, this.slamWindupDuration)));
           const pulseR = (115 + prog * 45 + Math.sin(this.animTime * 20) * 6) * this.getReachMult();
@@ -5988,12 +4671,15 @@
           ctx.strokeStyle = "rgba(8, 6, 18, 0.95)";
           ctx.lineWidth = 3.5;
           const slamHint = `⚠ KRAKEN GỒNG ĐẬP SÓNG (${this.slamWindupTimer.toFixed(1)}s) · ⚡ Sét để ngắt!`;
-          const slamHintY = Math.min(sy - 58, by - 26);
-          ctx.strokeText(slamHint, sx, slamHintY);
+          ctx.strokeText(slamHint, sx, sy - 58);
           ctx.fillStyle = "#ffe066";
-          ctx.fillText(slamHint, sx, slamHintY);
+          ctx.fillText(slamHint, sx, sy - 58);
         }
 
+        const bw = 152;
+        const bh = 9;
+        const bx = bodyX - bw / 2;
+        const by = bodyY - Math.round(76 * sc);
         ctx.fillStyle = "rgba(10, 8, 22, 0.92)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
         ctx.fillStyle = this.stunTimer > 0 ? "#7cf5ff" : this.enraged ? "#ff476e" : "#c084fc";
@@ -6025,42 +4711,29 @@
       ctx.restore();
     }
 
-    /** Vẽ lớp xúc tu siết đè lên thân Sói sau drawList để tạo cảm giác quấn chặt thực sự (đồng bộ màu Hybrid) */
+    /** Vẽ lớp xúc tu siết đè lên thân Sói sau drawList để tạo cảm giác quấn chặt thực sự */
     renderGrabOverlay(ctx, creature) {
       if (!this.alive || !this.grabActive || !creature) return;
       const wx = Math.round(creature.x);
-      const wy = Math.round(creature.y - 26);
-      const squeeze = 1 + Math.sin(this.animTime * 8) * 0.09;
-      const coilRx = 26 * squeeze;
-      const coilRy = 9 * squeeze;
-      const outlineCol = this.enraged ? "#1a0818" : "#091826";
-      const bodyCol = this.enraged ? "#5c1f48" : "#175066";
-      const ridgeCol = this.enraged ? "#a8386b" : "#2e8fa3";
-      const suckerCol = this.enraged ? "#f2c2d4" : "#bcdad2";
+      const wy = Math.round(creature.y - (creature.drawHeight || 56) * 0.35);
+      const pulse = Math.sin(this.animTime * 11) * 3;
       ctx.save();
-      ctx.lineCap = "round";
       for (let band = 0; band < 2; band++) {
-        const yOff = wy + (band === 0 ? -7 : 7);
-        const tilt = band === 0 ? 0.16 : -0.14;
-        ctx.strokeStyle = outlineCol;
+        const yOff = wy + (band === 0 ? -8 : 8) + pulse * (band === 0 ? 1 : -1);
+        ctx.strokeStyle = "#1c0a34";
         ctx.lineWidth = 11;
+        ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.ellipse(wx, yOff, coilRx, coilRy, tilt, 0.12, Math.PI - 0.12);
+        ctx.ellipse(wx, yOff, 26, 9, band === 0 ? 0.16 : -0.14, 0.15, Math.PI - 0.15);
         ctx.stroke();
 
-        ctx.strokeStyle = bodyCol;
+        ctx.strokeStyle = "#5b218e";
         ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.ellipse(wx, yOff, coilRx, coilRy, tilt, 0.12, Math.PI - 0.12);
+        ctx.ellipse(wx, yOff, 26, 9, band === 0 ? 0.16 : -0.14, 0.15, Math.PI - 0.15);
         ctx.stroke();
 
-        ctx.strokeStyle = ridgeCol;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.ellipse(wx, yOff - 1.5, coilRx * 0.92, coilRy * 0.85, tilt, 0.25, Math.PI - 0.25);
-        ctx.stroke();
-
-        ctx.fillStyle = suckerCol;
+        ctx.fillStyle = "#d8b4fe";
         ctx.beginPath();
         ctx.arc(wx - 10, yOff + 6, 2.5, 0, Math.PI * 2);
         ctx.arc(wx + 8, yOff + 7, 2.5, 0, Math.PI * 2);
@@ -6072,11 +4745,6 @@
 
   global.BW2 = global.BW2 || {};
   global.BW2.ENEMY_DEFS = ENEMY_DEFS;
-  global.BW2.WAVE_MODIFIERS = WAVE_MODIFIERS;
-  global.BW2.ENDLESS_CHALLENGES = ENDLESS_CHALLENGES;
-  global.BW2.MILESTONE_BOSSES = MILESTONE_BOSSES;
-  global.BW2.ENEMY_ASSET_KEYS = ENEMY_ASSET_KEYS;
-  global.BW2.getMilestoneBossForWave = getMilestoneBossForWave;
   global.BW2.RIVAL_BEAST_KINDS = RIVAL_BEAST_KINDS;
   global.BW2.RIVAL_BEAST_META = RIVAL_BEAST_META;
   global.BW2.createEnemySprites = createEnemySprites;

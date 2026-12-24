@@ -30,21 +30,6 @@
     island_windmill: "assets/island/windmill.png",
     island_market: "assets/island/market.png",
     island_school: "assets/island/school.png",
-    kraken: "assets/kraken.webp?v=1",
-    enemy_raider: "assets/enemies/enemy_raider.png?v=1",
-    enemy_brute: "assets/enemies/enemy_brute.png?v=1",
-    enemy_devourer: "assets/enemies/enemy_devourer.png?v=1",
-    enemy_harpy_raider: "assets/enemies/enemy_harpy_raider.png?v=1",
-    enemy_pirate_shaman: "assets/enemies/enemy_pirate_shaman.png?v=1",
-    enemy_boss: "assets/enemies/enemy_boss.png?v=1",
-    boss_dread_admiral: "assets/enemies/boss_dread_admiral.png?v=1",
-    boss_abyssal_leviathan: "assets/enemies/boss_abyssal_leviathan.png?v=1",
-    boss_void_archmage: "assets/enemies/boss_void_archmage.png?v=1",
-    rival_tiger: "assets/enemies/rival_tiger.png?v=1",
-    rival_bear: "assets/enemies/rival_bear.png?v=1",
-    rival_storm_hawk: "assets/enemies/rival_storm_hawk.png?v=1",
-    rival_stone_turtle: "assets/enemies/rival_stone_turtle.png?v=1",
-    rival_crimson_boar: "assets/enemies/rival_crimson_boar.png?v=1",
   };
 
   const ISLAND_EVIL_KEYS = [
@@ -291,23 +276,16 @@
       if (!img) return null;
       const isRawImage =
         key === "island_map" ||
-        key === "kraken" ||
-        key.startsWith("enemy_") ||
-        key.startsWith("boss_") ||
-        key.startsWith("rival_") ||
         key.includes("snow_wolf") ||
         key.includes("wolf_good_master") ||
         key.includes("master") ||
         key.includes("spritesheet");
-      const rawW = img.naturalWidth || img.width;
-      const rawH = img.naturalHeight || img.height;
       const processed = isRawImage
         ? {
             canvas: img,
             image: img,
-            width: rawW,
-            height: rawH,
-            bbox: { x: 0, y: 0, w: rawW, h: rawH },
+            width: img.naturalWidth || img.width,
+            height: img.naturalHeight || img.height,
           }
         : removeBackground(img, tolerance, false);
       if (!processed || !isDrawableReady(processed.canvas)) return null;
